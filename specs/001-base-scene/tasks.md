@@ -48,7 +48,7 @@ description: "Task list for the base scene (camera, curved ground, horizon and a
 **Independent test**: quickstart.md scenario 1 at the three sizes.
 
 - [x] T011 [P] [US1] Build the ground, asphalt, shoulders, dashed lane lines and solid edge lines in `src/render/road-mesh.ts` from `ROAD_LAYOUT`, z from −20 to 120 m, one vertex row every 2 m so the bend is smooth; all materials through `applyBend`, meshes `frustumCulled = false` and `receiveShadow`; geometries and materials created once
-- [x] T012 [P] [US1] Build the code-made props in `src/render/props.ts` for the manifest keys `road.barrier` (low rail on posts at `barrierOffset` on each side, one geometry per side), `scenery.tree` and `scenery.rock` (one shared geometry and material per kind, placed per `placeScenery` item with its scale and quarter turns); bent, `frustumCulled = false`. Trees near the horizon distance may poke above the horizon line, as in the concept art; US1 scenario 2 is checked on the road and the ground, not on tree tops
+- [x] T012 [P] [US1] Build the code-made props in `src/render/props.ts` for the manifest keys `road.barrier` (low rail on posts at `barrierOffset` on each side, one geometry per side), `scenery.tree` and `scenery.rock` (one shared geometry and material per kind, placed per `placeScenery` item with its scale and quarter turns); bent, `frustumCulled = false`. The road and the ground go down behind the horizon line, while the tops of trees, rocks and barriers near the horizon distance may show above it, as in the concept images; US1 scenario 2 and SC-002 are checked on the road and the ground only
 - [x] T013 [P] [US1] Load the car in `src/render/car.ts`: `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`) on `ASSETS['car.player']` resolved against `import.meta.env.BASE_URL`, scaled by the manifest scale, placed at `startCarPlace(ROAD_LAYOUT)`, every mesh's material through `applyBend`, `castShadow` on; returns a promise of the added object; wheels are not touched (later slices pick them by full node name, research R6)
 - [x] T014 [P] [US1] Implement the pure backdrop layout `src/render/backdrop-layout.ts` (no Three.js import): `backdropLayout(horizonShare, aspect)` returning the sun centre and radius and the mountain strip's base and peak shares as in plan.md "Scene content"
 - [x] T015 [P] [US1] Unit test `tests/render/backdrop-layout.test.ts`: at the three aspects the sun centre is inside the viewport and above the horizon share; the mountains' base equals the horizon share and their peaks stay below the top edge (SC-001 sun check)
@@ -79,8 +79,8 @@ description: "Task list for the base scene (camera, curved ground, horizon and a
 
 **Independent test**: quickstart.md scenario 3.
 
-- [ ] T021 [P] [US3] Add `noWebGL` to `src/ui/text.ts` in English and Portuguese with the spec's suggested texts, and extend `tests/ui/text.test.ts` so both languages have a non-empty `noWebGL`
-- [ ] T022 [P] [US3] Implement `hasWebGL2()` in `src/render/probe.ts`: a detached probe canvas, `getContext('webgl2')` inside try/catch, the context released with `WEBGL_lose_context` when available; it never constructs a Three.js renderer
+- [x] T021 [P] [US3] Add `noWebGL` to `src/ui/text.ts` in English and Portuguese with the spec's suggested texts, and extend `tests/ui/text.test.ts` so both languages have a non-empty `noWebGL`
+- [x] T022 [P] [US3] Implement `hasWebGL2()` in `src/render/probe.ts`: a detached probe canvas, `getContext('webgl2')` inside try/catch, the context released with `WEBGL_lose_context` when available; it never constructs a Three.js renderer
 - [ ] T023 [US3] In `src/main.ts`, `index.html` and `src/style.css` (depends on T018, T021, T022): add a hidden `<p id="message" role="alert">`, styled centred and readable on the sky colour; call `hasWebGL2()` before `createStage`; without WebGL2, or if `createStage` throws (caught, `console.warn` only), show `TEXT[language].noWebGL` and report `scene: 'no-webgl'`, `ready: false` and no `core`/`view` blocks in the snapshot (FR-008, SC-004)
 
 **Checkpoint**: with Chromium's 3D APIs disabled, the message shows in the browser's language with no console error.
@@ -89,7 +89,7 @@ description: "Task list for the base scene (camera, curved ground, horizon and a
 
 ## Phase 6: Polish and cross-cutting
 
-- [ ] T024 [P] Write the final camera values into the Camera row of section 8 of `docs/game-design.md` (tilt 58°, rotation 12°, distance 52 m up to about 71 m in portrait, vertical field of view per aspect (about 36° to 42°), bend radius 50 m) and why the sketch's "curvature 11" became a 50 m radius, as FR-002 asks; use the values the build actually ships
+- [x] T024 [P] Write the final camera values into the Camera row of section 8 of `docs/game-design.md` (tilt 58°, rotation 12°, distance 52 m up to about 71 m in portrait, vertical field of view per aspect (about 36° to 42°), bend radius 50 m) and why the sketch's "curvature 11" became a 50 m radius, as FR-002 asks; use the values the build actually ships
 - [ ] T025 [P] Update `README.md`: what the page shows now and the roadmap (slice 1 from Next to Done), with a title image only if the owner's check approves the look (RULES.md "README")
 - [ ] T026 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, then the quickstart.md checks locally on `pnpm preview` (scenarios 1 to 5 once each); fix what fails
 
