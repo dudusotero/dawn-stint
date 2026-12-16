@@ -45,14 +45,14 @@ export interface RoadMesh {
   dispose(): void;
 }
 
-/** A flat strip from `x0` to `x1` and `z0` to `z1` at height `y`, facing up. */
+/** A flat strip from `x0` to `x1` and `z0` to `z1` at height `y`, facing up; by default one vertex column per metre across. */
 function strip(
   x0: number,
   x1: number,
   z0: number,
   z1: number,
   y: number,
-  columns = 1,
+  columns = Math.max(1, Math.ceil(x1 - x0)),
 ): PlaneGeometry {
   const rows = Math.max(1, Math.ceil((z1 - z0) / ROW_STEP));
   const geometry = new PlaneGeometry(x1 - x0, z1 - z0, columns, rows);
@@ -72,15 +72,14 @@ export function createRoadMesh(uniforms: BendUniforms, layout: RoadLayout = ROAD
   const halfLanes = (layout.laneCount * layout.laneWidth) / 2;
   const outer = halfLanes + layout.shoulderWidth;
 
-  const groundColumns = Math.ceil((2 * GROUND_HALF_WIDTH) / GROUND_COLUMN_STEP);
-  const ground = strip(
-    -GROUND_HALF_WIDTH,
-    GROUND_HALF_WIDTH,
-    GROUND_START_Z,
-    ROAD_END_Z,
-    0,
-    groundColumns,
-  );
+  // The ground leaves a hole under the road, so the two never overlap: a bent strip sags between
+  // its vertices (the drop is quadratic), and a wide ground cell would show through the asphalt.
+  const groundColumns = Math.ceil((GROUND_HALF_WIDTH - outer) / GROUND_COLUMN_STEP);
+  const ground = merged([
+    strip(outer, GROUND_HALF_WIDTH, GROUND_START_Z, ROAD_END_Z, 0, groundColumns),
+    strip(-GROUND_HALF_WIDTH, -outer, GROUND_START_Z, ROAD_END_Z, 0, groundColumns),
+    strip(-outer, outer, GROUND_START_Z, ROAD_START_Z, 0, Math.ceil(2 * outer)),
+  ]);
   const asphalt = strip(-halfLanes, halfLanes, ROAD_START_Z, ROAD_END_Z, SURFACE_Y);
   const shoulders = merged([
     strip(halfLanes, outer, ROAD_START_Z, ROAD_END_Z, SURFACE_Y),
