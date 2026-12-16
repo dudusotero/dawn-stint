@@ -70,6 +70,14 @@ Online play comes last, as an elimination race: every player races on their own 
 
 Third-party models and sounds enter only under a license that allows them in this public repository, checked on the asset's own page on the day of the download and recorded in `CREDITS.md` (constitution II). The owner chose Kenney's CC0 kits as the base of the game's look. Agents do not download asset packs on their own: an issue or the owner names the pack.
 
+## Deploy
+
+The game is served by Cloudflare Workers as static assets (`wrangler.jsonc`, Worker `dawn-stint`), deployed only from GitHub Actions:
+
+- Preview: CI uploads every pull request from a branch of this repo as a preview version at `https://pr-<number>-dawn-stint.<account subdomain>.workers.dev` and links it once in a PR comment, so the owner can play the PR on a phone. The preview never fails CI and is not a gate; Web QA still plays the local production build. Without the two secrets the step says so and uploads nothing.
+- Production: `.github/workflows/deploy.yml` deploys when a GitHub release is published, and releases are published only after the owner approves the version (constitution IV). A failed build deploys nothing.
+- The secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` belong to the owner. Agents never read, set or print them, never run `wrangler deploy`, `wrangler versions upload` or `wrangler login` locally, and never add other deploy triggers.
+
 ## Writing style
 
 - Never hard-wrap prose. Commit messages, PR/issue/review text and Markdown files use one line per paragraph; keep line breaks only for real structure (lists, headings, tables, code). Code follows its formatter (Prettier).

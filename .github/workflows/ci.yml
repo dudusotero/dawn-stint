@@ -11,12 +11,15 @@ concurrency:
 
 permissions:
   contents: read
+  # Only for the preview link comment; pull requests from forks always get a read-only token.
+  pull-requests: write
 
 jobs:
   check:
     # Keep "typecheck" in this name: the factory's CI automation matches failing checks by it.
     name: lint · typecheck · test · build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -44,3 +47,39 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      # Uploads this build as a Cloudflare preview of the PR (never production), to play it on a phone.
+      # It is a step of this job rather than a check of its own because the factory's CI automation
+      # wakes on the first failing check of a commit; it never fails CI (continue-on-error) and runs
+      # only for branches of this repo, since forks get no secrets.
+      - name: Preview
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare secrets are not set: no preview."
+            exit 0
+          fi
+          set -o pipefail
+          pnpm exec wrangler versions upload --preview-alias "pr-$PR" | tee preview.log
+          url=$(grep -oE "https://pr-$PR-[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev" preview.log | head -1)
+          if [ -z "$url" ]; then
+            echo "No preview URL in the wrangler output."
+            exit 1
+          fi
+          echo "Preview: $url" >> "$GITHUB_STEP_SUMMARY"
+          # One comment per PR; the alias URL stays the same and shows the latest push.
+          marker='<!-- cloudflare-preview -->'
+          if ! gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[].body' | grep -qF "$marker"; then
+            gh pr comment "$PR" -R "$REPO" --body "Preview of this PR, updated on every push: $url
+
+          $marker"
+          fi
