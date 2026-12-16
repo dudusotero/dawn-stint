@@ -1,0 +1,11 @@
+// Cloudflare Workers deployment of the game. CI uploads a preview version for each pull request
+// (.github/workflows/ci.yml) and deploys production when a GitHub release is published
+// (.github/workflows/deploy.yml). Never deploy from a laptop.
+{
+  "name": "dawn-stint",
+  "compatibility_date": "2026-12-01",
+  // The Vite build output, served as static assets only: no Worker script.
+  "assets": { "directory": "./dist" },
+  "workers_dev": true,
+  "preview_urls": true,
+}

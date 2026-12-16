@@ -1,0 +1,9 @@
+# pnpm 12 reads its settings from this file.
+
+# esbuild and workerd come with wrangler, used only by CI to upload previews and deploy; their
+# prebuilt platform packages work without install scripts, so those stay off.
+permissions:
+  esbuild:
+    build: false
+  workerd:
+    build: false
