@@ -6,7 +6,7 @@ An original endurance racing game for the browser. You drive an endless winding 
 
 ![Concept preview: a white car overtaking on a three-lane road that winds towards a curved horizon where the sun is setting, with pine trees on both sides](docs/images/concept-sunset.png)
 
-> **Work in progress.** Nothing is playable yet: the page only shows the game's name. The image above is a concept preview made with placeholder shapes to settle the camera and the horizon. An autonomous team of AI agents builds the game from the issues of this repository, one feature at a time; the roadmap below shows the order.
+> **Work in progress.** Nothing is playable yet: the page shows the still base scene at sunrise, seen from the game's tilted camera: the car on the middle lane of a three-lane road with shoulders and low walls, trees and rocks beside it, and the ground curving away to the horizon at the top of the screen, under a sunrise sky with a low sun over a line of mountains. On a browser without 3D graphics (WebGL) the page says so, in English or Portuguese. The image above is a concept preview made with placeholder shapes to settle the camera and the horizon. An autonomous team of AI agents builds the game from the issues of this repository, one feature at a time; the roadmap below shows the order.
 
 ## The game
 
@@ -35,9 +35,12 @@ On touch screens an option swaps the two sides. Portrait and landscape both work
 
 ## Roadmap
 
-**First public version: the complete single-player game**
+**Done**
 
 1. The base: the 3D scene with the camera, the curved ground, the horizon and a car on the road.
+
+**Next: the first public version, the complete single-player game**
+
 2. Driving on the winding road, with the shoulder and the wall.
 3. The living horizon: the sun, the sky and the light through the day.
 4. Traffic, collisions and the count of overtakes.

@@ -59,8 +59,8 @@ All core values are plain serializable data in metres (one scene unit is one met
 
 | Part | Extent | Rule |
 |---|---|---|
-| ground | x from −100 to 100, z from −60 to 120 | wider and longer behind than the road, so its edges never show at the sides or the bottom of the screen; a vertex row every 2 m along z, a column every 4 m across |
-| asphalt | x within ±`laneCount × laneWidth / 2` (±5.25), z from −20 to 120 | a vertex row every 2 m, so the bend is smooth |
+| ground | x from −100 to 100, z from −60 to 120 | wider and longer behind than the road, so its edges never show at the sides or the bottom of the screen; a vertex row every 2 m along z, a column every 4 m across; it has a hole under the road (x within ±7.75 m from z −20 on), so the ground never shows through the road |
+| asphalt | x within ±`laneCount × laneWidth / 2` (±5.25), z from −20 to 120 | a vertex row every 2 m, so the bend is smooth, and a column every metre across (as the shoulders) |
 | shoulders | from ±5.25 to ±7.75 | |
 | edge lines | 0.15 m wide, centred on ±5.25, solid | |
 | lane lines | 0.15 m wide, centred on the lane boundaries (±1.75), 3 m dash, 6 m gap | |

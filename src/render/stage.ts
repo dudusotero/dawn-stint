@@ -231,7 +231,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   }
 
   resize();
-  loadCar(scene, uniforms).then(
+  loadCar(scene, options.car, uniforms).then(
     (loaded) => {
       car = loaded;
       render();

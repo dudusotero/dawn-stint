@@ -1,21 +1,24 @@
 import { Mesh, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS } from '../assets/manifest';
-import { ROAD_LAYOUT, startCarPlace } from '../core/road';
+import type { CarPlace } from '../core/road';
 import { applyBend, type BendUniforms } from './bend';
 
 /**
- * Loads the player's car (`car.player` in the asset manifest), places it on the centre of the
- * middle lane at the core's car place and adds it to `parent`. Every material goes through the
- * ground bend and every mesh casts a shadow. Wheels are not touched in this slice; later slices
+ * Loads the player's car (`car.player` in the asset manifest), places it at `place` (the core's
+ * car place, the centre of the middle lane) and adds it to `parent`. Every material goes through
+ * the ground bend and every mesh casts a shadow. Wheels are not touched in this slice; later slices
  * pick them by full node name (research R6). Resolves with the added object.
  */
-export async function loadCar(parent: Object3D, uniforms: BendUniforms): Promise<Object3D> {
+export async function loadCar(
+  parent: Object3D,
+  place: CarPlace,
+  uniforms: BendUniforms,
+): Promise<Object3D> {
   const source = ASSETS['car.player'];
   if (source.kind !== 'gltf') throw new Error('car.player must be a glTF model');
   const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}${source.url}`);
   const car = gltf.scene;
-  const place = startCarPlace(ROAD_LAYOUT);
   car.scale.setScalar(source.scale);
   car.position.set(place.x, 0, place.z);
   car.traverse((node) => {

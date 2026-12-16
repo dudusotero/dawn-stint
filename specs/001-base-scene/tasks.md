@@ -90,8 +90,8 @@ description: "Task list for the base scene (camera, curved ground, horizon and a
 ## Phase 6: Polish and cross-cutting
 
 - [x] T024 [P] Write the final camera values into the Camera row of section 8 of `docs/game-design.md` (tilt 58°, rotation 12°, distance 52 m up to about 71 m in portrait, vertical field of view per aspect (about 36° to 42°), bend radius 50 m) and why the sketch's "curvature 11" became a 50 m radius, as FR-002 asks; use the values the build actually ships
-- [ ] T025 [P] Update `README.md`: what the page shows now and the roadmap (slice 1 from Next to Done), with a title image only if the owner's check approves the look (RULES.md "README")
-- [ ] T026 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, then the quickstart.md checks locally on `pnpm preview` (scenarios 1 to 5 once each); fix what fails
+- [x] T025 [P] Update `README.md`: what the page shows now and the roadmap (slice 1 from Next to Done), with a title image only if the owner's check approves the look (RULES.md "README")
+- [x] T026 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`, then the quickstart.md checks locally on `pnpm preview` (scenarios 1 to 5 once each); fix what fails
 
 ---
 
