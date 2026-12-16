@@ -10,11 +10,11 @@ Every decision below was taken by the plan worker from the spec, `docs/game-desi
 
 | Viewport | D (m) | V (°) | Horizon share | Horizon distance ahead (m) | Car box (x0, y0, x1, y1) | Barrier shares | Road angle |
 |---|---|---|---|---|---|---|---|
-| 1280 × 720 | 52 | 42.2 | 0.175 | 48 | 0.50, 0.56, 0.54, 0.68 | 0.40 / 0.63 | 14.1° |
-| 390 × 844 | 70.8 | 35.8 | 0.175 | 52 | 0.49, 0.55, 0.63, 0.66 | 0.17 / 0.94 | 14.1° |
-| 844 × 390 | 52 | 42.2 | 0.175 | 48 | 0.50, 0.56, 0.53, 0.68 | 0.42 / 0.61 | 14.1° |
+| 1280 × 720 | 52 | 42.2 | 0.175 | 48.2 | 0.50, 0.56, 0.54, 0.68 | 0.40 / 0.63 | 14.1° |
+| 390 × 844 | 70.8 | 35.8 | 0.175 | 52.1 | 0.49, 0.55, 0.63, 0.66 | 0.17 / 0.94 | 14.1° |
+| 844 × 390 | 52 | 42.2 | 0.175 | 48.2 | 0.50, 0.56, 0.53, 0.68 | 0.42 / 0.61 | 14.1° |
 
-  A sweep of aspects between the two phone extremes (0.46, 0.55, 0.70, 0.85, 1.0, 1.3, 1.6, 1.78, 2.0, 2.16) gives the same horizon share, the car box top at 0.55 to 0.56, both barriers inside (0.17 to 0.94) and the road at 14.1°, leaning toward the top left; from aspect 1 upward the frame is identical (D 52 m, V 42.2°). The car box uses the model's height at scale 1.5, 1.65 m. The camera's heading turns from +Z toward −X (heading x = −sin 12°), so the road leans toward the top left as in the concept images. Portrait is the tightest case: the right barrier sits at 0.94 of the width.
+  A sweep of aspects between the two phone extremes (0.46, 0.55, 0.70, 0.85, 1.0, 1.3, 1.6, 1.78, 2.0, 2.16) gives the same horizon share, a horizon distance of 48.2 to 52.1 m along the heading, the car box top at 0.55 to 0.56, both barriers inside (0.17 to 0.94) and the road at 14.1°, leaning toward the top left; from aspect 1 upward the frame is identical (D 52 m, V 42.2°). The car box uses the model's height at scale 1.5, 1.65 m. The camera's heading turns from +Z toward −X (heading x = −sin 12°), so the road leans toward the top left as in the concept images. Portrait is the tightest case: the right barrier sits at 0.94 of the width.
 
   Every SC-001 and SC-002 check is met with tilt and rotation unchanged, so no owner decision is needed. The implementer may tune D, R and the aim offset by eye inside these checks (the framing unit test guards them) and writes the final values into section 8 of `docs/game-design.md` (FR-002).
 - **Alternatives considered**: changing tilt or rotation per aspect (rejected: orientation is fixed by design FR-051 and would be an owner decision); `setViewOffset` to push the car down (works, but an aim point is easier to reason about and to report); a fixed field of view with a per-aspect bend radius (rejected: the bend is the world's shape and should not change with the screen).
@@ -24,7 +24,7 @@ Every decision below was taken by the plan worker from the spec, `docs/game-desi
 - **Decision**: a vertex-shader bend applied to every material of the 3D scene through one shared `onBeforeCompile` patch (`src/render/bend.ts`). After the model matrix, each vertex drops by `f² / (2R)`, where `f` is the vertex's horizontal distance from the car **measured along the camera's heading** (not radially). Points at the same `f` project to the same screen row because the camera has no roll, so the horizon is a straight, level line across the whole width (spec Assumptions), and road and scenery beyond the tangent point are hidden behind the ground's own curve.
 - The same formula lives in TypeScript (`bendDrop(f, R)` in `src/render/framing.ts`), used by the debug snapshot and the framing math, so the reported numbers match the picture.
 - The horizon's tangent point has a closed form: with the camera `h` metres above the car's ground and `b` metres behind it along the heading, `f* = −b + √(b² + 2Rh)`; the horizon share is the projection of the ground at `f*`.
-- **Consequences**: bent meshes set `frustumCulled = false` (their unbent bounds lie above the screen and would be culled); the scene has a few dozen meshes, so this costs nothing noticeable. Shadows: only the car casts, onto the road near it, where the drop is a few centimetres, so the shadow map is rendered unbent without visible error.
+- **Consequences**: bent meshes set `frustumCulled = false` (their unbent bounds lie above the screen and would be culled); the scene has a few dozen meshes, so this costs nothing noticeable. Shadows: only the car casts, onto the road near it, where the bend drops the ground by up to 0.4 m, so the shadow map is rendered unbent and the small offset this gives the shadow is accepted.
 - **Alternatives considered**: a true sphere (rejected: the horizon becomes an arc that leaves the band in landscape, spec Assumptions); baking the bend into the geometry on the CPU (works for a still scene but must be redone in slice 2 when things move, and doubles geometry memory); a fog wall (does not curve anything and constitution VIII reserves hiding the horizon for weather fog).
 
 ## R3. Sky, sun and mountains

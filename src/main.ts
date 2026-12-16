@@ -1,7 +1,10 @@
 import './style.css';
-import { installDebugApi } from './debug/api';
+import { ROAD_LAYOUT, startCarPlace } from './core/road';
+import { placeScenery } from './core/scenery';
+import { installDebugApi, type DebugSnapshot } from './debug/api';
 import { readUrlFlags } from './debug/flags';
-import { createStage } from './render/stage';
+import { hasWebGL2 } from './render/probe';
+import { createStage, type Stage } from './render/stage';
 import { TEXT, pickLanguage } from './ui/text';
 
 const flags = readUrlFlags(window.location.search);
@@ -9,19 +12,44 @@ const flags = readUrlFlags(window.location.search);
 const seed = flags.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
 const language = pickLanguage(navigator.languages);
 const text = TEXT[language];
-
 document.documentElement.lang = language;
-document.querySelector('#title-name')!.textContent = text.gameName;
-document.querySelector('#title-note')!.textContent = text.titleNote;
 
-try {
-  const stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!);
+const car = startCarPlace(ROAD_LAYOUT);
+const scenery = placeScenery(seed, ROAD_LAYOUT);
+
+let stage: Stage | undefined;
+if (hasWebGL2()) {
+  try {
+    stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!, { car, scenery });
+  } catch (error) {
+    console.warn('3D is not available in this browser.', error);
+  }
+}
+
+if (stage) {
+  // Also fires on orientation changes and when a phone's browser bar changes height.
   window.addEventListener('resize', stage.resize);
-} catch (error) {
-  // A browser without WebGL still shows the title over the page background.
-  console.warn('3D is not available in this browser.', error);
+} else {
+  const message = document.querySelector<HTMLParagraphElement>('#message')!;
+  message.textContent = text.noWebGL;
+  message.hidden = false;
 }
 
 if (flags.debug) {
-  installDebugApi(() => ({ scene: 'title', seed, language, ready: false }));
+  installDebugApi((): DebugSnapshot => {
+    if (!stage) return { scene: 'no-webgl', seed, language, ready: false };
+    // Fresh objects on every call: the debug API freezes what it is given.
+    const { viewport, renderer } = stage.info();
+    return {
+      scene: 'race',
+      seed,
+      language,
+      ready: stage.isReady(),
+      core: { road: { ...ROAD_LAYOUT }, car: { ...car }, sceneryCount: scenery.length },
+      camera: stage.camera(),
+      viewport,
+      renderer,
+      view: stage.view(),
+    };
+  });
 }

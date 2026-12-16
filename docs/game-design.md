@@ -367,7 +367,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Shoulder | speed drops down to 35% |
 | Snow | one stretch of 15 to 25 s per day, during full daylight |
 | Fog | one stretch of 15 to 25 s per day, during the night |
-| Camera | tilt 58° (90° would be straight down), rotation 12°, distance 52, curvature 11 (the numbers of the camera sketch the owner approved; the first feature turns them into real units) |
+| Camera | Tilt 58° (90° would be straight down) and rotation 12° about the vertical axis, the same at every screen size, as in the camera sketch the owner approved. Distance 52 m from the camera to its aim point, a spot on the road 6 m ahead of the car, from square to wide landscape screens; in portrait it grows to about 71 m (52 m × (height / width)^0.4) so that the road's full width fits. Vertical field of view about 36° to 42° (35.8° at 390 × 844, 42.2° at square and wider), solved per aspect so that the horizon line sits at 17.5% of the screen height from the top. The ground bends with a radius of 50 m along the camera's heading, which puts the horizon 48 to 52 m ahead of the car. The sketch's "distance 52" and "curvature 11" had no units: the distance became metres unchanged, while the curvature had no unit to keep, so the build states the bend as a radius and chose 50 m because, with the sketch's tilt and rotation, it puts the horizon in the 15% to 20% band at every aspect between a portrait and a landscape phone while keeping the car, the road's full width and the sun on screen (first feature, `specs/001-base-scene`). |
 | Horizon | 15% to 20% of the screen height |
 | Trophy | 5 completed days |
 | Online room | 2 to 8 players; 3 s countdown |

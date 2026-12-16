@@ -76,8 +76,8 @@ export interface ViewSnapshot {
  * `specs/001-base-scene/contracts/debug-snapshot.md`).
  */
 export interface DebugSnapshot {
-  /** The screen on top. `title` is the placeholder, removed once the race scene is wired. */
-  readonly scene: 'title' | 'race' | 'no-webgl';
+  /** The screen on top: the race scene, or the message of a browser without 3D graphics. */
+  readonly scene: 'race' | 'no-webgl';
   /** Seed of the game rules (`?seed=<n>`, or picked at load). */
   readonly seed: number;
   /** Language the texts are shown in. */
