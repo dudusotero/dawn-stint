@@ -23,5 +23,5 @@ try {
 }
 
 if (flags.debug) {
-  installDebugApi(() => ({ scene: 'title', seed, language }));
+  installDebugApi(() => ({ scene: 'title', seed, language, ready: false }));
 }
