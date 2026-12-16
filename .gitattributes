@@ -1,2 +1,4 @@
 # LF everywhere, also in Windows working trees, so Prettier and the CI see the same files.
 * text=auto eol=lf
+# Models are binary: never converted or diffed as text.
+*.glb binary
