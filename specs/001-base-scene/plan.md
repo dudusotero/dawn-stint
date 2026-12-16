@@ -52,7 +52,7 @@ Post-design re-check (after research, data model and contract): PASS, no violati
 - Constants: `TILT_DEG = 58`, `ROTATION_DEG = 12`, `BEND_RADIUS = 50` (m), `AIM_AHEAD = 6` (m), `BASE_DISTANCE = 52` (m), `HORIZON_SHARE = 0.175`.
 - `frameFor(aspect)`: heading = road direction (+Z) turned by 12° about the vertical; view direction = heading pitched down 58°; aim point = car + 6 m along the road; `distance = 52 × max(1, 1/aspect)^0.4`; camera position = aim − distance × view direction; vertical FOV solved in closed form from the horizon tangent point `f* = −b + √(b² + 2Rh)` so the horizon lands at 0.175. Returns plain numbers; `stage.ts` copies them into the `PerspectiveCamera` (position, `lookAt`, `fov`, `aspect`). Near/far planes 1 m / 400 m.
 - The numeric model in research R1 shows every SC-001 and SC-002 check met at the three sizes with this rule. The spec review's note 3 is respected: orientation never changes; if tuning ever showed a check unreachable, the worker stops and reports instead of changing tilt or rotation.
-- The build's last slice writes the final values into the Camera row of section 8 of `docs/game-design.md`: tilt 58°, rotation 12°, distance 52 m (up to about 70 m in portrait), vertical FOV per aspect (about 36° to 45°), bend radius 50 m, and why the sketch's "curvature 11" became a 50 m radius (FR-002).
+- The build's last slice writes the final values into the Camera row of section 8 of `docs/game-design.md`: tilt 58°, rotation 12°, distance 52 m (up to about 71 m in portrait), vertical FOV per aspect (about 36° to 42°), bend radius 50 m, and why the sketch's "curvature 11" became a 50 m radius (FR-002).
 
 ### Curved ground (`src/render/bend.ts`)
 

@@ -5,14 +5,16 @@ Every decision below was taken by the plan worker from the spec, `docs/game-desi
 ## R1. Units of the camera values
 
 - **Decision**: one scene unit is one metre (as the core). Tilt 58° and rotation 12° are kept exactly, at every viewport size (spec review note 3; design FR-051). The sketch's "distance 52" becomes the straight-line distance in metres from the camera to its aim point; the sketch's "curvature 11" has no direct unit, so the build states the bend as a radius: **R = 50 m**. The camera aims at a point on the road centre line **6 m ahead of the car**, which puts the car below the middle of the screen without changing the orientation.
-- **Per-aspect framing** (only distance and vertical field of view adapt, as FR-002 allows): distance `D = 52 m × max(1, 1/aspect)^0.4` (52 m from square to wide landscape, about 70 m in 390 × 844 portrait so that the road's full width fits), and the vertical field of view is solved in closed form so the horizon line sits at a share of **0.175** from the top (middle of the 0.15 to 0.20 band).
+- **Per-aspect framing** (only distance and vertical field of view adapt, as FR-002 allows): distance `D = 52 m × max(1, 1/aspect)^0.4` (52 m from square to wide landscape, about 71 m in 390 × 844 portrait so that the road's full width fits), and the vertical field of view is solved in closed form so the horizon line sits at a share of **0.175** from the top (middle of the 0.15 to 0.20 band).
 - **Model results** (R = 50 m, aim 6 m ahead):
 
 | Viewport | D (m) | V (°) | Horizon share | Horizon distance ahead (m) | Car box (x0, y0, x1, y1) | Barrier shares | Road angle |
 |---|---|---|---|---|---|---|---|
 | 1280 × 720 | 52 | 42.2 | 0.175 | 48 | 0.46, 0.56, 0.50, 0.68 | 0.37 / 0.60 | 14.1° |
-| 390 × 844 | 70 | 36.0 | 0.175 | 52 | 0.37, 0.55, 0.51, 0.66 | 0.05 / 0.83 | 14.1° |
-| 844 × 390 | 52 | 45.3 | 0.175 | 46 | 0.46, 0.57, 0.50, 0.70 | 0.38 / 0.59 | 14.1° |
+| 390 × 844 | 70.8 | 35.8 | 0.175 | 52 | 0.37, 0.55, 0.51, 0.66 | 0.06 / 0.83 | 14.1° |
+| 844 × 390 | 52 | 42.2 | 0.175 | 48 | 0.47, 0.56, 0.50, 0.68 | 0.39 / 0.58 | 14.1° |
+
+  A sweep of aspects between the two phone extremes (0.46, 0.55, 0.70, 0.85, 1.0, 1.3, 1.6, 1.78, 2.0, 2.16) gives the same horizon share, the car box top at 0.55 to 0.56, both barriers inside (0.06 to 0.83) and the road at 14.1°; from aspect 1 upward the frame is identical (D 52 m, V 42.2°). The car box used a conservative height of 1.65 m. Portrait is the tightest case: the left barrier sits at 0.06 of the width.
 
   Every SC-001 and SC-002 check is met with tilt and rotation unchanged, so no owner decision is needed. The implementer may tune D, R and the aim offset by eye inside these checks (the framing unit test guards them) and writes the final values into section 8 of `docs/game-design.md` (FR-002).
 - **Alternatives considered**: changing tilt or rotation per aspect (rejected: orientation is fixed by design FR-051 and would be an owner decision); `setViewOffset` to push the car down (works, but an aim point is easier to reason about and to report); a fixed field of view with a per-aspect bend radius (rejected: the bend is the world's shape and should not change with the screen).
