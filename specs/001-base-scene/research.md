@@ -10,11 +10,11 @@ Every decision below was taken by the plan worker from the spec, `docs/game-desi
 
 | Viewport | D (m) | V (°) | Horizon share | Horizon distance ahead (m) | Car box (x0, y0, x1, y1) | Barrier shares | Road angle |
 |---|---|---|---|---|---|---|---|
-| 1280 × 720 | 52 | 42.2 | 0.175 | 48 | 0.46, 0.56, 0.50, 0.68 | 0.37 / 0.60 | 14.1° |
-| 390 × 844 | 70.8 | 35.8 | 0.175 | 52 | 0.37, 0.55, 0.51, 0.66 | 0.06 / 0.83 | 14.1° |
-| 844 × 390 | 52 | 42.2 | 0.175 | 48 | 0.47, 0.56, 0.50, 0.68 | 0.39 / 0.58 | 14.1° |
+| 1280 × 720 | 52 | 42.2 | 0.175 | 48 | 0.50, 0.56, 0.54, 0.68 | 0.40 / 0.63 | 14.1° |
+| 390 × 844 | 70.8 | 35.8 | 0.175 | 52 | 0.49, 0.55, 0.63, 0.66 | 0.17 / 0.94 | 14.1° |
+| 844 × 390 | 52 | 42.2 | 0.175 | 48 | 0.50, 0.56, 0.53, 0.68 | 0.42 / 0.61 | 14.1° |
 
-  A sweep of aspects between the two phone extremes (0.46, 0.55, 0.70, 0.85, 1.0, 1.3, 1.6, 1.78, 2.0, 2.16) gives the same horizon share, the car box top at 0.55 to 0.56, both barriers inside (0.06 to 0.83) and the road at 14.1°; from aspect 1 upward the frame is identical (D 52 m, V 42.2°). The car box used a conservative height of 1.65 m. Portrait is the tightest case: the left barrier sits at 0.06 of the width.
+  A sweep of aspects between the two phone extremes (0.46, 0.55, 0.70, 0.85, 1.0, 1.3, 1.6, 1.78, 2.0, 2.16) gives the same horizon share, the car box top at 0.55 to 0.56, both barriers inside (0.17 to 0.94) and the road at 14.1°, leaning toward the top left; from aspect 1 upward the frame is identical (D 52 m, V 42.2°). The car box uses the model's height at scale 1.5, 1.65 m. The camera's heading turns from +Z toward −X (heading x = −sin 12°), so the road leans toward the top left as in the concept images. Portrait is the tightest case: the right barrier sits at 0.94 of the width.
 
   Every SC-001 and SC-002 check is met with tilt and rotation unchanged, so no owner decision is needed. The implementer may tune D, R and the aim offset by eye inside these checks (the framing unit test guards them) and writes the final values into section 8 of `docs/game-design.md` (FR-002).
 - **Alternatives considered**: changing tilt or rotation per aspect (rejected: orientation is fixed by design FR-051 and would be an owner decision); `setViewOffset` to push the car down (works, but an aim point is easier to reason about and to report); a fixed field of view with a per-aspect bend radius (rejected: the bend is the world's shape and should not change with the screen).
@@ -46,7 +46,7 @@ Every decision below was taken by the plan worker from the spec, `docs/game-desi
 
 ## R6. Loading the car
 
-- **Decision**: `GLTFLoader` from `three/addons/loaders/GLTFLoader.js` (part of `three`, no new dependency) loads the manifest's URL for `car.player`. The URL is built from `import.meta.env.BASE_URL` (Vite `base: './'`), so it works at a root and a sub-path. The model is scaled ×1.5 (1.95 m wide, 3.83 m long, 1.43 m tall), stands on y = 0 and faces +Z, which is the road's direction. Wheels are not touched in this slice; when later slices turn them they pick nodes by full name (`wheel-front-left`, …), because `suv` has an extra `wheel-back` and `sedan-sports` a `spoiler` (spec review note 5). Note for later features: `delivery` and `delivery-flat` fit the truck role better than `truck` (a pickup).
+- **Decision**: `GLTFLoader` from `three/addons/loaders/GLTFLoader.js` (part of `three`, no new dependency) loads the manifest's URL for `car.player`. The URL is built from `import.meta.env.BASE_URL` (Vite `base: './'`), so it works at a root and a sub-path. The model is scaled ×1.5 (1.95 m wide, 3.83 m long, 1.65 m tall), stands on y = 0 and faces +Z, which is the road's direction. Wheels are not touched in this slice; when later slices turn them they pick nodes by full name (`wheel-front-left`, …), because `suv` has an extra `wheel-back` and `sedan-sports` a `spoiler` (spec review note 5). Note for later features: `delivery` and `delivery-flat` fit the truck role better than `truck` (a pickup).
 - Every material of the loaded model gets the bend patch and `castShadow`. The scene is drawn before the car arrives and `ready` turns true after the first render with the car.
 
 ## R7. Scenery from the seed

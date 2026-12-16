@@ -84,7 +84,9 @@ export function frameFor(aspect: number): Frame {
   const distance = distanceFor(aspect);
   const tilt = TILT_DEG * DEG;
   const rotation = ROTATION_DEG * DEG;
-  const heading = { x: Math.sin(rotation), z: Math.cos(rotation) };
+  // Turned from +Z toward −X: seen from the camera the road then leans toward the top left, as in
+  // the concept images. `createBendUniforms` in `bend.ts` uses the same heading.
+  const heading = { x: -Math.sin(rotation), z: Math.cos(rotation) };
   const cosTilt = Math.cos(tilt);
   const sinTilt = Math.sin(tilt);
 

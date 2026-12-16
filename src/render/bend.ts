@@ -23,13 +23,16 @@ export interface BendUniforms {
   readonly uBendHeading: IUniform<Vector2>;
 }
 
-/** One shared set of uniforms; every bent material reads the same objects. */
+/**
+ * One shared set of uniforms; every bent material reads the same objects. The heading turns from
+ * +Z toward −X, mirroring `frameFor` in `framing.ts`, so the road leans toward the top left.
+ */
 export function createBendUniforms(): BendUniforms {
   const rotation = (ROTATION_DEG * Math.PI) / 180;
   return {
     uBendRadius: { value: BEND_RADIUS },
     uBendOrigin: { value: new Vector2(0, 0) },
-    uBendHeading: { value: new Vector2(Math.sin(rotation), Math.cos(rotation)) },
+    uBendHeading: { value: new Vector2(-Math.sin(rotation), Math.cos(rotation)) },
   };
 }
 
@@ -57,11 +60,18 @@ mvPosition = viewMatrix * bendWorld;
 gl_Position = projectionMatrix * mvPosition;
 `;
 
+/** Materials already patched; a material shared by several meshes is bent once. */
+const bent = new WeakSet<Material>();
+
 /**
  * Makes `material` draw on the curved ground. Meshes using it must set `frustumCulled = false`:
- * their unbent bounds can lie outside the view while the bent vertices are inside it.
+ * their unbent bounds can lie outside the view while the bent vertices are inside it. Calling it
+ * again on the same material does nothing (a model's meshes may share one material).
  */
 export function applyBend(material: Material, uniforms: BendUniforms): void {
+  if (bent.has(material)) return;
+  bent.add(material);
+  const key = `${material.customProgramCacheKey()}|dawn-bend`;
   const previous = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
     previous(shader, renderer);
@@ -70,6 +80,6 @@ export function applyBend(material: Material, uniforms: BendUniforms): void {
       .replace('#include <common>', `#include <common>\n${DECLARATIONS}`)
       .replace('#include <project_vertex>', PROJECT_VERTEX);
   };
-  material.customProgramCacheKey = () => 'dawn-bend';
+  material.customProgramCacheKey = () => key;
   material.needsUpdate = true;
 }

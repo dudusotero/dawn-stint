@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { frameFor, projectShare, type Frame } from '../../src/render/framing';
 
-// The car's box as the render scales it (1.95 × 3.83 × 1.43 m) and the barriers' inner faces
+// The car's box as the render scales it (1.95 × 3.83 × 1.65 m: the GLB at scale 1.5) and the barriers' inner faces
 // (ROAD_LAYOUT.barrierOffset, data-model.md), with the car standing at the origin.
-const CAR = { width: 1.95, length: 3.83, height: 1.43 };
+const CAR = { width: 1.95, length: 3.83, height: 1.65 };
 const BARRIER_OFFSET = 8;
 const FARTHEST_SCENERY = 90;
 const ROAD_END = 120;
@@ -66,12 +66,14 @@ describe.each(SIZES)('frameFor at %s', (_name, aspect) => {
     }
   });
 
-  it('draws the road at an angle from the vertical', () => {
+  it('draws the road leaning toward the top left at an angle from the vertical', () => {
     const behind = projectShare({ x: 0, y: 0, z: -1 }, frame, aspect);
     const ahead = projectShare({ x: 0, y: 0, z: 1 }, frame, aspect);
     // Shares to CSS pixels: x is scaled by the aspect so both axes use the height as the unit.
     const dx = (ahead.x - behind.x) * aspect;
     const dy = ahead.y - behind.y;
+    expect(dx).toBeLessThan(0);
+    expect(dy).toBeLessThan(0);
     const angle = (Math.atan(Math.abs(dx) / Math.abs(dy)) * 180) / Math.PI;
     expect(angle).toBeGreaterThanOrEqual(5);
     expect(angle).toBeLessThanOrEqual(45);
