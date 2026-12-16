@@ -26,4 +26,11 @@ describe('TEXT', () => {
       }
     }
   });
+
+  it('has the no-WebGL message in every language', () => {
+    for (const language of LANGUAGES) {
+      expect(TEXT[language].noWebGL.trim()).not.toBe('');
+    }
+    expect(TEXT.pt.noWebGL).not.toBe(TEXT.en.noWebGL);
+  });
 });

@@ -41,7 +41,7 @@ Replace the placeholder title with a still 3D scene: a straight three-lane road 
 | V. Proof of Done | Tasks include unit tests and the Web QA scenarios of quickstart.md; slices touching the picture carry the `ui` label | PASS |
 | VI. Proportionate rigor | Unit tests for the core logic and the framing math, one Web QA check per acceptance scenario; "Later" items not built | PASS |
 | VII. Desktop and touch | Same picture at 1280 × 720, 390 × 844 and 844 × 390 and on resize; pixel-ratio cap, single shadow caster, on-demand rendering; no controls yet | PASS |
-| VIII. Living horizon | Horizon at 0.175 of the height at every aspect, level, nothing over it; fixed camera orientation (tilt 58°, rotation 12°); ground bends away from the player | PASS |
+| VIII. Living horizon | Horizon at 0.175 of the height at every aspect, level; the road and the ground go down behind it, while the tops of trees, rocks and barriers near the horizon distance may show above it, as in the concept images; fixed camera orientation (tilt 58°, rotation 12°); ground bends away from the player | PASS |
 
 Post-design re-check (after research, data model and contract): PASS, no violation, Complexity Tracking empty.
 
