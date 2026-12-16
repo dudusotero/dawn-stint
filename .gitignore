@@ -1,0 +1,30 @@
+# dependencies
+node_modules/
+
+# build and test output
+dist/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+.vite/
+.wrangler/
+*.tsbuildinfo
+
+# logs
+*.log
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# Python bytecode (Spec Kit helper scripts)
+__pycache__/
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# OS
+.DS_Store
+Thumbs.db

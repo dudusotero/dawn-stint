@@ -1,0 +1,42 @@
+name: Audit
+
+# Checks every package in pnpm-lock.yaml against the security advisories of the npm registry, every
+# Monday and after each push to main that changes the lockfile. It is our own check next to Dependabot
+# alerts: GitHub's documentation says its dependency graph does not read the two-document lockfile
+# that pnpm 12 writes when the pnpm version is pinned, although for this repository the graph listed
+# every locked package in December 2026. It fails on a high or critical advisory (a registry outage
+# fails it too: re-run it then), and GitHub notifies the owner of the failed run. It never runs on pull
+# requests, so it is not a merge gate and never holds up the factory.
+
+on:
+  schedule:
+    # Mondays at 11:23 UTC.
+    - cron: '23 11 * * 1'
+  push:
+    branches: [main]
+    paths: [pnpm-lock.yaml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: pnpm audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Installs the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+
+      # Reads only pnpm-lock.yaml: nothing is installed and no package code runs.
+      - name: Audit
+        run: pnpm audit --audit-level high

@@ -1,0 +1,43 @@
+{
+  "name": "dawn-stint",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An original endurance racing game for the browser: overtake the traffic on an endless winding road while the day passes on a living horizon.",
+  "license": "MIT",
+  "author": "Eduardo Sotero (https://github.com/dudusotero)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dudusotero/dawn-stint.git"
+  },
+  "bugs": "https://github.com/dudusotero/dawn-stint/issues",
+  "type": "module",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.65.2",
+    "@types/three": "^0.187.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,7 @@
+# Prettier formats code and config. Markdown, the factory's workflows and Spec Kit files keep their own format.
+pnpm-lock.yaml
+*.md
+.github/
+.specify/
+.claude/
+specs/

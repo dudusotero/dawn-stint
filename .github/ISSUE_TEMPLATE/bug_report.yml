@@ -1,0 +1,37 @@
+name: Bug report
+description: Something in the game does not work as it should.
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting! Security problems go through private reporting (Security tab), not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: For example an Android phone with Chrome, or a Windows laptop with Firefox
+    validations:
+      required: true
+  - type: dropdown
+    id: controls
+    attributes:
+      label: Controls
+      options:
+        - Keyboard
+        - Touch
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, a short video, or the seed if you played with ?seed= in the address.
+    validations:
+      required: false

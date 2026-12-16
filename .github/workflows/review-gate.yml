@@ -1,0 +1,63 @@
+name: Review gate
+
+# Publishes a single commit status, `review-gate`, on the PR head commit:
+#   pending  - no Code Reviewer verdict for this head commit yet
+#   failure  - latest verdict for this head commit is BLOCK
+#   success  - latest verdict for this head commit is PASS
+# Both triggering events update the same status context, so the latest verdict
+# always wins (constitution, principle V). Only reviews by the repository owner's
+# account count (the factory's agents act through it), so a review from anyone
+# else, which a public repository allows, cannot open the gate. A ruleset on
+# main can require this status.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions:
+  pull-requests: read
+  statuses: write
+
+concurrency:
+  group: review-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: update review-gate status
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish review-gate status for head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          pattern='Verdict: (PASS|BLOCK) \(([0-9a-f]{7,40})\)'
+          verdict=$(gh api "repos/$REPO/pulls/$PR/reviews" --paginate \
+            --jq '.[] | select(.author_association == "OWNER") | .body' | grep -oE "$pattern" | tail -1 || true)
+          echo "Head commit: $HEAD_SHA"
+          echo "Latest verdict: ${verdict:-none}"
+
+          state=pending
+          description="Waiting for the Code Reviewer verdict"
+          if [ -n "$verdict" ]; then
+            sha=$(echo "$verdict" | sed -E 's/.*\(([0-9a-f]+)\)/\1/')
+            case "$HEAD_SHA" in
+              "$sha"*)
+                if echo "$verdict" | grep -q 'Verdict: PASS'; then
+                  state=success; description="Code Reviewer PASS for this commit"
+                else
+                  state=failure; description="Code Reviewer BLOCK for this commit"
+                fi ;;
+              *) description="Latest verdict is for an older commit; waiting for re-review" ;;
+            esac
+          fi
+
+          echo "review-gate: $state ($description)"
+          gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" \
+            -f state="$state" -f context="review-gate" -f description="$description" \
+            -f target_url="https://github.com/$REPO/pull/$PR" > /dev/null

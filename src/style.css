@@ -1,0 +1,51 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  /* Keep in sync with SKY_COLOR in src/render/stage.ts. */
+  background: #1d2550;
+}
+
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  font-family: system-ui, sans-serif;
+  color: #f2f3f5;
+}
+
+/* Fills the visible viewport on desktop and phones; no browser gestures over the game. */
+#stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#title {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+#title-name {
+  margin: 0;
+  font-size: clamp(2.25rem, 9vw, 5rem);
+  letter-spacing: 0.04em;
+}
+
+#title-note {
+  margin: 0;
+  font-size: clamp(1rem, 3.2vw, 1.375rem);
+  opacity: 0.85;
+}

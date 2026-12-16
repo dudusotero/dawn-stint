@@ -1,0 +1,69 @@
+name: QA gate
+
+# Publishes a single commit status, `qa-gate`, on the PR head commit:
+#   success  - no `ui` label (no Web QA needed), or Web QA passed on this head commit
+#              (verdict `Web QA: PASS (<sha>)`)
+#   pending  - Web QA has no verdict for this head commit yet
+#   failure  - the Web QA verdict for this head commit is FAIL
+#   error    - the PR comments could not be read (the job fails too; re-run it)
+# A comment is a verdict only if its last non-empty line is exactly
+# `Web QA: PASS|FAIL (<sha>)` with the full head SHA, so quoting the line elsewhere does not count.
+# Only comments by the repository owner's account count (the factory's agents act through it),
+# so a comment from anyone else, which a public repository allows, cannot open the gate.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
+
+permissions:
+  pull-requests: read
+  issues: read
+  statuses: write
+
+concurrency:
+  group: qa-gate-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    name: update qa-gate status
+    if: github.event_name == 'pull_request' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish qa-gate status for head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+        run: |
+          pr_json=$(gh api "repos/$REPO/pulls/$PR")
+          HEAD_SHA=$(echo "$pr_json" | jq -r '.head.sha')
+          needs_web=$(echo "$pr_json" | jq -r '[.labels[].name] | any(. == "ui")')
+
+          publish() {
+            echo "qa-gate: $1 ($2)"
+            gh api -X POST "repos/$REPO/statuses/$HEAD_SHA" \
+              -f state="$1" -f context="qa-gate" -f description="$2" \
+              -f target_url="https://github.com/$REPO/pull/$PR" > /dev/null
+          }
+
+          if [ "$needs_web" != "true" ]; then
+            publish success "No ui label: Web QA not required"
+            exit 0
+          fi
+
+          if ! last_lines=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq '.[] | select(.author_association == "OWNER") | (.body // "") | sub("[[:space:]]+$"; "") | split("\n") | last // ""'); then
+            publish error "Could not read PR comments; re-run the QA gate"
+            exit 1
+          fi
+
+          verdict=$(echo "$last_lines" | grep -xE "Web QA: (PASS|FAIL) \([0-9a-f]{40}\)" | tail -1 || true)
+          echo "Latest Web QA verdict: ${verdict:-none}"
+          case "$verdict" in
+            "Web QA: PASS ($HEAD_SHA)") publish success "Web QA PASS for this commit" ;;
+            "Web QA: FAIL ($HEAD_SHA)") publish failure "Web QA FAIL for this commit" ;;
+            *) publish pending "Waiting for Web QA on this commit" ;;
+          esac

@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { LANGUAGES, TEXT, pickLanguage } from '../../src/ui/text';
+
+describe('pickLanguage', () => {
+  it('picks Portuguese when the first browser language is Portuguese', () => {
+    expect(pickLanguage(['pt-BR', 'en-US'])).toBe('pt');
+    expect(pickLanguage(['pt'])).toBe('pt');
+    expect(pickLanguage(['PT-pt'])).toBe('pt');
+  });
+
+  it('picks English for every other first language', () => {
+    expect(pickLanguage(['en-US', 'pt-BR'])).toBe('en');
+    expect(pickLanguage(['es-AR'])).toBe('en');
+    expect(pickLanguage(['ptx'])).toBe('en');
+    expect(pickLanguage([])).toBe('en');
+  });
+});
+
+describe('TEXT', () => {
+  it('has every string in every language', () => {
+    const keys = Object.keys(TEXT.en).sort();
+    for (const language of LANGUAGES) {
+      expect(Object.keys(TEXT[language]).sort()).toEqual(keys);
+      for (const value of Object.values(TEXT[language])) {
+        expect(value.trim()).not.toBe('');
+      }
+    }
+  });
+});

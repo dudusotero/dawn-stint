@@ -1,0 +1,83 @@
+# Dawn Stint
+
+[![CI](https://github.com/dudusotero/dawn-stint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dudusotero/dawn-stint/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+An original endurance racing game for the browser. You drive an endless winding road, overtake the traffic and must meet a quota of overtakes every race day to keep going, while the day passes on a living horizon: the sun rises, crosses the sky, sets behind the mountains, the stars come out, and the next sunrise decides whether your race goes on.
+
+![Concept preview: a white car overtaking on a three-lane road that winds towards a curved horizon where the sun is setting, with pine trees on both sides](docs/images/concept-sunset.png)
+
+> **Work in progress.** Nothing is playable yet: the page only shows the game's name. The image above is a concept preview made with placeholder shapes to settle the camera and the horizon. An autonomous team of AI agents builds the game from the issues of this repository, one feature at a time; the roadmap below shows the order.
+
+## The game
+
+- **Endurance, counted in days.** A race day lasts about three minutes and has a quota of overtakes. Meet it before the sun rises again and the next day begins with a bigger one; miss it and the race ends. Your result is the number of days you lasted and, to break ties, the distance.
+- **Pure driving.** The car accelerates by itself; you steer and brake. A collision never ends the race, it only costs speed, and a vehicle that passes you takes one overtake back. No items, boosts, fuel or damage.
+- **A road that never repeats.** Three lanes that wind in gentle curves drawn at random. Miss a curve and you are on the shoulder, losing speed, scraping the low wall.
+- **The living horizon.** Every race starts at sunrise. The view is from above with a tilted camera, and the ground curves away like a small planet, so the horizon stays at the top of the screen and traffic and scenery rise from behind it. The light of the whole scene follows the sun.
+- **Night, snow and fog.** At night you see only what your headlights reach and the tail lights ahead. Every day brings a stretch of snow in daylight, where the car slides, and a stretch of fog at night, where the horizon disappears.
+- **Online, later.** Rooms of two to eight players, private by link or open on a list. Everyone races the same road on their own, sees the others as ghosts, and whoever misses the day's quota is out. The last one racing wins.
+- **Free and private.** No accounts, ads, purchases or tracking. English and Portuguese.
+
+The full design is in [docs/game-design.md](docs/game-design.md).
+
+| Daylight | Night |
+|---|---|
+| ![Concept preview in daylight: the road winds towards a blue horizon under a high sun](docs/images/concept-day.png) | ![Concept preview at night: only the headlights' beam lights the road, under stars and a moon](docs/images/concept-night.png) |
+
+## Controls
+
+| | Steer | Brake |
+|---|---|---|
+| Keyboard | Left and right arrows, or A and D | Down arrow, or S |
+| Touch | A joystick that appears under your thumb on the right half of the screen | A button under your left thumb |
+
+On touch screens an option swaps the two sides. Portrait and landscape both work.
+
+## Roadmap
+
+**First public version: the complete single-player game**
+
+1. The base: the 3D scene with the camera, the curved ground, the horizon and a car on the road.
+2. Driving on the winding road, with the shoulder and the wall.
+3. The living horizon: the sun, the sky and the light through the day.
+4. Traffic, collisions and the count of overtakes.
+5. The day's quota, the end of a race, the result, the best result and the language selector.
+6. Touch controls, in portrait and landscape.
+7. The night, with headlights and tail lights.
+8. Snow and fog.
+
+**Polish and sound**
+
+9. Varied scenery and finished models.
+10. Harder days and the trophy.
+11. Sounds and the ambience of each hour.
+
+**Online**
+
+12. Private rooms, nicknames, ghosts, elimination, watching and rematch.
+13. The list of open rooms and quick messages.
+
+## How it is made
+
+Dawn Stint is built by an autonomous team of AI agents. The maintainer decides what gets built: an issue the maintainer sends to the team becomes a specification (with [GitHub Spec Kit](https://github.com/github/spec-kit)), a plan and small pull requests. Every pull request is reviewed by an agent, checked by CI and, when it changes something a player can see or play, played in a browser at desktop and phone sizes by a QA agent before it is merged. The project's rules are in its [constitution](.specify/memory/constitution.md), and [CLAUDE.md](CLAUDE.md) is the agents' guide to the code.
+
+The game is TypeScript with [Three.js](https://threejs.org), built with Vite. Its rules live in a deterministic core with no rendering, clock or randomness of its own, so the same seed always gives the same road, traffic and weather, and every race can be tested and replayed exactly.
+
+## Run it locally
+
+You need Node.js 22.12 or newer and pnpm 12.
+
+```sh
+pnpm install
+pnpm dev      # http://localhost:5173
+```
+
+`pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` are the checks CI runs.
+
+## Contributing
+
+Bug reports and ideas are welcome as issues; see [CONTRIBUTING.md](CONTRIBUTING.md). Security problems are reported privately, as [SECURITY.md](SECURITY.md) describes.
+
+## License
+
+[MIT](LICENSE). [CREDITS.md](CREDITS.md) records where the game's models and sounds come from.
