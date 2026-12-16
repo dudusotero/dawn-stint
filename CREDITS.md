@@ -8,7 +8,11 @@ Dawn Stint is an original game (constitution II). This file records where its mo
 
 ## Models and sounds
 
-None yet. The game's look will start from Kenney's asset kits (kenney.nl), which are released under CC0; each kit is listed here when its files enter the repository.
+The game's look starts from Kenney's asset kits (kenney.nl), which are released under CC0; each kit is listed here when its files enter the repository. There are no sounds yet.
+
+### Kenney Car Kit 3.1
+
+`public/models/kenney-car-kit/`: nine vehicle models (`sedan-sports`, `sedan`, `hatchback-sports`, `suv`, `taxi`, `van`, `truck`, `delivery` and `delivery-flat`), the texture they share (`Textures/colormap.png`) and the kit's `License.txt`. Made by Kenney and downloaded from https://kenney.nl/assets/car-kit on 2026-12-16; that day the page gave the license as CC0 (Creative Commons Zero, https://creativecommons.org/publicdomain/zero/1.0/), and the kit's `License.txt` says the same. The models and the texture are the files of the kit's `Models/GLB format` folder, unchanged; `License.txt` differs only in its line endings. The other pieces of the kit are not in the repository. CC0 asks for no credit; Kenney is credited here anyway.
 
 ## Code
 
