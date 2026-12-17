@@ -40,4 +40,18 @@ describe('scenery along the road', () => {
       }
     }
   });
+
+  it('gives the drawn window 30 m behind and 90 m ahead, at most 20 items per side', () => {
+    expect(SCENERY_WINDOW).toEqual({ behind: 30, ahead: 90 });
+    for (const seed of SEEDS) {
+      for (const anchor of [0, 3.1, 1234.5, 99999]) {
+        const items = sceneryBetween(seed, ROAD_LAYOUT, anchor - behind, anchor + ahead);
+        for (const side of [1, -1]) {
+          const count = items.filter((item) => Math.sign(item.offset) === side).length;
+          expect(count).toBeGreaterThanOrEqual(19);
+          expect(count).toBeLessThanOrEqual(20);
+        }
+      }
+    }
+  });
 });

@@ -26,7 +26,7 @@ The still scene of spec 001 starts to drive. The core gains the race: a seeded e
 
 **Constraints**: deterministic core (only `+ − × /`, `Math.sqrt`, `Math.round`/`floor`, `Math.imul` and the helpers of `trig.ts`); 60 ticks per second, catch-up capped at 750 ms (above the 450 ms worst gap measured in headless Chromium, research R5); renderer memory flat with distance; camera orientation fixed; road heading ≤ 7° (spec review note); top speed 40 m/s so the road visible ahead (≥ 48 m) lasts ≥ 1.2 s
 
-**Scale/Scope**: one car, no traffic; road drawn from 20 m behind to 120 m ahead of the car, 32 scenery items in view; races up to about 36 km
+**Scale/Scope**: one car, no traffic; road drawn from 30 m behind to 120 m ahead of the car, 32 scenery items in view; races up to about 36 km
 
 ## Constitution Check
 
@@ -68,7 +68,7 @@ Post-design re-check (after research, data model, contract and quickstart): PASS
 ### Render (`src/render/`)
 
 - `stage.ts` (changed): `createStage(canvas, { seed, path })`; a new `draw(pose)` that samples the centre line from the core around the pose's distance (floating origin, research R6), updates the road mesh, the props and the scenery pools, places the car at its offset across the road turned by its heading, moves the sun's target and shadow camera with the car, and renders; `resize()` re-frames with `frameFor` (unchanged) and redraws the last pose; `view()` measures at the last pose (contract) and adds `visibleAhead`. Still a single shadow-casting light, pixel ratio capped at 2.
-- `road-mesh.ts` (changed): strips built once with fixed vertex counts over the 140 m window (71 rows, 2 m apart on a grid fixed to the road) and rewritten per frame from the samples; the ground a static plane without the hole; road layers with `polygonOffset`; lane dashes a fixed pool placed at multiples of 9 m of road distance.
+- `road-mesh.ts` (changed): strips built once with fixed vertex counts over the 150 m window of `road-window.ts` (76 rows, 2 m apart on a grid fixed to the road, starting as far behind as the scenery window) and rewritten per frame from the samples; the ground a static plane without the hole; road layers with `polygonOffset`; lane dashes a fixed pool placed at multiples of 9 m of road distance.
 - `props.ts` (changed): barrier rails as per-frame ribbons on the same rows; posts every 4 m of road distance and trees and rocks as `InstancedMesh` pools of fixed size, matrices rewritten per frame from `sceneryBetween` and the samples.
 - `car.ts` (changed): `loadCar` no longer places the car; the stage sets its position and rotation each frame. Wheels are still not touched (when they are, by full node name: `suv` has a spare `wheel-back` and `sedan-sports` a `spoiler`, spec 001 research R6).
 - `visible-ahead.ts` (new, pure): `visibleAhead(samples, frame, aspect)` (data-model.md).

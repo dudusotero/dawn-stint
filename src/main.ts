@@ -1,10 +1,31 @@
 import './style.css';
-import type { CarState } from './core/car';
-import { createRace } from './core/race';
+import {
+  BARRIER_CONTACT,
+  ROAD_EDGE,
+  STEER_MAX,
+  TICKS_PER_SECOND,
+  TOP_SPEED,
+  type CarState,
+} from './core/car';
+import { createRace, type RaceState } from './core/race';
 import { ROAD_LAYOUT, startCarPlace } from './core/road';
-import { createRoadPath } from './core/road-path';
-import { installDebugApi, type DebugSnapshot } from './debug/api';
+import {
+  MAX_HEADING_DEG,
+  createRoadPath,
+  curvesUntil,
+  headingAt,
+  roadAt,
+  type RoadPath,
+} from './core/road-path';
+import {
+  installDebugApi,
+  type DebugControls,
+  type DebugSnapshot,
+  type RaceSnapshot,
+} from './debug/api';
 import { readUrlFlags } from './debug/flags';
+import { createKeyboard } from './input/keyboard';
+import { createLoop, type Loop } from './loop';
 import { hasWebGL2 } from './render/probe';
 import { createStage, type Stage } from './render/stage';
 import { TEXT, pickLanguage } from './ui/text';
@@ -28,12 +49,52 @@ function carSnapshot(car: CarState) {
   return { lane, x: car.offset, z: car.distance, width: carSize.width, length: carSize.length };
 }
 
+const DEG = 180 / Math.PI;
+/** The curves the snapshot lists: those starting in the first 2000 m. */
+const CURVES_UNTIL = 2000;
+
+/** The snapshot's `race` block, in metres, metres per second and degrees. */
+function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSnapshot {
+  const { car, lastCommand } = state;
+  const roadHeading = headingAt(road, car.distance);
+  return {
+    tick: state.tick,
+    ticksPerSecond: TICKS_PER_SECOND,
+    paused,
+    car: {
+      speed: car.speed,
+      topSpeed: TOP_SPEED,
+      distance: car.distance,
+      offset: car.offset,
+      surface: car.surface,
+      angleToRoadDeg: (car.heading - roadHeading) * DEG,
+      roadEdge: ROAD_EDGE,
+      barrierContact: BARRIER_CONTACT,
+    },
+    input: { steer: lastCommand.steer, steerMax: STEER_MAX, brake: lastCommand.brake },
+    road: {
+      at: roadAt(road, car.distance),
+      headingDeg: roadHeading * DEG,
+      maxHeadingDeg: MAX_HEADING_DEG,
+      curves: curvesUntil(road, CURVES_UNTIL).map(({ side, start, length }) => ({
+        side,
+        start,
+        length,
+      })),
+    },
+  };
+}
+
 let stage: Stage | undefined;
+let loop: Loop | undefined;
 if (hasWebGL2()) {
   try {
     stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!, { seed, path });
     const { distance, offset, heading } = race.car;
     stage.draw({ distance, offset, heading });
+    // The loop steps the race on the same road object the stage draws.
+    loop = createLoop({ race, path, keyboard: createKeyboard(window), stage });
+    loop.start();
   } catch (error) {
     console.warn('3D is not available in this browser.', error);
   }
@@ -49,10 +110,17 @@ if (stage) {
 }
 
 if (flags.debug) {
-  installDebugApi((): DebugSnapshot => {
-    if (!stage) return { scene: 'no-webgl', seed, language, ready: false };
+  const running = loop;
+  const controls: DebugControls | undefined = running && {
+    pause: () => running.pause(),
+    resume: () => running.resume(),
+    step: (ticks) => running.step(ticks),
+  };
+  const read = (): DebugSnapshot => {
+    if (!stage || !loop) return { scene: 'no-webgl', seed, language, ready: false };
     // Fresh objects on every call: the debug API freezes what it is given.
     const { viewport, renderer } = stage.info();
+    const state = loop.state();
     return {
       scene: 'race',
       seed,
@@ -60,13 +128,15 @@ if (flags.debug) {
       ready: stage.isReady(),
       core: {
         road: { ...ROAD_LAYOUT },
-        car: carSnapshot(race.car),
+        car: carSnapshot(state.car),
         sceneryCount: stage.drawnScenery().length,
       },
+      race: raceSnapshot(state, loop.isPaused(), path),
       camera: stage.camera(),
       viewport,
       renderer,
       view: stage.view(),
     };
-  });
+  };
+  installDebugApi(read, controls);
 }

@@ -1,0 +1,73 @@
+/**
+ * The keyboard adapter: turns held keys into the player's input command, one per tick.
+ * Keys are read by `event.code` (their place on the keyboard, not their letter), so A, D and S
+ * work on any layout that has them where QWERTY does. Nothing touches the DOM at import.
+ */
+import { STEER_MAX, type InputCommand } from '../core/race';
+
+const LEFT_CODES: readonly string[] = ['ArrowLeft', 'KeyA'];
+const RIGHT_CODES: readonly string[] = ['ArrowRight', 'KeyD'];
+const BRAKE_CODES: readonly string[] = ['ArrowDown', 'KeyS'];
+/** The arrows scroll the page by default; the game takes them. */
+const PREVENTED_CODES: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowDown'];
+
+/**
+ * The next tick's steering from the previous one and the sides held: 0 when both or neither
+ * side is held; ±1 when one side starts (from 0 or from the other side); otherwise one step
+ * further toward ±`STEER_MAX`. Positive steers right.
+ */
+export function nextSteer(previous: number, left: boolean, right: boolean): number {
+  if (left === right) return 0;
+  const side = right ? 1 : -1;
+  if (previous * side <= 0) return side;
+  return side * Math.min(STEER_MAX, previous * side + 1);
+}
+
+export interface Keyboard {
+  /** The input command for one tick; call it exactly once per tick. */
+  command(): InputCommand;
+  /** Removes every listener. */
+  dispose(): void;
+}
+
+/** Listens to the keys of `target` (the page's window) until `dispose()`. */
+export function createKeyboard(target: Window): Keyboard {
+  const held = new Set<string>();
+  let steer = 0;
+
+  const isHeld = (codes: readonly string[]): boolean => codes.some((code) => held.has(code));
+
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (PREVENTED_CODES.includes(event.code)) event.preventDefault();
+    held.add(event.code);
+  };
+  const onKeyUp = (event: KeyboardEvent): void => {
+    if (PREVENTED_CODES.includes(event.code)) event.preventDefault();
+    held.delete(event.code);
+  };
+  const releaseAll = (): void => {
+    held.clear();
+  };
+  const onVisibilityChange = (): void => {
+    if (target.document.visibilityState === 'hidden') releaseAll();
+  };
+
+  target.addEventListener('keydown', onKeyDown);
+  target.addEventListener('keyup', onKeyUp);
+  target.addEventListener('blur', releaseAll);
+  target.document.addEventListener('visibilitychange', onVisibilityChange);
+
+  return {
+    command(): InputCommand {
+      steer = nextSteer(steer, isHeld(LEFT_CODES), isHeld(RIGHT_CODES));
+      return { steer, brake: isHeld(BRAKE_CODES) };
+    },
+    dispose(): void {
+      target.removeEventListener('keydown', onKeyDown);
+      target.removeEventListener('keyup', onKeyUp);
+      target.removeEventListener('blur', releaseAll);
+      target.document.removeEventListener('visibilitychange', onVisibilityChange);
+      releaseAll();
+    },
+  };
+}

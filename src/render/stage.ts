@@ -28,7 +28,8 @@ import { createBendUniforms } from './bend';
 import { loadCar } from './car';
 import { bendPoint, FAR, frameFor, NEAR, type Frame, type Vec3 } from './framing';
 import { createProps, sceneryWindow } from './props';
-import { createRoadMesh, ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-mesh';
+import { createRoadMesh } from './road-mesh';
+import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
 import { visibleAhead } from './visible-ahead';
 
 /** The sky before sunrise. Keep in sync with the page background in src/style.css. */
