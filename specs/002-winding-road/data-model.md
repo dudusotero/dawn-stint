@@ -93,7 +93,7 @@ Validation (SC-006): 10 000 ticks twice from one seed and one command sequence g
 
 ### Scenery (`src/core/scenery.ts`, changed)
 
-`SceneryItem`: `kind` (`'tree' | 'rock'`), `s` (road distance), `offset` (signed lateral offset, |offset| from `barrierOffset + 2` to `barrierOffset + 14`), `scale` (0.8 to 1.3), `quarterTurns` (0 to 3). `sceneryBetween(seed, layout, from, to)` → the items whose slots (6.25 m per side) fall in `[from, to)`, each from an RNG seeded by a hash of (seed, slot, side), sorted by `s`. `SCENERY_WINDOW = { behind: 10, ahead: 90 }` (32 items, as spec 001). Validation: same seed and window give deep-equal items; overlapping windows agree on shared slots; every item beyond a barrier; 16 per side in 100 m.
+`SceneryItem`: `kind` (`'tree' | 'rock'`), `s` (road distance), `offset` (signed lateral offset, |offset| from `barrierOffset + 2` to `barrierOffset + 14`), `scale` (0.8 to 1.3), `quarterTurns` (0 to 3). `sceneryBetween(seed, layout, from, to)` → the items whose slots (6.25 m per side) fall in `[from, to)`, each from an RNG seeded by a hash of (seed, slot, side), sorted by `s`. `SCENERY_WINDOW = { behind: 30, ahead: 90 }` (19 or 20 items per side). Validation: same seed and window give deep-equal items; overlapping windows agree on shared slots; every item beyond a barrier; 16 per side in 100 m.
 
 ## Adapters
 
@@ -126,5 +126,5 @@ Tilt 58°, rotation 12°, bend radius 50 m, aim 6 m ahead, distance `52 × max(1
 | road strips, barrier rails | road distance from 20 m behind to 120 m ahead of the car, rows every 2 m on a grid fixed to the road | vertex x and z rewritten per frame; counts fixed |
 | lane dashes | same window | fixed pool; dash starts at multiples of 9 m of road distance |
 | barrier posts | same window, every 4 m of road distance | `InstancedMesh`, fixed pool |
-| trees and rocks | 10 m behind to 90 m ahead | `InstancedMesh` per kind, pool of 32, `count` set per frame |
+| trees and rocks | 30 m behind to 90 m ahead | `InstancedMesh` per kind, pool of 40, `count` set per frame |
 | ground | static plane around the origin | no hole under the road; road layers lifted and with `polygonOffset` |
