@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.0
+
+The road now has traffic. Cars, vans and trucks drive the same way as you, running into one makes you crash, and a scoreboard counts your overtakes. There is no goal yet, and **touch controls for driving are not there yet**, so on a phone you can use the menus but not drive the car.
+
+### What you can do
+
+- Share the road with cars, vans and trucks in all three lanes, ahead of you and behind you, all going the same way as you. Each one stays in its lane and follows the curves, the left lane is the fastest and trucks only use the right lane, which is the slowest (#4; PR #40).
+- Overtake them: a scoreboard on the race screen, labelled "Overtakes" in English and "Ultrapassagens" in Portuguese, goes up by one each time you pass a vehicle. If a vehicle passes you it goes down by one, never below 0, and passing it again counts again.
+- Crash into a vehicle: your speed drops to 30% of the top speed and you cannot steer or brake for half a second, then control comes back and the race goes on. For a second after a crash another touch costs nothing. Your car shakes a little while it has no control.
+- Never drive through a vehicle or push one: the car is kept out of it. If you come from behind you are held just behind it, if you swerve into its side you are bumped back to the side you came from, and if a faster vehicle reaches you from behind you are carried along just ahead of it until you steer out or pull away.
+- See the traffic in the light of the day: the vehicles are lit by the sun and the moon and each one has a soft shadow on the road.
+
+### Not there yet
+
+Touch controls for driving are not there yet, so on a phone the menus work but the car cannot be driven. Also not there yet: a goal for the day, headlights and tail lights on the vehicles at night, weather, sounds in the race (and files for the menu button sounds) and online play.
+
+### Under the hood
+
+- Traffic, crashes and the count of overtakes are built in one slice (#4; PR #40) and the feature spec is PR #38. The traffic is a function of the seed and the tick only, so every player of a seed sees the same vehicles, and it never reacts to the player; the contact, the crash and the count are plain, unit-tested rules in the core.
+- With `?debug=1` the snapshot reports the traffic near the car, the count, the crash state, the scoreboard and the drawn vehicles, for automated checks (#4).
+- Constitution 1.0.2: a version may be published before the touch slice with the owner's approval (PR #39).
+
 ## v0.2.0
 
 Dawn Stint now opens on a start screen, you can drive your car along a winding road with the keyboard, and the sky changes through a whole day of sunrise, daylight, dusk and night. There is no goal yet, and **touch controls for driving are not there yet**, so on a phone you can use the menus but not drive.
