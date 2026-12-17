@@ -72,6 +72,8 @@ Third-party models and sounds enter only under a license that allows them in thi
 
 The vehicle models are in `public/models/kenney-car-kit/` (Kenney Car Kit 3.1, CC0): `sedan-sports`, `sedan`, `hatchback-sports`, `suv`, `taxi`, `van`, `truck` (a pickup), `delivery` and `delivery-flat`, as GLB files that load `Textures/colormap.png` from beside them. That is why the folder is in `public/`, served as it is at `/models/kenney-car-kit/`: the file names and their case must stay. Each model stands on y = 0, faces +Z, is 1.3 or 1.5 units wide and 2.55 to 3.25 long, and has a `body` node and four wheel nodes (`wheel-front-left`, `wheel-front-right`, `wheel-back-left`, `wheel-back-right`) that can turn on their own; `delivery` also has a `door` node. Three.js loads them with `GLTFLoader` (`three/addons/loaders/GLTFLoader.js`). Which model plays which part is the asset manifest's decision.
 
+The display typeface the owner chose is Barlow Condensed (SIL Open Font License 1.1), in `src/assets/fonts/barlow-condensed/`: `barlow-condensed-800-italic.woff2` (weight 800, italic: the game's name and the buttons) and `barlow-condensed-600.woff2` (weight 600, upright: smaller texts), both the Latin subset, which covers English and Portuguese, with the typeface's `OFL.txt` beside them (it stays with the files). Nothing loads them yet: the start screen (#22) declares the `@font-face` rules and reaches them through the asset manifest, with the system's sans-serif as the fallback while a font loads. Never load a font from another site at run time.
+
 ## Deploy
 
 The game is served by Cloudflare Workers as static assets (`wrangler.jsonc`, Worker `dawn-stint`), deployed only from GitHub Actions:
