@@ -64,25 +64,25 @@ Post-design re-check (after research, data model, contract and quickstart): PASS
 
 ### UI logic (`src/ui/`, pure)
 
-- `screens.ts` (new): `ScreenState`, `MenuInput`, `reduceScreen`, `buttonsOf` (data-model.md, research R1).
+- `screens.ts` (new): `ScreenState`, `MenuInput`, `reduceScreen`, `buttonsOf` (data-model.md, research R1). `pressed` carries `acted`, so a press gives its action once.
 - `menu-anim.ts` (new): `buttonPose` (research R8).
 - `menu-layout.ts` (new): `menuLayout`, `hitTest` (research R7).
-- `handover.ts` (new): `transitionAt` (research R4).
+- `handover.ts` (new): `transitionAt` and `ease` (smoothstep, the only easing of the camera move) (research R4).
 - `settings.ts` (new): defaults, parse, serialize, `stepVolume` (research R10).
 - `text.ts` (changed): the new strings in both languages.
 
 ### Adapters
 
 - `src/input/menu-input.ts` (new): pointer and key listeners on `window` → `MenuInput`; pure `translate(event)` (gives `null` for `click`); calls `audio.unlock()` synchronously in `keydown` (not Esc or a lone modifier), `pointerup` and `touchend`; prevents the default of Tab, the arrows, Space and Enter while a menu screen is on top.
-- `src/ui/menu-dom.ts` (new): creates the `#menu` layer once (logo, every button of every screen, hidden when not on top), writes labels on language change, positions from `menuLayout`, and per frame writes `transform`, `opacity` and `filter` from `buttonPose` only while unsettled; `rects()` for the snapshot. `src/style.css` gains the faceted button and logo styles.
+- `src/ui/menu-dom.ts` (new): creates the `#menu` layer once (logo, every button of every screen, hidden when not on top), writes labels on language change, positions from `menuLayout`, and per frame writes `transform`, `opacity` and `filter` from `buttonPose` only while unsettled; `rects()` for the snapshot. `setLabels(settings)` takes the `Settings` object, so the volume's value and the mute label follow it with the language. `src/style.css` gains the faceted button and logo styles.
 - `src/ui/fonts.ts` (new): registers the two `FontFace`s from the manifest (research R9).
 - `src/audio/audio.ts` (new): research R5.
 - `src/save/settings-store.ts` (new): research R10.
 - `src/assets/manifest.ts` (changed): sound and font keys (data-model.md).
 - `public/fonts/barlow-condensed/OFL.txt` (new): the license, unchanged.
-- `src/render/framing.ts` (changed): `CameraParams`, `RACE_CAMERA`, `TITLE_CAMERA`, `frameFor(aspect, params)`, `frameBetween`, `ease` (research R6).
+- `src/render/framing.ts` (changed): `CameraParams`, `RACE_CAMERA`, `TITLE_CAMERA`, `frameFor(aspect, params)`, `frameBetween(from, to, t)` without an aspect (both frames are already fitted to it) (research R6).
 - `src/render/stage.ts` (changed): `setPath(path)` (the title drive's or the race's road), `setFrame(frame | 'race' | 'title')` used by the transition, `camera()` adds `horizonShare`, `copyTo(canvas2d)` draws the last frame into the handover overlay right after a render (research R4); the stage still allocates nothing per frame.
-- `src/loop.ts` (changed): `setDrive`, `hold`, sticky `pause`, `onFrame` (research R12).
+- `src/loop.ts` (changed): `setDrive`, `hold`, sticky `pause`, `onFrame` (research R12). A `Drive` is `{ state, path, step(state) }`, built with `raceDrive(race, path, keyboard)` or `titleDriveOf(createTitleDrive(seed))`; `stage.setPath(drive.path)` goes with every `setDrive`.
 - `src/debug/flags.ts` (changed): `race`. `src/debug/api.ts` (changed): the contract's types; `step` ignored during the transition.
 - `src/main.ts` (changed): with `?race=1` today's wiring; otherwise the first screen (draw once when ready and on resize, no loop), then on `openTitle`: start the loop with the title drive, start the theme; `openOptions`, `back`, `toggleLanguage` (labels, `document.documentElement.lang`, save), `volumeDown`/`volumeUp`/`toggleMute` (audio, save), `play` (research R4 timeline: overlay copy, `setDrive(race)` held, transition frames, music fade, `hold(false)` at the end). `index.html` gains `<div id="menu">` and `<canvas id="handover">`.
 

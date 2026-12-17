@@ -101,7 +101,7 @@ New keys in both languages: `start`, `play`, `options`, `back`, `volume` (label 
 interface CameraParams { tiltDeg: number; rotationDeg: number; baseDistance: number; aimAhead: number; aimSide: number; horizonShare: number }
 ```
 
-`RACE_CAMERA` (today's constants, `aimSide` 0), `TITLE_CAMERA` (research R6, `aimSide` per aspect from `titleAimSide(aspect)`), `frameFor(aspect, params = RACE_CAMERA)`, `frameBetween(from: Frame, to: Frame, t, aspect)`, `ease(t)` (smoothstep).
+`RACE_CAMERA` (today's constants, `aimSide` 0), `TITLE_CAMERA` (research R6, `aimSide` per aspect from `titleAimSide(aspect)`), `frameFor(aspect, params = RACE_CAMERA)`, `frameBetween(from: Frame, to: Frame, t)` (no aspect: both frames are already fitted to it). `ease(t)` (smoothstep) lives in `src/ui/handover.ts`.
 
 `Frame` gains `aimSide` (metres to the road's left of the aim point, 0 for the race). `TITLE_CAMERA.aimAhead` is 3 m, not research R6's 10 m, so the car's box stays in the middle band at every size. `frameBetween` takes `t` already eased and does not ease again: the loop passes `transitionAt(…).cameraT`, which is smoothstep-eased once in `handover.ts`.
 
@@ -112,7 +112,7 @@ type TransitionPhase = 'none' | 'crossfade' | 'camera';
 interface Transition { phase: TransitionPhase; sinceActionMs: number; reducedMotion: boolean }
 ```
 
-`transitionAt(sinceActionMs, reducedMotion) → { phase, overlayOpacity, cameraT, raceMayTick }`: crossfade from 0 to `CROSSFADE_MS = 250` (overlay 1 → 0), camera from 250 to 1250 ms (`cameraT` eased 0 → 1; with reduced motion `cameraT = 1` from 0), then `none` with `raceMayTick`. Times are from the action, which comes 100 ms after the press.
+`transitionAt(sinceActionMs, reducedMotion) → { phase, overlayOpacity, cameraT, raceMayTick }`: crossfade from 0 to `CROSSFADE_MS = 250` (overlay 1 → 0), camera from 250 to 1250 ms (`cameraT` eased 0 → 1; with reduced motion `cameraT = 1` from 0), then `none` with `raceMayTick`. Times are from the action, which comes 100 ms after the press. `ease(t)` is exported here, the camera move's only easing.
 
 ### AudioState (`src/audio/audio.ts`)
 
@@ -140,7 +140,7 @@ interface FontSource { kind: 'font'; url: string; family: 'Barlow Condensed'; we
 ### Loop (`src/loop.ts`, changed)
 
 ```ts
-interface Drive { state: RaceState; path: RoadPath; command(state: RaceState, path: RoadPath): InputCommand }
+interface Drive { state: RaceState; path: RoadPath; step(state: RaceState): RaceState }  // raceDrive(race, path, keyboard), titleDriveOf(createTitleDrive(seed))
 ```
 
 `createLoop({ stage, onFrame })` with `start()`, `setDrive(drive | undefined)`, `hold(on)`, `pause()`, `resume()`, `step(ticks)`, `state()`, `isPaused()`; `pause` is sticky across `setDrive` (research R3, R12). Interpolated pose as today.
