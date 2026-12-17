@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.10.0
+
+Dawn Stint now has sound in the race. The engine, the wind, the tyres, the barrier and the crash are heard while you drive, and an ambience follows the hour of the day. Every sound is generated in code with Web Audio, so the game has no new audio file.
+
+### What you can do
+
+- Hear the engine rise with your speed: its pitch goes from the idle at rest to twice as high at top speed, and the wind grows from silence as you go faster (#11; PR #62).
+- Hear the road under you: the tyres squeal when you brake with control above 8 m/s, rumble on the shoulder and crunch in the snow.
+- Hear the barrier scrape while the car rubs against it, a crash when you hit a vehicle, and a cue when the day's target is met and when a new day begins.
+- Hear the hour: birds at sunrise, the countryside by day, the evening at dusk and crickets at night, each giving way to the next over the 6 s before its phase, following the time of day the sky shows.
+- Keep control of it: the volume and the mute of Options apply to every sound, including these. When the race ends the race's sounds fade within 1 s, and the result and title screens play none.
+- Expect the usual browser rules: nothing plays until your first key press or touch, and when you switch to another tab the sound is suspended until your next press on coming back.
+- Keep the same rules: the sounds only follow the race and change no rule, and the same seed and keys still give the same race.
+
+### Not there yet
+
+Pausing or leaving a race (#46), sounds for the menu buttons (they are asked for but have no files), a sound for overtakes, and online play (#12, #13).
+
+### Under the hood
+
+- The race sounds are built in one slice (#11; PR #62) and the feature spec is PR #61. `src/audio/race-mix.ts` is pure: every level and the engine's pitch come from the race state of the last tick, and the events (crash, barrier, target, day turn, end) from two consecutive states, read through a per-tick hook so `step(n)` counts every event.
+- `src/audio/synth.ts` renders the 13 sounds once into sample arrays, and `src/audio/race-audio.ts` keeps one gain per sound and writes changed gains once per frame. The core is unchanged and `CREDITS.md` is unchanged. A file set later on one of the 13 sound keys would play instead of the generated sound.
+- With `?debug=1` the snapshot reports `audio.race` (levels, pitch, tyres' kind, ambience in force, event counts, cues played, sources) and `audio.output.rms` measured at the output (#11).
+
 ## v0.9.0
 
 Dawn Stint now gets harder day by day, and a long race earns a trophy. From day 2 the traffic grows denser and the curves shorter and sharper, up to day 5, and finishing 5 days shows a trophy.
