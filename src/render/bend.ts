@@ -43,8 +43,10 @@ uniform vec2 uBendHeading;
 `;
 
 // Replaces <project_vertex>: the same transforms, split at the world position so the drop applies
-// in world space (shadow and lighting chunks keep their unbent world position; the drop near the
-// car, where the shadow falls, is a few centimetres).
+// in world space, to `gl_Position` only. `mvPosition`, which Three's lights read as the fragment's
+// view position, stays the flat world's, so a light with a place (the headlight beam, spec 008
+// research R3) lights the road where the rules have it; the shadow chunks keep their unbent world
+// position too (the drop near the car, where the shadow falls, is a few centimetres).
 const PROJECT_VERTEX = /* glsl */ `
 vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_BATCHING
@@ -54,10 +56,10 @@ vec4 mvPosition = vec4( transformed, 1.0 );
 	mvPosition = instanceMatrix * mvPosition;
 #endif
 vec4 bendWorld = modelMatrix * mvPosition;
+mvPosition = viewMatrix * bendWorld;
 float bendF = dot( bendWorld.xz - uBendOrigin, uBendHeading );
 bendWorld.y -= bendF * bendF / ( 2.0 * uBendRadius );
-mvPosition = viewMatrix * bendWorld;
-gl_Position = projectionMatrix * mvPosition;
+gl_Position = projectionMatrix * ( viewMatrix * bendWorld );
 `;
 
 /** Materials already patched; a material shared by several meshes is bent once. */

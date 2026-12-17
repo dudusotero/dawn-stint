@@ -33,6 +33,14 @@ export interface Backdrop {
   update(horizonShare: number, aspect: number, sky: SkyState): BackdropLayout;
   /** The stars' size follows the drawing buffer's pixels: call on every resize. */
   setPixelRatio(ratio: number): void;
+  /**
+   * Draws the first `count` stars (at most `STAR_COUNT`): Reduce effects draws half (spec 008). The
+   * stars' places come from a seeded random draw, so any first half is spread over the sky; only the
+   * draw range changes, nothing is uploaded.
+   */
+  setStarCount(count: number): void;
+  /** The stars drawn now. */
+  starCount(): number;
   dispose(): void;
 }
 
@@ -40,7 +48,7 @@ const SUN_COLOR = 0xffe7a3;
 /** The full moon, pale and cool (research R9). */
 const MOON_COLOR = 0xe8ecff;
 /** The night sky's stars: how many, the fixed seed of their places (the same sky every race). */
-const STAR_COUNT = 160;
+export const STAR_COUNT = 160;
 const STAR_SEED = 0x5eed_57a2;
 /** A star's size in CSS pixels, and the dimmest star's brightness (the brightest is 1). */
 const STAR_SIZE = 2;
@@ -193,6 +201,10 @@ export function createBackdrop(): Backdrop {
     setPixelRatio(ratio) {
       starMaterial.size = STAR_SIZE * ratio;
     },
+    setStarCount(count) {
+      starGeometry.setDrawRange(0, Math.max(0, Math.min(STAR_COUNT, count)));
+    },
+    starCount: () => Math.min(STAR_COUNT, starGeometry.drawRange.count),
     dispose,
   };
 }

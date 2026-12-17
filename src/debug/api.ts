@@ -144,13 +144,56 @@ export interface ScoreboardSnapshot {
   readonly place: 'under' | 'left' | 'right' | null;
 }
 
-/** A vehicle of the last frame, with its model and drawn footprint (spec 005). */
+/** A vehicle of the last frame, with its model and drawn footprint (spec 005) and its night (spec 008). */
 export interface DrawnVehicleSnapshot {
   readonly id: number;
   readonly kind: 'car' | 'van' | 'truck';
   readonly model: string;
   readonly length: number;
   readonly width: number;
+  /** Any part of its drawn footprint lies in the beam's sector (30 m, ±30° from the nose). */
+  readonly inBeam: boolean;
+  /** 'lamps' when the night share is at least 0.5 and it is not in the beam, else 'full'. */
+  readonly shown: 'full' | 'lamps';
+  /** The tail lights' brightness, = the night share. */
+  readonly tailLights: number;
+  /** Always false: no rule slows traffic. */
+  readonly brakeLamps: boolean;
+}
+
+/** The night as last drawn (`specs/008-night-lights/contracts/debug-api.md`). Light levels in spec 004's unit. */
+export interface NightSnapshot {
+  readonly share: number;
+  readonly headlights: {
+    readonly brightness: number;
+    readonly reach: number;
+    readonly halfAngleDeg: number;
+    /** The light level on the road in the beam's middle 10 m and 20 m ahead of the nose. */
+    readonly road10: number;
+    readonly road20: number;
+  };
+  /** The scene's light level outside the beam (= `sky.light.level`). */
+  readonly sceneLevel: number;
+  /** The light level on the player's car's roof, ≥ 0.25. */
+  readonly carLevel: number;
+  readonly car: {
+    readonly tailLights: number;
+    readonly headlights: number;
+    readonly brakeLights: boolean;
+  };
+}
+
+/** What Reduce effects changes, as drawn (spec 008). */
+export interface EffectsSnapshot {
+  readonly reduced: boolean;
+  /** The sun's cast shadow is drawn whenever the sun casts one: false only with Reduce effects. */
+  readonly castShadows: boolean;
+  /** The shadow pass ran in the last frame (never at night). */
+  readonly shadowPass: boolean;
+  readonly vehicleShadows: boolean;
+  /** 160, or 80 with Reduce effects. */
+  readonly stars: number;
+  readonly lampGlow: boolean;
 }
 
 /** The camera's values; angles in degrees, distances in metres. */
@@ -171,10 +214,14 @@ export interface ViewportSnapshot {
   readonly pixelRatioCap: number;
 }
 
-/** `renderer.info.memory`. */
+/** `renderer.info.memory`, the scene's lights and the last frame's draw calls (spec 008). */
 export interface RendererSnapshot {
   readonly geometries: number;
   readonly textures: number;
+  /** 3: the key, the sky and the beam. */
+  readonly lights: number;
+  /** The last frame's draw calls: the shadow pass when it runs, the backdrop and the scene. */
+  readonly drawCalls: number;
 }
 
 /**
@@ -280,7 +327,10 @@ export interface SkySnapshot {
     };
     /** The sky's (hemisphere) light; strength 0..1 of its daylight value. */
     readonly sky: { readonly color: RgbSnapshot; readonly strength: number };
-    /** FR-005's light level: about 1 with the sun at its highest. */
+    /**
+     * FR-005's light level: about 1 with the sun at its highest. As drawn, darkened by the night
+     * (spec 008): at most 0.08 at full night; the strengths above are darkened the same way.
+     */
     readonly level: number;
   };
   readonly shadows: {
@@ -312,6 +362,7 @@ export type ButtonIdSnapshot =
   | 'volumeDown'
   | 'volumeUp'
   | 'mute'
+  | 'effects'
   | 'sides'
   | 'back'
   | 'raceAgain'
@@ -340,6 +391,8 @@ export interface SettingsSnapshot {
   readonly muted: boolean;
   /** The touch brake's side (spec 006). */
   readonly brakeSide: 'left' | 'right';
+  /** Reduce effects (spec 008). */
+  readonly reduceEffects: boolean;
 }
 
 /** The touch controls (`specs/006-touch-controls/contracts/debug-api.md`). */
@@ -461,6 +514,9 @@ export interface DebugSnapshot {
   /** On every screen that draws the scene. */
   readonly day?: DaySnapshot;
   readonly sky?: SkySnapshot;
+  /** On every screen that draws the scene (spec 008). */
+  readonly night?: NightSnapshot;
+  readonly effects?: EffectsSnapshot;
 }
 
 /** What the game does when the debug API is asked to pause, resume or step the race. */

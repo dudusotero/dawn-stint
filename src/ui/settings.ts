@@ -12,6 +12,8 @@ export interface Settings {
   readonly muted: boolean;
   /** Where the touch brake button sits; the joystick takes the other half (spec 006). */
   readonly brakeSide: BrakeSide;
+  /** Reduce effects (spec 008 FR-007): draws less, changes no rule. */
+  readonly reduceEffects: boolean;
 }
 
 export type BrakeSide = 'left' | 'right';
@@ -20,13 +22,17 @@ export const DEFAULT_VOLUME = 80;
 export const VOLUME_STEP = 10;
 const MAX_VOLUME = 100;
 
-/** A first visit's settings: the browser's language, volume 80, the sound on, the brake on the left. */
+/**
+ * A first visit's settings: the browser's language, volume 80, the sound on, the brake on the left,
+ * full effects.
+ */
 export function defaultSettings(browserLanguages: readonly string[]): Settings {
   return {
     language: pickLanguage(browserLanguages),
     volume: DEFAULT_VOLUME,
     muted: false,
     brakeSide: 'left',
+    reduceEffects: false,
   };
 }
 
@@ -63,6 +69,7 @@ export function parseSettings(raw: string | null, browserLanguages: readonly str
       fields.brakeSide === 'left' || fields.brakeSide === 'right'
         ? fields.brakeSide
         : defaults.brakeSide,
+    reduceEffects: fields.reduceEffects === true,
   };
 }
 
@@ -72,6 +79,7 @@ export function serializeSettings(settings: Settings): string {
     volume: settings.volume,
     muted: settings.muted,
     brakeSide: settings.brakeSide,
+    reduceEffects: settings.reduceEffects,
   });
 }
 

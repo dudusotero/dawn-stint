@@ -1,30 +1,68 @@
-import { Mesh, type Material, type Object3D } from 'three';
+import { Box3, Mesh, MeshStandardMaterial, Vector3, type Material, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS } from '../assets/manifest';
 import { applyBend, type BendUniforms } from './bend';
+import { LEVEL_UNIT } from './day-sky';
+
+/** The player's car as loaded: the object the stage places, its drawn size and its light floor. */
+export interface LoadedCar {
+  readonly object: Object3D;
+  /** The drawn footprint and height in metres, from the scaled model's box. */
+  readonly length: number;
+  readonly width: number;
+  readonly height: number;
+  /**
+   * Adds `level` light-level units of light on the car's own materials (spec 008 research R5): an
+   * emissive term with the car's own colour texture as its map, so it reads as that much more light.
+   */
+  setGlow(level: number): void;
+}
 
 /**
  * Loads the player's car (`car.player` in the asset manifest), scales it and adds it to `parent`
  * at the origin, facing +Z; it does not place it, since the stage sets its position and rotation
- * from the car's pose every frame. Every material goes through the ground bend and every mesh
- * casts a shadow. Wheels are not touched in this slice; later slices pick them by full node name
- * (spec 001 research R6). Resolves with the added object.
+ * from the car's pose every frame. Every material goes through the ground bend, gets the emissive
+ * floor (dark until `setGlow`) and every mesh casts a shadow, all before its first draw so no
+ * shader is compiled later. Wheels are not touched in this slice; later slices pick them by full
+ * node name (spec 001 research R6). Resolves with the added car.
  */
-export async function loadCar(parent: Object3D, uniforms: BendUniforms): Promise<Object3D> {
+export async function loadCar(parent: Object3D, uniforms: BendUniforms): Promise<LoadedCar> {
   const source = ASSETS['car.player'];
   if (source.kind !== 'gltf') throw new Error('car.player must be a glTF model');
   const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}${source.url}`);
   const car = gltf.scene;
   car.scale.setScalar(source.scale);
+  const glowing = new Set<MeshStandardMaterial>();
   car.traverse((node) => {
     if (!(node instanceof Mesh)) return;
     node.castShadow = true;
     // The bent vertices can lie outside the mesh's unbent bounds (bend.ts).
     node.frustumCulled = false;
-    for (const material of materialsOf(node)) applyBend(material, uniforms);
+    for (const material of materialsOf(node)) {
+      if (material instanceof MeshStandardMaterial && !glowing.has(material)) {
+        glowing.add(material);
+        material.emissiveMap = material.map;
+        material.emissive.setRGB(0, 0, 0);
+        material.emissiveIntensity = 1;
+        material.needsUpdate = true;
+      }
+      applyBend(material, uniforms);
+    }
   });
+  const size = new Box3().setFromObject(car).getSize(new Vector3());
   parent.add(car);
-  return car;
+  // A diffuse surface returns albedo × E / π; the emissive map returns albedo × g (research R5).
+  const perLevel = LEVEL_UNIT / Math.PI;
+  return {
+    object: car,
+    length: size.z,
+    width: size.x,
+    height: size.y,
+    setGlow(level) {
+      const g = Math.max(0, level) * perLevel;
+      for (const material of glowing) material.emissive.setRGB(g, g, g);
+    },
+  };
 }
 
 /** Removes the car from its parent and frees its geometries, materials and textures. */

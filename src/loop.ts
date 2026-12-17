@@ -6,6 +6,7 @@
  */
 import { advanceClock, createTickClock, TICK_MS, type TickClock } from './core/ticks';
 import { hasControl } from './core/crash';
+import { brakeLightsOn } from './render/lamps';
 import { stepRace, type InputCommand, type RaceState } from './core/race';
 import type { RoadPath } from './core/road-path';
 import { stepTitleDrive, type TitleDrive } from './core/title-drive';
@@ -87,6 +88,7 @@ function poseBetween(previous: RaceState, current: RaceState, t: number, out: Ca
     offset: number;
     heading: number;
     shake: number;
+    brakeLights: boolean;
   };
   pose.tick = previous.tick + (current.tick - previous.tick) * t;
   pose.distance = a.distance + (b.distance - a.distance) * t;
@@ -94,8 +96,10 @@ function poseBetween(previous: RaceState, current: RaceState, t: number, out: Ca
   pose.heading = a.heading + (b.heading - a.heading) * t;
   // Ticks since the last crash while it takes control away, else −1 (research R10).
   const crash = current.crash.last;
-  pose.shake =
-    crash !== null && !hasControl(current.crash, current.tick) ? pose.tick - crash.tick : -1;
+  const control = hasControl(current.crash, current.tick);
+  pose.shake = crash !== null && !control ? pose.tick - crash.tick : -1;
+  // The current tick's brake lights (spec 008 FR-005): its command braked and the car had control.
+  pose.brakeLights = brakeLightsOn(current.lastCommand.brake, control);
   return pose;
 }
 
@@ -116,7 +120,14 @@ export function createLoop(options: LoopOptions): Loop {
   // starts from the drive's state with none of the time before it caught up, also when that frame
   // comes after a hidden tab or the restart happens inside its `onFrame`.
   let restart = true;
-  const pose: CarPose = { tick: 0, distance: 0, offset: 0, heading: 0, shake: -1 };
+  const pose: CarPose = {
+    tick: 0,
+    distance: 0,
+    offset: 0,
+    heading: 0,
+    shake: -1,
+    brakeLights: false,
+  };
 
   function setDrive(next: Drive | undefined): void {
     drive = next;

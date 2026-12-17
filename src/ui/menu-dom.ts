@@ -259,6 +259,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       volumeDown: '−',
       volumeUp: '+',
       mute: settings.muted ? text.soundOff : text.soundOn,
+      effects: settings.reduceEffects ? text.effectsReduced : text.effectsFull,
       sides: settings.brakeSide === 'left' ? text.brakeLeft : text.brakeRight,
       back: text.back,
       raceAgain: text.raceAgain,
