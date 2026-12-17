@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.2.0
+
+Dawn Stint is now playable in a first, small way: you can drive your car along a winding road with the keyboard. There is no goal yet, and **touch controls are not there yet**, so on a phone you can only look.
+
+### What you can do
+
+- Steer the car left and right with the arrow keys or A and D, and brake with the down arrow or S (#2; PRs #23, #26, #28).
+- Follow a road that winds from side to side instead of running straight, the same every time you play the same seed.
+- Drive onto the shoulder, where the car slows down, and run into the barrier at the road's edge, where it slows even more and cannot go through.
+- See the road, the barriers and the trees and rocks beside it drawn as you move, under the curved horizon and sunrise sky of the first version.
+
+### Not there yet
+
+Touch controls, traffic, the passing day, scores, a title screen, a language selector, night, weather, sound and online play.
+
+### Under the hood
+
+- The rules for the road, the car, the race and the fixed game tick are plain, unit-tested data in the deterministic core (#2; PR #23). The drawing reads them and never decides a rule (PR #26), and a keyboard adapter turns keys into one command per tick (PR #28).
+- The feature spec for driving on the winding road (PR #21).
+- Constitution 1.0.1: touch may wait for the roadmap's touch slice (PR #24).
+- Assets: the Barlow Condensed typeface under the OFL (PR #25) and the title theme (PR #27); the game does not use either yet (see `CREDITS.md`).
+
 ## v0.1.0
 
 The first release of Dawn Stint: a first look at the game's world. **It is not playable yet.** Nothing moves and there are no controls; this version is for judging the camera and the horizon on a computer and on a phone.
