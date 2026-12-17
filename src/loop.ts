@@ -1,86 +1,140 @@
 /**
- * The game loop adapter: reads the clock on each animation frame, turns the elapsed real time into
- * fixed ticks of the race (`advanceClock`), gives each tick one input command from the keyboard and
- * draws the car's pose between the last two ticks. The race itself stays in the core; this module
- * only decides when it steps and what is drawn.
+ * The game loop adapter (research R12): reads the clock on each animation frame, gives the frame
+ * hook the menu clock, turns the elapsed real time into fixed ticks of the drive running now (the
+ * title drive or the race, `advanceClock`) and draws the car's pose between the last two ticks. The
+ * rules stay in the core; this module only decides when the drive steps and what is drawn.
  */
 import { advanceClock, createTickClock, TICK_MS, type TickClock } from './core/ticks';
 import { stepRace, type InputCommand, type RaceState } from './core/race';
 import type { RoadPath } from './core/road-path';
+import { stepTitleDrive, type TitleDrive } from './core/title-drive';
 import type { CarPose, Stage } from './render/stage';
 
-export interface LoopOptions {
-  /** The race at its start (`createRace(seed)`). */
-  readonly race: RaceState;
-  /** The race's road: the same object the stage draws, so both see the same lazily built road. */
+/**
+ * What the loop steps: a race state on its road and the rule for one tick. The stage must draw the
+ * same `path` (`stage.setPath`) while this drive runs.
+ */
+export interface Drive {
+  readonly state: RaceState;
   readonly path: RoadPath;
-  /** Gives the command of one tick; called exactly once per tick. */
-  readonly keyboard: { command(): InputCommand };
-  readonly stage: Pick<Stage, 'draw' | 'isReady'>;
+  /** The next tick's state; called exactly once per tick. */
+  step(state: RaceState): RaceState;
+}
+
+/** The race steered by the keyboard: one `command()` per tick. */
+export function raceDrive(
+  state: RaceState,
+  path: RoadPath,
+  keyboard: { command(): InputCommand },
+): Drive {
+  return { state, path, step: (current) => stepRace(current, keyboard.command(), path) };
+}
+
+/** The title screen's drive: the autopilot on its own road, pruned behind the car (`stepTitleDrive`). */
+export function titleDriveOf(drive: TitleDrive): Drive {
+  const { path } = drive;
+  return { state: drive.race, path, step: (race) => stepTitleDrive({ race, path }).race };
+}
+
+export interface LoopOptions {
+  readonly stage: Pick<Stage, 'draw' | 'redraw' | 'isReady'>;
+  /**
+   * Called on every animation frame before the drive ticks and the stage draws, also while paused
+   * or held: `elapsedMs` is the menu clock, the total time since the loop's first frame (an absolute
+   * clock that never goes back, as `src/ui/screens.ts` expects).
+   */
+  readonly onFrame?: (elapsedMs: number) => void;
+  /** The drive at start; none until `setDrive`. */
+  readonly drive?: Drive;
 }
 
 export interface Loop {
-  /** Starts requesting animation frames; the first tick waits for `stage.isReady()`. */
+  /** Starts requesting animation frames; ticks wait for `stage.isReady()`. Does nothing twice. */
   start(): void;
-  /** Stops ticking and draws the current tick exactly. Does nothing when already paused. */
+  /** Runs `drive` from its state on the next frame (no time caught up), or no drive. Keeps the pause. */
+  setDrive(drive: Drive | undefined): void;
+  /** While held nothing ticks (Play's camera move); the time held is not caught up. */
+  hold(on: boolean): void;
+  /**
+   * Stops ticking and draws the current tick exactly. Sticky: it applies to every drive, also one
+   * set later (research R3). Frames, `onFrame` and drawing go on. Does nothing when already paused.
+   */
   pause(): void;
   /** Continues from the same state with the clock restarted from now. Does nothing when running. */
   resume(): void;
-  /** While paused: runs `ticks` ticks, then draws once. While running: does nothing. */
+  /** While paused, not held and with a drive: runs `ticks` ticks, then draws once. Else nothing. */
   step(ticks: number): void;
-  /** The current race state. */
-  state(): RaceState;
+  /** The drive's current state, or undefined with no drive. */
+  state(): RaceState | undefined;
   isPaused(): boolean;
+  isHeld(): boolean;
 }
 
-/** The car's pose between two ticks, `t` from 0 (previous) to 1 (current). */
-function poseBetween(previous: RaceState, current: RaceState, t: number): CarPose {
+/** The car's pose between two ticks, `t` from 0 (previous) to 1 (current), written into `out`. */
+function poseBetween(previous: RaceState, current: RaceState, t: number, out: CarPose): CarPose {
   const a = previous.car;
   const b = current.car;
-  return {
-    distance: a.distance + (b.distance - a.distance) * t,
-    offset: a.offset + (b.offset - a.offset) * t,
-    heading: a.heading + (b.heading - a.heading) * t,
-  };
+  const pose = out as { distance: number; offset: number; heading: number };
+  pose.distance = a.distance + (b.distance - a.distance) * t;
+  pose.offset = a.offset + (b.offset - a.offset) * t;
+  pose.heading = a.heading + (b.heading - a.heading) * t;
+  return pose;
 }
 
 export function createLoop(options: LoopOptions): Loop {
-  const { path, keyboard, stage } = options;
-  let previous = options.race;
-  let current = options.race;
+  const { stage, onFrame } = options;
+  let drive: Drive | undefined;
+  let previous: RaceState | undefined;
+  let current: RaceState | undefined;
   let clock: TickClock = createTickClock();
   let paused = false;
+  let held = false;
   let running = false;
-  // The time of the last frame that ticked (or waited); undefined until the first frame.
+  // The time of the last frame; undefined until the first frame.
   let last: number | undefined;
+  // The menu clock: the sum of the frames' elapsed times.
+  let elapsedMs = 0;
+  const pose: CarPose = { distance: 0, offset: 0, heading: 0 };
+
+  function setDrive(next: Drive | undefined): void {
+    drive = next;
+    previous = next?.state;
+    current = next?.state;
+    clock = createTickClock();
+  }
+  setDrive(options.drive);
 
   function tick(count: number): void {
+    if (!drive || current === undefined) return;
     for (let i = 0; i < count; i++) {
       previous = current;
-      current = stepRace(current, keyboard.command(), path);
+      current = drive.step(current);
     }
   }
 
-  function drawExact(): void {
-    stage.draw(poseBetween(current, current, 1));
+  function drawAt(t: number): void {
+    if (previous === undefined || current === undefined) stage.redraw();
+    else stage.draw(poseBetween(previous, current, t, pose));
   }
 
   function frame(now: number): void {
     requestAnimationFrame(frame);
-    if (paused) return;
-    if (!stage.isReady()) {
-      // Nothing ticks before the scene is ready; the time spent loading is not caught up.
-      last = now;
-      return;
-    }
     const raw = last === undefined ? 0 : now - last;
     last = now;
-    // A clock that jumps back or gives no number never freezes or rewinds the race.
+    // A clock that jumps back or gives no number never freezes, rewinds or races ahead.
     const elapsed = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    elapsedMs += elapsed;
+    onFrame?.(elapsedMs);
+    // Nothing ticks before the scene is ready, while paused or held; that time is not caught up.
+    if (paused || held || !drive || !stage.isReady()) {
+      clock = createTickClock();
+      drawAt(1);
+      return;
+    }
     const advanced = advanceClock(clock, elapsed);
     clock = advanced.clock;
     tick(advanced.ticks);
-    stage.draw(poseBetween(previous, current, Math.min(clock.carryMs / TICK_MS, 1)));
+    drawAt(Math.min(clock.carryMs / TICK_MS, 1));
   }
 
   return {
@@ -89,25 +143,31 @@ export function createLoop(options: LoopOptions): Loop {
       running = true;
       requestAnimationFrame(frame);
     },
+    setDrive,
+    hold(on) {
+      held = on;
+      previous = current;
+      clock = createTickClock();
+    },
     pause() {
       if (paused) return;
       paused = true;
       previous = current;
-      if (stage.isReady()) drawExact();
+      if (stage.isReady()) drawAt(1);
     },
     resume() {
       if (!paused) return;
       paused = false;
       clock = createTickClock();
-      last = performance.now();
     },
     step(ticks) {
-      if (!paused) return;
+      if (!paused || held || !drive) return;
       tick(ticks);
       previous = current;
-      drawExact();
+      drawAt(1);
     },
     state: () => current,
     isPaused: () => paused,
+    isHeld: () => held,
   };
 }

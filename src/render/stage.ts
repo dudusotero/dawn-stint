@@ -26,7 +26,16 @@ import type {
 import { createBackdrop } from './backdrop';
 import { createBendUniforms } from './bend';
 import { loadCar } from './car';
-import { bendPoint, FAR, frameFor, NEAR, type Frame, type Vec3 } from './framing';
+import {
+  bendPoint,
+  FAR,
+  frameFor,
+  NEAR,
+  TITLE_CAMERA,
+  titleAimSide,
+  type Frame,
+  type Vec3,
+} from './framing';
 import { createProps, sceneryWindow } from './props';
 import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
@@ -69,22 +78,46 @@ export interface CarPose {
   readonly heading: number;
 }
 
+/** A named camera, fitted to the viewport's aspect on every resize, or a frame given as it is. */
+export type StageFrame = Frame | 'race' | 'title';
+
 export interface StageOptions {
-  /** The race's seed, for the scenery. */
+  /** The race's seed, for the scenery (the title drive shares it). */
   readonly seed: number;
-  /** The race's road; the stage only samples it (the core extends it lazily). */
+  /** The road drawn first; the stage only samples it (the core extends it lazily). */
   readonly path: RoadPath;
+  /** The camera at load: `'title'` unless the page opens on the race (`?race=1`). */
+  readonly frame?: 'race' | 'title';
 }
 
 export interface Stage {
   /** Draws the world around the car at `pose` (floating origin) and keeps it as the last pose. */
   draw(pose: CarPose): void;
+  /** Draws the last pose again, with the current road and camera. */
+  redraw(): void;
+  /**
+   * Draws the road of `path` from now on (the title drive's or the race's). Never samples more than
+   * `-ROAD_START_Z + ROW_STEP` metres behind the pose, well inside the title drive's pruning margin.
+   * Creates no GPU resource; the next draw shows it.
+   */
+  setPath(path: RoadPath): void;
+  /**
+   * The camera from now on: `'race'` or `'title'` are fitted to the aspect now and on every resize;
+   * a `Frame` (Play's move, from `frameBetween`) is used as it is until the next call. Creates no GPU
+   * resource; the next draw shows it.
+   */
+  setFrame(frame: StageFrame): void;
+  /**
+   * Renders the last pose and at once copies the picture into `target` (Play's overlay), scaled to
+   * its canvas, in the same task, so the WebGL drawing buffer is still valid (research R4).
+   */
+  copyTo(target: CanvasRenderingContext2D): void;
   /** Fits the camera, the backdrop and the render size to the canvas, then redraws the last pose. */
   resize(): void;
   /** True once the car model is loaded and drawn. */
   isReady(): boolean;
-  /** The camera's values for the current size (a fresh object). */
-  camera(): CameraSnapshot;
+  /** The camera's values for the current size and frame (a fresh object). */
+  camera(): CameraSnapshot & { horizonShare: number };
   /** Measured screen positions of the last drawn picture (a fresh object). */
   view(): ViewSnapshot;
   /** Viewport size and memory counts (fresh objects). */
@@ -105,7 +138,9 @@ const DEG = Math.PI / 180;
  * (constitution III).
  */
 export function createStage(canvas: HTMLCanvasElement, options: StageOptions): Stage {
-  const { seed, path } = options;
+  const { seed } = options;
+  let path = options.path;
+  let frameChoice: StageFrame = options.frame ?? 'title';
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.autoClear = false;
   renderer.setClearColor(SKY_COLOR);
@@ -138,12 +173,14 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   scene.add(sun, sun.target);
 
   let frame: Frame = frameFor(1);
+  let aspect = 1;
   let width = 1;
   let height = 1;
   let sunCentre = { x: 0, y: 0 };
   let car: Object3D | undefined;
   let ready = false;
-  let pose: CarPose = { distance: 0, offset: CAR_SIZE.x, heading: 0 };
+  // The last pose, rewritten in place by `draw`.
+  const pose = { distance: 0, offset: CAR_SIZE.x, heading: 0 };
   // The car's place around the floating origin at the last pose.
   const carAt = new Vector3();
   // The sun's direction from the car (unit vector), set by `resize` from the camera's heading.
@@ -166,14 +203,20 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     renderer.render(scene, camera);
   }
 
+  // The road's left normal at the anchor, rewritten by `anchorNormal`.
+  const normal = { x: 1, z: 0 };
   /** The road's left normal at the anchor, (cos, −sin) of the road's heading at the car. */
-  function anchorNormal(distance: number): { x: number; z: number } {
+  function anchorNormal(distance: number): { readonly x: number; readonly z: number } {
     const heading = headingAt(path, distance);
-    return { x: Math.cos(heading), z: -Math.sin(heading) };
+    normal.x = Math.cos(heading);
+    normal.z = -Math.sin(heading);
+    return normal;
   }
 
   function draw(next: CarPose): void {
-    pose = { distance: next.distance, offset: next.offset, heading: next.heading };
+    pose.distance = next.distance;
+    pose.offset = next.offset;
+    pose.heading = next.heading;
     const samples = sampleCentreLine(
       path,
       pose.distance,
@@ -185,8 +228,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     props.update(samples, sceneryWindow(seed, pose.distance));
 
     // The anchor is the origin; the car stands at its offset along the road's normal there.
-    const normal = anchorNormal(pose.distance);
-    carAt.set(pose.offset * normal.x, 0, pose.offset * normal.z);
+    const left = anchorNormal(pose.distance);
+    carAt.set(pose.offset * left.x, 0, pose.offset * left.z);
     if (car) {
       car.position.copy(carAt);
       // Rotation about +Y turns +Z toward +X, the road's left: the same sign as the heading.
@@ -197,11 +240,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     render();
   }
 
-  function resize(): void {
-    width = Math.max(canvas.clientWidth, 1);
-    height = Math.max(canvas.clientHeight, 1);
-    const aspect = width / height;
-    frame = frameFor(aspect);
+  /** Points the camera, the sun and the backdrop at `frameChoice` for the current aspect. */
+  function applyFrame(): void {
+    if (frameChoice === 'race') frame = frameFor(aspect);
+    else if (frameChoice === 'title') {
+      frame = frameFor(aspect, { ...TITLE_CAMERA, aimSide: titleAimSide(aspect) });
+    } else frame = frameChoice;
     camera.fov = frame.fovDeg;
     camera.aspect = aspect;
     camera.position.set(frame.position.x, frame.position.y, frame.position.z);
@@ -210,6 +254,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     camera.updateMatrixWorld();
     placeSun(frame.heading);
     sunCentre = backdrop.update(frame.horizonShare, aspect).sun;
+  }
+
+  function resize(): void {
+    width = Math.max(canvas.clientWidth, 1);
+    height = Math.max(canvas.clientHeight, 1);
+    aspect = width / height;
+    applyFrame();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, PIXEL_RATIO_CAP));
     renderer.setSize(width, height, false);
     draw(pose);
@@ -290,7 +341,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const normal = anchorNormal(pose.distance);
     const barrier = ROAD_LAYOUT.barrierOffset;
     const drawn = props.drawnScenery();
-    const metres = visibleAhead(ahead, frame, width / height);
+    const metres = visibleAhead(ahead, frame, aspect);
     return {
       horizonShare: horizon.y,
       horizonDistance,
@@ -312,8 +363,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     };
   }
 
-  function cameraValues(): CameraSnapshot {
+  function cameraValues(): CameraSnapshot & { horizonShare: number } {
     return {
+      horizonShare: frame.horizonShare,
       tiltDeg: frame.tiltDeg,
       rotationDeg: frame.rotationDeg,
       distance: frame.distance,
@@ -350,6 +402,18 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
   return {
     draw,
+    redraw: () => draw(pose),
+    setPath(next) {
+      path = next;
+    },
+    setFrame(next) {
+      frameChoice = next;
+      applyFrame();
+    },
+    copyTo(target) {
+      render();
+      target.drawImage(canvas, 0, 0, target.canvas.width, target.canvas.height);
+    },
     resize,
     isReady: () => ready,
     camera: cameraValues,

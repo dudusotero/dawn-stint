@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCENERY_WINDOW } from '../../src/core/scenery';
+import { PRUNE_BEHIND } from '../../src/core/title-drive';
 import {
   perWindow,
   ROAD_END_Z,
@@ -44,5 +45,16 @@ describe('the drawn road window', () => {
       for (let s = Math.ceil(first / 4) * 4; s <= last; s += 4) posts++;
       expect(posts).toBeLessThanOrEqual(perWindow(4));
     }
+  });
+});
+
+describe("the stage's reach behind the car on the title drive's pruned road", () => {
+  // The stage samples the road rows from `roadRowsFrom` and `view()` from 1 m behind the pose; the
+  // title drive keeps PRUNE_BEHIND metres behind its car, so neither may reach farther back.
+  it('never samples more than PRUNE_BEHIND metres behind the car', () => {
+    for (const distance of DISTANCES) {
+      expect(distance - roadRowsFrom(distance)).toBeLessThanOrEqual(PRUNE_BEHIND);
+    }
+    expect(-ROAD_START_Z + ROW_STEP).toBeLessThanOrEqual(PRUNE_BEHIND);
   });
 });
