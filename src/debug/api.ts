@@ -123,6 +123,51 @@ export interface ViewSnapshot {
   readonly visibleAhead: { readonly metres: number; readonly seconds: number };
 }
 
+/** The rules' time of day for the drive on screen (`specs/004-living-horizon/contracts/debug-api.md`). */
+export interface DaySnapshot {
+  /** 0 ≤ share < 1: 0 is the start of the sunrise. */
+  readonly share: number;
+  /** 0 ≤ seconds < 180. */
+  readonly seconds: number;
+  readonly phase: 'sunrise' | 'daylight' | 'dusk' | 'night';
+  /** 1 for the first day (debug offset included). */
+  readonly day: number;
+  /** The debug offset in use, as a share of a day (0 without a jump or `?tod`). */
+  readonly offsetShare: number;
+}
+
+/** A colour, red, green and blue from 0 to 1. */
+export interface RgbSnapshot {
+  readonly r: number;
+  readonly g: number;
+  readonly b: number;
+}
+
+/** The sun or the moon as drawn. */
+export interface BodySnapshot {
+  /** Degrees above the horizon; negative below it. */
+  readonly elevationDeg: number;
+  /** Centre, as viewport shares (free while below the horizon). */
+  readonly centre: { readonly x: number; readonly y: number };
+  /** Radius as a share of the viewport height, and the same radius as a share of its width. */
+  readonly radius: number;
+  readonly radiusX: number;
+}
+
+/** The sky as last drawn (the interpolated tick; equal to `day` while paused). */
+export interface SkySnapshot {
+  readonly sun: BodySnapshot;
+  readonly moon: BodySnapshot;
+  /** The stars' visibility, 0..1. */
+  readonly stars: number;
+  /** At the screen's horizontal middle: the top edge, and just above the horizon line. */
+  readonly colors: {
+    readonly top: RgbSnapshot;
+    readonly horizon: RgbSnapshot;
+    readonly mountains: RgbSnapshot;
+  };
+}
+
 /** A rectangle in CSS px from the viewport's top left. */
 export interface RectSnapshot {
   readonly x: number;
@@ -188,7 +233,8 @@ export interface TransitionSnapshot {
 /**
  * Read-only view of the game for automated checks and developers (contract:
  * `specs/001-base-scene/contracts/debug-snapshot.md`, extended by
- * `specs/002-winding-road/contracts/debug-api.md` and `specs/003-start-screen/contracts/debug-api.md`).
+ * `specs/002-winding-road/contracts/debug-api.md`, `specs/003-start-screen/contracts/debug-api.md`
+ * and `specs/004-living-horizon/contracts/debug-api.md`).
  */
 export interface DebugSnapshot {
   /** The screen on top; during Play's cross-fade and camera move it is already 'race'. */
@@ -212,6 +258,9 @@ export interface DebugSnapshot {
   readonly viewport?: ViewportSnapshot;
   readonly renderer?: RendererSnapshot;
   readonly view?: ViewSnapshot;
+  /** On every screen that draws the scene. */
+  readonly day?: DaySnapshot;
+  readonly sky?: SkySnapshot;
 }
 
 /** What the game does when the debug API is asked to pause, resume or step the race. */
@@ -220,6 +269,8 @@ export interface DebugControls {
   resume(): void;
   /** Called only with a whole number ≥ 0. */
   step(ticks: number): void;
+  /** Called only with a share of the day, 0 ≤ share < 1 (`isDayShare`). */
+  setTimeOfDay(share: number): void;
 }
 
 /**
@@ -241,6 +292,14 @@ export interface DebugApi {
    * the first screen, or for any other value of `ticks`: does nothing.
    */
   step(ticks: number): void;
+  /**
+   * Sets the day of the drive on screen to `share` (0 ≤ share < 1) at once: its debug offset puts
+   * its current tick at round(share × 10 800), and the picture is redrawn before the call returns,
+   * also while paused; the day keeps passing from there. The race's tick, car and road do not
+   * change. Any other value, and any call on the `no-webgl` screen, does nothing. A new drive starts
+   * again at `?tod`'s share, or at sunrise without it.
+   */
+  setTimeOfDay(share: number): void;
 }
 
 declare global {
@@ -263,6 +322,7 @@ const NO_CONTROLS: DebugControls = Object.freeze({
   pause: () => undefined,
   resume: () => undefined,
   step: () => undefined,
+  setTimeOfDay: () => undefined,
 });
 
 /** A whole number ≥ 0 that `step` may run: a finite, non-negative integer of type number. */
@@ -293,6 +353,9 @@ export function installDebugApi(
     },
     step: (ticks: number) => {
       if (isTickCount(ticks)) controls.step(ticks);
+    },
+    setTimeOfDay: (share: number) => {
+      if (isDayShare(share)) controls.setTimeOfDay(share);
     },
   });
   window.__dawn = api;

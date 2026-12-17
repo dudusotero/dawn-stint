@@ -3,6 +3,7 @@ import { createRace, type RaceState } from '../src/core/race';
 import { createRoadPath } from '../src/core/road-path';
 import { TICK_MS } from '../src/core/ticks';
 import { createLoop, type Drive } from '../src/loop';
+import type { CarPose } from '../src/render/stage';
 
 // The loop with a fake stage and fake frame times: `frame(t)` runs the animation frame at time t.
 let pending: FrameRequestCallback | undefined;
@@ -86,5 +87,24 @@ describe('the game loop', () => {
     expect(loop.state()?.tick).toBe(0);
     loop.step(300);
     expect(loop.state()?.tick).toBe(300);
+  });
+
+  it('draws the tick between the last two ticks, and the current tick exactly once paused or stepped', () => {
+    const drawn: CarPose[] = [];
+    const recording = { ...stage, draw: (pose: CarPose) => void drawn.push({ ...pose }) };
+    const loop = createLoop({ stage: recording, drive: countingDrive() });
+    loop.start();
+    frame(0);
+    frame(2.5 * TICK_MS);
+    const between = drawn[drawn.length - 1] as CarPose;
+    const tick = loop.state()?.tick ?? 0;
+    expect(tick).toBe(2);
+    expect(between.tick).toBeGreaterThan(tick - 1);
+    expect(between.tick).toBeLessThan(tick);
+    loop.pause();
+    expect(drawn[drawn.length - 1]?.tick).toBe(2);
+    loop.step(7);
+    expect(drawn[drawn.length - 1]?.tick).toBe(9);
+    expect(loop.state()?.tick).toBe(9);
   });
 });

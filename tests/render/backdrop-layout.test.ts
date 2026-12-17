@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_SECONDS } from '../../src/core/day-clock';
 import {
+  STAR_GAP,
+  SKY_X_RISE,
+  SKY_X_SET,
   backdropLayout,
   type BackdropLayout,
   type DiscPlace,
@@ -104,12 +107,34 @@ describe('backdropLayout', () => {
           expect(backdropLayout(horizon, aspect, skyAt(60)).moon.visible).toBe(false);
         });
 
+        it('never moves a disc sideways while any of it shows after its set or before its rise', () => {
+          // Every tick of a day: a disc below its path (up > 1) but still peeking above the
+          // horizon line stands exactly where it set or where it will rise (PR #35 review).
+          for (let tick = 0; tick <= DAY_SECONDS * 60; tick++) {
+            const sky = skyAt(tick / 60);
+            const layout = backdropLayout(horizon, aspect, sky);
+            for (const body of ['sun', 'moon'] as const) {
+              const { up } = sky[body];
+              if (up <= 1 || !layout[body].visible) continue;
+              expect(layout[body].x).toBe(up < 1.5 ? SKY_X_SET : SKY_X_RISE);
+            }
+          }
+          // At the lowest point, where the place switches sides, both discs are wholly hidden.
+          expect(
+            backdropLayout(horizon, aspect, skyAt(SUNSET_S + (DAY_SECONDS - SUNSET_S) / 2)).sun
+              .visible,
+          ).toBe(false);
+          expect(backdropLayout(horizon, aspect, skyAt(SUNSET_S / 2)).moon.visible).toBe(false);
+        });
+
         it('stands the mountains on the horizon with their peaks below the top edge, the stars above them', () => {
           for (const { layout } of layouts) {
             expect(layout.mountains.base).toBe(horizon);
             expect(layout.mountains.peak).toBeGreaterThan(0);
             expect(layout.mountains.peak).toBeLessThan(layout.mountains.base);
-            expect(layout.stars.bottom).toBeLessThanOrEqual(layout.mountains.peak);
+            // A star (2 CSS px wide) never touches the highest peak: 0.01 of 390 px is 3.9 px.
+            expect(layout.stars.bottom).toBeCloseTo(layout.mountains.peak - STAR_GAP, 12);
+            expect(layout.stars.bottom).toBeGreaterThan(0);
           }
         });
       });

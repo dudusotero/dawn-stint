@@ -18,6 +18,8 @@ export const SUN_RADIUS = 0.035;
 export const MOON_RADIUS = 0.028;
 /** Height of the highest mountain peak above the horizon line, as a share of the viewport height. */
 export const MOUNTAIN_HEIGHT = 0.05;
+/** Clear sky between the star band's bottom and the highest peak, as a share of the viewport height. */
+export const STAR_GAP = 0.01;
 
 /** A disc in the sky (the sun or the moon). */
 export interface DiscPlace {
@@ -35,7 +37,7 @@ export interface DiscPlace {
 export interface BackdropLayout {
   readonly sun: DiscPlace;
   readonly moon: DiscPlace;
-  /** The star band: from the top of the screen down to `bottom`, the mountains' peak. */
+  /** The star band: from the top of the screen down to `bottom`, `STAR_GAP` above the mountains' peak. */
   readonly stars: { readonly bottom: number };
   readonly mountains: {
     /** The strip's base: the horizon line. */
@@ -58,15 +60,19 @@ export function backdropLayout(
   return {
     sun: discPlace(sky.sun, E_SUN, SUN_RADIUS, horizonShare, aspect),
     moon: discPlace(sky.moon, E_MOON, MOON_RADIUS, horizonShare, aspect),
-    stars: { bottom: peak },
+    stars: { bottom: peak - STAR_GAP },
     mountains: { base: horizonShare, peak },
   };
 }
 
 /**
  * A body's place: across from `SKY_X_RISE` to `SKY_X_SET` as `0.5 − 0.3 cos(π u)` of its progress
- * `up` while up, and back to `SKY_X_RISE` by the same formula while below (`up` in (1, 2)); up from
- * the horizon line to `PEAK_Y` in proportion to its elevation over its `highest`.
+ * `up` while up (`u` in [0, 1]); up from the horizon line to `PEAK_Y` in proportion to its elevation
+ * over its `highest`. While below (`up` in (1, 2)) it does not slide back across the sky: it stays at
+ * the set side for the first half of its time below and waits at the rise side for the second, so
+ * the sliver still showing above the horizon line just after a set or just before a rise never
+ * drifts (PR #35 review). The switch happens at the lowest point, `E_BELOW` under the horizon, where
+ * the disc is far below the horizon line on every camera (FR-006 frees places below the horizon).
  */
 function discPlace(
   body: SkyBody,
@@ -75,7 +81,12 @@ function discPlace(
   horizonShare: number,
   aspect: number,
 ): DiscPlace {
-  const x = SKY_X_RISE + ((SKY_X_SET - SKY_X_RISE) * (1 - Math.cos(Math.PI * body.up))) / 2;
+  const x =
+    body.up <= 1
+      ? SKY_X_RISE + ((SKY_X_SET - SKY_X_RISE) * (1 - Math.cos(Math.PI * body.up))) / 2
+      : body.up < 1.5
+        ? SKY_X_SET
+        : SKY_X_RISE;
   const y = horizonShare - ((horizonShare - PEAK_Y) * body.elevationDeg) / highest;
   return { x, y, radius, radiusX: radius / aspect, visible: y - radius < horizonShare };
 }
