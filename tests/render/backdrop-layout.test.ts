@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_SECONDS } from '../../src/core/day-clock';
 import {
+  STAR_GAP,
   SKY_X_RISE,
   SKY_X_SET,
   backdropLayout,
@@ -131,7 +132,9 @@ describe('backdropLayout', () => {
             expect(layout.mountains.base).toBe(horizon);
             expect(layout.mountains.peak).toBeGreaterThan(0);
             expect(layout.mountains.peak).toBeLessThan(layout.mountains.base);
-            expect(layout.stars.bottom).toBeLessThanOrEqual(layout.mountains.peak);
+            // A star (2 CSS px wide) never touches the highest peak: 0.01 of 390 px is 3.9 px.
+            expect(layout.stars.bottom).toBeCloseTo(layout.mountains.peak - STAR_GAP, 12);
+            expect(layout.stars.bottom).toBeGreaterThan(0);
           }
         });
       });

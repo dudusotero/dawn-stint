@@ -119,6 +119,12 @@ export function createBackdrop(): Backdrop {
   });
   scene.add(...layers);
 
+  /** Places the sky's row `row` at the share `share` from the top. */
+  function setRowAt(row: number, share: number): void {
+    skyPositions.setXYZ(row * 2, 0, 1 - share, 0);
+    skyPositions.setXYZ(row * 2 + 1, 1, 1 - share, 0);
+  }
+
   /** Writes an sRGB colour (0..1, as `skyAt` gives it) into the sky's colour attribute at `row`. */
   function setRow(row: number, r: number, g: number, b: number): void {
     color.setRGB(r, g, b, SRGBColorSpace);
@@ -134,12 +140,10 @@ export function createBackdrop(): Backdrop {
 
   function update(horizonShare: number, aspect: number, state: SkyState): BackdropLayout {
     const layout = backdropLayout(horizonShare, aspect, state);
-    const middle = horizonShare / 2;
-    const rows = [0, middle, horizonShare, 1];
-    rows.forEach((share, row) => {
-      skyPositions.setXYZ(row * 2, 0, 1 - share, 0);
-      skyPositions.setXYZ(row * 2 + 1, 1, 1 - share, 0);
-    });
+    setRowAt(0, 0);
+    setRowAt(1, horizonShare / 2);
+    setRowAt(2, horizonShare);
+    setRowAt(3, 1);
     skyPositions.needsUpdate = true;
     const { top, horizon } = state.colors;
     setRow(0, top.r, top.g, top.b);
@@ -191,9 +195,15 @@ export function createBackdrop(): Backdrop {
   };
 }
 
+/**
+ * Every backdrop material is transparent (drawn at full opacity) like the stars' material: three
+ * draws opaque objects before transparent ones whatever their `renderOrder`, so with one kind for
+ * all the layers are drawn in `renderOrder` and the moon, the sun and the mountains cover the stars.
+ */
 function backdropMaterial(options: { color?: number; vertexColors?: boolean }): MeshBasicMaterial {
   return new MeshBasicMaterial({
     ...options,
+    transparent: true,
     depthTest: false,
     depthWrite: false,
     fog: false,

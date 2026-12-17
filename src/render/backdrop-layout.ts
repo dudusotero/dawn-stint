@@ -18,6 +18,8 @@ export const SUN_RADIUS = 0.035;
 export const MOON_RADIUS = 0.028;
 /** Height of the highest mountain peak above the horizon line, as a share of the viewport height. */
 export const MOUNTAIN_HEIGHT = 0.05;
+/** Clear sky between the star band's bottom and the highest peak, as a share of the viewport height. */
+export const STAR_GAP = 0.01;
 
 /** A disc in the sky (the sun or the moon). */
 export interface DiscPlace {
@@ -35,7 +37,7 @@ export interface DiscPlace {
 export interface BackdropLayout {
   readonly sun: DiscPlace;
   readonly moon: DiscPlace;
-  /** The star band: from the top of the screen down to `bottom`, the mountains' peak. */
+  /** The star band: from the top of the screen down to `bottom`, `STAR_GAP` above the mountains' peak. */
   readonly stars: { readonly bottom: number };
   readonly mountains: {
     /** The strip's base: the horizon line. */
@@ -58,7 +60,7 @@ export function backdropLayout(
   return {
     sun: discPlace(sky.sun, E_SUN, SUN_RADIUS, horizonShare, aspect),
     moon: discPlace(sky.moon, E_MOON, MOON_RADIUS, horizonShare, aspect),
-    stars: { bottom: peak },
+    stars: { bottom: peak - STAR_GAP },
     mountains: { base: horizonShare, peak },
   };
 }
