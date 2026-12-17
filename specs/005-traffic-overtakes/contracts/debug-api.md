@@ -84,7 +84,7 @@ interface DebugSnapshot {
 }
 ```
 
-`view` (spec 001) gains `carSweep: { left, top, right, bottom }`, CSS px: the union of the car's on-screen boxes with the car at the left and at the right barrier contact, at the last pose's distance; and `trafficNearY`: the screen-y share (0 top, 1 bottom) of the road's centre line 23 m behind the car, the nose of a vehicle at the draw window's near end, which must be above 1 so vehicles leave by the bottom of the screen. A new top-level `drawnVehicles?: { id, kind, model, length, width }[]` (present when `scene` is `race`) lists the vehicles of the last frame with their model's file name and their drawn footprint in metres (from the scaled model's box), so Web QA can compare them with `race.traffic.vehicles`.
+`view` (spec 001) gains `carSweep: { left, top, right, bottom }`, CSS px: the union of the car's on-screen boxes with the car at the left and at the right barrier contact, at the last pose's distance; and `trafficNearY`: the screen-y share (0 top, 1 bottom) of the road's centre line 23 m behind the car, the nose of a vehicle at the draw window's near end, which must be above 1 so vehicles leave by the bottom of the screen. A new top-level `drawnVehicles?: { id, kind, model, length, width }[]` (present on every screen that draws the scene, `[]` on the title drive's empty road) lists the vehicles of the last frame with their model's file name and their drawn footprint in metres (from the scaled model's box), so Web QA can compare them with `race.traffic.vehicles`.
 
 ## Invariants Web QA and the unit tests rely on
 
