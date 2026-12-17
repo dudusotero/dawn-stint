@@ -5,9 +5,19 @@
  * the same screen, and every key held when a screen opens is ignored until it is released.
  */
 
-export type ScreenId = 'first' | 'title' | 'options' | 'race';
+export type ScreenId = 'first' | 'title' | 'options' | 'race' | 'result';
 export type ButtonId =
-  'start' | 'play' | 'options' | 'language' | 'volumeDown' | 'volumeUp' | 'mute' | 'sides' | 'back';
+  | 'start'
+  | 'play'
+  | 'options'
+  | 'language'
+  | 'volumeDown'
+  | 'volumeUp'
+  | 'mute'
+  | 'sides'
+  | 'back'
+  | 'raceAgain'
+  | 'menu';
 
 export type MenuInput =
   | { kind: 'key'; phase: 'down' | 'up'; code: string; repeat: boolean }
@@ -22,7 +32,9 @@ export type MenuInput =
   /** The menu clock now, in ms; it never changes the screen on its own. */
   | { kind: 'time'; ms: number }
   /** The page's first finger touch: the options screen gains the sides button (spec 006 FR-004). */
-  | { kind: 'touch' };
+  | { kind: 'touch' }
+  /** The race on top has ended: the result screen opens (spec 007 FR-005). */
+  | { kind: 'raceEnded' };
 
 export interface ScreenState {
   readonly screen: ScreenId;
@@ -60,7 +72,9 @@ export type MenuAction =
   | 'volumeUp'
   | 'toggleMute'
   | 'toggleSides'
-  | 'back';
+  | 'back'
+  | 'raceAgain'
+  | 'menu';
 
 export type MenuCue = 'highlight' | 'press';
 
@@ -78,6 +92,7 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   title: ['play', 'options', 'language'],
   options: ['language', 'volumeDown', 'volumeUp', 'mute', 'back'],
   race: [],
+  result: ['raceAgain', 'menu'],
 };
 
 /** The options screen with the touch controls on: the sides button before Back. */
@@ -100,6 +115,8 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   mute: 'toggleMute',
   sides: 'toggleSides',
   back: 'back',
+  raceAgain: 'raceAgain',
+  menu: 'menu',
 };
 
 /** The screen each screen-changing action opens. */
@@ -108,6 +125,8 @@ const OPENS: Partial<Record<MenuAction, ScreenId>> = {
   play: 'race',
   openOptions: 'options',
   back: 'title',
+  raceAgain: 'race',
+  menu: 'title',
 };
 
 const PRESS_KEYS = new Set(['Enter', 'Space', 'NumpadEnter']);
@@ -145,6 +164,10 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
   if (input.kind === 'time') return onTime(state, input.ms);
   if (input.kind === 'key') return onKey(state, input);
   if (input.kind === 'touch') return NOTHING(state.touch ? state : { ...state, touch: true });
+  if (input.kind === 'raceEnded') {
+    // Keys held now are ignored on the result screen until released, as on every screen that opens.
+    return NOTHING(state.screen === 'race' ? open(state, 'result') : state);
+  }
   return onPointer(state, input);
 }
 
@@ -228,8 +251,11 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
       return { state: open(tracked, 'title'), action: 'openTitle', cue: null };
     }
     case 'title':
-    case 'options': {
+    case 'options':
+    case 'result': {
       if (code === 'Escape') {
+        // On the result screen Esc presses Menu (spec 007 FR-005).
+        if (tracked.screen === 'result') return press(tracked, 'menu');
         if (tracked.screen !== 'options') return NOTHING(tracked);
         // With a press still waiting, Esc presses Back, so the waiting action is not lost.
         if (tracked.pressed !== null && !tracked.pressed.acted) return press(tracked, 'back');

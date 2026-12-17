@@ -136,9 +136,10 @@ body {
 }
 
 /*
- * The scoreboard (spec 005, research R11): the label over the count of overtakes, placed by
- * src/ui/scoreboard-layout.ts below the car's sweep or in a bottom corner. Hidden by visibility, so
- * it can be measured before it is shown.
+ * The scoreboard (spec 005 research R11, spec 007 research R4): the day and a bar of the day's
+ * progress, the label over the overtakes left (or "Target met"), the speed and the distance, placed
+ * by src/ui/scoreboard-layout.ts below the car's sweep or in a bottom corner. Hidden by visibility,
+ * so it can be measured before it is shown.
  */
 #scoreboard {
   position: fixed;
@@ -157,6 +158,33 @@ body {
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
 
+.scoreboard-day,
+.scoreboard-values {
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  font-style: normal;
+  font-size: var(--value-px, 20px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The day's progress: the bar fills from the left as the day passes (a transform, no layout). */
+.scoreboard-bar {
+  display: block;
+  align-self: stretch;
+  height: 4px;
+  margin: 4px 0;
+  background: rgba(242, 243, 245, 0.25);
+  overflow: hidden;
+}
+
+.scoreboard-fill {
+  display: block;
+  height: 100%;
+  background: #ffb067;
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+}
+
 .scoreboard-label {
   font-family: 'Barlow Condensed', system-ui, sans-serif;
   font-weight: 600;
@@ -165,12 +193,31 @@ body {
   letter-spacing: 0.04em;
 }
 
+.scoreboard-label[hidden] {
+  display: none;
+}
+
 .scoreboard-number {
   font-family: 'Barlow Condensed', system-ui, sans-serif;
   font-weight: 800;
   font-style: italic;
   font-size: 36px;
   font-variant-numeric: tabular-nums;
+}
+
+#scoreboard.is-met .scoreboard-number {
+  color: #ffd4a3;
+}
+
+/* The speed keeps one width from 0 to 200 km/h, so it never moves the board. */
+.scoreboard-speed {
+  display: inline-block;
+  min-width: 3.9em;
+  text-align: right;
+}
+
+.scoreboard-dot {
+  margin: 0 0.3em;
 }
 
 /*
@@ -242,4 +289,102 @@ body {
   pointer-events: none;
   padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
     env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
+
+/* The title screen's best result under the logo (spec 007 FR-006). */
+.menu-best {
+  justify-content: flex-start;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  font-style: normal;
+  font-size: var(--text-px, 16px);
+  letter-spacing: 0.03em;
+  color: #f2f3f5;
+  text-shadow: 0 1px 3px rgba(29, 37, 80, 0.8);
+}
+
+/*
+ * The result screen's texts (spec 007 FR-005): a panel placed at the menu layout's rect, its box
+ * centred in it on the menu's indigo, the rows as label and value.
+ */
+#result {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-size: var(--result-px, 18px);
+  line-height: 1.4;
+  color: #f2f3f5;
+}
+
+#result[hidden],
+#result [hidden] {
+  display: none;
+}
+
+.result-box {
+  box-sizing: border-box;
+  width: 100%;
+  max-height: 100%;
+  padding: 12px 16px;
+  background: linear-gradient(to top, #ffb067 0 3px, transparent 3px), rgba(29, 37, 80, 0.82);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+.result-heading {
+  font-weight: 800;
+  font-style: italic;
+  font-size: 1.5em;
+  line-height: 1.2;
+  color: #ffd4a3;
+}
+
+.result-rows {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  column-gap: 1em;
+  margin: 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.result-rows dt,
+.result-rows dd {
+  margin: 0;
+}
+
+.result-rows dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-new-best {
+  font-weight: 800;
+  font-style: italic;
+  color: #ffb067;
+}
+
+/* A tip of the first race (spec 007 FR-004): centred under the horizon band, never taking input. */
+#tip {
+  position: fixed;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #f2f3f5;
+}
+
+#tip[hidden] {
+  display: none;
+}
+
+#tip span {
+  padding: 4px 12px;
+  background: rgba(29, 37, 80, 0.72);
 }

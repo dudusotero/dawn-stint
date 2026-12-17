@@ -11,9 +11,15 @@ export interface UrlFlags {
    * spec 004 research R10). Undefined without debug mode or with any other value.
    */
   readonly tod: number | undefined;
+  /**
+   * `?target=<n>` with `?debug=1`: day 1's target of every race of the page, a whole number from 1
+   * to 150 (spec 007 FR-008). Undefined without debug mode or with any other value.
+   */
+  readonly target: number | undefined;
 }
 
 const MAX_SEED = 0xffffffff;
+const MAX_TARGET = 150;
 /** A decimal share of the day: `0`, `0.6`, `.97`; never 1 or more. */
 const DAY_SHARE = /^(0(\.\d+)?|\.\d+)$/;
 
@@ -29,5 +35,14 @@ export function readUrlFlags(search: string): UrlFlags {
   // A long run of nines parses to exactly 1, which is not a share of the day.
   const share = rawTod !== null && DAY_SHARE.test(rawTod) ? Number(rawTod) : undefined;
   const tod = debug && share !== undefined && share < 1 ? share : undefined;
-  return { debug, seed, race: params.get('race') === '1', tod };
+  const rawTarget = params.get('target');
+  const target =
+    debug && rawTarget !== null && /^\d{1,3}$/.test(rawTarget) ? Number(rawTarget) : undefined;
+  return {
+    debug,
+    seed,
+    race: params.get('race') === '1',
+    tod,
+    target: target !== undefined && target >= 1 && target <= MAX_TARGET ? target : undefined,
+  };
 }

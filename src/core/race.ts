@@ -1,7 +1,8 @@
 /**
  * The race: the seed, the ticks advanced, the car, the last input command, the traffic's plan, the
- * crash state and the count of overtakes, as plain data. Each tick consumes one input command; the
- * road and the traffic come from the seed alone.
+ * crash state, the count of overtakes, the day with its target and, once it has ended, the result,
+ * as plain data. Each tick consumes one input command; the road and the traffic come from the seed
+ * alone, and the day turns at every sunrise of the day clock (spec 007).
  */
 import { STEER_MAX, createCar, stepCar, type CarState } from './car';
 import { resolveContact } from './contact';
@@ -13,6 +14,8 @@ import {
   type CrashRecord,
   type CrashState,
 } from './crash';
+import { DAY_TICKS } from './day-clock';
+import { DAY_ONE_TARGET, countDay, startDay, type DayState, type RaceResult } from './days';
 import { COUNT_WINDOW, createOvertakes, updateOvertakes, type OvertakeState } from './overtakes';
 import type { RoadPath } from './road-path';
 import { trafficBetween, trafficPlan, type TrafficPlan } from './traffic';
@@ -36,6 +39,10 @@ export interface RaceState {
   traffic: TrafficPlan | null;
   crash: CrashState;
   overtakes: OvertakeState;
+  /** The day and its target; null for a race with no target that never ends (the title drive's). */
+  day: DayState | null;
+  /** Null while the race runs; set on the sunrise that ends it, after which nothing changes. */
+  result: RaceResult | null;
 }
 
 /** Metres around the car searched for contact: the longest half-lengths plus a tick's travel. */
@@ -54,6 +61,8 @@ export function normalizeCommand(command: InputCommand): InputCommand {
 export interface RaceOptions {
   /** False for a drive on an empty road. */
   traffic?: boolean;
+  /** Day 1's target (`DAY_ONE_TARGET` by default); false for a race with no target that never ends. */
+  target?: number | false;
 }
 
 export function createRace(seed: number, options: RaceOptions = {}): RaceState {
@@ -71,6 +80,8 @@ export function createRace(seed: number, options: RaceOptions = {}): RaceState {
     traffic,
     crash: createCrashState(),
     overtakes: createOvertakes(near, car),
+    day: options.target === false ? null : startDay(1, options.target ?? DAY_ONE_TARGET),
+    result: null,
   };
 }
 
@@ -79,6 +90,8 @@ export function createRace(seed: number, options: RaceOptions = {}): RaceState {
  * the only change a step may make to it is the lazy extension of its segments.
  */
 export function stepRace(state: RaceState, command: InputCommand, path: RoadPath): RaceState {
+  // An ended race no longer advances (spec 007 FR-002).
+  if (state.result !== null) return state;
   const next = normalizeCommand(command);
   const tick = state.tick + 1;
   // While a crash takes control away the car gets the neutral command; the steering handed on as
@@ -119,7 +132,41 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
     overtakes = updateOvertakes(overtakes, near, car);
   }
 
-  return { seed: state.seed, tick, car, lastCommand: next, traffic: plan, crash, overtakes };
+  // The day's count from this tick's passes, then the turn of the day at sunrise: the overtakes
+  // counted on the sunrise tick count for the day that ends (spec 007 research R2, R3).
+  let day = state.day;
+  let result: RaceResult | null = null;
+  if (day !== null) {
+    day = countDay(
+      day,
+      overtakes.passes - state.overtakes.passes,
+      overtakes.passedBy - state.overtakes.passedBy,
+    );
+    if (tick % DAY_TICKS === 0) {
+      if (day.met) {
+        day = startDay(day.number + 1, day.firstTarget);
+      } else {
+        result = {
+          days: day.number - 1,
+          distance: car.distance,
+          overtakes: overtakes.count,
+          endTick: tick,
+        };
+      }
+    }
+  }
+
+  return {
+    seed: state.seed,
+    tick,
+    car,
+    lastCommand: next,
+    traffic: plan,
+    crash,
+    overtakes,
+    day,
+    result,
+  };
 }
 
 /** The state after applying each command in turn, one tick each. */
