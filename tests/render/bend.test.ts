@@ -48,5 +48,11 @@ describe('applyBend', () => {
     expect(shader.vertexShader).not.toContain('#include <project_vertex>');
     expect(shader.uniforms).toHaveProperty('uBendRadius');
     expect(material.customProgramCacheKey()).toBe('earlier|dawn-bend');
+    // The lights read the flat view position: the drop applies to gl_Position only (spec 008 R3).
+    const body = shader.vertexShader;
+    expect(body.indexOf('mvPosition = viewMatrix * bendWorld;')).toBeLessThan(
+      body.indexOf('bendWorld.y -='),
+    );
+    expect(body).toContain('gl_Position = projectionMatrix * ( viewMatrix * bendWorld );');
   });
 });

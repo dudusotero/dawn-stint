@@ -14,6 +14,7 @@ export type ButtonId =
   | 'volumeDown'
   | 'volumeUp'
   | 'mute'
+  | 'effects'
   | 'sides'
   | 'back'
   | 'raceAgain'
@@ -71,6 +72,7 @@ export type MenuAction =
   | 'volumeDown'
   | 'volumeUp'
   | 'toggleMute'
+  | 'toggleEffects'
   | 'toggleSides'
   | 'back'
   | 'raceAgain'
@@ -90,7 +92,7 @@ export const PRESS_ACTION_MS = 100;
 const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   first: ['start'],
   title: ['play', 'options', 'language'],
-  options: ['language', 'volumeDown', 'volumeUp', 'mute', 'back'],
+  options: ['language', 'volumeDown', 'volumeUp', 'mute', 'effects', 'back'],
   race: [],
   result: ['raceAgain', 'menu'],
 };
@@ -101,6 +103,7 @@ const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
   'volumeDown',
   'volumeUp',
   'mute',
+  'effects',
   'sides',
   'back',
 ];
@@ -113,6 +116,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   volumeDown: 'volumeDown',
   volumeUp: 'volumeUp',
   mute: 'toggleMute',
+  effects: 'toggleEffects',
   sides: 'toggleSides',
   back: 'back',
   raceAgain: 'raceAgain',

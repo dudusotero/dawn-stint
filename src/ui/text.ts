@@ -28,6 +28,9 @@ export interface Text {
   /** The sides button's two labels: the brake on the left, the brake on the right. */
   readonly brakeLeft: string;
   readonly brakeRight: string;
+  /** The effects button's two labels: full effects, Reduce effects on (spec 008). */
+  readonly effectsFull: string;
+  readonly effectsReduced: string;
   /** The scoreboard's day; `{n}` is the day's number (spec 007). */
   readonly day: string;
   /** The scoreboard's label over the overtakes left. */
@@ -81,6 +84,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     brake: 'Brake',
     brakeLeft: 'Brake: left',
     brakeRight: 'Brake: right',
+    effectsFull: 'Effects: full',
+    effectsReduced: 'Effects: reduced',
     day: 'Day {n}',
     overtakesLeft: 'Overtakes left',
     targetMet: 'Target met',
@@ -120,6 +125,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     brake: 'Freio',
     brakeLeft: 'Freio: esquerda',
     brakeRight: 'Freio: direita',
+    effectsFull: 'Efeitos: completos',
+    effectsReduced: 'Efeitos: reduzidos',
     day: 'Dia {n}',
     overtakesLeft: 'Faltam',
     targetMet: 'Meta cumprida',

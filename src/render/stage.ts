@@ -4,6 +4,7 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
+  SpotLight,
   SRGBColorSpace,
   Vector3,
   WebGLRenderer,
@@ -30,10 +31,14 @@ import type {
   ViewSnapshot,
   ViewportSnapshot,
 } from '../debug/api';
-import { createBackdrop } from './backdrop';
+import { createBackdrop, STAR_COUNT } from './backdrop';
 import type { BackdropLayout, DiscPlace } from './backdrop-layout';
 import { createBendUniforms } from './bend';
-import { loadCar } from './car';
+import { loadCar, type LoadedCar } from './car';
+import { BEAM, footprintInBeam, roadLevels } from './beam';
+import { createLampMeshes } from './lamp-meshes';
+import { brakeLightsOn } from './lamps';
+import { carGlow, darkened, nightShare } from './night';
 import {
   bendPoint,
   FAR,
@@ -44,14 +49,23 @@ import {
   type Frame,
   type Vec3,
 } from './framing';
-import { KEY_MAX, SKY_MAX, skyAt, type Rgb, type SkyBody, type SkyState } from './day-sky';
+import {
+  KEY_MAX,
+  LEVEL_UNIT,
+  SKY_MAX,
+  luminance,
+  skyAt,
+  type Rgb,
+  type SkyBody,
+  type SkyState,
+} from './day-sky';
 import { lightDirection, SHADOW_BOX } from './light-geometry';
 import { createProps, sceneryWindow } from './props';
 import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
 import { TRAFFIC_DRAW_WINDOW } from './traffic-window';
 import { shakeAt } from './shake';
-import { createVehicles, type DrawnVehicle } from './vehicles';
+import { createVehicles, MAX_DRAWN_VEHICLES, type DrawnVehicle } from './vehicles';
 import { visibleAhead } from './visible-ahead';
 import { VEHICLE_SIZE } from '../core/traffic';
 
@@ -91,6 +105,45 @@ export interface CarPose {
   readonly heading: number;
   /** Ticks since the last crash while control is off, else −1: the drawn car shakes (R10). */
   readonly shake: number;
+  /** The car's brake lights are on (spec 008 FR-005, `brakeLightsOn`). */
+  readonly brakeLights: boolean;
+}
+
+/** A drawn vehicle with what the night shows of it (spec 008 contract). */
+export interface NightVehicle extends DrawnVehicle {
+  readonly inBeam: boolean;
+  readonly shown: 'full' | 'lamps';
+  readonly tailLights: number;
+  readonly brakeLamps: boolean;
+}
+
+/** The night as last drawn (spec 008 contract, `night`). */
+export interface NightView {
+  readonly share: number;
+  readonly headlights: {
+    readonly brightness: number;
+    readonly reach: number;
+    readonly halfAngleDeg: number;
+    readonly road10: number;
+    readonly road20: number;
+  };
+  readonly sceneLevel: number;
+  readonly carLevel: number;
+  readonly car: {
+    readonly tailLights: number;
+    readonly headlights: number;
+    readonly brakeLights: boolean;
+  };
+}
+
+/** What Reduce effects changes, as last drawn (spec 008 contract, `effects`). */
+export interface EffectsView {
+  readonly reduced: boolean;
+  readonly castShadows: boolean;
+  readonly shadowPass: boolean;
+  readonly vehicleShadows: boolean;
+  readonly stars: number;
+  readonly lampGlow: boolean;
 }
 
 /** A named camera, fitted to the viewport's aspect on every resize, or a frame given as it is. */
@@ -149,8 +202,17 @@ export interface Stage {
    * at the pose's tick, never with the debug day offset. Creates no GPU resource.
    */
   setTraffic(plan: TrafficPlan | null): void;
-  /** The vehicles drawn by the last `draw` (fresh objects). */
-  drawnVehicles(): DrawnVehicle[];
+  /** The vehicles drawn by the last `draw`, with their night fields (fresh objects). */
+  drawnVehicles(): NightVehicle[];
+  /** The night as last drawn (a fresh object). */
+  night(): NightView;
+  /**
+   * Reduce effects (spec 008 FR-007), at once and from the next draw: no sun shadow pass, no soft
+   * vehicle shadows, 80 stars, no lamp glow. Creates nothing and compiles no shader.
+   */
+  setReduced(on: boolean): void;
+  /** What Reduce effects changes, as last drawn (a fresh object). */
+  effects(): EffectsView;
 }
 
 const DEG = Math.PI / 180;
@@ -173,6 +235,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   renderer.setClearColor(SKY_COLOR);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  // The sun's shadow map is rendered only when it shows (spec 008 research R8): see `render`.
+  renderer.shadowMap.autoUpdate = false;
+  // The draw calls of a whole frame (both renders and the shadow pass), reset in `render`.
+  renderer.info.autoReset = false;
 
   const uniforms = createBendUniforms();
   const backdrop = createBackdrop();
@@ -208,6 +274,26 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   key.shadow.normalBias = SHADOW_NORMAL_BIAS;
   scene.add(key, key.target);
 
+  // The headlight beam (spec 008 research R2): the third and last light, in the scene from the first
+  // frame with intensity 0 by day, so no shader is compiled when the night comes. No shadow.
+  const beam = new SpotLight(
+    0xffffff,
+    0,
+    BEAM.cutoff,
+    (BEAM.halfAngleDeg * Math.PI) / 180,
+    BEAM.penumbra,
+    BEAM.decay,
+  );
+  beam.color.setRGB(BEAM.color.r, BEAM.color.g, BEAM.color.b, SRGBColorSpace);
+  beam.castShadow = false;
+  scene.add(beam, beam.target);
+  /** Three's intensity for one light-level unit of the beam. */
+  const beamUnit = LEVEL_UNIT / luminance(BEAM.color);
+
+  // The lamps of the car and the traffic, and their glow (research R6): two draw calls in all.
+  const lamps = createLampMeshes(uniforms, 4 + 2 * MAX_DRAWN_VEHICLES);
+  scene.add(lamps.mesh, lamps.glow);
+
   let frame: Frame = frameFor(1);
   let aspect = 1;
   let width = 1;
@@ -217,29 +303,52 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   let drawnSky: SkyState = skyAt(0);
   let layout: BackdropLayout | undefined;
   let car: Object3D | undefined;
+  let loadedCar: LoadedCar | undefined;
   let ready = false;
   // The last pose, rewritten in place by `draw`.
-  const pose = { tick: 0, distance: 0, offset: CAR_SIZE.x, heading: 0, shake: -1 };
+  const pose = {
+    tick: 0,
+    distance: 0,
+    offset: CAR_SIZE.x,
+    heading: 0,
+    shake: -1,
+    brakeLights: false,
+  };
+  // The night as last drawn (spec 008).
+  let nightNow = 0;
+  let sceneLevel = 0;
+  let carLevel = 0;
+  let reduced = false;
+  // The sun's shadow pass of the next render: only while its shadows show and effects are full. The
+  // first render always runs it, so the shadow map exists from the first frame.
+  let shadowPass = true;
+  let shadowPrimed = false;
+  // The car's nose and heading (unit vector on the ground) as last drawn, for the beam test.
+  const nose = { x: 0, z: 0 };
+  const forward = { x: 0, z: 1 };
   // The car's place around the floating origin at the last pose.
   const carAt = new Vector3();
   // The key light's direction from the car (unit vector) as last drawn.
   const keyDirection = new Vector3(0, 1, 0);
 
   /** Points and colours the key light and the sky light for `sky`, with the camera's heading. */
-  function light(sky: SkyState): void {
+  function light(sky: SkyState, dim: number): void {
     const { key: keyState, sky: skyState } = sky.light;
     const d = lightDirection(frame.heading, keyState.elevationDeg, keyState.sideDeg);
     keyDirection.set(d.x, d.y, d.z);
     key.target.position.copy(carAt);
     key.position.copy(carAt).addScaledVector(keyDirection, SHADOW_BOX.lightDistance);
     key.color.setRGB(keyState.color.r, keyState.color.g, keyState.color.b, SRGBColorSpace);
-    key.intensity = keyState.strength * KEY_MAX;
-    key.shadow.intensity = sky.shadows.visibility;
+    key.intensity = keyState.strength * KEY_MAX * dim;
+    key.shadow.intensity = shadowPass ? sky.shadows.visibility : 0;
     skyLight.color.setRGB(skyState.color.r, skyState.color.g, skyState.color.b, SRGBColorSpace);
-    skyLight.intensity = skyState.strength * SKY_MAX;
+    skyLight.intensity = skyState.strength * SKY_MAX * dim;
   }
 
   function render(): void {
+    renderer.info.reset();
+    renderer.shadowMap.needsUpdate = shadowPass || !shadowPrimed;
+    shadowPrimed = true;
     renderer.clear();
     renderer.render(backdrop.scene, backdrop.camera);
     renderer.clearDepth();
@@ -262,6 +371,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     pose.offset = next.offset;
     pose.heading = next.heading;
     pose.shake = next.shake;
+    pose.brakeLights = next.brakeLights;
     const samples = sampleCentreLine(
       path,
       pose.distance,
@@ -286,11 +396,131 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
     // The day: the interpolated tick plus the debug offset, as seconds into the day.
     const dayTick = (pose.tick + dayOffset) % DAY_TICKS;
-    drawnSky = skyAt(dayTick / TICKS_PER_SECOND);
+    const seconds = dayTick / TICKS_PER_SECOND;
+    drawnSky = skyAt(seconds);
     layout = backdrop.update(frame.horizonShare, aspect, drawnSky);
-    light(drawnSky);
+    // The night (spec 008): the share, the darkness outside the beam and the car's own floor.
+    nightNow = nightShare(seconds);
+    const level0 = drawnSky.light.level;
+    sceneLevel = darkened(level0, nightNow);
+    const glow = carGlow(sceneLevel);
+    carLevel = sceneLevel + glow;
+    loadedCar?.setGlow(glow);
+    shadowPass = !reduced && drawnSky.shadows.visibility > 0;
+    light(drawnSky, level0 > 0 ? sceneLevel / level0 : 1);
     vehicles.shade(keyDirection, drawnSky.light.key.strength, drawnSky.shadows.visibility);
+    nightLights();
     render();
+  }
+
+  /** The beam and every lamp for the last pose and night share. */
+  function nightLights(): void {
+    const yaw = car ? car.rotation.y : pose.heading;
+    const cx = car ? car.position.x : carAt.x;
+    const cz = car ? car.position.z : carAt.z;
+    const length = loadedCar?.length ?? CAR_SIZE.length;
+    const width = loadedCar?.width ?? CAR_SIZE.width;
+    const height = loadedCar?.height ?? CAR_HEIGHT;
+    forward.x = Math.sin(yaw);
+    forward.z = Math.cos(yaw);
+    nose.x = cx + (forward.x * length) / 2;
+    nose.z = cz + (forward.z * length) / 2;
+    beam.position.set(nose.x, BEAM.mountHeight, nose.z);
+    beam.target.position.set(
+      nose.x + forward.x * BEAM.aimAhead,
+      0,
+      nose.z + forward.z * BEAM.aimAhead,
+    );
+    beam.intensity = nightNow * BEAM.peak * beamUnit;
+
+    lamps.begin();
+    lamps.add(cx, cz, yaw, length, width, height, nightNow, pose.brakeLights, true);
+    const drawn = vehicles.drawnVehicles();
+    const places = vehicles.places();
+    for (let i = 0; i < drawn.length; i++) {
+      const p = places[i];
+      if (!p) break;
+      // No rule slows traffic, so its brake lamps stay off (FR-005).
+      lamps.add(
+        p.x,
+        p.z,
+        p.yaw,
+        p.length,
+        p.width,
+        p.height,
+        nightNow,
+        brakeLightsOn(false, true),
+        false,
+      );
+    }
+    lamps.end();
+  }
+
+  /** The drawn vehicles with the night's fields: in the beam, shown in full or by its lamps. */
+  function nightVehicles(): NightVehicle[] {
+    const places = vehicles.places();
+    return vehicles.drawnVehicles().map((v, i) => {
+      const p = places[i];
+      let inBeam = false;
+      if (p) {
+        const fx = Math.sin(p.yaw);
+        const fz = Math.cos(p.yaw);
+        const lx = fz;
+        const lz = -fx;
+        const corners = [
+          [1, 1],
+          [1, -1],
+          [-1, -1],
+          [-1, 1],
+        ].map(([a, b]) => ({
+          x: p.x + ((a as number) * p.length * fx) / 2 + ((b as number) * p.width * lx) / 2,
+          z: p.z + ((a as number) * p.length * fz) / 2 + ((b as number) * p.width * lz) / 2,
+        }));
+        inBeam = footprintInBeam(nose, forward, corners);
+      }
+      return {
+        ...v,
+        inBeam,
+        shown: !inBeam && nightNow >= 0.5 ? 'lamps' : 'full',
+        tailLights: nightNow,
+        brakeLamps: false,
+      };
+    });
+  }
+
+  function night(): NightView {
+    const { road10, road20 } = roadLevels(nightNow, sceneLevel);
+    return {
+      share: nightNow,
+      headlights: {
+        brightness: nightNow,
+        reach: BEAM.reach,
+        halfAngleDeg: BEAM.halfAngleDeg,
+        road10,
+        road20,
+      },
+      sceneLevel,
+      carLevel,
+      car: { tailLights: nightNow, headlights: nightNow, brakeLights: pose.brakeLights },
+    };
+  }
+
+  function setReduced(on: boolean): void {
+    reduced = on;
+    vehicles.setShadows(!on);
+    lamps.setGlow(!on);
+    backdrop.setStarCount(on ? STAR_COUNT / 2 : STAR_COUNT);
+  }
+
+  function effects(): EffectsView {
+    return {
+      reduced,
+      castShadows: !reduced,
+      shadowPass,
+      vehicleShadows: vehicles.shadowsOn(),
+      stars: backdrop.starCount(),
+      lampGlow: lamps.glowOn(),
+    };
   }
 
   /** Points the camera at `frameChoice` for the current aspect (the lights follow at the next draw). */
@@ -487,13 +717,14 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         mountains: rgb(colors.mountains),
       },
       light: {
+        // As drawn: darkened by the night (spec 008 contract).
         key: {
           source: lights.key.source,
           color: rgb(lights.key.color),
-          strength: lights.key.strength,
+          strength: lights.key.strength * darkening(),
         },
-        sky: { color: rgb(lights.sky.color), strength: lights.sky.strength },
-        level: lights.level,
+        sky: { color: rgb(lights.sky.color), strength: lights.sky.strength * darkening() },
+        level: sceneLevel,
       },
       shadows: {
         visibility: shadows.visibility,
@@ -501,6 +732,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         length: shadows.length,
       },
     };
+  }
+
+  /** The share of spec 004's light the night leaves to the key and sky lights. */
+  function darkening(): number {
+    const level0 = drawnSky.light.level;
+    return level0 > 0 ? sceneLevel / level0 : 1;
   }
 
   function cameraValues(): CameraSnapshot & { horizonShare: number } {
@@ -516,6 +753,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
   function info(): { viewport: ViewportSnapshot; renderer: RendererSnapshot } {
     const memory = renderer.info.memory;
+    let lights = 0;
+    scene.traverse((object) => {
+      if ((object as { isLight?: boolean }).isLight) lights += 1;
+    });
     return {
       viewport: {
         width,
@@ -523,14 +764,20 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         pixelRatio: renderer.getPixelRatio(),
         pixelRatioCap: PIXEL_RATIO_CAP,
       },
-      renderer: { geometries: memory.geometries, textures: memory.textures },
+      renderer: {
+        geometries: memory.geometries,
+        textures: memory.textures,
+        lights,
+        drawCalls: renderer.info.render.calls,
+      },
     };
   }
 
   resize();
   loadCar(scene, uniforms).then(
     (loaded) => {
-      car = loaded;
+      loadedCar = loaded;
+      car = loaded.object;
       draw(pose);
       ready = true;
     },
@@ -567,7 +814,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     setTraffic(plan) {
       traffic = plan;
     },
-    drawnVehicles: () => vehicles.drawnVehicles().map((v) => ({ ...v })),
+    drawnVehicles: nightVehicles,
+    night,
+    setReduced,
+    effects,
   };
 }
 

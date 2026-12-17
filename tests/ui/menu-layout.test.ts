@@ -35,6 +35,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   volumeDown: [],
   volumeUp: [],
   mute: ['soundOn', 'soundOff'],
+  effects: ['effectsFull', 'effectsReduced'],
   sides: ['brakeLeft', 'brakeRight'],
   back: ['back'],
   raceAgain: ['raceAgain'],
@@ -48,6 +49,7 @@ const EXPECTED: Record<ButtonId, string[]> = {
   volumeDown: ['−'],
   volumeUp: ['+'],
   mute: ['Sound on', 'Sound off', 'Som ligado', 'Som desligado'],
+  effects: ['Effects: full', 'Effects: reduced', 'Efeitos: completos', 'Efeitos: reduzidos'],
   sides: ['Brake: left', 'Brake: right', 'Freio: esquerda', 'Freio: direita'],
   back: ['Back', 'Voltar'],
   raceAgain: ['Race again', 'Correr de novo'],
@@ -155,13 +157,30 @@ describe('the options screen with touch (spec 006)', () => {
       [844, 390],
     ] as const) {
       const layout = menuLayout('options', width, height, true);
-      const { mute, sides, back } = layout.buttons;
+      const { mute, effects, sides, back } = layout.buttons;
       expect(sides).toBeDefined();
-      expect(sides!.y).toBeGreaterThan(mute!.y);
-      expect(back!.y).toBeGreaterThan(sides!.y);
+      // In reading order: down a column, then the next column (spec 008 research R10).
+      const after = (a: Rect, b: Rect) => a.x > b.x + b.width - 1 || (a.x === b.x && a.y > b.y);
+      expect(after(effects!, mute!)).toBe(true);
+      expect(after(sides!, effects!)).toBe(true);
+      expect(after(back!, sides!)).toBe(true);
       expect(menuLayout('options', width, height)).not.toHaveProperty('buttons.sides');
       expect(menuLayout('title', width, height, true)).toEqual(menuLayout('title', width, height));
     }
+  });
+});
+
+describe('the options screen with Reduce effects (spec 008 FR-007)', () => {
+  it('has the effects button after the mute, in one column at 390 × 844 and two at 844 × 390 with touch', () => {
+    const portrait = menuLayout('options', 390, 844, true);
+    expect(portrait.buttons.effects!.x).toBe(portrait.buttons.mute!.x);
+    expect(portrait.buttons.effects!.y).toBeGreaterThan(portrait.buttons.mute!.y);
+    const landscape = menuLayout('options', 844, 390, true);
+    const { language, effects, back } = landscape.buttons;
+    expect(effects!.x).toBeGreaterThan(language!.x + language!.width);
+    expect(effects!.y).toBe(language!.y);
+    expect(back!.x).toBe(effects!.x);
+    expect(landscape.logo!.height).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
   });
 });
 

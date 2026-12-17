@@ -61,6 +61,13 @@ export const LABEL_PAD_EM = 0.5;
  */
 export const VOLUME_LABEL_EM = 11 * 0.68 + 2 * LABEL_PAD_EM;
 
+/**
+ * The width the options' second column needs when split, in ems: "Efeitos: reduzidos" (18
+ * characters, the longest of the effects, sides and Back labels) at 0.68 em, plus `LABEL_PAD_EM` on
+ * each side (spec 008 research R10).
+ */
+export const SECOND_COLUMN_EM = 18 * 0.68 + 2 * LABEL_PAD_EM;
+
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
 }
@@ -97,8 +104,10 @@ export const ROW_EMS = 29 * 0.6;
 export const WIDE_TEXT_PX = 420;
 
 /**
- * The settled layout of a screen's menu for a viewport of `width` × `height` CSS px; with `touch`
- * the options screen has a fifth row, the sides button before Back (spec 006 FR-004).
+ * The settled layout of a screen's menu for a viewport of `width` × `height` CSS px. The options
+ * screen has the language, the volume, the mute, the effects (spec 008) and Back; with `touch` the
+ * sides button comes before Back (spec 006 FR-004). In landscape, when its rows do not fit one
+ * column under a logo of `MIN_BUTTON_PX`, they are laid out in two columns (spec 008 research R10).
  */
 export function menuLayout(
   screen: MenuScreen,
@@ -109,7 +118,7 @@ export function menuLayout(
   const landscape = width >= height;
   const margin = clamp(Math.min(width, height) * 0.04, 12, 32);
   const buttonHeight = Math.round(clamp(height * (landscape ? 0.1 : 0.07), MIN_BUTTON_PX, 72));
-  const fontPx = Math.min(MAX_FONT_PX, Math.round(buttonHeight * FONT_SHARE));
+  let fontPx = Math.min(MAX_FONT_PX, Math.round(buttonHeight * FONT_SHARE));
   const square = Math.min(MAX_STEP_WIDTH_PX, buttonHeight);
   // Options in landscape: the column widens past 40% when a narrow screen leaves the volume's value
   // too little room between − and + (a 667 × 375 or 568 × 320 phone); the title screen keeps 40%,
@@ -173,7 +182,11 @@ export function menuLayout(
   }
 
   const sides = screen === 'options' && touch;
-  const rows = screen === 'title' ? 3 : sides ? 5 : 4;
+  const optionRows = sides ? 6 : 5;
+  // Two columns of half the rows when one column leaves the logo less than a button's height.
+  const oneColumnTop = height - margin - (optionRows * buttonHeight + (optionRows - 1) * GAP_PX);
+  const split = screen === 'options' && landscape && oneColumnTop - GAP_PX - margin < MIN_BUTTON_PX;
+  const rows = screen === 'title' ? 3 : split ? Math.ceil(optionRows / 2) : optionRows;
   const stackHeight = rows * buttonHeight + (rows - 1) * GAP_PX;
   // The title's best line under the logo, kept free whether or not there is a best yet.
   const textPx = Math.max(MIN_TEXT_PX, Math.round(fontPx * 0.8));
@@ -203,22 +216,42 @@ export function menuLayout(
     };
   }
 
-  // Options: the language, then − with the value and + on one row, the mute, the sides with touch, Back.
+  // Options: the language, then − with the value and + on one row, the mute, the effects, the sides
+  // with touch, Back; split, the second column starts at the effects. Split on a narrow screen, the
+  // labels shrink until the volume's row and the second column's longest label fit side by side.
+  const room = width - 2 * margin - GAP_PX;
+  if (split) {
+    const fitting = Math.floor(
+      (room - 2 * (square + GAP_PX)) / (VOLUME_LABEL_EM + SECOND_COLUMN_EM),
+    );
+    fontPx = Math.min(fontPx, fitting);
+  }
+  const half = Math.min(columnWidth, Math.floor(room / 2));
+  const firstWidth = split
+    ? Math.max(half, Math.ceil(VOLUME_LABEL_EM * fontPx) + 2 * (square + GAP_PX))
+    : columnWidth;
+  const second = split ? Math.min(half, room - firstWidth) : columnWidth;
+  const secondX = split ? x + firstWidth + GAP_PX : x;
+  const at = (index: number) =>
+    split && index >= rows
+      ? rect(secondX, rowY(index - rows), second, buttonHeight)
+      : rect(x, rowY(index), firstWidth, buttonHeight);
   const volume = rect(
     x + square + GAP_PX,
     rowY(1),
-    columnWidth - 2 * (square + GAP_PX),
+    firstWidth - 2 * (square + GAP_PX),
     buttonHeight,
   );
   return {
-    logo,
+    logo: split ? rect(x, margin, firstWidth, logoHeight) : logo,
     buttons: {
-      language: full(0),
+      language: at(0),
       volumeDown: rect(x, rowY(1), square, buttonHeight),
-      volumeUp: rect(x + columnWidth - square, rowY(1), square, buttonHeight),
-      mute: full(2),
-      ...(sides && { sides: full(3) }),
-      back: full(sides ? 4 : 3),
+      volumeUp: rect(x + firstWidth - square, rowY(1), square, buttonHeight),
+      mute: at(2),
+      effects: at(3),
+      ...(sides && { sides: at(4) }),
+      back: at(sides ? 5 : 4),
     },
     volume,
     fontPx,

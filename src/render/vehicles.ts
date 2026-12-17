@@ -40,6 +40,17 @@ export interface DrawnVehicle {
   readonly width: number;
 }
 
+/** Where a vehicle of the last draw stands, around the floating origin, for its lamps and the beam. */
+export interface PlacedVehicle {
+  readonly x: number;
+  readonly z: number;
+  /** Rotation about +Y: the vehicle faces (sin yaw, cos yaw). */
+  readonly yaw: number;
+  readonly length: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface Vehicles {
   readonly group: Group;
   /**
@@ -59,6 +70,18 @@ export interface Vehicles {
    */
   shade(direction: Vec3, strength: number, visibility: number): void;
   drawnVehicles(): readonly DrawnVehicle[];
+  /**
+   * The places of `drawnVehicles()`, in the same order: the first `drawnVehicles().length` entries
+   * (records reused and rewritten in place by `update`, so nothing is allocated per frame).
+   */
+  places(): readonly PlacedVehicle[];
+  /**
+   * Reduce effects (spec 008 FR-007): hides the soft shadows from the next `update` on. They were
+   * drawn with the clones in the first frames, so showing them again uploads nothing.
+   */
+  setShadows(on: boolean): void;
+  /** Whether the soft shadows are drawn. */
+  shadowsOn(): boolean;
 }
 
 interface Model {
@@ -86,6 +109,11 @@ function urlsOf(kind: VehicleKind): readonly string[] {
   if (source.kind !== 'gltf-set') throw new Error(`${KEYS[kind]} must be a glTF set`);
   return source.urls;
 }
+
+/** The most vehicles drawn at once: every clone of every model of the manifest. */
+export const MAX_DRAWN_VEHICLES =
+  (['car', 'van', 'truck'] as const).reduce((n, kind) => n + urlsOf(kind).length, 0) *
+  VEHICLE_POOL_PER_MODEL;
 
 /** Height of the shadows above the ground: over the road surface (0.02) and its lines (0.04). */
 const SHADOW_LIFT = 0.05;
@@ -141,6 +169,17 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
   // Clones added since the last draw: drawn (parked) once, then hidden when unused.
   let primed = true;
   const drawn: DrawnVehicle[] = [];
+  // Reused place records, one per drawn vehicle; `placedCount` of them are current.
+  const places: {
+    x: number;
+    z: number;
+    yaw: number;
+    length: number;
+    width: number;
+    height: number;
+  }[] = [];
+  let placedCount = 0;
+  let shadowsOn = true;
   const point: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
   const loader = new GLTFLoader();
   // The shadows' shared geometry (a unit square on the ground), material and texture. The square is
@@ -228,6 +267,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     samples: CentreLineSamples,
   ): void {
     drawn.length = 0;
+    placedCount = 0;
     for (const list of Object.values(models)) for (const model of list) if (model) model.used = 0;
     const vehicles =
       plan === null
@@ -250,7 +290,18 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
       clone.position.set(point.x + offset * point.cos, 0, point.z - offset * point.sin);
       clone.rotation.set(0, Math.atan2(point.sin, point.cos), 0);
       clone.visible = true;
-      (model.shadows[model.used - 1] as Mesh).visible = true;
+      (model.shadows[model.used - 1] as Mesh).visible = shadowsOn || !primed;
+      if (placedCount === places.length) {
+        places.push({ x: 0, z: 0, yaw: 0, length: 0, width: 0, height: 0 });
+      }
+      const place = places[placedCount] as (typeof places)[number];
+      placedCount += 1;
+      place.x = clone.position.x;
+      place.z = clone.position.z;
+      place.yaw = clone.rotation.y;
+      place.length = model.length;
+      place.width = model.width;
+      place.height = model.height;
       drawn.push({
         id: vehicle.id,
         kind: vehicle.kind,
@@ -321,5 +372,15 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     }
   }
 
-  return { group, update, shade, drawnVehicles: () => drawn };
+  return {
+    group,
+    update,
+    shade,
+    drawnVehicles: () => drawn,
+    places: () => places,
+    setShadows(on) {
+      shadowsOn = on;
+    },
+    shadowsOn: () => shadowsOn,
+  };
 }

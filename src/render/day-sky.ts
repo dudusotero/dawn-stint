@@ -123,8 +123,11 @@ export const SKY_KEYS: readonly SkyKey[] = [
 
 const DEG = Math.PI / 180;
 
-/** The light on a level white surface at the sun's highest, the light level's unit. */
-const LEVEL_UNIT = rawLevel(SUN_HIGHEST_S);
+/**
+ * The light on a level white surface at the sun's highest, the light level's unit: intensity × the
+ * luminance of the light's sRGB colour × the cosine of incidence, in the stage's intensities.
+ */
+export const LEVEL_UNIT = rawLevel(SUN_HIGHEST_S);
 
 /** The sky, the light and the shadows `seconds` into the day. Pure and cyclic: `skyAt(s)` equals `skyAt(s + 180)`. */
 export function skyAt(seconds: number): SkyState {
@@ -286,7 +289,8 @@ function at<T>(list: readonly T[], i: number): T {
   return value;
 }
 
-function luminance(c: Rgb): number {
+/** The luminance of a 0..1 colour, the light level's weighting of a light's colour. */
+export function luminance(c: Rgb): number {
   return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 }
 

@@ -147,4 +147,42 @@ describe('the game loop', () => {
     loop.step(1);
     expect(drawn[drawn.length - 1]?.shake).toBe(-1);
   });
+  it('lights the brake lights on a tick whose command brakes with control, never without control (spec 008 FR-005)', () => {
+    const drawn: CarPose[] = [];
+    const recording = { ...stage, draw: (pose: CarPose) => void drawn.push({ ...pose }) };
+    // Every tick brakes but the 8th; tick 3 crashes and takes control away until tick 6.
+    const drive: Drive = {
+      ...countingDrive(),
+      step: (state: RaceState) => {
+        const tick = state.tick + 1;
+        const lastCommand = { steer: 0, brake: tick !== 8 };
+        if (tick !== 3) return { ...state, tick, lastCommand };
+        const last = {
+          tick,
+          speedBefore: 40,
+          speedAfter: 12,
+          vehicleId: 4,
+          controlUntil: tick + 3,
+          protectedUntil: tick + 6,
+        };
+        return {
+          ...state,
+          tick,
+          lastCommand,
+          crash: { controlUntil: tick + 3, protectedUntil: tick + 6, last },
+        };
+      },
+    };
+    const loop = createLoop({ stage: recording, drive });
+    loop.start();
+    frame(0);
+    loop.pause();
+    const lights: boolean[] = [];
+    for (let i = 0; i < 8; i++) {
+      loop.step(1);
+      lights.push(drawn[drawn.length - 1]?.brakeLights ?? false);
+    }
+    // The crash tick itself still has control (`hasControl`); ticks 4 to 6 do not.
+    expect(lights).toEqual([true, true, true, false, false, false, true, false]);
+  });
 });

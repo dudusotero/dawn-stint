@@ -36,6 +36,7 @@ describe('the best result kept on the device (spec 007 FR-006, SC-002)', () => {
       volume: 40,
       muted: true,
       brakeSide: 'right',
+      reduceEffects: false,
     });
   });
 

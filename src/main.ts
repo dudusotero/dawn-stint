@@ -445,6 +445,10 @@ function act(action: MenuAction): void {
     case 'toggleMute':
       settings = { ...settings, muted: !settings.muted };
       break;
+    case 'toggleEffects':
+      settings = { ...settings, reduceEffects: !settings.reduceEffects };
+      stage?.setReduced(settings.reduceEffects);
+      break;
     case 'toggleSides':
       settings = { ...settings, brakeSide: settings.brakeSide === 'left' ? 'right' : 'left' };
       touchArea = measureTouchArea();
@@ -522,11 +526,13 @@ function fitHandover(): void {
 if (hasWebGL2()) {
   try {
     stage = createStage(stageCanvas, { path, frame: flags.race ? 'race' : 'title' });
+    // After the stage's first frame, so everything Reduce effects hides was drawn once (FR-007).
+    stage.setReduced(settings.reduceEffects);
     const { distance, offset, heading } = race.car;
     startDay();
     // On the first screen this is the only picture until the press: it is drawn again once the car
     // has loaded and on resize, with no loop and no timer (FR-001), at the start of its day.
-    stage.draw({ tick: race.tick, distance, offset, heading, shake: -1 });
+    stage.draw({ tick: race.tick, distance, offset, heading, shake: -1, brakeLights: false });
     scoreboard = createScoreboard(document.body);
     tipsDom = createTipsDom(document.body);
     touchDom = createTouchDom(document.body);
@@ -758,6 +764,8 @@ if (flags.debug) {
       view: stage.view(),
       day: daySnapshot(state.tick),
       sky: stage.sky(),
+      night: stage.night(),
+      effects: stage.effects(),
     };
   };
   installDebugApi(read, controls);

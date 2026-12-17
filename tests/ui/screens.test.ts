@@ -252,6 +252,7 @@ describe('the highlight on the menu screens', () => {
           volumeDown: 'volumeDown',
           volumeUp: 'volumeUp',
           mute: 'toggleMute',
+          effects: 'toggleEffects',
           sides: 'toggleSides',
           back: 'back',
           raceAgain: 'raceAgain',
@@ -350,6 +351,7 @@ describe('the sides button (spec 006 FR-004)', () => {
       'volumeDown',
       'volumeUp',
       'mute',
+      'effects',
       'sides',
       'back',
     ]);
