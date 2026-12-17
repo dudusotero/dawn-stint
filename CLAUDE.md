@@ -39,15 +39,14 @@ CI runs lint, typecheck, test and build on every PR; run them locally before ope
 
 ## Architecture
 
-- `src/core/` — game rules: deterministic TypeScript with no Three.js, DOM, clock, randomness, storage or network (lint-enforced). The seeded RNG is `src/core/rng.ts`. Unit-tested in `tests/`.
+- `src/core/` — game rules: deterministic TypeScript with no Three.js, DOM, clock, randomness, storage or network (lint-enforced). The seeded RNG is `src/core/rng.ts`; the deterministic sine and cosine are `src/core/trig.ts`. Unit-tested in `tests/`.
 - `src/render/` — Three.js: the stage (`stage.ts`: renderer, scene, camera) and, from the first feature on, everything drawn. It reads the core's state and never decides a rule. The curved ground, the sky and the light live here and are presentation only (constitution III and VIII).
-- `src/input/` — keyboard and touch adapters that turn devices into the player's per-tick input commands (created by the first playable feature).
+- `src/input/` — device adapters that turn keys and touches into the player's per-tick input commands. Today the keyboard (`keyboard.ts`: `createKeyboard(window)` gives one `command()` per tick, the steering ramp is the pure `nextSteer`); touch comes with roadmap slice 6.
+- `src/loop.ts` — the game loop, the only place that reads the clock: on each animation frame it turns the elapsed time into fixed core ticks (`advanceClock`), each with one keyboard command, and draws the car's pose interpolated between the last two ticks; it also offers `pause()`, `resume()` and `step(ticks)` to the debug API.
 - `src/ui/` — every player-facing string, in English and Portuguese (`text.ts`, with `pickLanguage` for a first visit), and later the pure layout helpers of menus and the race screen.
 - `src/debug/` — URL flags and the `window.__dawn` debug API.
 - `src/audio/`, `src/save/`, `src/net/` — adapters for sound, browser storage and online rooms, each created by the feature that needs it; never imported by the core.
 - `tests/` — Vitest unit tests for pure modules; Three.js is never loaded in tests.
-
-The first screen today is a placeholder: the pre-dawn sky colour drawn by Three.js with the game's name over it. The first feature replaces it.
 
 ### One world for every player
 
