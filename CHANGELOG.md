@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.6.0
+
+Dawn Stint now has a night. After the sunset the road goes dark, your car lights it with headlights, the other vehicles show their tail lights, and Options gets a Reduce effects switch for slower devices.
+
+### What you can do
+
+- Drive through the night: from dusk the light fades until the stars are out, and before dawn it comes back. By night the road, the ground and the scenery are dark except what your headlight beam lights, and the sky, the stars, the moon and the mountains stay on the horizon (#7; PR #50).
+- Light the road with your headlights: the beam lights the road ahead of the car up to about 30 m, turns with the car and lights the vehicles it reaches. It leaves the road dark from the nose to about 5 m ahead and at its sides.
+- Read the traffic by its lights: vehicles outside the beam show only their tail lights, and a vehicle shows in full when the beam reaches it. The traffic and the rules are the same as by day.
+- Brake with lights: the back of your car lights up red while you brake, and goes off when you release the brake or while a crash takes the control away.
+- Keep your car in view: your car never goes darker than a dim light, even at the darkest hour.
+- Reduce effects: a new button in Options drops the shadows, half of the stars and the glow around the lamps. It changes nothing in the race: the same road, traffic, lights and beam. It is kept on your device. Options shows two columns in landscape when its rows do not fit one.
+- By day, cars now show small lamp boxes (grey at the front, dark red at the back), and some rock and tree facets shade a little differently than before.
+
+### Not there yet
+
+Weather (snow and fog), sounds in the race (and files for the menu button sounds), a trophy for completing days and online play.
+
+### Under the hood
+
+- The night is built in one slice (#7; PR #50) and the feature spec is PR #49. It is presentation only: nothing in `src/core` reads it, and the same seed and commands give the same race at any time of day and with Reduce effects on or off.
+- The scene holds three lights from the first frame: the sun or moon, the sky and the beam. `bend.ts` now bends the position only, so lights read the flat world.
+- The saved settings gain one field, `reduceEffects`, under the same key; missing or invalid data reads as off.
+- With `?debug=1` the snapshot reports the night, the effects, the drawn vehicles' lamps and the light counts, and the sky light as drawn (#7).
+
 ## v0.5.0
 
 Dawn Stint can now be played from start to end, with the keyboard or by touch. Every day has a target of overtakes, the race ends when you miss it, and a result screen lets you race again.
