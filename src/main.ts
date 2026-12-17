@@ -8,7 +8,10 @@ import {
   type CarState,
 } from './core/car';
 import { DAY_TICKS, offsetForShare, timeOfDay } from './core/day-clock';
+import { hasControl, isProtected } from './core/crash';
+import { relationOf } from './core/overtakes';
 import { createRace, type RaceState } from './core/race';
+import { trafficBetween } from './core/traffic';
 import { ROAD_LAYOUT, startCarPlace } from './core/road';
 import {
   MAX_HEADING_DEG,
@@ -36,6 +39,7 @@ import { createStage, type Stage } from './render/stage';
 import { registerFonts } from './ui/fonts';
 import { transitionAt, type TransitionFrame } from './ui/handover';
 import { createMenuDom, type MenuDom } from './ui/menu-dom';
+import { createScoreboard, type ScoreboardDom } from './ui/scoreboard-dom';
 import { hitTest, menuLayout, type MenuScreen } from './ui/menu-layout';
 import {
   createScreenState,
@@ -81,9 +85,36 @@ const DEG = 180 / Math.PI;
 /** The curves the snapshot lists: those starting in the first 2000 m. */
 const CURVES_UNTIL = 2000;
 
+/** The vehicles the snapshot lists: centres from 40 m behind to 120 m ahead of the car's. */
+const SNAPSHOT_WINDOW = Object.freeze({ behind: 40, ahead: 120 });
+
+/** The snapshot's `race.traffic` block (spec 005 contract). */
+function trafficSnapshot(state: RaceState): RaceSnapshot['traffic'] {
+  const plan = state.traffic;
+  if (plan === null) return { laneSpeeds: [0, 0, 0], vehicles: [] };
+  const { car } = state;
+  const half = carSize.length / 2;
+  const vehicles = trafficBetween(
+    plan,
+    state.tick,
+    car.distance - SNAPSHOT_WINDOW.behind,
+    car.distance + SNAPSHOT_WINDOW.ahead,
+  ).map((v) => {
+    const relation = relationOf(v, car);
+    const gap =
+      relation === 'ahead'
+        ? v.place - v.length / 2 - (car.distance + half)
+        : relation === 'behind'
+          ? car.distance - half - (v.place + v.length / 2)
+          : 0;
+    return { ...v, gap, relation };
+  });
+  return { laneSpeeds: [...plan.laneSpeeds], vehicles };
+}
+
 /** The snapshot's `race` block, in metres, metres per second and degrees. */
 function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSnapshot {
-  const { car, lastCommand } = state;
+  const { car, lastCommand, crash, overtakes } = state;
   const roadHeading = headingAt(road, car.distance);
   return {
     tick: state.tick,
@@ -98,6 +129,8 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
       angleToRoadDeg: (car.heading - roadHeading) * DEG,
       roadEdge: ROAD_EDGE,
       barrierContact: BARRIER_CONTACT,
+      control: hasControl(crash, state.tick),
+      protected: isProtected(crash, state.tick),
     },
     input: { steer: lastCommand.steer, steerMax: STEER_MAX, brake: lastCommand.brake },
     road: {
@@ -110,12 +143,22 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
         length,
       })),
     },
+    traffic: trafficSnapshot(state),
+    overtakes: {
+      count: overtakes.count,
+      passes: overtakes.passes,
+      passedBy: overtakes.passedBy,
+    },
+    crash: crash.last && { ...crash.last },
   };
 }
 
 let stage: Stage | undefined;
 let loop: Loop | undefined;
 let menuDom: MenuDom | undefined;
+let scoreboard: ScoreboardDom | undefined;
+/** Set on resize and when the race starts: the scoreboard is laid out in the next race frame. */
+let scoreboardStale = true;
 let screen: ScreenState = createScreenState();
 /** The menu clock now: the loop's summed frame time, 0 until the title screen opens. */
 let menuNow = 0;
@@ -167,10 +210,12 @@ function startHandover(): void {
     handoverCanvas.hidden = false;
   }
   racePath = createRoadPath(seed);
-  loop.setDrive(raceDrive(createRace(seed), racePath, keyboard));
+  const next = createRace(seed);
+  loop.setDrive(raceDrive(next, racePath, keyboard));
   startDay();
   loop.hold(true);
   stage.setPath(racePath);
+  stage.setTraffic(next.traffic);
   handoverFrame = transitionAt(0, reducedMotion);
   stage.setFrame(reducedMotion ? 'race' : titleFrame());
 }
@@ -196,6 +241,7 @@ function act(action: MenuAction): void {
       if (!stage || !loop) return;
       const drive = titleDriveOf(createTitleDrive(seed));
       stage.setPath(drive.path);
+      stage.setTraffic(null);
       loop.setDrive(drive);
       startDay();
       loop.start();
@@ -244,6 +290,26 @@ function feed(input: MenuInput): void {
   if (fromFirst) menuDom?.update(screen, menuNow, reducedMotion);
 }
 
+/**
+ * The scoreboard on each frame: shown only while the race is on top with its camera (after Play's
+ * handover), laid out again after a resize or a new race, its number written from the race state.
+ */
+function updateScoreboard(): void {
+  if (!stage || !loop || !scoreboard) return;
+  const onRace = flags.race || (screen.screen === 'race' && handoverFrame.raceMayTick);
+  if (onRace !== scoreboard.isShown()) {
+    scoreboard.show(onRace);
+    scoreboardStale = true;
+  }
+  if (!onRace) return;
+  if (scoreboardStale) {
+    scoreboard.setLanguage(settings.language);
+    scoreboard.layout(window.innerWidth, window.innerHeight, stage.view().carSweep);
+    scoreboardStale = false;
+  }
+  scoreboard.setCount(loop.state()?.overtakes.count ?? 0);
+}
+
 function fitHandover(): void {
   handoverCanvas.width = stageCanvas.width;
   handoverCanvas.height = stageCanvas.height;
@@ -257,9 +323,16 @@ if (hasWebGL2()) {
     // On the first screen this is the only picture until the press: it is drawn again once the car
     // has loaded and on resize, with no loop and no timer (FR-001), at the start of its day.
     stage.draw({ tick: race.tick, distance, offset, heading });
+    scoreboard = createScoreboard(document.body);
     if (flags.race) {
       // The loop steps the race on the same road object the stage draws.
-      loop = createLoop({ stage, drive: raceDrive(race, path, keyboard) });
+      stage.setTraffic(race.traffic);
+      void registerFonts();
+      loop = createLoop({
+        stage,
+        drive: raceDrive(race, path, keyboard),
+        onFrame: () => updateScoreboard(),
+      });
       loop.start();
     } else {
       loop = createLoop({
@@ -269,6 +342,7 @@ if (hasWebGL2()) {
           feed({ kind: 'time', ms: elapsedMs });
           stepHandover();
           menuDom?.update(screen, menuNow, reducedMotion);
+          updateScoreboard();
         },
       });
     }
@@ -313,6 +387,7 @@ if (stage) {
   // Also fires on orientation changes and when a phone's browser bar changes height.
   window.addEventListener('resize', () => {
     drawn.resize();
+    scoreboardStale = true;
     if (!menuDom) return;
     // Resizing the overlay clears it: keep the title's copied frame through the cross-fade.
     if (handoverFrame.phase !== 'crossfade') fitHandover();
@@ -417,6 +492,8 @@ if (flags.debug) {
           sceneryCount: stage.drawnScenery().length,
         },
         race: raceSnapshot(state, loop.isPaused(), racePath),
+        drawnVehicles: stage.drawnVehicles(),
+        ...(scoreboard && { scoreboard: scoreboard.view() }),
       }),
       camera: stage.camera(),
       viewport,

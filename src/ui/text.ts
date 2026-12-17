@@ -21,6 +21,8 @@ export interface Text {
   readonly soundOff: string;
   /** The language's own name; the language button shows the other language's. */
   readonly languageName: string;
+  /** The scoreboard's label over the count of overtakes. */
+  readonly overtakes: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -38,6 +40,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     soundOn: 'Sound on',
     soundOff: 'Sound off',
     languageName: 'English',
+    overtakes: 'Overtakes',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -53,6 +56,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     soundOn: 'Som ligado',
     soundOff: 'Som desligado',
     languageName: 'Português',
+    overtakes: 'Ultrapassagens',
   },
 };
 

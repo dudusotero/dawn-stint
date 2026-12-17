@@ -1,0 +1,91 @@
+/**
+ * Where the scoreboard goes (research R11): centred under the car's sweep (the car's on-screen box
+ * from barrier to barrier), else in the bottom-left corner, else in the bottom-right one, 12 px from
+ * the edges, never above the sweep's top and 6 px clear of the sweep; when none fits at the full
+ * size, the text shrinks by steps down to the minimums. Pure, so the three Web QA sizes are tested.
+ */
+
+export interface ScoreboardLayout {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+  readonly numberPx: number;
+  readonly labelPx: number;
+  readonly place: 'under' | 'left' | 'right';
+}
+
+export interface Viewport {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A rectangle in CSS px. */
+export interface Box {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/** The scoreboard's size for a number and a label of these font sizes, CSS px. */
+export type Measure = (numberPx: number, labelPx: number) => { width: number; height: number };
+
+export const EDGE = 12;
+export const SWEEP_MARGIN = 6;
+export const NUMBER_PX = 36;
+export const LABEL_PX = 16;
+export const MIN_NUMBER_PX = 28;
+export const MIN_LABEL_PX = 14;
+const STEPS = 4;
+
+function overlaps(a: Box, b: Box): boolean {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+function fits(box: Box, viewport: Viewport, sweep: Box): boolean {
+  const clear = {
+    left: sweep.left - SWEEP_MARGIN,
+    top: sweep.top - SWEEP_MARGIN,
+    right: sweep.right + SWEEP_MARGIN,
+    bottom: sweep.bottom + SWEEP_MARGIN,
+  };
+  return (
+    box.left >= EDGE &&
+    box.right <= viewport.width - EDGE &&
+    box.bottom <= viewport.height - EDGE &&
+    box.top >= sweep.top &&
+    !overlaps(box, clear)
+  );
+}
+
+export function scoreboardLayout(
+  viewport: Viewport,
+  sweep: Box,
+  measure: Measure,
+): ScoreboardLayout {
+  let last: ScoreboardLayout | undefined;
+  for (let step = 0; step <= STEPS; step++) {
+    const numberPx = NUMBER_PX - ((NUMBER_PX - MIN_NUMBER_PX) * step) / STEPS;
+    const labelPx = LABEL_PX - ((LABEL_PX - MIN_LABEL_PX) * step) / STEPS;
+    const { width, height } = measure(numberPx, labelPx);
+    const bottomTop = viewport.height - EDGE - height;
+    const candidates: { place: ScoreboardLayout['place']; left: number; top: number }[] = [
+      {
+        place: 'under',
+        left: (sweep.left + sweep.right) / 2 - width / 2,
+        top: sweep.bottom + SWEEP_MARGIN,
+      },
+      { place: 'left', left: EDGE, top: bottomTop },
+      { place: 'right', left: viewport.width - EDGE - width, top: bottomTop },
+    ];
+    for (const { place, left, top } of candidates) {
+      const box = { left, top, right: left + width, bottom: top + height };
+      const layout = { left, top, width, height, numberPx, labelPx, place };
+      if (fits(box, viewport, sweep)) return layout;
+      last = layout;
+    }
+  }
+  // Nothing fits even at the minimums: the bottom-right corner at the minimum sizes.
+  return last as ScoreboardLayout;
+}

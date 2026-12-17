@@ -134,3 +134,41 @@ body {
   color: #f2f3f5;
   background: linear-gradient(to top, #b9bec4 0 2px, transparent 2px);
 }
+
+/*
+ * The scoreboard (spec 005, research R11): the label over the count of overtakes, placed by
+ * src/ui/scoreboard-layout.ts below the car's sweep or in a bottom corner. Hidden by visibility, so
+ * it can be measured before it is shown.
+ */
+#scoreboard {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 4px 14px 6px;
+  pointer-events: none;
+  white-space: nowrap;
+  line-height: 1;
+  color: #f2f3f5;
+  background: linear-gradient(to top, #ffb067 0 3px, transparent 3px), rgba(29, 37, 80, 0.72);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.scoreboard-label {
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  font-style: normal;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+}
+
+.scoreboard-number {
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  font-size: 36px;
+  font-variant-numeric: tabular-nums;
+}

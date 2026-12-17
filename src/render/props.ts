@@ -209,7 +209,7 @@ function railGeometry(faces: readonly RailFace[]): BufferGeometry {
 }
 
 /** A centre-line point between samples: position, heading's sine and cosine. */
-interface RoadPoint {
+export interface RoadPoint {
   x: number;
   z: number;
   sin: number;
@@ -220,7 +220,7 @@ interface RoadPoint {
  * The centre line at road distance `s`, linearly between the two samples around it; false when `s`
  * is outside the samples.
  */
-function pointAt(samples: CentreLineSamples, s: number, out: RoadPoint): boolean {
+export function pointAt(samples: CentreLineSamples, s: number, out: RoadPoint): boolean {
   const count = samples.s.length;
   const first = samples.s[0];
   const last = samples.s[count - 1];

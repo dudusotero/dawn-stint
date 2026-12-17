@@ -9,7 +9,14 @@ import titleThemeUrl from './audio/title-theme.mp3?url';
 import displayFontUrl from './fonts/barlow-condensed/barlow-condensed-800-italic.woff2?url';
 import textFontUrl from './fonts/barlow-condensed/barlow-condensed-600.woff2?url';
 
-export type VisualKey = 'car.player' | 'scenery.tree' | 'scenery.rock' | 'road.barrier';
+export type VisualKey =
+  | 'car.player'
+  | 'vehicle.car'
+  | 'vehicle.van'
+  | 'vehicle.truck'
+  | 'scenery.tree'
+  | 'scenery.rock'
+  | 'road.barrier';
 
 export type AssetSource =
   | {
@@ -19,7 +26,22 @@ export type AssetSource =
       /** Uniform scale applied to the model. */
       readonly scale: number;
     }
+  | {
+      /** Models of which each vehicle shows one; the render fits each to the rules' footprint. */
+      readonly kind: 'gltf-set';
+      /** Relative to the public folder, like `gltf`'s. */
+      readonly urls: readonly string[];
+    }
   | { readonly kind: 'code'; readonly builder: 'tree' | 'rock' | 'barrier' };
+
+const CAR_KIT = 'models/kenney-car-kit/';
+
+function gltfSet(...names: string[]): AssetSource {
+  return Object.freeze({
+    kind: 'gltf-set',
+    urls: Object.freeze(names.map((name) => `${CAR_KIT}${name}.glb`)),
+  });
+}
 
 export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
   // Kenney Car Kit `sedan-sports` (CC0) is 1.3 m wide; 1.5 × 1.3 = 1.95 m, the core car width.
@@ -28,6 +50,11 @@ export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
     url: 'models/kenney-car-kit/sedan-sports.glb',
     scale: 1.5,
   }),
+  // The traffic, from the same Kenney Car Kit (CC0); `delivery` and `delivery-flat` play the
+  // truck (the kit's `truck` is a pickup).
+  'vehicle.car': gltfSet('sedan', 'hatchback-sports', 'taxi', 'suv'),
+  'vehicle.van': gltfSet('van'),
+  'vehicle.truck': gltfSet('delivery', 'delivery-flat'),
   'scenery.tree': Object.freeze({ kind: 'code', builder: 'tree' }),
   'scenery.rock': Object.freeze({ kind: 'code', builder: 'rock' }),
   'road.barrier': Object.freeze({ kind: 'code', builder: 'barrier' }),

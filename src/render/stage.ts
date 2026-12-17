@@ -9,7 +9,7 @@ import {
   WebGLRenderer,
   type Object3D,
 } from 'three';
-import { TICKS_PER_SECOND, TOP_SPEED } from '../core/car';
+import { BARRIER_CONTACT, TICKS_PER_SECOND, TOP_SPEED } from '../core/car';
 import { DAY_TICKS } from '../core/day-clock';
 import { ROAD_LAYOUT, startCarPlace } from '../core/road';
 import {
@@ -19,9 +19,11 @@ import {
   type RoadPath,
 } from '../core/road-path';
 import type { SceneryItem } from '../core/scenery';
+import type { TrafficPlan } from '../core/traffic';
 import type {
   BodySnapshot,
   CameraSnapshot,
+  CssRect,
   RendererSnapshot,
   SkySnapshot,
   ViewSnapshot,
@@ -46,7 +48,10 @@ import { lightDirection, SHADOW_BOX } from './light-geometry';
 import { createProps, sceneryWindow } from './props';
 import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
+import { TRAFFIC_DRAW_WINDOW } from './traffic-window';
+import { createVehicles, type DrawnVehicle } from './vehicles';
 import { visibleAhead } from './visible-ahead';
+import { VEHICLE_SIZE } from '../core/traffic';
 
 /** The sky before sunrise. Keep in sync with the page background in src/style.css. */
 export const SKY_COLOR = 0x1d2550;
@@ -134,6 +139,13 @@ export interface Stage {
   info(): { viewport: ViewportSnapshot; renderer: RendererSnapshot };
   /** The scenery items drawn by the last `draw`. */
   drawnScenery(): readonly SceneryItem[];
+  /**
+   * The traffic drawn from now on (the race's plan), or none (the title drive). Vehicles are placed
+   * at the pose's tick, never with the debug day offset. Creates no GPU resource.
+   */
+  setTraffic(plan: TrafficPlan | null): void;
+  /** The vehicles drawn by the last `draw` (fresh objects). */
+  drawnVehicles(): DrawnVehicle[];
 }
 
 const DEG = Math.PI / 180;
@@ -165,7 +177,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
   const road = createRoadMesh(uniforms);
   const props = createProps(uniforms);
-  scene.add(road.group, props.group);
+  const vehicles = createVehicles(uniforms);
+  let traffic: TrafficPlan | null = null;
+  scene.add(road.group, props.group, vehicles.group);
   // The sky's light: its sky colour and intensity are written by every draw from `skyAt`.
   const skyLight = new HemisphereLight(0xffffff, GROUND_TINT, 0);
   scene.add(skyLight);
@@ -252,6 +266,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     );
     road.update(samples);
     props.update(samples, sceneryWindow(seed, pose.distance));
+    vehicles.update(traffic, pose.tick, pose.distance, samples);
 
     // The anchor is the origin; the car stands at its offset along the road's normal there.
     const left = anchorNormal(pose.distance);
@@ -338,27 +353,26 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     }
 
     // The car's box, turned by its heading at its offset along the road's normal.
-    const forward = { x: Math.sin(pose.heading), z: Math.cos(pose.heading) };
-    const left = { x: forward.z, z: -forward.x };
-    let boxLeft = Infinity;
-    let boxTop = Infinity;
-    let boxRight = -Infinity;
-    let boxBottom = -Infinity;
-    for (const dx of [-CAR_SIZE.width / 2, CAR_SIZE.width / 2]) {
-      for (const y of [0, CAR_HEIGHT]) {
-        for (const dz of [-CAR_SIZE.length / 2, CAR_SIZE.length / 2]) {
-          const corner = share({
-            x: carAt.x + dx * left.x + dz * forward.x,
-            y,
-            z: carAt.z + dx * left.z + dz * forward.z,
-          });
-          boxLeft = Math.min(boxLeft, corner.x);
-          boxRight = Math.max(boxRight, corner.x);
-          boxTop = Math.min(boxTop, corner.y);
-          boxBottom = Math.max(boxBottom, corner.y);
-        }
-      }
-    }
+    const box = carBoxAt(carAt.x, carAt.z, pose.heading);
+    // The car's sweep from barrier to barrier, parallel to the road, in CSS px.
+    const roadHeading = headingAt(path, pose.distance);
+    const across = anchorNormal(pose.distance);
+    const sweepLeft = carBoxAt(BARRIER_CONTACT * across.x, BARRIER_CONTACT * across.z, roadHeading);
+    const sweepRight = carBoxAt(
+      -BARRIER_CONTACT * across.x,
+      -BARRIER_CONTACT * across.z,
+      roadHeading,
+    );
+    const carSweep: CssRect = {
+      left: Math.min(sweepLeft.left, sweepRight.left) * width,
+      top: Math.min(sweepLeft.top, sweepRight.top) * height,
+      right: Math.max(sweepLeft.right, sweepRight.right) * width,
+      bottom: Math.max(sweepLeft.bottom, sweepRight.bottom) * height,
+    };
+    // The nose of a vehicle at the traffic draw window's near end.
+    const nearEnd = -TRAFFIC_DRAW_WINDOW.behind + VEHICLE_SIZE.truck.length / 2;
+    const near = sampleCentreLine(path, pose.distance, pose.distance + nearEnd, 1, 1);
+    const trafficNearY = share({ x: near.x[0]!, y: 0, z: near.z[0]! }).y;
     const carCentre = share({ x: carAt.x, y: CAR_HEIGHT / 2, z: carAt.z });
 
     // The centre line 1 m before and after the car, in CSS pixels so the aspect is accounted for.
@@ -380,7 +394,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         -Infinity,
       ),
       roadFarShare: share(roadFar).y,
-      carBox: { left: boxLeft, top: boxTop, right: boxRight, bottom: boxBottom },
+      carBox: box,
       carCentre,
       roadAngleDeg,
       barrierShares: {
@@ -389,7 +403,35 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       },
       sunCentre: { x: layout?.sun.x ?? 0, y: layout?.sun.y ?? 0 },
       visibleAhead: { metres, seconds: metres / TOP_SPEED },
+      carSweep,
+      trafficNearY,
     };
+  }
+
+  /** The car's on-screen box (shares) standing at (x, z) around the anchor, turned by `heading`. */
+  function carBoxAt(x: number, z: number, heading: number): CssRect {
+    const forward = { x: Math.sin(heading), z: Math.cos(heading) };
+    const left = { x: forward.z, z: -forward.x };
+    let boxLeft = Infinity;
+    let boxTop = Infinity;
+    let boxRight = -Infinity;
+    let boxBottom = -Infinity;
+    for (const dx of [-CAR_SIZE.width / 2, CAR_SIZE.width / 2]) {
+      for (const y of [0, CAR_HEIGHT]) {
+        for (const dz of [-CAR_SIZE.length / 2, CAR_SIZE.length / 2]) {
+          const corner = share({
+            x: x + dx * left.x + dz * forward.x,
+            y,
+            z: z + dx * left.z + dz * forward.z,
+          });
+          boxLeft = Math.min(boxLeft, corner.x);
+          boxRight = Math.max(boxRight, corner.x);
+          boxTop = Math.min(boxTop, corner.y);
+          boxBottom = Math.max(boxBottom, corner.y);
+        }
+      }
+    }
+    return { left: boxLeft, top: boxTop, right: boxRight, bottom: boxBottom };
   }
 
   /**
@@ -500,6 +542,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     view,
     info,
     drawnScenery: () => props.drawnScenery(),
+    setTraffic(plan) {
+      traffic = plan;
+    },
+    drawnVehicles: () => vehicles.drawnVehicles().map((v) => ({ ...v })),
   };
 }
 
