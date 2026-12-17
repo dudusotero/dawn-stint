@@ -185,4 +185,21 @@ describe('the game loop', () => {
     // The crash tick itself still has control (`hasControl`); ticks 4 to 6 do not.
     expect(lights).toEqual([true, true, true, false, false, false, true, false]);
   });
+
+  it('steps an online race to the room clock, also paused, and catches up after a hidden page (spec 013 FR-006)', () => {
+    let clock: number | null = null;
+    const loop = createLoop({ stage });
+    loop.start();
+    loop.setDrive({ ...countingDrive(), clock: () => clock });
+    frame(0);
+    expect(loop.state()?.tick).toBe(0);
+    clock = 2.5;
+    loop.pause();
+    frame(16);
+    expect(loop.state()?.tick).toBe(2);
+    // A page hidden for a minute: no frames, then one frame catches up.
+    clock = 3602.2;
+    frame(60_016);
+    expect(loop.state()?.tick).toBe(3602);
+  });
 });

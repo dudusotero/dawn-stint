@@ -119,7 +119,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   for (const screen of MENU_SCREENS) {
     const ofScreen = new Map<ButtonId, Item>();
     // Every button a screen can show; the options' sides button is shown only with touch on.
-    for (const id of buttonsOf(screen, true)) {
+    for (const id of new Set([...buttonsOf(screen, true), ...buttonsOf(screen, true, true)])) {
       const button = item(root, 'menu-button');
       button.element.setAttribute('role', 'button');
       button.element.dataset['screen'] = screen;
@@ -144,13 +144,14 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   let shown: MenuScreen | null = null;
   let highlighted: Item | null = null;
   let touch = false;
+  let online = false;
 
   /** The buttons of the screen drawn now, in their order, without those it does not show. */
   function buttonsOfShown(): Map<ButtonId, Item> {
     const ofScreen = shown === null ? undefined : buttons.get(shown);
     const result = new Map<ButtonId, Item>();
     if (shown === null || ofScreen === undefined) return result;
-    for (const id of buttonsOf(shown, touch)) {
+    for (const id of buttonsOf(shown, touch, online)) {
       const button = ofScreen.get(id);
       if (button) result.set(id, button);
     }
@@ -160,7 +161,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function layout(screen: MenuScreen, width: number, height: number): void {
     size = { width, height };
     placed = screen;
-    const rects: MenuLayout = menuLayout(screen, width, height, touch);
+    const rects: MenuLayout = menuLayout(screen, width, height, touch, online);
     root.style.setProperty('--menu-font', `${rects.fontPx}px`);
     root.style.setProperty('--text-px', `${rects.textPx}px`);
     if (rects.best) place(best.element, rects.best);
@@ -200,7 +201,13 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function update(state: ScreenState, nowMs: number, reducedMotion: boolean): void {
     const sinceOpen = nowMs - state.openedAt;
     let leavingMs: number | null = null;
-    if (state.screen === 'race') {
+    if (state.online !== online) {
+      online = state.online;
+      if (placed !== null) layout(placed, size.width, size.height);
+      if (shown !== null) show(shown);
+    }
+    // The online screen draws its own overlay (spec 013): the menu leaves as for the race.
+    if (state.screen === 'race' || state.screen === 'online') {
       if (shown === null) return;
       if (sinceOpen >= LEAVE_MS) {
         setHighlighted(null);
@@ -214,7 +221,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     }
 
     const ofScreen = buttonsOfShown();
-    const onTop = state.screen !== 'race';
+    const onTop = state.screen !== 'race' && state.screen !== 'online';
     setHighlighted(onTop && state.highlighted ? (ofScreen.get(state.highlighted) ?? null) : null);
     // The first screen is still (FR-001) and the logo stays put between the menu screens: neither
     // enters; both leave with the menu at Play.
@@ -268,6 +275,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     const labels: Readonly<Record<ButtonId, string>> = {
       start: text.start,
       play: text.play,
+      together: text.together,
       options: text.options,
       language: TEXT[OTHER[settings.language]].languageName,
       volumeDown: '−',
@@ -277,6 +285,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       sides: settings.brakeSide === 'left' ? text.brakeLeft : text.brakeRight,
       back: text.back,
       raceAgain: text.raceAgain,
+      room: text.backToRoom,
       menu: text.menu,
     };
     for (const ofScreen of buttons.values())

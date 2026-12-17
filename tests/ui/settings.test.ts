@@ -14,6 +14,7 @@ describe('defaultSettings', () => {
       muted: false,
       brakeSide: 'left',
       reduceEffects: false,
+      nickname: '',
     });
     expect(defaultSettings(['en-US'])).toEqual({
       language: 'en',
@@ -21,6 +22,7 @@ describe('defaultSettings', () => {
       muted: false,
       brakeSide: 'left',
       reduceEffects: false,
+      nickname: '',
     });
   });
 });
@@ -35,6 +37,7 @@ describe('parseSettings', () => {
       muted: true,
       brakeSide: 'right',
       reduceEffects: true,
+      nickname: '',
     } as const;
     expect(parseSettings(serializeSettings(saved), browser)).toEqual(saved);
     expect(parseSettings('{"language":"en","volume":0,"muted":false}', ['pt-BR'])).toEqual({
@@ -43,6 +46,7 @@ describe('parseSettings', () => {
       muted: false,
       brakeSide: 'left',
       reduceEffects: false,
+      nickname: '',
     });
   });
 
@@ -83,6 +87,7 @@ describe('parseSettings', () => {
       muted: true,
       brakeSide: 'right',
       reduceEffects: true,
+      nickname: '',
     };
     const bad: Record<string, unknown[]> = {
       language: ['es', 'PT', 1, null],
@@ -113,5 +118,19 @@ describe('stepVolume', () => {
     expect(stepVolume(0, -1)).toBe(0);
     expect(stepVolume(10, -1)).toBe(0);
     expect(stepVolume(90, 1)).toBe(100);
+  });
+});
+
+describe('the nickname (spec 013 FR-001)', () => {
+  const browser = ['en-US'];
+  it('is saved with the settings and read back', () => {
+    const saved = { ...parseSettings(null, browser), nickname: 'João 2' };
+    expect(parseSettings(serializeSettings(saved), browser).nickname).toBe('João 2');
+  });
+
+  it('reads as empty when missing or not valid', () => {
+    expect(parseSettings('{"language":"en"}', browser).nickname).toBe('');
+    expect(parseSettings('{"nickname":"a  b"}', browser).nickname).toBe('');
+    expect(parseSettings('{"nickname":42}', browser).nickname).toBe('');
   });
 });

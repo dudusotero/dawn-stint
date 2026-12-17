@@ -28,6 +28,7 @@ describe('settings store', () => {
       muted: true,
       brakeSide: 'right',
       reduceEffects: true,
+      nickname: '',
     };
     saveSettings(storage, saved);
     expect([...storage.items.keys()]).toEqual([SETTINGS_KEY]);
@@ -41,6 +42,7 @@ describe('settings store', () => {
       muted: false,
       brakeSide: 'left',
       reduceEffects: false,
+      nickname: '',
     };
     expect(loadSettings(memoryStorage(), ['pt-BR'])).toEqual(defaults);
     expect(loadSettings({ getItem: throwing, setItem: throwing }, ['pt-BR'])).toEqual(defaults);
@@ -57,6 +59,7 @@ describe('settings store', () => {
       muted: false,
       brakeSide: 'left',
       reduceEffects: false,
+      nickname: '',
     };
     expect(() => saveSettings({ getItem: throwing, setItem: throwing }, settings)).not.toThrow();
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();

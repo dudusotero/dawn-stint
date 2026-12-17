@@ -65,6 +65,38 @@ export interface Text {
   readonly oneDay: string;
   /** `{n}` is the number of days. */
   readonly manyDays: string;
+  /** Play together (spec 013): the title's button and the online screen's texts. */
+  readonly together: string;
+  readonly nickname: string;
+  readonly nicknameHint: string;
+  readonly createRoom: string;
+  readonly roomCode: string;
+  readonly join: string;
+  readonly codeHint: string;
+  /** The lobby's heading; `{code}` is the room's code. */
+  readonly roomHeading: string;
+  readonly shareLink: string;
+  readonly linkCopied: string;
+  readonly startRace: string;
+  readonly leave: string;
+  readonly hostMark: string;
+  readonly youMark: string;
+  readonly racingMark: string;
+  readonly awayMark: string;
+  readonly offlineMark: string;
+  readonly waitPlayers: string;
+  readonly waitHost: string;
+  readonly waitRacing: string;
+  readonly nextRace: string;
+  readonly noRoom: string;
+  readonly roomFull: string;
+  readonly replaced: string;
+  readonly connecting: string;
+  readonly unreachable: string;
+  /** Another player's offensive nickname; `{n}` is their number. */
+  readonly driver: string;
+  /** The online result screen's button (spec 013 FR-007). */
+  readonly backToRoom: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -109,6 +141,34 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bestLine: 'Best: {days} · {km}',
     oneDay: '1 day',
     manyDays: '{n} days',
+    together: 'Play together',
+    nickname: 'Nickname',
+    nicknameHint: '1 to 12 letters, digits and single spaces',
+    createRoom: 'Create room',
+    roomCode: 'Room code',
+    join: 'Join',
+    codeHint: 'A code has 4 letters',
+    roomHeading: 'Room {code}',
+    shareLink: 'Share the link',
+    linkCopied: 'Link copied',
+    startRace: 'Start the race',
+    leave: 'Leave',
+    hostMark: 'host',
+    youMark: 'you',
+    racingMark: 'racing',
+    awayMark: 'away',
+    offlineMark: 'offline',
+    waitPlayers: 'Share the link: a room races with 2 to 8 players',
+    waitHost: 'Waiting for the host to start',
+    waitRacing: 'Waiting for the race under way to end',
+    nextRace: 'A race is under way: you join the room’s next race',
+    noRoom: 'No room has that code',
+    roomFull: 'This room is full',
+    replaced: 'This room is open in another tab',
+    connecting: 'Connecting…',
+    unreachable: 'Cannot reach the room, trying again…',
+    driver: 'Driver {n}',
+    backToRoom: 'Back to the room',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -151,6 +211,34 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bestLine: 'Recorde: {days} · {km}',
     oneDay: '1 dia',
     manyDays: '{n} dias',
+    together: 'Jogar juntos',
+    nickname: 'Apelido',
+    nicknameHint: '1 a 12 letras, números e espaços simples',
+    createRoom: 'Criar sala',
+    roomCode: 'Código da sala',
+    join: 'Entrar',
+    codeHint: 'Um código tem 4 letras',
+    roomHeading: 'Sala {code}',
+    shareLink: 'Compartilhar o link',
+    linkCopied: 'Link copiado',
+    startRace: 'Largar',
+    leave: 'Sair',
+    hostMark: 'anfitrião',
+    youMark: 'você',
+    racingMark: 'correndo',
+    awayMark: 'ausente',
+    offlineMark: 'sem conexão',
+    waitPlayers: 'Compartilhe o link: uma sala corre com 2 a 8 jogadores',
+    waitHost: 'Esperando o anfitrião largar',
+    waitRacing: 'Esperando a corrida em andamento terminar',
+    nextRace: 'Há uma corrida em andamento: você entra na próxima corrida da sala',
+    noRoom: 'Nenhuma sala tem esse código',
+    roomFull: 'Esta sala está cheia',
+    replaced: 'Esta sala está aberta em outra aba',
+    connecting: 'Conectando…',
+    unreachable: 'Sem conexão com a sala, tentando de novo…',
+    driver: 'Piloto {n}',
+    backToRoom: 'Voltar à sala',
   },
 };
 

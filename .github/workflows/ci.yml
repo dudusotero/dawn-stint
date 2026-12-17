@@ -48,10 +48,13 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # Uploads this build as a Cloudflare preview of the PR (never production), to play it on a phone.
-      # It is a step of this job rather than a check of its own because the factory's CI automation
-      # wakes on the first failing check of a commit; it never fails CI (continue-on-error) and runs
-      # only for branches of this repo, since forks get no secrets.
+      # Uploads this build as a Cloudflare Worker Preview of the PR (never production), to play it on
+      # a phone and for Web QA of online rooms: a Worker with a Durable Object (the relay, spec 013)
+      # gets no version preview URLs, while each Worker Preview gets its own Durable Object namespace
+      # at the same address, pr-<n>-dawn-stint.<subdomain>.workers.dev. It is a step of this job
+      # rather than a check of its own because the factory's CI automation wakes on the first failing
+      # check of a commit; it never fails CI (continue-on-error) and runs only for branches of this
+      # repo, since forks get no secrets.
       - name: Preview
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
@@ -69,7 +72,7 @@ jobs:
             exit 0
           fi
           set -o pipefail
-          pnpm exec wrangler versions upload --preview-alias "pr-$PR" | tee preview.log
+          pnpm exec wrangler preview --name "pr-$PR" --message "PR #$PR" | tee preview.log
           url=$(grep -oE "https://pr-$PR-[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev" preview.log | head -1)
           if [ -z "$url" ]; then
             echo "No preview URL in the wrangler output."

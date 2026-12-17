@@ -37,12 +37,16 @@ export function createKeyboard(target: Window): Keyboard {
 
   const isHeld = (codes: readonly string[]): boolean => codes.some((code) => held.has(code));
 
+  /** A text field keeps its keys (the online screen's nickname and code, spec 013). */
+  const typing = (event: KeyboardEvent): boolean =>
+    event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (typing(event)) return;
     if (PREVENTED_CODES.includes(event.code)) event.preventDefault();
     held.add(event.code);
   };
   const onKeyUp = (event: KeyboardEvent): void => {
-    if (PREVENTED_CODES.includes(event.code)) event.preventDefault();
+    if (!typing(event) && PREVENTED_CODES.includes(event.code)) event.preventDefault();
     held.delete(event.code);
   };
   const releaseAll = (): void => {

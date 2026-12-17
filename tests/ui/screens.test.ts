@@ -45,7 +45,10 @@ function titleScreen(): ScreenState {
 
 function optionsScreen(): ScreenState {
   const title = titleScreen();
+  // Play, Play together, Options (spec 013 added Play together second).
   return run(title, [
+    keyDown('ArrowDown'),
+    keyUp('ArrowDown'),
     keyDown('ArrowDown'),
     keyUp('ArrowDown'),
     keyDown('Enter'),
@@ -247,6 +250,7 @@ describe('the highlight on the menu screens', () => {
         const expected: Record<ButtonId, MenuAction> = {
           start: 'openTitle',
           play: 'play',
+          together: 'together',
           options: 'openOptions',
           language: 'toggleLanguage',
           volumeDown: 'volumeDown',
@@ -256,6 +260,7 @@ describe('the highlight on the menu screens', () => {
           sides: 'toggleSides',
           back: 'back',
           raceAgain: 'raceAgain',
+          room: 'room',
           menu: 'menu',
         };
         expect(due.action, button).toBe(expected[button]);
@@ -437,5 +442,42 @@ describe('the result screen (spec 007 FR-005)', () => {
       time(5000),
     ]);
     expect(tap.actions).toEqual(['menu']);
+  });
+});
+
+describe('Play together (spec 013)', () => {
+  it('opens the online screen from the title, which ignores menu input, and Leave goes back', () => {
+    const title = titleScreen();
+    const opened = run(title, [
+      keyDown('ArrowDown'),
+      keyUp('ArrowDown'),
+      keyDown('Enter'),
+      time(2000),
+    ]);
+    expect(opened.actions).toEqual(['together']);
+    expect(opened.state.screen).toBe('online');
+    const ignored = run(opened.state, [keyDown('Escape'), keyDown('Enter'), pointer('up', 'play')]);
+    expect(ignored.actions).toEqual([]);
+    expect(ignored.state.screen).toBe('online');
+    expect(reduceScreen(opened.state, { kind: 'leaveOnline' }).state.screen).toBe('title');
+  });
+
+  it('a room link opens the online screen straight; the countdown puts the race on top', () => {
+    const online = reduceScreen(createScreenState(), { kind: 'openOnline' }).state;
+    expect(online.screen).toBe('online');
+    expect(online.online).toBe(true);
+    const race = reduceScreen(online, { kind: 'onlineRace' }).state;
+    expect(race.screen).toBe('race');
+  });
+
+  it('an online result offers Back to the room, which reopens the online screen', () => {
+    let state = reduceScreen(createScreenState(), { kind: 'openOnline' }).state;
+    state = reduceScreen(state, { kind: 'onlineRace' }).state;
+    state = reduceScreen(state, { kind: 'raceEnded' }).state;
+    expect(buttonsOf(state.screen, false, state.online)).toEqual(['room', 'menu']);
+    expect(state.highlighted).toBe('room');
+    const back = run(state, [keyDown('Enter'), time(state.now + 1000)]);
+    expect(back.actions).toEqual(['room']);
+    expect(back.state.screen).toBe('online');
   });
 });

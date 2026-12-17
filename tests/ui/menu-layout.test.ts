@@ -30,6 +30,7 @@ const EM_PER_CHAR = 0.68;
 const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   start: ['start'],
   play: ['play'],
+  together: ['together'],
   options: ['options'],
   language: ['languageName'],
   volumeDown: [],
@@ -39,11 +40,13 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   sides: ['brakeLeft', 'brakeRight'],
   back: ['back'],
   raceAgain: ['raceAgain'],
+  room: ['backToRoom'],
   menu: ['menu'],
 };
 const EXPECTED: Record<ButtonId, string[]> = {
   start: ['Start', 'Começar'],
   play: ['Play', 'Jogar'],
+  together: ['Play together', 'Jogar juntos'],
   options: ['Options', 'Opções'],
   language: ['English', 'Português'],
   volumeDown: ['−'],
@@ -53,6 +56,7 @@ const EXPECTED: Record<ButtonId, string[]> = {
   sides: ['Brake: left', 'Brake: right', 'Freio: esquerda', 'Freio: direita'],
   back: ['Back', 'Voltar'],
   raceAgain: ['Race again', 'Correr de novo'],
+  room: ['Back to the room', 'Voltar à sala'],
   menu: ['Menu'],
 };
 const VOLUME_LABELS = ['Volume 100%'];

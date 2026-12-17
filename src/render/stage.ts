@@ -75,6 +75,7 @@ import { TRAFFIC_DRAW_WINDOW } from './traffic-window';
 import { shakeAt } from './shake';
 import type { LivelyState } from './lively';
 import { createVehicles, MAX_DRAWN_VEHICLES, type DrawnVehicle } from './vehicles';
+import { createGhosts, type GhostDraw } from './ghosts';
 import { createSnowfall } from './snowfall';
 import {
   FOG_COLOR,
@@ -312,6 +313,13 @@ export interface Stage {
   setWeather(plan: WeatherPlan | null): void;
   /** The snow as last drawn (a fresh object). */
   snow(): SnowView;
+  /**
+   * The online room's ghosts to draw from the next draw on (spec 013 FR-004); [] for none. Only
+   * placed, never created: their meshes exist from load.
+   */
+  setGhosts(list: readonly GhostDraw[]): void;
+  /** Each ghost slot's label point (0.6 m above the car) in CSS px as last drawn, or null. */
+  ghostLabels(): readonly ({ readonly x: number; readonly y: number } | null)[];
   /** The fog as last drawn (a fresh object). */
   fog(): FogView;
 }
@@ -352,6 +360,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const vehicles = createVehicles(uniforms);
   let traffic: TrafficPlan | null = null;
   scene.add(road.group, props.group, landscape.group, vehicles.group);
+  const ghosts = createGhosts(uniforms);
+  let ghostList: readonly GhostDraw[] = [];
+  scene.add(ghosts.group);
   // The sky's light: its sky colour and intensity are written by every draw from `skyAt`.
   const skyLight = new HemisphereLight(0xffffff, GROUND_TINT, 0);
   scene.add(skyLight);
@@ -500,6 +511,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     props.update(samples);
     landscape.update(samples, landscapeWindow(path.seed, ROAD_LAYOUT, pose.distance));
     vehicles.update(traffic, pose.tick, pose.distance, samples, path);
+    ghosts.update(ghostList, samples);
     carLively.speed = next.lively?.speed ?? 0;
     carLively.rolled = next.lively?.rolled ?? 0;
     carLively.lean = next.lively?.lean ?? 0;
@@ -1162,6 +1174,16 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     },
     snow,
     fog,
+    setGhosts(list) {
+      ghostList = list;
+    },
+    ghostLabels() {
+      return ghosts.places().map((place) => {
+        if (place === null) return null;
+        const at = share({ x: place.x, y: CAR_HEIGHT + 0.6, z: place.z });
+        return { x: at.x * width, y: at.y * height };
+      });
+    },
   };
 }
 

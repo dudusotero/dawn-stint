@@ -5,10 +5,12 @@
  * the same screen, and every key held when a screen opens is ignored until it is released.
  */
 
-export type ScreenId = 'first' | 'title' | 'options' | 'race' | 'result';
+/** `online` is Play together's screen (spec 013): its own DOM overlay, no canvas-drawn buttons. */
+export type ScreenId = 'first' | 'title' | 'options' | 'race' | 'result' | 'online';
 export type ButtonId =
   | 'start'
   | 'play'
+  | 'together'
   | 'options'
   | 'language'
   | 'volumeDown'
@@ -18,6 +20,7 @@ export type ButtonId =
   | 'sides'
   | 'back'
   | 'raceAgain'
+  | 'room'
   | 'menu';
 
 export type MenuInput =
@@ -35,7 +38,14 @@ export type MenuInput =
   /** The page's first finger touch: the options screen gains the sides button (spec 006 FR-004). */
   | { kind: 'touch' }
   /** The race on top has ended: the result screen opens (spec 007 FR-005). */
-  | { kind: 'raceEnded' };
+  | { kind: 'raceEnded' }
+  /** Spec 013: a room link at load or a join opens the online screen; Leave goes to the title. */
+  | { kind: 'openOnline' }
+  | { kind: 'leaveOnline' }
+  /** The room's countdown starts: the race comes on top (from the online or the result screen). */
+  | { kind: 'onlineRace' }
+  /** The race on top belongs to a room: its result offers Back to the room. */
+  | { kind: 'online'; on: boolean };
 
 export interface ScreenState {
   readonly screen: ScreenId;
@@ -62,11 +72,14 @@ export interface ScreenState {
   readonly now: number;
   /** The touch controls are on (spec 006 FR-001). */
   readonly touch: boolean;
+  /** The page is in an online room (spec 013): the result screen offers Back to the room. */
+  readonly online: boolean;
 }
 
 export type MenuAction =
   | 'openTitle'
   | 'play'
+  | 'together'
   | 'openOptions'
   | 'toggleLanguage'
   | 'volumeDown'
@@ -76,6 +89,7 @@ export type MenuAction =
   | 'toggleSides'
   | 'back'
   | 'raceAgain'
+  | 'room'
   | 'menu';
 
 export type MenuCue = 'highlight' | 'press';
@@ -91,11 +105,15 @@ export const PRESS_ACTION_MS = 100;
 
 const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   first: ['start'],
-  title: ['play', 'options', 'language'],
+  title: ['play', 'together', 'options', 'language'],
   options: ['language', 'volumeDown', 'volumeUp', 'mute', 'effects', 'back'],
   race: [],
   result: ['raceAgain', 'menu'],
+  online: [],
 };
+
+/** An online race's result screen: Back to the room instead of Race again (spec 013 FR-007). */
+const RESULT_ONLINE: readonly ButtonId[] = ['room', 'menu'];
 
 /** The options screen with the touch controls on: the sides button before Back. */
 const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
@@ -111,6 +129,7 @@ const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
 const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   start: 'openTitle',
   play: 'play',
+  together: 'together',
   options: 'openOptions',
   language: 'toggleLanguage',
   volumeDown: 'volumeDown',
@@ -120,6 +139,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   sides: 'toggleSides',
   back: 'back',
   raceAgain: 'raceAgain',
+  room: 'room',
   menu: 'menu',
 };
 
@@ -131,6 +151,8 @@ const OPENS: Partial<Record<MenuAction, ScreenId>> = {
   back: 'title',
   raceAgain: 'race',
   menu: 'title',
+  together: 'online',
+  room: 'online',
 };
 
 const PRESS_KEYS = new Set(['Enter', 'Space', 'NumpadEnter']);
@@ -142,7 +164,8 @@ const MODIFIER = /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/;
  * The buttons of a screen in highlight order; the first screen's whole area is the Start button.
  * The options screen has the sides button only with the touch controls on.
  */
-export function buttonsOf(screen: ScreenId, touch = false): readonly ButtonId[] {
+export function buttonsOf(screen: ScreenId, touch = false, online = false): readonly ButtonId[] {
+  if (online && screen === 'result') return RESULT_ONLINE;
   return touch && screen === 'options' ? OPTIONS_WITH_TOUCH : BUTTONS[screen];
 }
 
@@ -159,6 +182,7 @@ export function createScreenState(now = 0): ScreenState {
     down: [],
     now,
     touch: false,
+    online: false,
   };
 }
 
@@ -172,6 +196,18 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
     // Keys held now are ignored on the result screen until released, as on every screen that opens.
     return NOTHING(state.screen === 'race' ? open(state, 'result') : state);
   }
+  if (input.kind === 'online') return NOTHING({ ...state, online: input.on });
+  if (input.kind === 'openOnline') {
+    return NOTHING(open({ ...state, online: true }, 'online'));
+  }
+  if (input.kind === 'leaveOnline') {
+    return NOTHING(state.screen === 'online' ? open({ ...state, online: false }, 'title') : state);
+  }
+  if (input.kind === 'onlineRace') {
+    return NOTHING(
+      state.screen === 'online' || state.screen === 'result' ? open(state, 'race') : state,
+    );
+  }
   return onPointer(state, input);
 }
 
@@ -181,7 +217,7 @@ function open(state: ScreenState, screen: ScreenId): ScreenState {
     ...state,
     screen,
     openedAt: state.now,
-    highlighted: buttonsOf(screen, state.touch)[0] ?? null,
+    highlighted: buttonsOf(screen, state.touch, state.online)[0] ?? null,
     highlightedAt: state.now,
     pressed: null,
     armed: null,
@@ -249,6 +285,7 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
 
   switch (tracked.screen) {
     case 'race':
+    case 'online':
       return NOTHING(tracked);
     case 'first': {
       if (code === 'Escape' || MODIFIER.test(code)) return NOTHING(tracked);
@@ -274,7 +311,7 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
       const previous = PREVIOUS_KEYS.has(code) || (code === 'Tab' && shift);
       const next = NEXT_KEYS.has(code) || (code === 'Tab' && !shift);
       if (!previous && !next) return NOTHING(tracked);
-      const buttons = buttonsOf(tracked.screen, tracked.touch);
+      const buttons = buttonsOf(tracked.screen, tracked.touch, tracked.online);
       const at = tracked.highlighted === null ? -1 : buttons.indexOf(tracked.highlighted);
       const index =
         at < 0
@@ -288,7 +325,7 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
 }
 
 function onPointer(state: ScreenState, input: Extract<MenuInput, { kind: 'pointer' }>): ScreenStep {
-  if (state.screen === 'race') return NOTHING(state);
+  if (state.screen === 'race' || state.screen === 'online') return NOTHING(state);
   const armed = state.armed;
   const mine = armed !== null && armed.pointerId === input.pointerId;
 

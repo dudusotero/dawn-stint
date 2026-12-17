@@ -3,6 +3,7 @@
  * volume, the mute and the brake's side on touch (spec 006 FR-004). Pure: the storage adapter (`src/save/settings-store.ts`) reads and writes the
  * text these functions parse and give.
  */
+import { isValidNickname, normalizeNickname } from '../net/nickname';
 import { LANGUAGES, pickLanguage, type Language } from './text';
 
 export interface Settings {
@@ -14,6 +15,8 @@ export interface Settings {
   readonly brakeSide: BrakeSide;
   /** Reduce effects (spec 008 FR-007): draws less, changes no rule. */
   readonly reduceEffects: boolean;
+  /** The nickname for online rooms (spec 013 FR-001), '' until one is typed. */
+  readonly nickname: string;
 }
 
 export type BrakeSide = 'left' | 'right';
@@ -33,6 +36,7 @@ export function defaultSettings(browserLanguages: readonly string[]): Settings {
     muted: false,
     brakeSide: 'left',
     reduceEffects: false,
+    nickname: '',
   };
 }
 
@@ -70,6 +74,10 @@ export function parseSettings(raw: string | null, browserLanguages: readonly str
         ? fields.brakeSide
         : defaults.brakeSide,
     reduceEffects: fields.reduceEffects === true,
+    nickname:
+      typeof fields.nickname === 'string' && isValidNickname(normalizeNickname(fields.nickname))
+        ? normalizeNickname(fields.nickname)
+        : '',
   };
 }
 
@@ -80,6 +88,7 @@ export function serializeSettings(settings: Settings): string {
     muted: settings.muted,
     brakeSide: settings.brakeSide,
     reduceEffects: settings.reduceEffects,
+    nickname: settings.nickname,
   });
 }
 

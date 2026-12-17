@@ -1,4 +1,4 @@
-import { PALETTE } from './assets/palette';
+import { PALETTE, playerColor } from './assets/palette';
 import './style.css';
 import {
   BARRIER_CONTACT,
@@ -12,7 +12,7 @@ import { DAY_TICKS, offsetForShare, timeOfDay } from './core/day-clock';
 import { hasControl, isProtected } from './core/crash';
 import { relationOf } from './core/overtakes';
 import { isBetterResult } from './core/days';
-import { createRace, type RaceOptions, type RaceState } from './core/race';
+import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
 import { trafficBetween } from './core/traffic';
 import {
@@ -47,7 +47,15 @@ import { createTitleDrive } from './core/title-drive';
 import { createKeyboard } from './input/keyboard';
 import { createMenuInput } from './input/menu-input';
 import { createTouch, mergeCommands } from './input/touch';
-import { createLoop, raceDrive, titleDriveOf, type Loop } from './loop';
+import { createLoop, raceDrive, titleDriveOf, type Drive, type Loop } from './loop';
+import { gapOf, inDrawnStretch, GHOST_OPACITY, STALE_OPACITY } from './net/ghost';
+import { layoutMarkers, markerText, type Box } from './net/markers';
+import { isValidNickname, normalizeNickname, shownNickname } from './net/nickname';
+import type { RaceParams, RoomView } from './net/protocol';
+import { isRoomCode } from './net/room';
+import { NEUTRAL, createSession, ghostStale, randomCode } from './net/session';
+import type { GhostDraw } from './render/ghosts';
+import { createOnlineDom, type Label, type Marker, type OnlineDom } from './ui/online-dom';
 import { frameBetween, frameFor, TITLE_CAMERA, titleAimSide } from './render/framing';
 import { hasWebGL2 } from './render/probe';
 import { createStage, type Stage } from './render/stage';
@@ -306,7 +314,8 @@ const keyboard = createKeyboard(window);
 
 /** The menu screen drawn last; the race keeps its layout while that menu leaves. */
 let lastMenu: MenuScreen = 'first';
-const menuScreen = (): MenuScreen => (screen.screen === 'race' ? lastMenu : screen.screen);
+const menuScreen = (): MenuScreen =>
+  screen.screen === 'race' || screen.screen === 'online' ? lastMenu : screen.screen;
 const aspect = (): number => Math.max(window.innerWidth, 1) / Math.max(window.innerHeight, 1);
 
 /** The page has had its first finger touch (spec 006 FR-001); on until a reload. */
@@ -432,7 +441,9 @@ function raceTick(before: RaceState, after: RaceState): void {
 function updateRaceSound(): void {
   if (!audio || !loop) return;
   const state = loop.state();
-  if (screen.screen === 'race' && raceShown() && state) {
+  // An online race's sounds start at its tick 0, after the countdown (spec 013).
+  const counting = onlineRace && session.raceClock(performance.now()) === null;
+  if (screen.screen === 'race' && raceShown() && state && !counting) {
     // The race's first frame after the handover (or Race again), before its first tick.
     if (!raceSoundOn) audio.raceBegin(state);
     raceSoundOn = true;
@@ -493,6 +504,10 @@ function checkRaceEnd(): void {
     showBest();
   }
   feed({ kind: 'raceEnded' });
+  if (onlineRace && !onlineEndSent) {
+    onlineEndSent = true;
+    session.ended();
+  }
   showResult();
   resultDom?.show(true);
 }
@@ -524,6 +539,18 @@ function act(action: MenuAction): void {
       return;
     case 'menu':
       resultDom?.show(false);
+      // Menu after an online race leaves the room (spec 013 FR-007).
+      if (onlineRace || screen.online) leaveOnline();
+      openTitle();
+      return;
+    case 'together':
+      openOnline(null);
+      return;
+    case 'room':
+      // Back to the room's lobby, over the title drive (spec 013 FR-007).
+      resultDom?.show(false);
+      endOnlineRace();
+      onlineOpened = true;
       openTitle();
       return;
     case 'play':
@@ -536,6 +563,7 @@ function act(action: MenuAction): void {
     case 'toggleLanguage':
       settings = { ...settings, language: settings.language === 'en' ? 'pt' : 'en' };
       document.documentElement.lang = settings.language;
+      onlineDom?.setLanguage(settings.language);
       break;
     case 'volumeDown':
     case 'volumeUp':
@@ -574,7 +602,7 @@ function feed(input: MenuInput): void {
   const fromFirst = screen.screen === 'first';
   const step = reduceScreen(screen, input);
   screen = step.state;
-  if (screen.screen !== 'race') lastMenu = screen.screen;
+  if (screen.screen !== 'race' && screen.screen !== 'online') lastMenu = screen.screen;
   if (step.cue) cue(step.cue);
   if (step.action) act(step.action);
   // The first screen has no loop: draw the menu's change at once, also the title screen's first frame.
@@ -625,6 +653,465 @@ function fitHandover(): void {
   handoverCanvas.height = stageCanvas.height;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Play together (spec 013): the room's session, its screen, the online race and the ghosts.
+// ---------------------------------------------------------------------------------------------
+
+let onlineDom: OnlineDom | undefined;
+/** Play together has been opened on this page (the snapshot's `online` is null before). */
+let onlineOpened = false;
+/** The race on top belongs to a room: it follows the room's clock and cannot pause. */
+let onlineRace = false;
+/** The page's own online race has been told to have ended. */
+let onlineEndSent = false;
+/** The form's message (a refused join), or null. */
+let onlineFormMessage: string | null = null;
+/** The message shown alone (another tab took the seat), or null. */
+let onlineAlone: string | null = null;
+/** Codes tried for a new room (research R10). */
+let createTries = 0;
+/** The link was just copied: the lobby says so for a moment (ms of `performance.now()`). */
+let copiedAt = Number.NEGATIVE_INFINITY;
+
+const session = createSession({
+  changed: () => undefined,
+  started: (params) => startOnlineRace(params, null),
+  resumed: (params, _elapsed, own) => startOnlineRace(params, own),
+  refused: (reason) => {
+    const text = TEXT[settings.language];
+    if (reason === 'taken' && createTries < 5) {
+      createTries += 1;
+      session.connect(randomCode(), true, settings.nickname);
+      return;
+    }
+    if (reason === 'replaced') {
+      // Another tab took this seat: this page stops and says so (research R8).
+      onlineAlone = text.replaced;
+      endOnlineRace();
+      resultDom?.show(false);
+      openTitle();
+      feed({ kind: 'openOnline' });
+      return;
+    }
+    onlineFormMessage =
+      reason === 'full' ? text.roomFull : reason === 'nickname' ? text.nicknameHint : text.noRoom;
+  },
+});
+
+const roomLink = (code: string): string =>
+  `${window.location.origin}${window.location.pathname}?room=${code}`;
+
+function saveNickname(raw: string): string | null {
+  const nickname = normalizeNickname(raw);
+  if (!isValidNickname(nickname)) return null;
+  if (nickname !== settings.nickname) {
+    settings = { ...settings, nickname };
+    saveSettings(storage, settings);
+  }
+  return nickname;
+}
+
+/** Opens Play together's screen: the form, or the room of `code` straight away with a nickname. */
+function openOnline(code: string | null): void {
+  onlineOpened = true;
+  onlineFormMessage = null;
+  onlineAlone = null;
+  feed({ kind: 'openOnline' });
+  if (code !== null && settings.nickname !== '') {
+    createTries = 0;
+    session.connect(code, false, settings.nickname);
+  } else {
+    onlineDom?.showForm(settings.nickname, code ?? '', null);
+  }
+}
+
+/** Leaves the room and goes back to the title. */
+function leaveOnline(): void {
+  session.leave();
+  onlineAlone = null;
+  endOnlineRace();
+  onlineDom?.hide();
+  feed({ kind: 'online', on: false });
+  if (screen.screen === 'online') feed({ kind: 'leaveOnline' });
+}
+
+/** The online race stops being the race on top (Leave, Menu, a replaced page). */
+function endOnlineRace(): void {
+  if (!onlineRace) return;
+  onlineRace = false;
+  session.setPath(null);
+  stage?.setGhosts([]);
+}
+
+/**
+ * The room's race (FR-003, FR-006): on the room's seed and the host's debug flags, stepped on the
+ * room's clock; `own` is this player's car as the others stepped it while the page was away.
+ */
+function startOnlineRace(params: RaceParams, own: RaceState | null): void {
+  if (!stage || !loop) return;
+  raceSeed = params.seed;
+  racesCreated += 1;
+  tipsDue = false;
+  racePath = createRoadPath(raceSeed);
+  const options: RaceOptions = {
+    ...(params.target !== null && { target: params.target }),
+    ...(params.day !== null && { startDay: params.day }),
+    path: racePath,
+  };
+  const race = own ?? createRace(raceSeed, options);
+  onlineRace = true;
+  onlineEndSent = false;
+  onlineAlone = null;
+  session.setPath(racePath);
+  loop.setDrive(onlineDrive(race, racePath));
+  startDay();
+  stage.setPath(racePath);
+  stage.setTraffic(race.traffic);
+  stage.setWeather(race.weather);
+  stage.setFrame('race');
+  handoverCanvas.hidden = true;
+  resultDom?.show(false);
+  onlineDom?.hide();
+  audio?.fadeOutTheme();
+  feed({ kind: 'online', on: true });
+  feed({ kind: 'onlineRace' });
+  scoreboardStale = true;
+  touchStale = true;
+  tipStale = true;
+}
+
+/** The online race's drive: no input while the page is away, the room's clock, every tick heard. */
+function onlineDrive(state: RaceState, road: RoadPath): Drive {
+  return {
+    state,
+    path: road,
+    step: (current) => {
+      const command = session.isAway() ? NEUTRAL : controls.command();
+      const next = stepRace(current, command, road);
+      raceTick(current, next);
+      return next;
+    },
+    clock: () => session.raceClock(performance.now()),
+  };
+}
+
+/** An online race is on top (its countdown included): no pause, no step (FR-006). */
+const onlineRaceOnTop = (): boolean => onlineRace && screen.screen === 'race';
+
+function hexOf(color: number): string {
+  return `#${color.toString(16).padStart(6, '0')}`;
+}
+
+function nameOf(room: RoomView, number: number): string {
+  const player = room.players.find((p) => p.n === number);
+  return shownNickname(player?.nick ?? '', number, session.you(), TEXT[settings.language].driver);
+}
+
+function startOffered(room: RoomView | null): boolean {
+  if (room === null || session.connection() !== 'open') return false;
+  return (
+    room.phase === 'lobby' &&
+    room.host === session.you() &&
+    room.players.length >= 2 &&
+    !room.players.some((p) => p.racing)
+  );
+}
+
+/** The online screen's content from the session, once per frame while it is on top. */
+function renderOnline(now: number): void {
+  if (!onlineDom) return;
+  if (screen.screen !== 'online') {
+    if (onlineDom.view().view !== null) onlineDom.hide();
+    return;
+  }
+  const text = TEXT[settings.language];
+  if (onlineAlone !== null) {
+    onlineDom.showMessage(onlineAlone);
+    return;
+  }
+  const room = session.room();
+  const code = session.code();
+  if (room === null || code === null) {
+    if (code !== null && session.connection() !== 'closed' && onlineFormMessage === null) {
+      onlineDom.showMessage(text.connecting);
+      return;
+    }
+    onlineDom.showForm(settings.nickname, code ?? flags.room ?? '', onlineFormMessage);
+    return;
+  }
+  const you = session.you();
+  const mine = room.players.find((p) => p.n === you);
+  const connection = session.connection();
+  let message = '';
+  if (connection === 'closed' || connection === 'connecting') message = text.unreachable;
+  else if (room.phase !== 'lobby' && !mine?.racing) message = text.nextRace;
+  else if (room.players.length < 2) message = text.waitPlayers;
+  else if (room.host !== you) message = text.waitHost;
+  if (now - copiedAt < 2000) message = text.linkCopied;
+  onlineDom.showLobby({
+    heading: text.roomHeading.replace('{code}', room.code),
+    link: roomLink(room.code),
+    players: room.players.map((p) => ({
+      text: `${p.n}. ${nameOf(room, p.n)}`,
+      color: hexOf(playerColor(p.n)),
+      marks: [
+        p.n === room.host ? text.hostMark : '',
+        p.n === you ? text.youMark : '',
+        p.racing ? text.racingMark : '',
+        p.away ? text.awayMark : '',
+        p.connected ? '' : text.offlineMark,
+      ]
+        .filter((mark) => mark !== '')
+        .join(' · '),
+    })),
+    message,
+    startOffered: startOffered(room),
+  });
+}
+
+/** One ghost as the snapshot and the drawing see it this frame. */
+interface GhostFrame {
+  readonly number: number;
+  readonly nickname: string;
+  readonly color: number;
+  readonly statusTick: number | null;
+  readonly statusAgeMs: number | null;
+  readonly distance: number;
+  readonly offset: number;
+  readonly heading: number;
+  readonly gap: number;
+  readonly away: boolean;
+  readonly stale: boolean;
+  readonly drawn: boolean;
+  readonly opacity: number;
+  readonly marker: null | { side: 'ahead' | 'behind'; text: string; rect: Box | null };
+  readonly label: { x: number; y: number } | null;
+}
+let ghostFrames: GhostFrame[] = [];
+
+/** The marker area: below the horizon, clear of the scoreboard and the touch brake button. */
+function markerAvoid(): Box[] {
+  const avoid: Box[] = [];
+  if (scoreboard?.isShown()) {
+    const r = scoreboard.view().rect;
+    avoid.push({ x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top });
+  }
+  const brake = brakeBox();
+  if (brake) {
+    avoid.push({
+      x: brake.left,
+      y: brake.top,
+      width: brake.right - brake.left,
+      height: brake.bottom - brake.top,
+    });
+  }
+  return avoid;
+}
+
+/** The online part of each frame: statuses, away cars, the countdown, the ghosts and markers. */
+function updateOnline(): void {
+  const now = performance.now();
+  const state = onlineRace ? (loop?.state() ?? null) : null;
+  const racing = onlineRaceOnTop() && state !== null && state.result === null;
+  session.frame(now, state, racing);
+  renderOnline(now);
+  onlineDom?.setCountdown(onlineRaceOnTop() ? session.countdown(now) : null);
+  const room = session.room();
+  if (!onlineRaceOnTop() || state === null || room === null || !raceShown()) {
+    ghostFrames = [];
+    stage?.setGhosts([]);
+    onlineDom?.setLabels([]);
+    onlineDom?.setMarkers([]);
+    return;
+  }
+  const tick = Math.floor(session.raceClock(now) ?? state.tick);
+  const frames: GhostFrame[] = [];
+  const draws: GhostDraw[] = [];
+  const labelPoints = stage?.ghostLabels() ?? [];
+  for (const ghost of [...session.ghosts().values()].sort((a, b) => a.number - b.number)) {
+    const player = room.players.find((p) => p.n === ghost.number);
+    if (!player?.racing || ghost.number === session.you()) continue;
+    if (ghost.away !== null && ghost.away.result !== null) continue;
+    const place = session.placeOf(ghost, tick, now);
+    if (place === null) continue;
+    const stale = ghostStale(ghost, now);
+    const gap = gapOf(place.distance, state.car.distance);
+    const drawn = inDrawnStretch(gap) && draws.length < 7;
+    const opacity = stale ? STALE_OPACITY : GHOST_OPACITY;
+    const color = playerColor(ghost.number);
+    const name = nameOf(room, ghost.number);
+    const slot = draws.length;
+    if (drawn) draws.push({ ...place, color, opacity });
+    frames.push({
+      number: ghost.number,
+      nickname: name,
+      color,
+      statusTick: ghost.status?.tick ?? null,
+      statusAgeMs: ghost.status ? now - ghost.arrivedAt : null,
+      distance: place.distance,
+      offset: place.offset,
+      heading: place.heading,
+      gap,
+      away: ghost.away !== null || player.away,
+      stale,
+      drawn,
+      opacity: drawn ? opacity : 0,
+      marker: drawn
+        ? null
+        : { side: gap > 0 ? 'ahead' : 'behind', text: markerText(name, gap), rect: null },
+      label: drawn ? (labelPoints[slot] ?? null) : null,
+    });
+  }
+  stage?.setGhosts(draws);
+  const labels: (Label | null)[] = frames
+    .filter((f) => f.drawn && f.label !== null)
+    .map((f) => ({
+      x: f.label!.x,
+      y: f.label!.y,
+      text: f.nickname,
+      color: hexOf(f.color),
+      opacity: f.opacity,
+    }));
+  onlineDom?.setLabels(labels);
+  const marked = frames.filter((f) => f.marker !== null);
+  const boxes = layoutMarkers(
+    marked.map((f) => f.marker!.side),
+    {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      horizonY: touchArea.horizonY,
+      margin: 12,
+      avoid: markerAvoid(),
+    },
+  );
+  const markers: (Marker | null)[] = marked.map((f, i) => {
+    const box = boxes[i] ?? null;
+    (f.marker as { rect: Box | null }).rect = box;
+    return box && { box, text: f.marker!.text, color: hexOf(f.color) };
+  });
+  onlineDom?.setMarkers(markers);
+  ghostFrames = frames;
+}
+
+/** The snapshot's `online` block (contracts/debug-api.md). */
+function onlineSnapshot(): DebugSnapshot['online'] {
+  if (!onlineOpened) return null;
+  const now = performance.now();
+  const room = session.room();
+  const you = session.you();
+  const view = onlineDom?.view() ?? { view: null, message: null, startOffered: false };
+  const clock = session.raceClock(now);
+  return {
+    connection: session.connection(),
+    view: view.view,
+    message: view.message,
+    room: room && {
+      code: room.code,
+      link: roomLink(room.code),
+      phase: room.phase,
+      host: room.host,
+      you,
+      seed: room.seed,
+      players: room.players.map((p) => ({
+        number: p.n,
+        nickname: nameOf(room, p.n),
+        color: hexOf(playerColor(p.n)),
+        host: p.n === room.host,
+        connected: p.connected,
+        away: p.away,
+        racing: p.racing,
+      })),
+    },
+    startOffered: view.view === 'lobby' && view.startOffered,
+    countdown: onlineRaceOnTop() ? session.countdown(now) : null,
+    raceTick: clock === null ? null : Math.floor(clock),
+    pageTick: onlineRace ? (loop?.state()?.tick ?? null) : null,
+    away: session.isAway(),
+    ghosts: ghostFrames.map((f) => ({
+      number: f.number,
+      nickname: f.nickname,
+      color: hexOf(f.color),
+      statusTick: f.statusTick,
+      statusAgeMs: f.statusAgeMs,
+      distance: f.distance,
+      offset: f.offset,
+      gap: f.gap,
+      away: f.away,
+      stale: f.stale,
+      drawn: f.drawn,
+      opacity: f.opacity,
+      fogHidden: false as const,
+      label: f.label && { ...f.label },
+      marker: f.marker &&
+        f.marker.rect && {
+          side: f.marker.side,
+          text: f.marker.text,
+          rect: { ...f.marker.rect },
+        },
+    })),
+    messages: session.stats(),
+  };
+}
+
+// A hidden page's car runs on with no input and the others step it from its state (FR-006,
+// research R5); shown again, it catches up on the room's clock before the player drives.
+document.addEventListener('visibilitychange', () => {
+  if (!onlineRace) return;
+  session.setHidden(document.visibilityState === 'hidden', loop?.state() ?? null);
+});
+
+/** Shares the room's link: the device's share sheet where there is one, else a copy. */
+function shareLink(): void {
+  const code = session.room()?.code;
+  if (!code) return;
+  const url = roomLink(code);
+  if (typeof navigator.share === 'function') {
+    navigator.share({ url, title: TEXT[settings.language].gameName }).catch(() => undefined);
+    return;
+  }
+  navigator.clipboard?.writeText(url).then(
+    () => {
+      copiedAt = performance.now();
+    },
+    () => undefined,
+  );
+}
+
+function createOnline(): OnlineDom {
+  return createOnlineDom(document.body, {
+    validate: (raw) => isValidNickname(normalizeNickname(raw)),
+    create: (raw) => {
+      const nickname = saveNickname(raw);
+      if (nickname === null) return;
+      onlineFormMessage = null;
+      createTries = 0;
+      session.connect(randomCode(), true, nickname);
+    },
+    join: (raw, rawCode) => {
+      const nickname = saveNickname(raw);
+      const code = rawCode.trim().toUpperCase();
+      if (nickname === null) return;
+      if (!isRoomCode(code)) {
+        onlineFormMessage = TEXT[settings.language].noRoom;
+        return;
+      }
+      onlineFormMessage = null;
+      createTries = 0;
+      session.connect(code, false, nickname);
+    },
+    back: () => leaveOnline(),
+    share: shareLink,
+    start: () => {
+      session.start({
+        seed: flags.seed ?? randomSeed(),
+        target: flags.target ?? null,
+        day: flags.day ?? null,
+      });
+    },
+    leave: () => leaveOnline(),
+  });
+}
+
 if (hasWebGL2()) {
   try {
     stage = createStage(stageCanvas, { path, frame: flags.race ? 'race' : 'title' });
@@ -662,6 +1149,7 @@ if (hasWebGL2()) {
           feed({ kind: 'time', ms: elapsedMs });
           stepHandover();
           checkRaceEnd();
+          updateOnline();
           updateRaceSound();
           menuDom?.update(screen, menuNow, reducedMotion);
           updateScoreboard();
@@ -685,6 +1173,8 @@ if (stage && !flags.race) {
   menuDom = createMenuDom(menuRoot);
   resultDom = createResultDom(document.body);
   menuDom.setLabels(settings);
+  onlineDom = createOnline();
+  onlineDom.setLanguage(settings.language);
   showBest();
   menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
   menuDom.update(screen, menuNow, reducedMotion);
@@ -696,17 +1186,29 @@ if (stage && !flags.race) {
     // Back from hidden, the next press resumes it (FR-005).
     if (document.visibilityState === 'hidden') sound.suspendForHidden();
   });
+  // A room link opens straight into its lobby, with no first screen (spec 013 FR-001).
+  if (flags.room !== undefined) {
+    openTitle();
+    openOnline(flags.room);
+  }
   createMenuInput(window, {
     onInput: feed,
     buttonAt: (x, y) =>
-      screen.screen === 'race'
+      screen.screen === 'race' || screen.screen === 'online'
         ? null
         : hitTest(
-            menuLayout(screen.screen, window.innerWidth, window.innerHeight, screen.touch),
+            menuLayout(
+              screen.screen,
+              window.innerWidth,
+              window.innerHeight,
+              screen.touch,
+              screen.online,
+            ),
             x,
             y,
           ),
-    menuOnTop: () => screen.screen !== 'race',
+    // The online screen's inputs keep their keys (spec 013).
+    menuOnTop: () => screen.screen !== 'race' && screen.screen !== 'online',
     // Synchronously inside the gesture, before the input that may open the title screen.
     onActivate: () => sound.unlock(),
   });
@@ -772,12 +1274,16 @@ function audioSnapshot() {
 if (flags.debug) {
   const running = loop;
   const controls: DebugControls | undefined = running && {
-    pause: () => running.pause(),
+    // Nothing pauses an online race (spec 013 FR-006).
+    pause: () => {
+      if (!onlineRaceOnTop()) running.pause();
+    },
     resume: () => running.resume(),
     step: (ticks) => {
       // Nothing drives on the first screen, and the race holds during Play's handover.
       if (screen.screen === 'first' && !flags.race) return;
       if (playAt !== null && !handoverFrame.raceMayTick) return;
+      if (onlineRaceOnTop()) return;
       running.step(ticks);
     },
     setTimeOfDay: (share) => {
@@ -803,6 +1309,7 @@ if (flags.debug) {
       scene,
       seed: raceSeed,
       language,
+      online: onlineSnapshot(),
       best: best && { ...best },
       ready: stage.isReady(),
       settings: { ...settings },

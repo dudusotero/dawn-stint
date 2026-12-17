@@ -41,8 +41,11 @@ export interface BendUniforms {
   readonly uFogColor: IUniform<Vector3>;
 }
 
-/** How the fog covers a material: `mix` toward its colour, `fade` its alpha (transparent overlays). */
-export type FogMode = 'mix' | 'fade';
+/**
+ * How the fog covers a material: `mix` toward its colour, `fade` its alpha (transparent overlays),
+ * `none` not at all (the online ghosts, spec 013 FR-004).
+ */
+export type FogMode = 'mix' | 'fade' | 'none';
 
 export interface WeatherOptions {
   /** The snow's colour for this material as an sRGB hex, and how far it is mixed in (0 for none). */
@@ -126,6 +129,7 @@ float weatherFog = uFogAmount * clamp( ( length( vWeatherXZ - uWeatherCar ) - uF
 const FOG_FRAGMENT: Record<FogMode, string> = {
   mix: `${FOG_SHARE}gl_FragColor.rgb = mix( gl_FragColor.rgb, uFogColor, weatherFog );\n`,
   fade: `${FOG_SHARE}gl_FragColor.a *= 1.0 - weatherFog;\n`,
+  none: '',
 };
 
 // Replaces <project_vertex>: the same transforms, split at the world position so the drop applies

@@ -23,6 +23,12 @@ export interface Drive {
   readonly path: RoadPath;
   /** The next tick's state; called exactly once per tick. */
   step(state: RaceState): RaceState;
+  /**
+   * An online race's clock (spec 013 FR-006, research R7): the room's race tick now, fractional,
+   * or null before tick 0. When set, each frame steps the drive up to it instead of counting the
+   * frames' time, so nothing pauses it and a page shown again catches up; `pause` does not apply.
+   */
+  clock?(): number | null;
 }
 
 /**
@@ -204,6 +210,18 @@ export function createLoop(options: LoopOptions): Loop {
     const elapsed = Number.isFinite(raw) && raw > 0 ? raw : 0;
     elapsedMs += elapsed;
     onFrame?.(elapsedMs);
+    // An online race follows the room's clock, also while paused (spec 013 FR-006).
+    if (drive?.clock && !held && stage.isReady()) {
+      const target = drive.clock();
+      if (target !== null && current !== undefined) {
+        const whole = Math.floor(target);
+        if (whole > current.tick) tick(whole - current.tick);
+        drawAt(whole === current.tick ? Math.min(target - whole, 1) : 1);
+      } else {
+        drawAt(1);
+      }
+      return;
+    }
     // Nothing ticks before the scene is ready, while paused or held; that time is not caught up.
     if (paused || held || !drive || !stage.isReady()) {
       clock = createTickClock();
