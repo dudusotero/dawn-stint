@@ -1,21 +1,29 @@
 /**
  * The result screen's texts (spec 007 FR-005, research R7): the heading, the days completed, the
- * distance, the total overtakes, the best result and the new-best mark, in one panel created once
+ * distance, the total overtakes, the best result, the new-best mark and, for 5 days or more, the
+ * trophy with its line (spec 011 FR-005), in one panel created once
  * and placed at `menuLayout('result', …).panel`. The buttons are the menu's (`menu-dom.ts`). It
  * holds no rule: `main.ts` gives it the texts from `resultRows`.
  */
 import type { ResultRow } from './format';
 import type { Rect } from './menu-layout';
+import { createTrophyMark } from './trophy';
 
 export interface ResultContent {
   readonly heading: string;
   readonly rows: readonly ResultRow[];
   /** 'New best!' when this race set the best, else ''. */
   readonly newBest: string;
+  /** 'Trophy! 5 days completed' for 5 days or more, else ''. */
+  readonly trophy: string;
 }
 
+type Box = { left: number; top: number; right: number; bottom: number };
+
 export interface ResultView extends ResultContent {
-  readonly rect: { left: number; top: number; right: number; bottom: number };
+  readonly rect: Box;
+  /** The trophy line's box (mark and text), or null when not shown. */
+  readonly trophyRect: Box | null;
 }
 
 export interface ResultDom {
@@ -38,10 +46,14 @@ export function createResultDom(root: HTMLElement): ResultDom {
   list.className = 'result-rows';
   const mark = document.createElement('div');
   mark.className = 'result-new-best';
-  box.append(heading, list, mark);
+  const trophy = document.createElement('div');
+  trophy.className = 'result-trophy';
+  const trophyText = document.createElement('span');
+  trophy.append(createTrophyMark('trophy-mark'), trophyText);
+  box.append(heading, list, mark, trophy);
   element.append(box);
   root.append(element);
-  let content: ResultContent = { heading: '', rows: [], newBest: '' };
+  let content: ResultContent = { heading: '', rows: [], newBest: '', trophy: '' };
 
   return {
     show(on) {
@@ -69,13 +81,19 @@ export function createResultDom(root: HTMLElement): ResultDom {
       );
       mark.textContent = next.newBest;
       mark.hidden = next.newBest === '';
+      trophyText.textContent = next.trophy;
+      trophy.hidden = next.trophy === '';
     },
     view() {
       const r = box.getBoundingClientRect();
+      const t = trophy.getBoundingClientRect();
       return {
         ...content,
         rows: content.rows.map((row) => ({ ...row })),
         rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+        trophyRect: trophy.hidden
+          ? null
+          : { left: t.left, top: t.top, right: t.right, bottom: t.bottom },
       };
     },
   };

@@ -11,6 +11,7 @@ import { menuLayout, type MenuLayout, type MenuScreen, type Rect } from './menu-
 import { buttonsOf, type ButtonId, type ScreenState } from './screens';
 import type { Settings } from './settings';
 import { TEXT, type Language } from './text';
+import { createTrophyMark } from './trophy';
 
 const MENU_SCREENS: readonly MenuScreen[] = ['first', 'title', 'options', 'result'];
 
@@ -35,7 +36,12 @@ export interface MenuRects {
   /** The logo's rectangle, or null when it is not drawn. */
   readonly logo: Rect | null;
   /** The title screen's best line as drawn, or null when it is not (spec 007). */
-  readonly best: { readonly text: string; readonly rect: Rect } | null;
+  readonly best: {
+    readonly text: string;
+    readonly rect: Rect;
+    /** The trophy mark after the line, or null (spec 011 FR-006). */
+    readonly trophy: { readonly rect: Rect } | null;
+  } | null;
 }
 
 export interface MenuDom {
@@ -54,8 +60,11 @@ export interface MenuDom {
    */
   setLabels(settings: Settings): void;
   rects(): MenuRects;
-  /** The title screen's best-result line, or null for none (spec 007 FR-006). */
-  setBest(text: string | null): void;
+  /**
+   * The title screen's best-result line, or null for none (spec 007 FR-006), with the trophy mark
+   * after it when `trophy` (the best has 5 days or more, spec 011 FR-006).
+   */
+  setBest(text: string | null, trophy?: boolean): void;
   /** Every element drawn now has reached its end pose. */
   settled(): boolean;
 }
@@ -98,7 +107,7 @@ function write(target: Item, pose: ButtonPose): void {
   target.settled = pose.settled;
 }
 
-function rectOf(element: HTMLElement): Rect {
+function rectOf(element: Element): Rect {
   const box = element.getBoundingClientRect();
   return { x: box.x, y: box.y, width: box.width, height: box.height };
 }
@@ -122,7 +131,12 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   const volume = item(root, 'menu-value');
   volume.element.setAttribute('aria-live', 'polite');
   const best = item(root, 'menu-best');
+  const bestLabel = document.createElement('span');
+  const bestTrophy = createTrophyMark('trophy-mark');
+  bestTrophy.style.display = 'none';
+  best.element.append(bestLabel, bestTrophy);
   let bestText: string | null = null;
+  let bestHasTrophy = false;
 
   let size = { width: 0, height: 0 };
   let placed: MenuScreen | null = null;
@@ -294,7 +308,11 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       logo: shown === 'result' ? null : rectOf(logo.element),
       best:
         shown === 'title' && bestText !== null
-          ? { text: bestText, rect: rectOf(best.element) }
+          ? {
+              text: bestText,
+              rect: rectOf(best.element),
+              trophy: bestHasTrophy ? { rect: rectOf(bestTrophy) } : null,
+            }
           : null,
     };
   }
@@ -313,9 +331,11 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     if (shown !== null) show(shown);
   }
 
-  function setBest(text: string | null): void {
+  function setBest(text: string | null, trophy = false): void {
     bestText = text;
-    if (best.element.textContent !== (text ?? '')) best.element.textContent = text ?? '';
+    bestHasTrophy = text !== null && trophy;
+    if (bestLabel.textContent !== (text ?? '')) bestLabel.textContent = text ?? '';
+    bestTrophy.style.display = bestHasTrophy ? '' : 'none';
     best.element.hidden = shown !== 'title' || text === null;
   }
 

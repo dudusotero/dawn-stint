@@ -6,5 +6,8 @@
  */
 export const TRAFFIC_DRAW_WINDOW = Object.freeze({ behind: 26, ahead: 116 });
 
-/** Clones per traffic model: at most 3 vehicles per lane fit in the window (142 / 64 + 1). */
-export const VEHICLE_POOL_PER_MODEL = 9;
+/**
+ * Clones per traffic model: at most 3 vehicles fit in an outer lane of the window (142 / 70 + 1) and
+ * 5 in the middle lane, whose second family runs half a slot apart from day 2 on (spec 011).
+ */
+export const VEHICLE_POOL_PER_MODEL = 11;

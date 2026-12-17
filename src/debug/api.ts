@@ -122,6 +122,19 @@ export interface RaceSnapshot {
     /** Day 1's target in use: 60, or `?target`'s n. */
     readonly firstTarget: number;
   };
+  /** The race day's row of the harder days' table (spec 011 FR-001); null with no target. */
+  readonly difficulty: null | {
+    readonly day: number;
+    readonly target: number;
+    readonly density: number;
+    readonly straight: readonly [number, number];
+    readonly curve: readonly [number, number];
+    readonly sharpestRadius: number;
+  };
+  /** The day whose road the car is on (spec 011 FR-002). */
+  readonly roadDay: number;
+  /** The curves that start within 2000 m ahead of the car (spec 011 FR-007). */
+  readonly curvesAhead: readonly (CurveSnapshot & { readonly sharpestRadius: number })[];
   readonly status: 'running' | 'ended';
   /** Null while running. */
   readonly result: null | {
@@ -588,9 +601,18 @@ export interface DebugSnapshot {
     readonly newBest: boolean;
     readonly newBestText: string;
     readonly rect: CssRect;
+    /** The trophy line as drawn, or null under 5 days completed (spec 011 FR-005). */
+    readonly trophy: null | { readonly text: string; readonly rect: CssRect };
   };
-  /** On 'title': the best line, or null with no best (spec 007). */
-  readonly titleBest?: null | { readonly text: string; readonly rect: RectSnapshot };
+  /**
+   * On 'title': the best line, or null with no best (spec 007); `trophy` is the mark beside it, or
+   * null when the best has under 5 days (spec 011 FR-006).
+   */
+  readonly titleBest?: null | {
+    readonly text: string;
+    readonly rect: RectSnapshot;
+    readonly trophy: null | { readonly rect: RectSnapshot };
+  };
   /** Language the texts are shown in. */
   readonly language: Language;
   /** Car model loaded and drawn; false on `no-webgl`. */

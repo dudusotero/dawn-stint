@@ -9,6 +9,7 @@ describe('url flags', () => {
       race: false,
       tod: undefined,
       target: undefined,
+      day: undefined,
     });
   });
 
@@ -19,6 +20,7 @@ describe('url flags', () => {
       race: false,
       tod: undefined,
       target: undefined,
+      day: undefined,
     });
   });
 
@@ -29,6 +31,7 @@ describe('url flags', () => {
       race: false,
       tod: undefined,
       target: undefined,
+      day: undefined,
     });
   });
 
@@ -68,5 +71,14 @@ describe('url flags', () => {
       expect(readUrlFlags(`?debug=1&target=${bad}`).target).toBeUndefined();
     }
     expect(readUrlFlags('?target=5').target).toBeUndefined();
+  });
+
+  it('read a start day from 1 to 20 only in debug mode (spec 011)', () => {
+    expect(readUrlFlags('?debug=1&day=5').day).toBe(5);
+    expect(readUrlFlags('?debug=1&day=20').day).toBe(20);
+    expect(readUrlFlags('?day=5').day).toBeUndefined();
+    for (const bad of ['0', '21', '2.5', '-1', 'x', '', '005']) {
+      expect(readUrlFlags(`?debug=1&day=${bad}`).day).toBeUndefined();
+    }
   });
 });

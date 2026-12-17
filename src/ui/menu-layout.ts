@@ -90,10 +90,10 @@ export const MAX_TEXT_PX = 22;
 /** A line of text's height as a multiple of its font size. */
 export const LINE_SHARE = 1.4;
 /**
- * The result panel's lines in text sizes: the heading (1.5), four rows and the new-best mark, each
- * `LINE_SHARE` high, plus `PANEL_PAD_PX` above and below.
+ * The result panel's lines in text sizes: the heading (1.5), four rows, the new-best mark and the
+ * trophy line (1.5, spec 011), each `LINE_SHARE` high, plus `PANEL_PAD_PX` above and below.
  */
-export const PANEL_LINES = 6.5 * LINE_SHARE;
+export const PANEL_LINES = 8 * LINE_SHARE;
 export const PANEL_PAD_PX = 12;
 /**
  * The widest result row in ems of the text typeface: "Recorde   12 dias · 104,3 km", 29 characters

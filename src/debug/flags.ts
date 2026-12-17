@@ -16,10 +16,16 @@ export interface UrlFlags {
    * to 150 (spec 007 FR-008). Undefined without debug mode or with any other value.
    */
   readonly target: number | undefined;
+  /**
+   * `?day=<n>` with `?debug=1`: every race of the page starts at the sunrise of day n, a whole
+   * number from 1 to 20 (spec 011 FR-007). Undefined without debug mode or with any other value.
+   */
+  readonly day: number | undefined;
 }
 
 const MAX_SEED = 0xffffffff;
 const MAX_TARGET = 150;
+const MAX_DAY = 20;
 /** A decimal share of the day: `0`, `0.6`, `.97`; never 1 or more. */
 const DAY_SHARE = /^(0(\.\d+)?|\.\d+)$/;
 
@@ -38,11 +44,14 @@ export function readUrlFlags(search: string): UrlFlags {
   const rawTarget = params.get('target');
   const target =
     debug && rawTarget !== null && /^\d{1,3}$/.test(rawTarget) ? Number(rawTarget) : undefined;
+  const rawDay = params.get('day');
+  const day = debug && rawDay !== null && /^\d{1,2}$/.test(rawDay) ? Number(rawDay) : undefined;
   return {
     debug,
     seed,
     race: params.get('race') === '1',
     tod,
     target: target !== undefined && target >= 1 && target <= MAX_TARGET ? target : undefined,
+    day: day !== undefined && day >= 1 && day <= MAX_DAY ? day : undefined,
   };
 }

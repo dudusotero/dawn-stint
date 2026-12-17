@@ -13,6 +13,7 @@ import { hasControl, isProtected } from './core/crash';
 import { relationOf } from './core/overtakes';
 import { isBetterResult } from './core/days';
 import { createRace, type RaceOptions, type RaceState } from './core/race';
+import { difficulty, roadDayAt } from './core/difficulty';
 import { trafficBetween } from './core/traffic';
 import {
   SLIDE_RATE,
@@ -29,6 +30,7 @@ import {
   MAX_HEADING_DEG,
   createRoadPath,
   curvesUntil,
+  ensureRoad,
   headingAt,
   roadAt,
   type RoadPath,
@@ -66,6 +68,7 @@ import { loadSettings, saveSettings, type SettingsStorage } from './save/setting
 import { loadBest, saveBest, type BestResult } from './save/best-store';
 import { bestLine, resultRows, scoreboardTexts } from './ui/format';
 import { createResultDom, type ResultDom } from './ui/result-dom';
+import { hasTrophy } from './ui/trophy';
 import { tipAt, tipLayout, tipText } from './ui/tips';
 import { createTipsDom, type TipsDom } from './ui/tips-dom';
 import { stepVolume, type Settings } from './ui/settings';
@@ -102,18 +105,24 @@ let best: BestResult | null = loadBest(storage);
 /** The tips are due on the race on top: no race had ended on the device when it started (FR-004). */
 let tipsDue = false;
 
-/** A new race at sunrise: its seed, its tips; never decides a rule. */
-function newRace(): RaceState {
+/**
+ * A new race at sunrise on its own road: its seed, its tips; never decides a rule. With `?day`
+ * (debug only, spec 011 FR-007) it starts at that day's sunrise.
+ */
+function newRace(): { race: RaceState; path: RoadPath } {
   raceSeed = racesCreated === 0 || flags.seed !== undefined ? seed : randomSeed();
   racesCreated += 1;
   tipsDue = best === null;
-  return createRace(raceSeed, raceOptions);
+  const racePath = createRoadPath(raceSeed);
+  const options = flags.day === undefined ? raceOptions : { ...raceOptions, startDay: flags.day };
+  return { race: createRace(raceSeed, { ...options, path: racePath }), path: racePath };
 }
 
-const path = createRoadPath(seed);
 // With `?race=1` this is the first race; otherwise only the first screen's picture, so Play's race
 // is still the first of the page, on the load's seed.
-const race = flags.race ? newRace() : createRace(seed, raceOptions);
+const first = flags.race ? newRace() : null;
+const path = first?.path ?? createRoadPath(seed);
+const race = first?.race ?? createRace(seed, raceOptions);
 const carSize = startCarPlace(ROAD_LAYOUT);
 
 /** The car as the snapshot's `core.car` gives it: the lane its centre is in, x across, z along. */
@@ -187,6 +196,23 @@ function weatherSnapshot(state: RaceState): RaceSnapshot['weather'] {
   };
 }
 
+/** The curves that start within `CURVES_UNTIL` metres ahead of `distance`, with their sharpest radius. */
+function curvesAhead(road: RoadPath, distance: number): RaceSnapshot['curvesAhead'] {
+  ensureRoad(road, distance + CURVES_UNTIL);
+  const curves: RaceSnapshot['curvesAhead'][number][] = [];
+  for (const seg of road.segments) {
+    if (seg.start >= distance + CURVES_UNTIL) break;
+    if (seg.kind !== 'curve' || seg.start < distance) continue;
+    curves.push({
+      side: seg.side === 1 ? 'left' : 'right',
+      start: seg.start,
+      length: seg.length,
+      sharpestRadius: 1 / Math.abs(seg.peakCurvature),
+    });
+  }
+  return curves;
+}
+
 /** The snapshot's `race` block, in metres, metres per second and degrees. */
 function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSnapshot {
   const { car, lastCommand, crash, overtakes } = state;
@@ -227,6 +253,9 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
     weather: weatherSnapshot(state),
     crash: crash.last && { ...crash.last },
     day: state.day && { ...state.day },
+    difficulty: state.day && { ...difficulty(state.day.number), target: state.day.target },
+    roadDay: roadDayAt(car.distance),
+    curvesAhead: curvesAhead(road, car.distance),
     status: state.result === null ? 'running' : 'ended',
     result: state.result && { ...state.result },
   };
@@ -376,8 +405,8 @@ function startHandover(): void {
 /** A new race on a fresh road, at sunrise, drawn from the next frame (Play and Race again). */
 function startRace(): void {
   if (!stage || !loop) return;
-  const next = newRace();
-  racePath = createRoadPath(raceSeed);
+  const { race: next, path: nextPath } = newRace();
+  racePath = nextPath;
   loop.setDrive(raceDrive(next, racePath, controls));
   startDay();
   stage.setPath(racePath);
@@ -404,7 +433,7 @@ function openTitle(): void {
 
 /** The title screen's best line in the current language, or none. */
 function showBest(): void {
-  menuDom?.setBest(best && bestLine(best, settings.language));
+  menuDom?.setBest(best && bestLine(best, settings.language), hasTrophy(best?.days));
 }
 
 /** The result screen's texts for the race that ended. */
@@ -416,6 +445,7 @@ function showResult(): void {
     heading: text.raceOver,
     rows: resultRows(ended, best, settings.language),
     newBest: newBest ? text.newBest : '',
+    trophy: hasTrophy(ended.days) ? text.trophy : '',
   });
   const { panel, textPx } = menuLayout('result', window.innerWidth, window.innerHeight);
   if (panel) resultDom.layout(panel, textPx);
@@ -797,11 +827,16 @@ if (flags.debug) {
               newBest,
               newBestText: view.newBest,
               rect: view.rect,
+              trophy: view.trophyRect && { text: view.trophy, rect: view.trophyRect },
             };
           })(),
         }),
       ...(scene === 'title' && {
-        titleBest: rects.best && { text: rects.best.text, rect: { ...rects.best.rect } },
+        titleBest: rects.best && {
+          text: rects.best.text,
+          rect: { ...rects.best.rect },
+          trophy: rects.best.trophy && { rect: { ...rects.best.trophy.rect } },
+        },
       }),
       // On every screen that draws the scene: [] on the title drive's empty road.
       drawnVehicles: stage.drawnVehicles(),
