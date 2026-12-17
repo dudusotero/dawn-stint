@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { BARRIER_CONTACT, STEER_MAX } from '../../src/core/car';
 import { SIDE_BUMP, footprintsOverlap, resolveContact } from '../../src/core/contact';
 import { relationOf } from '../../src/core/overtakes';
-import { stepRace, type RaceState } from '../../src/core/race';
+import { autopilotCommand } from '../../src/core/autopilot';
+import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
 import { trafficBetween, trafficPlan, vehicleOffset, type Vehicle } from '../../src/core/traffic';
-import { findVehicle, near, overlapsAny, placedRace, planOf } from './race-helpers';
+import { NONE, findVehicle, near, overlapsAny, placedRace, planOf } from './race-helpers';
 
 const CAR_LENGTH = 3.83;
 const CAR_WIDTH = 1.95;
@@ -133,4 +134,62 @@ describe('swerving into a vehicle alongside (owner decision, side push)', () => 
     }
     expect(pushed).toBe(true);
   });
+});
+
+describe('squeezed between vehicles in two lanes (review of PR #40)', () => {
+  // With no key held, these cars straddle two lanes, held behind a slower vehicle in one while a
+  // faster one in the other reaches them from behind: the car must stay ahead of the faster one.
+  it.each([
+    [11, 2757],
+    [6, 9964],
+    [28, 4162],
+  ])(
+    'seed %i with no key is never put behind the vehicle that reached it (tick %i)',
+    (seed, at) => {
+      const path = createRoadPath(seed);
+      let race = createRace(seed);
+      while (race.tick < at) {
+        const previous = race;
+        race = stepRace(race, NONE, path);
+        expect(overlapsAny(race)).toBe(false);
+        expect(race.car.distance).toBeGreaterThanOrEqual(previous.car.distance);
+      }
+      const passedBy = race.overtakes.passedBy;
+      expect(race.tick).toBe(at);
+      for (let i = 0; i < 120; i++) {
+        race = stepRace(race, NONE, path);
+        expect(overlapsAny(race)).toBe(false);
+      }
+      expect(race.overtakes.passedBy).toBe(passedBy);
+    },
+  );
+
+  it('never jumps past a vehicle or leaves an overlap while straddling the lane lines', () => {
+    for (const seed of [6, 9, 11, 17, 28]) {
+      for (const line of [-1.75, 1.75]) {
+        const path = createRoadPath(seed);
+        let race = createRace(seed);
+        for (let t = 0; t < 10800; t++) {
+          const steer = autopilotCommand(
+            { ...race.car, offset: race.car.offset - line },
+            path,
+          ).steer;
+          const next = stepRace(race, { steer, brake: t % 500 > 420 }, path);
+          expect(overlapsAny(next)).toBe(false);
+          // A vehicle wholly behind the car is never found wholly ahead of it at the next tick
+          // unless it got there by its own speed (the car going backwards never moves it ahead).
+          if (next.car.distance < race.car.distance) {
+            for (const v of near(race, 20)) {
+              const now = near(next, 30).find((w) => w.id === v.id);
+              if (now === undefined) continue;
+              expect(
+                relationOf(v, race.car) === 'behind' && relationOf(now, next.car) === 'ahead',
+              ).toBe(false);
+            }
+          }
+          race = next;
+        }
+      }
+    }
+  }, 60000);
 });

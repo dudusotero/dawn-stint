@@ -43,7 +43,7 @@ State transitions: no contact → nothing; contact at tick `t ≥ protectedUntil
 
 ### Contact (`contact.ts`)
 
-`resolveContact(previousCar, car, vehiclesBefore, vehiclesNow)` → `{ car, touched: Vehicle | null }`: the rules of research R6 (side push with `SIDE_BUMP = 0.3`, kept behind, carried ahead with `speed = max(speed, vehicle.speed)`, the squeezed fallback), the barrier clamp at `BARRIER_CONTACT` and the surface recomputed after a push. `touched` is the first vehicle resolved (nearest first, then lowest id).
+`resolveContact(previousCar, car, vehiclesBefore, vehiclesNow)` → `{ car, touched: Vehicle | null }`: the rules of research R6 (side push with `SIDE_BUMP = 0.3`, kept behind, carried ahead with `speed = max(speed, vehicle.speed)`, the squeezed case: the nearest free candidate behind, ahead or to either side of each vehicle in the way, never past a vehicle the car was ahead of or behind), the barrier clamp at `BARRIER_CONTACT` and the surface recomputed after a push. `touched` is the first vehicle resolved (nearest first, then lowest id).
 
 ### OvertakeState (`overtakes.ts`), in `RaceState.overtakes`
 

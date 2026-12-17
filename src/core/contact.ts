@@ -105,14 +105,116 @@ export function resolveContact(
     };
   }
 
-  // Squeezed between vehicles side by side: kept just behind the rearmost one it overlaps.
-  const still = vehiclesNow.filter((vehicle) => footprintsOverlap(next, vehicle));
-  if (still.length > 0) {
+  // Squeezed between vehicles: the nearest free place among the candidates of every vehicle in the
+  // way, never behind a vehicle the car was ahead of, nor ahead of one it was behind.
+  if (vehiclesNow.some((vehicle) => footprintsOverlap(next, vehicle))) {
     kind = 'squeezed';
-    const rearmost = still.reduce((a, b) =>
-      b.place - b.length / 2 < a.place - a.length / 2 ? b : a,
-    );
-    next = { ...next, distance: rearmost.place - alongReach(rearmost) };
+    next = squeezedPlace(previousCar, car, next, vehiclesBefore, vehiclesNow, path);
   }
   return { car: next, touched, kind };
+}
+
+function placeBeforeOf(vehicle: Vehicle, vehiclesBefore: readonly Vehicle[]): number {
+  const before = vehiclesBefore.find((other) => other.id === vehicle.id);
+  return before?.place ?? vehicle.place - vehicle.speed / 60;
+}
+
+/** True when the car was ahead of `vehicle` at the previous tick and `candidate` is wholly behind it, or the reverse. */
+function jumpsPast(
+  previousCar: CarState,
+  candidate: CarState,
+  vehicle: Vehicle,
+  vehiclesBefore: readonly Vehicle[],
+): boolean {
+  const placeBefore = placeBeforeOf(vehicle, vehiclesBefore);
+  const reach = alongReach(vehicle) - EPSILON;
+  if (previousCar.distance > placeBefore) return candidate.distance < vehicle.place - reach;
+  if (previousCar.distance < placeBefore) return candidate.distance > vehicle.place + reach;
+  return false;
+}
+
+/** The places that move the car out of `vehicle`: behind, ahead or to either side of it. */
+function candidatesFor(
+  vehicle: Vehicle,
+  previousCar: CarState,
+  car: CarState,
+  vehiclesBefore: readonly Vehicle[],
+  path: RoadPath,
+): CarState[] {
+  const placeBefore = placeBeforeOf(vehicle, vehiclesBefore);
+  const candidates: CarState[] = [];
+  if (previousCar.distance <= placeBefore) {
+    candidates.push({ ...car, distance: vehicle.place - alongReach(vehicle) });
+  }
+  if (previousCar.distance >= placeBefore) {
+    candidates.push({
+      ...car,
+      distance: vehicle.place + alongReach(vehicle),
+      speed: Math.max(car.speed, vehicle.speed),
+    });
+  }
+  const centre = vehicleOffset(vehicle);
+  for (const side of [-1, 1]) {
+    const pushed = centre + side * (acrossReach(vehicle) + SIDE_BUMP);
+    const offset = Math.min(BARRIER_CONTACT, Math.max(-BARRIER_CONTACT, pushed));
+    candidates.push({
+      ...car,
+      offset,
+      heading: headingAt(path, car.distance),
+      surface: surfaceAt(offset),
+    });
+  }
+  return candidates;
+}
+
+/**
+ * The squeezed case: candidates are built for every vehicle the stepped car or a candidate runs
+ * into, and the free one nearest the stepped car wins. With none free (never seen in play), the car
+ * is kept just behind the rearmost vehicle it overlaps.
+ */
+function squeezedPlace(
+  previousCar: CarState,
+  car: CarState,
+  resolved: CarState,
+  vehiclesBefore: readonly Vehicle[],
+  vehiclesNow: readonly Vehicle[],
+  path: RoadPath,
+): CarState {
+  const inWay = new Set<Vehicle>(
+    vehiclesNow.filter((v) => footprintsOverlap(car, v) || footprintsOverlap(resolved, v)),
+  );
+  let candidates: CarState[] = [];
+  for (let grown = true; grown;) {
+    candidates = [...inWay].flatMap((v) =>
+      candidatesFor(v, previousCar, car, vehiclesBefore, path),
+    );
+    grown = false;
+    for (const candidate of candidates) {
+      for (const v of vehiclesNow) {
+        if (!inWay.has(v) && footprintsOverlap(candidate, v)) {
+          inWay.add(v);
+          grown = true;
+        }
+      }
+    }
+  }
+  let best: CarState | null = null;
+  let bestCost = Infinity;
+  for (const candidate of candidates) {
+    if (vehiclesNow.some((v) => footprintsOverlap(candidate, v))) continue;
+    if (vehiclesNow.some((v) => jumpsPast(previousCar, candidate, v, vehiclesBefore))) continue;
+    const along = candidate.distance - car.distance;
+    const across = candidate.offset - car.offset;
+    const cost = along * along + across * across;
+    if (cost < bestCost) {
+      best = candidate;
+      bestCost = cost;
+    }
+  }
+  if (best !== null) return best;
+  const still = vehiclesNow.filter((v) => footprintsOverlap(resolved, v));
+  const rearmost = still.reduce((a, b) =>
+    b.place - b.length / 2 < a.place - a.length / 2 ? b : a,
+  );
+  return { ...resolved, distance: rearmost.place - alongReach(rearmost) };
 }
