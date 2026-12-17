@@ -5,10 +5,12 @@ import {
   createRoadPath,
   curvatureAt,
   curvesUntil,
+  dropRoadBefore,
   ensureRoad,
   headingAt,
   roadAt,
   sampleCentreLine,
+  segmentAt,
   type RoadPath,
   type RoadSegment,
 } from '../../src/core/road-path';
@@ -138,6 +140,32 @@ describe('road path', () => {
       const dzB = (other.z[i] as number) - (other.z[0] as number);
       expect(dxB).toBeCloseTo(dxA, 9);
       expect(dzB).toBeCloseTo(dzA, 9);
+    }
+  });
+
+  it('gives the same road at and after the cut when the road behind is dropped', () => {
+    const full = createRoadPath(3);
+    const pruned = createRoadPath(3);
+    for (let cut = 1000; cut < 50000; cut += 1000) {
+      ensureRoad(full, cut);
+      ensureRoad(pruned, cut);
+      dropRoadBefore(pruned, cut);
+      const first = pruned.segments[0] as RoadSegment;
+      expect(first.start).toBeLessThanOrEqual(cut);
+      expect(first.start + first.length).toBeGreaterThanOrEqual(cut);
+      expect(pruned.segments.length).toBeGreaterThanOrEqual(1);
+      expect(pruned.segments.at(-1)).toEqual(full.segments.at(-1));
+      for (let s = cut; s < cut + 1000; s += 10) {
+        expect(segmentAt(pruned, s)).toEqual(segmentAt(full, s));
+        expect(headingAt(pruned, s)).toBe(headingAt(full, s));
+        expect(curvatureAt(pruned, s)).toBe(curvatureAt(full, s));
+        expect(roadAt(pruned, s)).toBe(roadAt(full, s));
+      }
+      expect(sampleCentreLine(pruned, cut, cut, 10, 100)).toEqual(
+        sampleCentreLine(full, cut, cut, 10, 100),
+      );
+      expect(pruned.segments).toEqual(full.segments.slice(-pruned.segments.length));
+      expect(pruned.rng).toEqual(full.rng);
     }
   });
 });

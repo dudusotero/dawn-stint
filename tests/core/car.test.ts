@@ -5,19 +5,13 @@ import {
   STEER_MAX,
   TICKS_PER_SECOND,
   TOP_SPEED,
-  YAW_RATE_MAX,
   createCar,
   stepCar,
   type CarState,
 } from '../../src/core/car';
+import { autopilotCommand } from '../../src/core/autopilot';
 import type { InputCommand } from '../../src/core/race';
-import {
-  createRoadPath,
-  curvatureAt,
-  curvesUntil,
-  headingAt,
-  type RoadPath,
-} from '../../src/core/road-path';
+import { createRoadPath, curvesUntil, headingAt, type RoadPath } from '../../src/core/road-path';
 
 const NONE: InputCommand = { steer: 0, brake: false };
 const RIGHT: InputCommand = { steer: STEER_MAX, brake: false };
@@ -69,16 +63,6 @@ function drive(
 
 function last(states: CarState[]): CarState {
   return states[states.length - 1] as CarState;
-}
-
-/** Steering only, never braking: aims back at the centre and turns with the road. */
-function steeringDriver(car: CarState, path: RoadPath): InputCommand {
-  if (car.speed === 0) return NONE;
-  const angle = car.heading - headingAt(path, car.distance);
-  const target = Math.min(0.07, Math.max(-0.07, -0.05 * car.offset));
-  const rate = car.speed * curvatureAt(path, car.distance) + 3 * (target - angle);
-  const steer = Math.round((-rate / (YAW_RATE_MAX * (car.speed / TOP_SPEED))) * STEER_MAX);
-  return { steer: Math.min(STEER_MAX, Math.max(-STEER_MAX, steer)), brake: false };
 }
 
 describe('car', () => {
@@ -205,7 +189,7 @@ describe('car', () => {
       let offRoad = 0;
       let slowed = 0;
       for (let tick = 0; car.distance < 20000; tick += 1) {
-        const command = steeringDriver(car, path);
+        const command = autopilotCommand(car, path);
         car = stepCar(car, command, previous, path);
         previous = command.steer;
         if (car.surface !== 'road') offRoad += 1;
