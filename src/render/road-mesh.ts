@@ -54,6 +54,17 @@ const COLOURS = {
   line: 0xefece3,
 } as const;
 
+/**
+ * The snow's colour per layer and how far it is mixed in (spec 009 research R4): the ground and the
+ * shoulders turn white, the asphalt a light grey under its brighter lines, and the lines keep their
+ * colour, so the lanes and the road's edges stay readable on the white.
+ */
+const SNOW: Record<string, { tint: number; mix: number }> = {
+  ground: { tint: 0xf2f5fa, mix: 0.9 },
+  asphalt: { tint: 0xaeb5bd, mix: 0.5 },
+  shoulders: { tint: 0xe8edf2, mix: 0.85 },
+};
+
 export interface RoadMesh {
   readonly group: Group;
   /**
@@ -217,7 +228,7 @@ export function createRoadMesh(uniforms: BendUniforms, layout: RoadLayout = ROAD
       material.polygonOffsetFactor = polygonOffset;
       material.polygonOffsetUnits = polygonOffset;
     }
-    applyBend(material, uniforms);
+    applyBend(material, uniforms, { snow: SNOW[name] });
     materials.push(material);
     const mesh = new Mesh(geometry, material);
     mesh.name = name;

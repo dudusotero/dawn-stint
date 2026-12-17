@@ -13,7 +13,22 @@ import {
 } from 'three';
 import { createRng, nextFloat } from '../core/rng';
 import { backdropLayout, type BackdropLayout, type DiscPlace } from './backdrop-layout';
-import type { SkyState } from './day-sky';
+import type { Rgb, SkyState } from './day-sky';
+
+/** The weather over the backdrop (spec 009 research R6), all 0 without weather. */
+export interface BackdropWeather {
+  /** 0..1: everything mixed toward `fogColor` (sRGB), the stars faded out. */
+  readonly fog: number;
+  readonly fogColor: Rgb;
+  /** 0..1: the mountains' whitening. */
+  readonly snow: number;
+}
+
+const CLEAR: BackdropWeather = Object.freeze({ fog: 0, fogColor: { r: 0, g: 0, b: 0 }, snow: 0 });
+
+/** The snow's mountains (sRGB) and how far they whiten at most. */
+const SNOW_RIDGE: Rgb = Object.freeze({ r: 0.86, g: 0.89, b: 0.93 });
+const SNOW_RIDGE_MIX = 0.7;
 
 /**
  * The screen-space backdrop drawn before the 3D scene (spec 001 research R3, spec 004 research R4,
@@ -29,8 +44,15 @@ export interface Backdrop {
   /**
    * Draws the sky of the moment for the horizon share and the viewport aspect: the gradient's and
    * the mountains' colours, the sun's and the moon's places, the stars; returns the layout used.
+   * The weather (spec 009) whitens the mountains in the snow and hides everything in the fog, the
+   * horizon line staying where it is.
    */
-  update(horizonShare: number, aspect: number, sky: SkyState): BackdropLayout;
+  update(
+    horizonShare: number,
+    aspect: number,
+    sky: SkyState,
+    weather?: BackdropWeather,
+  ): BackdropLayout;
   /** The stars' size follows the drawing buffer's pixels: call on every resize. */
   setPixelRatio(ratio: number): void;
   /**
@@ -149,14 +171,34 @@ export function createBackdrop(): Backdrop {
     mesh.scale.set(place.radiusX, place.radius, 1);
   }
 
-  function update(horizonShare: number, aspect: number, state: SkyState): BackdropLayout {
+  const SUN = new Color(SUN_COLOR);
+  const MOON = new Color(MOON_COLOR);
+  const fogLinear = new Color();
+
+  /** `c` mixed toward the fog by `fog` (sRGB values). */
+  function fogged(c: Rgb, fog: number, into: Rgb): { r: number; g: number; b: number } {
+    return {
+      r: c.r + (into.r - c.r) * fog,
+      g: c.g + (into.g - c.g) * fog,
+      b: c.b + (into.b - c.b) * fog,
+    };
+  }
+
+  function update(
+    horizonShare: number,
+    aspect: number,
+    state: SkyState,
+    weather: BackdropWeather = CLEAR,
+  ): BackdropLayout {
     const layout = backdropLayout(horizonShare, aspect, state);
+    const { fog, fogColor } = weather;
     setRowAt(0, 0);
     setRowAt(1, horizonShare / 2);
     setRowAt(2, horizonShare);
     setRowAt(3, 1);
     skyPositions.needsUpdate = true;
-    const { top, horizon } = state.colors;
+    const top = fogged(state.colors.top, fog, fogColor);
+    const horizon = fogged(state.colors.horizon, fog, fogColor);
     setRow(0, top.r, top.g, top.b);
     setRow(1, (top.r + horizon.r) / 2, (top.g + horizon.g) / 2, (top.b + horizon.b) / 2);
     setRow(2, horizon.r, horizon.g, horizon.b);
@@ -173,12 +215,18 @@ export function createBackdrop(): Backdrop {
       }
       starPositions.needsUpdate = true;
     }
-    starMaterial.opacity = state.stars;
+    starMaterial.opacity = state.stars * (1 - fog);
 
     placeDisc(sun, layout.sun);
     placeDisc(moon, layout.moon);
 
-    const { mountains: ridge } = state.colors;
+    // The sun and the moon melt into the fog (linear mix of their colours toward the fog's).
+    fogLinear.setRGB(fogColor.r, fogColor.g, fogColor.b, SRGBColorSpace);
+    sunMaterial.color.copy(SUN).lerp(fogLinear, fog);
+    moonMaterial.color.copy(MOON).lerp(fogLinear, fog);
+
+    const snowy = fogged(state.colors.mountains, weather.snow * SNOW_RIDGE_MIX, SNOW_RIDGE);
+    const ridge = fogged(snowy, fog, fogColor);
     mountainMaterial.color.setRGB(ridge.r, ridge.g, ridge.b, SRGBColorSpace);
     mountains.position.set(0, 1 - layout.mountains.base, 0);
     mountains.scale.set(1, layout.mountains.base - layout.mountains.peak, 1);

@@ -22,6 +22,7 @@ import {
 } from '../core/road-path';
 import type { SceneryItem } from '../core/scenery';
 import type { TrafficPlan } from '../core/traffic';
+import type { WeatherPlan } from '../core/weather';
 import type {
   BodySnapshot,
   CameraSnapshot,
@@ -66,6 +67,16 @@ import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
 import { TRAFFIC_DRAW_WINDOW } from './traffic-window';
 import { shakeAt } from './shake';
 import { createVehicles, MAX_DRAWN_VEHICLES, type DrawnVehicle } from './vehicles';
+import { createSnowfall } from './snowfall';
+import {
+  FOG_COLOR,
+  NO_FOG,
+  NO_SNOW,
+  fogFactor,
+  weatherLookAt,
+  type FogLook,
+  type SnowLook,
+} from './weather-look';
 import { visibleAhead } from './visible-ahead';
 import { VEHICLE_SIZE } from '../core/traffic';
 
@@ -115,6 +126,25 @@ export interface NightVehicle extends DrawnVehicle {
   readonly shown: 'full' | 'lamps';
   readonly tailLights: number;
   readonly brakeLamps: boolean;
+  /** The fog's share over it at its footprint's nearest point to the car's centre (spec 009). */
+  readonly fogHidden: number;
+}
+
+/** The snow as last drawn (spec 009 contract, `snow`). */
+export interface SnowView {
+  readonly front: null | { readonly kind: 'white' | 'clear'; readonly ahead: number };
+  readonly whiteAtCar: boolean;
+  readonly flakes: number;
+  readonly flakeOpacity: number;
+  readonly mountains: number;
+}
+
+/** The fog as last drawn (spec 009 contract, `fog`). */
+export interface FogView {
+  readonly amount: number;
+  readonly clear: number | null;
+  readonly hidden: number | null;
+  readonly horizonHidden: number;
 }
 
 /** The night as last drawn (spec 008 contract, `night`). */
@@ -144,6 +174,8 @@ export interface EffectsView {
   readonly vehicleShadows: boolean;
   readonly stars: number;
   readonly lampGlow: boolean;
+  /** Snowflakes drawn: 0 while none fall, else 400 or 200 with Reduce effects (spec 009). */
+  readonly flakes: number;
 }
 
 /** A named camera, fitted to the viewport's aspect on every resize, or a frame given as it is. */
@@ -213,6 +245,15 @@ export interface Stage {
   setReduced(on: boolean): void;
   /** What Reduce effects changes, as last drawn (a fresh object). */
   effects(): EffectsView;
+  /**
+   * The weather drawn from now on (the race's plan), or none (the title drive and the first
+   * screen). Drawn at the pose's tick, never with the debug day offset. Creates no GPU resource.
+   */
+  setWeather(plan: WeatherPlan | null): void;
+  /** The snow as last drawn (a fresh object). */
+  snow(): SnowView;
+  /** The fog as last drawn (a fresh object). */
+  fog(): FogView;
 }
 
 const DEG = Math.PI / 180;
@@ -293,6 +334,15 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   // The lamps of the car and the traffic, and their glow (research R6): two draw calls in all.
   const lamps = createLampMeshes(uniforms, 4 + 2 * MAX_DRAWN_VEHICLES);
   scene.add(lamps.mesh, lamps.glow);
+
+  // The snowflakes (spec 009 research R8): one object, in the scene from the first frame, faded by
+  // opacity only. The snow and the fog themselves are uniforms of every bent material (`bend.ts`).
+  const snowfall = createSnowfall(uniforms);
+  scene.add(snowfall.points);
+  let weather: WeatherPlan | null = null;
+  let snowNow: SnowLook = NO_SNOW;
+  let fogNow: FogLook = NO_FOG;
+  uniforms.uFogColor.value.set(FOG_COLOR.r, FOG_COLOR.g, FOG_COLOR.b);
 
   let frame: Frame = frameFor(1);
   let aspect = 1;
@@ -394,11 +444,40 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       car.rotation.set(0, pose.heading + shake.yaw, 0);
     }
 
+    // The weather (spec 009): from the race's own tick, never the debug day offset.
+    const look = weatherLookAt(weather, pose.tick);
+    snowNow = look.snow;
+    fogNow = look.fog;
+    // The road's heading at the car is (sin, cos) on the ground: (−normal.z, normal.x).
+    const axisX = -left.z;
+    const axisZ = left.x;
+    uniforms.uWeatherCar.value.set(carAt.x, carAt.z);
+    uniforms.uSnowAxis.value.set(axisX, axisZ);
+    uniforms.uSnowFront.value = snowNow.frontAt;
+    uniforms.uSnowBase.value = snowNow.base;
+    uniforms.uSnowSign.value = snowNow.sign;
+    uniforms.uFogAmount.value = fogNow.amount;
+    uniforms.uFogClear.value = fogNow.clear;
+    uniforms.uFogHidden.value = fogNow.hidden;
+    snowfall.update(
+      pose.distance,
+      carAt.x,
+      carAt.z,
+      axisX,
+      axisZ,
+      pose.tick / TICKS_PER_SECOND,
+      snowNow.flakes,
+    );
+
     // The day: the interpolated tick plus the debug offset, as seconds into the day.
     const dayTick = (pose.tick + dayOffset) % DAY_TICKS;
     const seconds = dayTick / TICKS_PER_SECOND;
     drawnSky = skyAt(seconds);
-    layout = backdrop.update(frame.horizonShare, aspect, drawnSky);
+    layout = backdrop.update(frame.horizonShare, aspect, drawnSky, {
+      fog: fogNow.amount,
+      fogColor: FOG_COLOR,
+      snow: snowNow.mountains,
+    });
     // The night (spec 008): the share, the darkness outside the beam and the car's own floor.
     nightNow = nightShare(seconds);
     const level0 = drawnSky.light.level;
@@ -462,6 +541,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     return vehicles.drawnVehicles().map((v, i) => {
       const p = places[i];
       let inBeam = false;
+      let fogHidden = 0;
       if (p) {
         const fx = Math.sin(p.yaw);
         const fz = Math.cos(p.yaw);
@@ -477,6 +557,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
           z: p.z + ((a as number) * p.length * fz) / 2 + ((b as number) * p.width * lz) / 2,
         }));
         inBeam = footprintInBeam(nose, forward, corners);
+        // The footprint's nearest point to the car's centre, in the vehicle's frame.
+        const dx = carAt.x - p.x;
+        const dz = carAt.z - p.z;
+        const along = Math.max(Math.abs(dx * fx + dz * fz) - p.length / 2, 0);
+        const across = Math.max(Math.abs(dx * lx + dz * lz) - p.width / 2, 0);
+        fogHidden = fogFactor(Math.hypot(along, across), fogNow);
       }
       return {
         ...v,
@@ -484,6 +570,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         shown: !inBeam && nightNow >= 0.5 ? 'lamps' : 'full',
         tailLights: nightNow,
         brakeLamps: false,
+        fogHidden,
       };
     });
   }
@@ -510,6 +597,27 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     vehicles.setShadows(!on);
     lamps.setGlow(!on);
     backdrop.setStarCount(on ? STAR_COUNT / 2 : STAR_COUNT);
+    snowfall.setReduced(on);
+  }
+
+  function snow(): SnowView {
+    return {
+      front: snowNow.front && { ...snowNow.front },
+      whiteAtCar: snowNow.whiteAtCar,
+      flakes: snowfall.drawn(),
+      flakeOpacity: snowNow.flakes,
+      mountains: snowNow.mountains,
+    };
+  }
+
+  function fog(): FogView {
+    const on = fogNow.amount > 0;
+    return {
+      amount: fogNow.amount,
+      clear: on ? fogNow.clear : null,
+      hidden: on ? fogNow.hidden : null,
+      horizonHidden: fogNow.amount,
+    };
   }
 
   function effects(): EffectsView {
@@ -520,6 +628,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       vehicleShadows: vehicles.shadowsOn(),
       stars: backdrop.starCount(),
       lampGlow: lamps.glowOn(),
+      flakes: snowfall.drawn(),
     };
   }
 
@@ -769,6 +878,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         textures: memory.textures,
         lights,
         drawCalls: renderer.info.render.calls,
+        programs: renderer.info.programs?.length ?? 0,
       },
     };
   }
@@ -818,6 +928,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     night,
     setReduced,
     effects,
+    setWeather(plan) {
+      weather = plan;
+    },
+    snow,
+    fog,
   };
 }
 

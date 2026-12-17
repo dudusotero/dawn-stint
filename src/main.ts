@@ -13,6 +13,16 @@ import { relationOf } from './core/overtakes';
 import { isBetterResult } from './core/days';
 import { createRace, type RaceOptions, type RaceState } from './core/race';
 import { trafficBetween } from './core/traffic';
+import {
+  SLIDE_RATE,
+  SNOW_STEER_SHARE,
+  dayOf,
+  dayStretches,
+  nextStretch,
+  stretchTicks,
+  weatherAt,
+  type Stretch,
+} from './core/weather';
 import { ROAD_LAYOUT, startCarPlace } from './core/road';
 import {
   MAX_HEADING_DEG,
@@ -144,6 +154,38 @@ function trafficSnapshot(state: RaceState): RaceSnapshot['traffic'] {
   return { laneSpeeds: [...plan.laneSpeeds], vehicles };
 }
 
+/** A stretch of day `day` for the snapshot. */
+function stretchSnapshot(stretch: Stretch, day: number) {
+  return { startSecond: stretch.start, endSecond: stretch.end, ...stretchTicks(stretch, day) };
+}
+
+/** The snapshot's `race.weather` block (spec 009 contract). */
+function weatherSnapshot(state: RaceState): RaceSnapshot['weather'] {
+  const plan = state.weather;
+  if (plan === null) return null;
+  const { day } = dayOf(state.tick);
+  const stretches = dayStretches(plan.seed, day);
+  const now = weatherAt(plan, state.tick);
+  const next = nextStretch(plan, state.tick);
+  const snow = now === 'snow';
+  return {
+    now,
+    snow: stretchSnapshot(stretches.snow, day),
+    fog: stretchSnapshot(stretches.fog, day),
+    next: {
+      ...next,
+      ticksUntil: next.startTick - state.tick,
+      secondsUntil: (next.startTick - state.tick) / TICKS_PER_SECOND,
+    },
+    handling: {
+      steerShare: snow ? SNOW_STEER_SHARE : 1,
+      release: snow ? 'turn' : 'at-once',
+      turnDegPerSecond: SLIDE_RATE * DEG,
+      sliding: state.car.slideTo !== null,
+    },
+  };
+}
+
 /** The snapshot's `race` block, in metres, metres per second and degrees. */
 function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSnapshot {
   const { car, lastCommand, crash, overtakes } = state;
@@ -181,6 +223,7 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
       passes: overtakes.passes,
       passedBy: overtakes.passedBy,
     },
+    weather: weatherSnapshot(state),
     crash: crash.last && { ...crash.last },
     day: state.day && { ...state.day },
     status: state.result === null ? 'running' : 'ended',
@@ -338,6 +381,7 @@ function startRace(): void {
   startDay();
   stage.setPath(racePath);
   stage.setTraffic(next.traffic);
+  stage.setWeather(next.weather);
   scoreboardStale = true;
   touchStale = true;
   tipStale = true;
@@ -349,6 +393,7 @@ function openTitle(): void {
   const drive = titleDriveOf(createTitleDrive(seed));
   stage.setPath(drive.path);
   stage.setTraffic(null);
+  stage.setWeather(null);
   stage.setFrame('title');
   loop.setDrive(drive);
   startDay();
@@ -540,6 +585,7 @@ if (hasWebGL2()) {
     if (flags.race) {
       // The loop steps the race on the same road object the stage draws.
       stage.setTraffic(race.traffic);
+      stage.setWeather(race.weather);
       void registerFonts();
       loop = createLoop({
         stage,
@@ -766,6 +812,8 @@ if (flags.debug) {
       sky: stage.sky(),
       night: stage.night(),
       effects: stage.effects(),
+      snow: stage.snow(),
+      fog: stage.fog(),
     };
   };
   installDebugApi(read, controls);

@@ -81,6 +81,29 @@ export interface RaceSnapshot {
     readonly passes: number;
     readonly passedBy: number;
   };
+  /** The weather as the rules hold it at `tick` (spec 009); null for a race with no weather. */
+  readonly weather: null | {
+    readonly now: 'none' | 'snow' | 'fog';
+    /** The current day's stretches, in seconds of the day and in race ticks (end excluded). */
+    readonly snow: StretchSnapshot;
+    readonly fog: StretchSnapshot;
+    /** The next stretch to start after `tick`: this day's, else the next day's snow. */
+    readonly next: {
+      readonly kind: 'snow' | 'fog';
+      readonly startTick: number;
+      readonly ticksUntil: number;
+      readonly secondsUntil: number;
+    };
+    readonly handling: {
+      /** 1 on a dry tick, 0.5 in the snow. */
+      readonly steerShare: number;
+      readonly release: 'at-once' | 'turn';
+      /** 16. */
+      readonly turnDegPerSecond: number;
+      /** A release turn is under way (also after the stretch's end). */
+      readonly sliding: boolean;
+    };
+  };
   /** The last crash of the race, or null. */
   readonly crash: null | {
     readonly tick: number;
@@ -108,6 +131,14 @@ export interface RaceSnapshot {
     readonly overtakes: number;
     readonly endTick: number;
   };
+}
+
+/** A weather stretch of the current day (spec 009). */
+export interface StretchSnapshot {
+  readonly startSecond: number;
+  readonly endSecond: number;
+  readonly startTick: number;
+  readonly endTick: number;
 }
 
 export interface VehicleSnapshot {
@@ -159,6 +190,29 @@ export interface DrawnVehicleSnapshot {
   readonly tailLights: number;
   /** Always false: no rule slows traffic. */
   readonly brakeLamps: boolean;
+  /** The fog's share over it at its footprint's nearest point to the car's centre, 0..1 (spec 009). */
+  readonly fogHidden: number;
+}
+
+/** The snow as last drawn (`specs/009-snow-fog/contracts/debug-api.md`). */
+export interface SnowSnapshot {
+  /** The white or clear front's distance ahead of the car's centre, metres; null when none is ahead. */
+  readonly front: null | { readonly kind: 'white' | 'clear'; readonly ahead: number };
+  readonly whiteAtCar: boolean;
+  /** 0 with none falling, else 400, or 200 with Reduce effects. */
+  readonly flakes: number;
+  readonly flakeOpacity: number;
+  readonly mountains: number;
+}
+
+/** The fog as last drawn (spec 009). */
+export interface FogSnapshot {
+  readonly amount: number;
+  /** Metres from the car's centre; null with no fog. */
+  readonly clear: number | null;
+  readonly hidden: number | null;
+  /** = amount. */
+  readonly horizonHidden: number;
 }
 
 /** The night as last drawn (`specs/008-night-lights/contracts/debug-api.md`). Light levels in spec 004's unit. */
@@ -194,6 +248,8 @@ export interface EffectsSnapshot {
   /** 160, or 80 with Reduce effects. */
   readonly stars: number;
   readonly lampGlow: boolean;
+  /** Snowflakes drawn (= `snow.flakes`, spec 009). */
+  readonly flakes: number;
 }
 
 /** The camera's values; angles in degrees, distances in metres. */
@@ -222,6 +278,8 @@ export interface RendererSnapshot {
   readonly lights: number;
   /** The last frame's draw calls: the shadow pass when it runs, the backdrop and the scene. */
   readonly drawCalls: number;
+  /** Shader programs compiled (spec 009). */
+  readonly programs: number;
 }
 
 /**
@@ -517,6 +575,9 @@ export interface DebugSnapshot {
   /** On every screen that draws the scene (spec 008). */
   readonly night?: NightSnapshot;
   readonly effects?: EffectsSnapshot;
+  /** On every screen that draws the scene (spec 009); none without weather. */
+  readonly snow?: SnowSnapshot;
+  readonly fog?: FogSnapshot;
 }
 
 /** What the game does when the debug API is asked to pause, resume or step the race. */
