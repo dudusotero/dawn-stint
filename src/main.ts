@@ -277,7 +277,8 @@ if (stage) {
   window.addEventListener('resize', () => {
     drawn.resize();
     if (!menuDom) return;
-    fitHandover();
+    // Resizing the overlay clears it: keep the title's copied frame through the cross-fade.
+    if (handoverFrame.phase !== 'crossfade') fitHandover();
     menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
     if (screen.screen === 'first') {
       drawn.redraw();
@@ -319,7 +320,10 @@ if (flags.debug) {
       ready: stage.isReady(),
       settings: { ...settings },
       menu: {
-        buttons: rects.buttons.map((button) => ({ ...button, rect: { ...button.rect } })),
+        // [] on the race, also while the title's buttons leave after Play (contracts/debug-api.md).
+        buttons: onRace
+          ? []
+          : rects.buttons.map((button) => ({ ...button, rect: { ...button.rect } })),
         logo: rects.logo && { ...rects.logo },
         reducedMotion,
         sinceOpenMs: menuNow - screen.openedAt,
