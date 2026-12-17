@@ -426,6 +426,17 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - No music in the race; engine, wind, tires and the ambience of each hour. Music later, on the start and result screens.
 - Order: complete single-player on computer and phone; then finish and sound; online last.
 
+**Start screen** (issue #22)
+
+- The start screen comes right after driving, as slice 2b, so the other slices keep their numbers; it takes over the title screen and the language selector from slice 5 and the volume and the mute from slice 11.
+- The page opens on a first screen with the game's name and one Start button; nothing happens and nothing plays until that press (a click, a tap or any key), which turns the sound on. It appears once per page load; whatever returns to the menu later opens the title screen.
+- The title screen plays the title theme, which loops on the title and options screens and fades out when a race starts; behind the menu the car drives by itself on the winding road, seen from a camera of its own that shows more of the horizon than the race camera; the game's name is a logo of its own.
+- The menu has a few big buttons in the game's low-poly look (faceted, flat-shaded shapes in the game's palette): Play, Options and the language selector; Play together joins them with the online slices.
+- The buttons come in one after the other; the highlighted one lifts, tilts and brightens; a press pushes it down, plays a sound and then does its action; feedback animations last about 0.3 s or less and never make the player wait. Play makes the menu leave and moves the camera to the race's view without a cut, while the music fades out. With reduced motion the buttons and the camera fade instead of moving.
+- Options holds the language selector, the volume and a mute, each saved on the device and applied at once. A hidden page pauses the music.
+- Every screen works at 1280 × 720, 390 × 844 and 844 × 390 with a keyboard (arrows or Tab, Enter or Space, Esc to go back), a mouse and touch, with buttons never smaller than 48 CSS px on a touch screen.
+- The car that drives behind the menu never changes a race: a race started from Play begins from its own seed and its own first tick.
+
 **Quick messages**
 
 - Eight preset messages, sent in the lobby, while watching and during the race (keys 1 to 8 on a keyboard, a small button on phones), shown next to the nickname on the scoreboard and on the ghost's marker, each player reading them in their own language, at most one per second; only the message number travels.
@@ -474,9 +485,12 @@ Every text a slice puts on screen comes in English and in Portuguese from the st
 
 1. Project base: repository, constitution, a page that opens, a 3D scene with the camera, the curved ground, the horizon and a car standing still on the road.
 2. Driving on the road with random curves, shoulder and barrier (User Stories 1 and 2, without traffic).
+
+2b. Start screen: a first button that turns the sound on, a title screen with the car driving by itself behind an animated low-poly menu and the title theme, options with the language selector, the volume and the mute (User Story 7; the start-screen music and the volume and mute of User Story 9).
+
 3. The living horizon: the sun, the sky and the light through the day, starting at sunrise (User Story 3).
 4. Traffic with cars, vans and trucks, crashes and the overtake counter (User Story 1).
-5. Day's target, end of the race, result, record, first-race tips, start screen with the language selector (User Stories 4 and 7).
+5. Day's target, end of the race, result, record, first-race tips (User Story 4).
 6. Touch: joystick, brake button, option to swap the sides, portrait and landscape screen (User Story 5).
 7. Night with headlights and tail lights (User Story 6, first part).
 8. Snow and fog (User Story 6, second part).
@@ -485,7 +499,7 @@ Every text a slice puts on screen comes in English and in Portuguese from the st
 
 9. Varied landscape and finish of the models (FR-070 to FR-072).
 10. Difficulty per day and trophy (User Story 8).
-11. Sounds and the ambience of each hour (User Story 9).
+11. Sounds and the ambience of each hour (User Story 9, without the volume and the mute, which come with slice 2b).
 
 **Online**
 
