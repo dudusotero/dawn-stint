@@ -495,6 +495,8 @@ Every text a slice puts on screen comes in English and in Portuguese from the st
 7. Night with headlights and tail lights (User Story 6, first part).
 8. Snow and fog (User Story 6, second part).
 
+Order: by the owner's decision of 2026-12-17, slice 6 is built right after slice 4 and before slice 5, so the game can be driven on a phone sooner; the slices keep their numbers.
+
 **Finish and sound**
 
 9. Varied landscape and finish of the models (FR-070 to FR-072).
