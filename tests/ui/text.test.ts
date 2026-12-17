@@ -27,6 +27,19 @@ describe('TEXT', () => {
     }
   });
 
+  it('names the touch brake and its side in both languages (spec 006)', () => {
+    expect([TEXT.en.brake, TEXT.en.brakeLeft, TEXT.en.brakeRight]).toEqual([
+      'Brake',
+      'Brake: left',
+      'Brake: right',
+    ]);
+    expect([TEXT.pt.brake, TEXT.pt.brakeLeft, TEXT.pt.brakeRight]).toEqual([
+      'Freio',
+      'Freio: esquerda',
+      'Freio: direita',
+    ]);
+  });
+
   it('has the no-WebGL message in every language', () => {
     for (const language of LANGUAGES) {
       expect(TEXT[language].noWebGL.trim()).not.toBe('');

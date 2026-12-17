@@ -12,8 +12,14 @@ describe('defaultSettings', () => {
       language: 'pt',
       volume: 80,
       muted: false,
+      brakeSide: 'left',
     });
-    expect(defaultSettings(['en-US'])).toEqual({ language: 'en', volume: 80, muted: false });
+    expect(defaultSettings(['en-US'])).toEqual({
+      language: 'en',
+      volume: 80,
+      muted: false,
+      brakeSide: 'left',
+    });
   });
 });
 
@@ -21,13 +27,23 @@ describe('parseSettings', () => {
   const browser = ['en-US'];
 
   it('reads valid saved settings', () => {
-    const saved = { language: 'pt', volume: 30, muted: true } as const;
+    const saved = { language: 'pt', volume: 30, muted: true, brakeSide: 'right' } as const;
     expect(parseSettings(serializeSettings(saved), browser)).toEqual(saved);
     expect(parseSettings('{"language":"en","volume":0,"muted":false}', ['pt-BR'])).toEqual({
       language: 'en',
       volume: 0,
       muted: false,
+      brakeSide: 'left',
     });
+  });
+
+  it('reads settings saved before the side existed, or with an invalid side, as the brake on the left', () => {
+    const old = parseSettings('{"language":"pt","volume":30,"muted":true}', browser);
+    expect(old.brakeSide).toBe('left');
+    for (const side of ['Right', 'up', 1, null, true]) {
+      const raw = JSON.stringify({ language: 'pt', volume: 30, muted: true, brakeSide: side });
+      expect(parseSettings(raw, browser).brakeSide, String(side)).toBe('left');
+    }
   });
 
   it('gives the defaults for nothing saved and for broken text', () => {
@@ -38,11 +54,12 @@ describe('parseSettings', () => {
   });
 
   it('falls back field by field', () => {
-    const good = { language: 'pt', volume: 30, muted: true };
+    const good = { language: 'pt', volume: 30, muted: true, brakeSide: 'right' };
     const bad: Record<string, unknown[]> = {
       language: ['es', 'PT', 1, null],
       volume: [-10, 110, 35, 50.5, '50', null],
       muted: ['true', 1, null],
+      brakeSide: ['RIGHT', 0, null],
     };
     const defaults = defaultSettings(browser);
     for (const [field, values] of Object.entries(bad)) {

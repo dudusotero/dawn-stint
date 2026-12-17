@@ -23,6 +23,11 @@ export interface Text {
   readonly languageName: string;
   /** The scoreboard's label over the count of overtakes. */
   readonly overtakes: string;
+  /** The touch brake button's label (spec 006). */
+  readonly brake: string;
+  /** The sides button's two labels: the brake on the left, the brake on the right. */
+  readonly brakeLeft: string;
+  readonly brakeRight: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -41,6 +46,9 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     soundOff: 'Sound off',
     languageName: 'English',
     overtakes: 'Overtakes',
+    brake: 'Brake',
+    brakeLeft: 'Brake: left',
+    brakeRight: 'Brake: right',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -57,6 +65,9 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     soundOff: 'Som desligado',
     languageName: 'Português',
     overtakes: 'Ultrapassagens',
+    brake: 'Freio',
+    brakeLeft: 'Freio: esquerda',
+    brakeRight: 'Freio: direita',
   },
 };
 

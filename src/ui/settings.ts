@@ -1,6 +1,6 @@
 /**
  * The player's settings as plain data (data-model.md Settings, research R10): the language, the
- * volume and the mute. Pure: the storage adapter (`src/save/settings-store.ts`) reads and writes the
+ * volume, the mute and the brake's side on touch (spec 006 FR-004). Pure: the storage adapter (`src/save/settings-store.ts`) reads and writes the
  * text these functions parse and give.
  */
 import { LANGUAGES, pickLanguage, type Language } from './text';
@@ -10,15 +10,24 @@ export interface Settings {
   /** 0 to 100, in steps of `VOLUME_STEP`. */
   readonly volume: number;
   readonly muted: boolean;
+  /** Where the touch brake button sits; the joystick takes the other half (spec 006). */
+  readonly brakeSide: BrakeSide;
 }
+
+export type BrakeSide = 'left' | 'right';
 
 export const DEFAULT_VOLUME = 80;
 export const VOLUME_STEP = 10;
 const MAX_VOLUME = 100;
 
-/** A first visit's settings: the browser's language, volume 80 and the sound on. */
+/** A first visit's settings: the browser's language, volume 80, the sound on, the brake on the left. */
 export function defaultSettings(browserLanguages: readonly string[]): Settings {
-  return { language: pickLanguage(browserLanguages), volume: DEFAULT_VOLUME, muted: false };
+  return {
+    language: pickLanguage(browserLanguages),
+    volume: DEFAULT_VOLUME,
+    muted: false,
+    brakeSide: 'left',
+  };
 }
 
 const isLanguage = (value: unknown): value is Language =>
@@ -50,6 +59,10 @@ export function parseSettings(raw: string | null, browserLanguages: readonly str
     language: isLanguage(fields.language) ? fields.language : defaults.language,
     volume: isVolume(fields.volume) ? fields.volume : defaults.volume,
     muted: typeof fields.muted === 'boolean' ? fields.muted : defaults.muted,
+    brakeSide:
+      fields.brakeSide === 'left' || fields.brakeSide === 'right'
+        ? fields.brakeSide
+        : defaults.brakeSide,
   };
 }
 
@@ -58,6 +71,7 @@ export function serializeSettings(settings: Settings): string {
     language: settings.language,
     volume: settings.volume,
     muted: settings.muted,
+    brakeSide: settings.brakeSide,
   });
 }
 

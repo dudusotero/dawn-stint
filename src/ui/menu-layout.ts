@@ -66,8 +66,19 @@ function rect(x: number, y: number, width: number, height: number): Rect {
   };
 }
 
-/** The settled layout of a screen's menu for a viewport of `width` × `height` CSS px. */
-export function menuLayout(screen: MenuScreen, width: number, height: number): MenuLayout {
+/** The smallest the logo gets when the options' five rows need its room (spec 006 research R7). */
+export const MIN_LOGO_PX = 32;
+
+/**
+ * The settled layout of a screen's menu for a viewport of `width` × `height` CSS px; with `touch`
+ * the options screen has a fifth row, the sides button before Back (spec 006 FR-004).
+ */
+export function menuLayout(
+  screen: MenuScreen,
+  width: number,
+  height: number,
+  touch = false,
+): MenuLayout {
   const landscape = width >= height;
   const margin = clamp(Math.min(width, height) * 0.04, 12, 32);
   const buttonHeight = Math.round(clamp(height * (landscape ? 0.1 : 0.07), MIN_BUTTON_PX, 72));
@@ -85,7 +96,7 @@ export function menuLayout(screen: MenuScreen, width: number, height: number): M
     MAX_BUTTON_WIDTH_PX,
     landscape ? landscapeColumn : width - 2 * margin,
   );
-  const logoHeight = Math.round(clamp(height * (landscape ? 0.16 : 0.1), MIN_BUTTON_PX, 120));
+  let logoHeight = Math.round(clamp(height * (landscape ? 0.16 : 0.1), MIN_BUTTON_PX, 120));
   const centredX = (width - columnWidth) / 2;
 
   if (screen === 'first') {
@@ -96,13 +107,19 @@ export function menuLayout(screen: MenuScreen, width: number, height: number): M
   }
 
   const x = landscape ? margin : centredX;
-  const logo = rect(x, margin, columnWidth, logoHeight);
-  const rows = screen === 'title' ? 3 : 4;
+  const sides = screen === 'options' && touch;
+  const rows = screen === 'title' ? 3 : sides ? 5 : 4;
   const stackHeight = rows * buttonHeight + (rows - 1) * GAP_PX;
   const bottom = height - margin;
-  // Portrait: at the bottom. Landscape: centred in the room under the logo.
+  // Portrait: at the bottom. Landscape: centred in the room under the logo; when it does not fit
+  // there (five rows on a phone held sideways), on the bottom margin with the logo shrunk above it.
   const roomTop = margin + logoHeight + 2 * GAP_PX;
-  const top = landscape ? roomTop + (bottom - roomTop - stackHeight) / 2 : bottom - stackHeight;
+  let top = landscape ? roomTop + (bottom - roomTop - stackHeight) / 2 : bottom - stackHeight;
+  if (landscape && top < roomTop) {
+    top = bottom - stackHeight;
+    logoHeight = Math.max(MIN_LOGO_PX, Math.floor(top - GAP_PX - margin));
+  }
+  const logo = rect(x, margin, columnWidth, logoHeight);
   const rowY = (row: number) => top + row * (buttonHeight + GAP_PX);
   const full = (row: number) => rect(x, rowY(row), columnWidth, buttonHeight);
 
@@ -115,7 +132,7 @@ export function menuLayout(screen: MenuScreen, width: number, height: number): M
     };
   }
 
-  // Options: the language, then − with the value and + on one row, the mute, Back.
+  // Options: the language, then − with the value and + on one row, the mute, the sides with touch, Back.
   const volume = rect(
     x + square + GAP_PX,
     rowY(1),
@@ -129,7 +146,8 @@ export function menuLayout(screen: MenuScreen, width: number, height: number): M
       volumeDown: rect(x, rowY(1), square, buttonHeight),
       volumeUp: rect(x + columnWidth - square, rowY(1), square, buttonHeight),
       mute: full(2),
-      back: full(3),
+      ...(sides && { sides: full(3) }),
+      back: full(sides ? 4 : 3),
     },
     volume,
     fontPx,

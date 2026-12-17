@@ -172,3 +172,74 @@ body {
   font-size: 36px;
   font-variant-numeric: tabular-nums;
 }
+
+/*
+ * The touch controls (spec 006, research R8): the brake button in a bottom corner and the joystick's
+ * ring and knob under the thumb, created once by src/ui/touch-dom.ts. They take no pointer: fingers
+ * are read on window. The ring is translucent, so the scoreboard stays readable under it.
+ */
+#touch {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+#touch[hidden],
+#touch [hidden] {
+  display: none;
+}
+
+.touch-brake {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 3px solid #ffb067;
+  background: linear-gradient(162deg, rgba(52, 65, 138, 0.82) 0 46%, rgba(38, 48, 106, 0.82) 46%);
+  color: #f2f3f5;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 18px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  transition: transform 60ms ease-out;
+}
+
+.touch-brake.is-pressed {
+  color: #1d2550;
+  border-color: #b8618a;
+  background: linear-gradient(162deg, #ffd4a3 0 46%, #ffb067 46%);
+  transform: scale(0.94);
+}
+
+.touch-ring,
+.touch-knob {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  border-radius: 50%;
+}
+
+.touch-ring {
+  border: 2px solid rgba(242, 243, 245, 0.55);
+  background: rgba(242, 243, 245, 0.08);
+}
+
+.touch-knob {
+  background: rgba(255, 176, 103, 0.7);
+  border: 2px solid rgba(242, 243, 245, 0.8);
+}
+
+/* Reads the device's safe-area insets through its padding; never seen. */
+.touch-safe-probe {
+  position: fixed;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}

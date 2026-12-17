@@ -39,6 +39,8 @@ export interface MenuRects {
 export interface MenuDom {
   /** Places the elements of `screen` for a viewport of `width` × `height` CSS px (and on resize). */
   layout(screen: MenuScreen, width: number, height: number): void;
+  /** Turns on the touch controls' options (the sides button, spec 006); lays the menu out again. */
+  setTouch(on: boolean): void;
   /**
    * Shows the screen on top and writes the poses at menu clock `nowMs`. On the race screen (after
    * Play) the last menu leaves over `LEAVE_MS`, then the layer hides.
@@ -103,7 +105,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   const buttons = new Map<MenuScreen, Map<ButtonId, Item>>();
   for (const screen of MENU_SCREENS) {
     const ofScreen = new Map<ButtonId, Item>();
-    for (const id of buttonsOf(screen)) {
+    // Every button a screen can show; the options' sides button is shown only with touch on.
+    for (const id of buttonsOf(screen, true)) {
       const button = item(root, 'menu-button');
       button.element.setAttribute('role', 'button');
       button.element.dataset['screen'] = screen;
@@ -120,15 +123,24 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   /** The menu screen drawn now; it stays while it leaves after Play, then null. */
   let shown: MenuScreen | null = null;
   let highlighted: Item | null = null;
+  let touch = false;
 
+  /** The buttons of the screen drawn now, in their order, without those it does not show. */
   function buttonsOfShown(): Map<ButtonId, Item> {
-    return shown === null ? new Map() : (buttons.get(shown) ?? new Map());
+    const ofScreen = shown === null ? undefined : buttons.get(shown);
+    const result = new Map<ButtonId, Item>();
+    if (shown === null || ofScreen === undefined) return result;
+    for (const id of buttonsOf(shown, touch)) {
+      const button = ofScreen.get(id);
+      if (button) result.set(id, button);
+    }
+    return result;
   }
 
   function layout(screen: MenuScreen, width: number, height: number): void {
     size = { width, height };
     placed = screen;
-    const rects: MenuLayout = menuLayout(screen, width, height);
+    const rects: MenuLayout = menuLayout(screen, width, height, touch);
     root.style.setProperty('--menu-font', `${rects.fontPx}px`);
     if (rects.logo) {
       place(logo.element, rects.logo);
@@ -149,8 +161,9 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     shown = screen;
     root.hidden = screen === null;
     logo.element.hidden = screen === null;
-    for (const [owner, ofScreen] of buttons)
-      for (const button of ofScreen.values()) button.element.hidden = owner !== screen;
+    const visible = new Set(buttonsOfShown().values());
+    for (const ofScreen of buttons.values())
+      for (const button of ofScreen.values()) button.element.hidden = !visible.has(button);
     volume.element.hidden = screen !== 'options';
   }
 
@@ -238,6 +251,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       volumeDown: '−',
       volumeUp: '+',
       mute: settings.muted ? text.soundOff : text.soundOn,
+      sides: settings.brakeSide === 'left' ? text.brakeLeft : text.brakeRight,
       back: text.back,
     };
     for (const ofScreen of buttons.values())
@@ -274,5 +288,12 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     return true;
   }
 
-  return { layout, update, setLabels, rects, settled };
+  function setTouch(on: boolean): void {
+    if (on === touch) return;
+    touch = on;
+    if (placed !== null) layout(placed, size.width, size.height);
+    if (shown !== null) show(shown);
+  }
+
+  return { layout, setTouch, update, setLabels, rects, settled };
 }
