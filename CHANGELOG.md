@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.7.0
+
+Dawn Stint now has weather. Every day of the race brings a stretch of snow in the daylight and a stretch of fog at night, and the snow changes how the car steers.
+
+### What you can do
+
+- See the snow coming: some time in the daylight, a white front comes over the horizon and down the road towards the car, and flakes begin to fall. When it reaches you the road, its shoulders, the ground, the trees and the rocks are white and the distant mountains whiten too. About 3 s before the stretch ends a clear front comes the same way and the day's colours return (#8; PR #53).
+- Steer on the snow: while the snow lasts the car turns at half the usual rate, and when you let go of the steering it slides and straightens to the road's direction slowly (16° per second) instead of at once. A slide that has begun finishes even if the snow ends first. Speed, braking, crashes, the traffic and the day's target are the same as on a dry road. The keyboard and the touch joystick feel the same snow.
+- Read the road on the white: the lane lines and the road's edges stay brighter than the grey asphalt, and the barrier keeps its own grey (a light grey on the white). The snow's white can read slightly grey-lavender in early-morning light.
+- Drive into the fog: at night the view closes in over 3 s until the road is clear only to 15 m and hidden at 25 m, and it opens again over 3 s at the end. The sky, the stars, the moon, the sun and the mountains melt into a dim blue grey, and the fog wins over your headlight beam.
+- Expect each day to have its own weather: every day has one snow stretch somewhere between 18 s and 90 s of the day and one fog stretch between 117 s and 180 s, each 15 to 25 whole seconds long. The stretches come from the seed and the day's number only, so the same seed gives the same weather at the same time on every try, and a new road has its own. The road and the traffic are the same as before.
+- Use Reduce effects: it halves the flakes (200 instead of 400). It changes nothing in the weather itself, the white, the fog or the handling.
+- The title screen's car drives in clear weather.
+
+### Not there yet
+
+Pausing or leaving a race (#46), varied scenery and finished models (#9), sounds in the race and of each hour (#11; the menu button sounds still have no files), harder days and the trophy (#10), the car's trail in the snow, and online play (#12, #13).
+
+### Under the hood
+
+- The weather is built in one slice (#8; PR #53) and the feature spec is PR #52. The stretches are rules in the core (`weather.ts`, with their own hash, so the road and traffic draws are unchanged) and `RaceState.weather` carries the plan; the car gains `slideTo` for the slide. The look is presentation only (`weather-look.ts`, `snowfall.ts`, `bend.ts`, `backdrop.ts`).
+- Snow and fog are compiled into every bent material from the first frame and the flakes are one `Points` created at load, so nothing is created or recompiled during a race. The scene still holds three lights.
+- With `?debug=1` the snapshot reports `race.weather`, `snow`, `fog`, each drawn vehicle's `fogHidden`, `effects.flakes` and `renderer.programs` (#8).
+
 ## v0.6.0
 
 Dawn Stint now has a night. After the sunset the road goes dark, your car lights it with headlights, the other vehicles show their tail lights, and Options gets a Reduce effects switch for slower devices.
