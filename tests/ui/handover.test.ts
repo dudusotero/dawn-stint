@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { transitionAt } from '../../src/ui/handover';
+import { ease, transitionAt } from '../../src/ui/handover';
 
 describe('transitionAt', () => {
   it('fades the overlay from 1 to 0 over 250 ms', () => {
@@ -42,5 +42,18 @@ describe('transitionAt', () => {
       expect(frame.phase).toBe(ms >= 250 ? 'none' : 'crossfade');
     }
     expect(transitionAt(0, true).overlayOpacity).toBe(1);
+  });
+});
+
+describe('ease', () => {
+  // PR #31 review: one smoothstep for the camera move, here; framing.ts no longer has its own.
+  it('is the clamped smoothstep the camera move uses', () => {
+    expect(ease(-1)).toBe(0);
+    expect(ease(0)).toBe(0);
+    expect(ease(0.25)).toBeCloseTo(0.15625);
+    expect(ease(0.5)).toBe(0.5);
+    expect(ease(1)).toBe(1);
+    expect(ease(2)).toBe(1);
+    expect(transitionAt(500, false).cameraT).toBe(ease(0.25));
   });
 });

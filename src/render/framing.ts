@@ -132,13 +132,6 @@ export function titleAimSide(aspect: number): number {
   return aspect >= 1 ? 5 : 0;
 }
 
-/** Smoothstep easing of `t`, clamped to [0, 1]; monotone, 0 at 0 and exactly 1 at 1 (the camera move's curve). */
-export function ease(t: number): number {
-  if (t <= 0) return 0;
-  if (t >= 1) return 1;
-  return t * t * (3 - 2 * t);
-}
-
 /** The camera for a viewport of this aspect ratio (width / height), the race's unless `params` says otherwise. */
 export function frameFor(aspect: number, params: CameraParams = RACE_CAMERA): Frame {
   const distance = distanceFor(aspect, params.baseDistance);
@@ -163,11 +156,9 @@ export function frameFor(aspect: number, params: CameraParams = RACE_CAMERA): Fr
  * The camera between two frames for Play's move (research R6): tilt, distance, field of view and
  * aim point move linearly in `t`, the position and the horizon follow from them. `t` is already
  * eased (the handover's `cameraT`, smoothstep): no second easing here. At `t` ≥ 1 it is `to`,
- * exactly; at `t` ≤ 0 it is `from`. The rotation is the target's (both cameras share it). `aspect`
- * is the viewport's, kept in the signature for the call site.
+ * exactly; at `t` ≤ 0 it is `from`. The rotation is the target's (both cameras share it).
  */
-export function frameBetween(from: Frame, to: Frame, t: number, aspect: number): Frame {
-  void aspect;
+export function frameBetween(from: Frame, to: Frame, t: number): Frame {
   if (t >= 1) return to;
   if (t <= 0) return from;
   const mix = (a: number, b: number) => (1 - t) * a + t * b;

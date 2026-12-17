@@ -275,6 +275,51 @@ describe('the highlight on the menu screens', () => {
   });
 });
 
+describe('PR #31 review notes', () => {
+  it('a press within 100 ms of a pending press that keeps the screen gives both actions', () => {
+    // Options screen: language is highlighted first; press it twice 50 ms apart, then Esc.
+    const options = optionsScreen();
+    const t = options.now;
+    const twice = run(options, [
+      keyDown('Enter'),
+      keyUp('Enter'),
+      time(t + 50),
+      keyDown('Enter'),
+      keyUp('Enter'),
+      time(t + 1000),
+    ]);
+    expect(twice.actions).toEqual(['toggleLanguage', 'toggleLanguage']);
+    const thenEsc = run(options, [
+      keyDown('Enter'),
+      time(t + 50),
+      keyDown('Escape'),
+      time(t + 1000),
+    ]);
+    expect(thenEsc.actions).toEqual(['toggleLanguage', 'back']);
+    expect(thenEsc.state.screen).toBe('title');
+    // A pending press that changes the screen still drops a second press.
+    const title = titleScreen();
+    const play = run(title, [
+      keyDown('Enter'),
+      pointer('down', 'options'),
+      pointer('up', 'options'),
+      time(title.now + 1000),
+    ]);
+    expect(play.actions).toEqual(['play']);
+  });
+
+  it("a second pointer down on empty space keeps the first pointer's arm", () => {
+    const { actions } = run(titleScreen(), [
+      pointer('down', 'options', 'touch', 1),
+      pointer('down', null, 'touch', 2),
+      pointer('up', null, 'touch', 2),
+      pointer('up', 'options', 'touch', 1),
+      time(5000),
+    ]);
+    expect(actions).toEqual(['openOptions']);
+  });
+});
+
 describe('the race screen', () => {
   it('ignores every input', () => {
     const race = run(titleScreen(), [keyDown('Enter'), keyUp('Enter'), time(5000)]).state;

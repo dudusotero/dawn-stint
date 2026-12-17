@@ -123,24 +123,92 @@ export interface ViewSnapshot {
   readonly visibleAhead: { readonly metres: number; readonly seconds: number };
 }
 
+/** A rectangle in CSS px from the viewport's top left. */
+export interface RectSnapshot {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export type ButtonIdSnapshot =
+  'start' | 'play' | 'options' | 'language' | 'volumeDown' | 'volumeUp' | 'mute' | 'back';
+
+/** The menu as drawn (`specs/003-start-screen/contracts/debug-api.md`). */
+export interface MenuSnapshot {
+  /** The buttons drawn now, in their order; [] on the race. */
+  readonly buttons: readonly {
+    readonly id: ButtonIdSnapshot;
+    readonly label: string;
+    /** `getBoundingClientRect()`, transforms included. */
+    readonly rect: RectSnapshot;
+    readonly highlighted: boolean;
+    readonly settled: boolean;
+  }[];
+  readonly logo: RectSnapshot | null;
+  readonly reducedMotion: boolean;
+  /** Ms since the screen on top opened (menu clock). */
+  readonly sinceOpenMs: number;
+}
+
+export interface SettingsSnapshot {
+  readonly language: Language;
+  readonly volume: number;
+  readonly muted: boolean;
+}
+
+export type SoundKeySnapshot = 'sound.theme' | 'sound.highlight' | 'sound.press';
+
+export interface AudioSnapshot {
+  readonly context: 'none' | 'suspended' | 'running';
+  readonly music: 'off' | 'playing' | 'fading';
+  readonly theme: 'not-fetched' | 'loading' | 'ready' | 'missing' | 'failed';
+  readonly lastCue: { readonly key: SoundKeySnapshot; readonly hasFile: boolean } | null;
+  /** Cues asked for since load. */
+  readonly cueCount: number;
+}
+
+/** The car driving behind the menu on the title screens. */
+export interface TitleDriveSnapshot {
+  readonly tick: number;
+  readonly distance: number;
+  readonly speed: number;
+  readonly offset: number;
+  readonly surface: 'road' | 'shoulder' | 'barrier';
+}
+
+/** Play's handover; phase 'none' outside it. */
+export interface TransitionSnapshot {
+  readonly phase: 'none' | 'crossfade' | 'camera';
+  readonly sinceActionMs: number;
+  readonly overlayOpacity: number;
+  readonly cameraT: number;
+}
+
 /**
  * Read-only view of the game for automated checks and developers (contract:
  * `specs/001-base-scene/contracts/debug-snapshot.md`, extended by
- * `specs/002-winding-road/contracts/debug-api.md`).
+ * `specs/002-winding-road/contracts/debug-api.md` and `specs/003-start-screen/contracts/debug-api.md`).
  */
 export interface DebugSnapshot {
-  /** The screen on top: the race scene, or the message of a browser without 3D graphics. */
-  readonly scene: 'race' | 'no-webgl';
+  /** The screen on top; during Play's cross-fade and camera move it is already 'race'. */
+  readonly scene: 'first' | 'title' | 'options' | 'race' | 'no-webgl';
   /** Seed of the game rules (`?seed=<n>`, or picked at load). */
   readonly seed: number;
   /** Language the texts are shown in. */
   readonly language: Language;
   /** Car model loaded and drawn; false on `no-webgl`. */
   readonly ready: boolean;
-  /** The blocks below are present only when `scene` is `race`. */
+  readonly settings?: SettingsSnapshot;
+  readonly menu?: MenuSnapshot;
+  readonly audio?: AudioSnapshot;
+  /** On the title and options screens. */
+  readonly titleDrive?: TitleDriveSnapshot;
+  readonly transition?: TransitionSnapshot;
+  /** Present when `scene` is `race`. */
   readonly core?: CoreSnapshot;
   readonly race?: RaceSnapshot;
-  readonly camera?: CameraSnapshot;
+  readonly camera?: CameraSnapshot & { readonly horizonShare: number };
   readonly viewport?: ViewportSnapshot;
   readonly renderer?: RendererSnapshot;
   readonly view?: ViewSnapshot;
@@ -160,14 +228,17 @@ export interface DebugControls {
  */
 export interface DebugApi {
   snapshot(): DebugSnapshot;
-  /** Stops ticking; the picture holds the last tick. Does nothing when already paused. */
+  /**
+   * Stops the drive that runs now (the title drive or the race) and stays on across screens: a race
+   * created by Play while paused starts paused at tick 0. Does nothing when already paused.
+   */
   pause(): void;
   /** Continues from the same state; the paused time is not caught up. Does nothing when running. */
   resume(): void;
   /**
    * While paused: advances exactly `ticks` ticks (a whole number ≥ 0), each with the input command
-   * the keyboard gives at that moment, then draws once. While running, or for any other value of
-   * `ticks`: does nothing.
+   * the keyboard gives at that moment, then draws once. While running, during Play's handover, on
+   * the first screen, or for any other value of `ticks`: does nothing.
    */
   step(ticks: number): void;
 }
