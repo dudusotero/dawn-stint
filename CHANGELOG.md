@@ -2,10 +2,15 @@
 
 ## v0.2.0
 
-Dawn Stint is now playable in a first, small way: you can drive your car along a winding road with the keyboard. There is no goal yet, and **touch controls are not there yet**, so on a phone you can only look.
+Dawn Stint now opens on a start screen and you can drive your car along a winding road with the keyboard. There is no goal yet, and **touch controls for driving are not there yet**, so on a phone you can use the menus but not drive.
 
 ### What you can do
 
+- Open the game on a first screen with its name and a Start button. Nothing plays until you press it (#22; PRs #31, #32, #33).
+- Land on a living title screen: the title theme plays and a car drives by itself along the winding road behind the menu.
+- Use the buttons of the menu, Play, Options and the language, with a keyboard, a mouse or touch. They come in one after the other, react to the highlight and the press, and fade instead of moving when your system asks for reduced motion.
+- Press Play: the menu leaves, the camera glides to the race's view while the music fades out, and the drive begins.
+- Switch between English and Portuguese, change the volume and mute the sound in Options. A first visit follows the browser's language, and your choices are kept on your device.
 - Steer the car left and right with the arrow keys or A and D, and brake with the down arrow or S (#2; PRs #23, #26, #28).
 - Follow a road that winds from side to side instead of running straight, the same every time you play the same seed.
 - Drive onto the shoulder, where the car slows down, and run into the barrier at the road's edge, where it slows even more and cannot go through.
@@ -13,14 +18,16 @@ Dawn Stint is now playable in a first, small way: you can drive your car along a
 
 ### Not there yet
 
-Touch controls, traffic, the passing day, scores, a title screen, a language selector, night, weather, sound and online play.
+Touch controls for driving, sounds for the menu buttons (they are asked for but the game has no sound files for them yet), traffic, the passing day, scores, night, weather, sounds in the race and online play.
 
 ### Under the hood
 
 - The rules for the road, the car, the race and the fixed game tick are plain, unit-tested data in the deterministic core (#2; PR #23). The drawing reads them and never decides a rule (PR #26), and a keyboard adapter turns keys into one command per tick (PR #28).
+- The start screen is built in three slices: the core rules and the pure menu logic (PR #31), the first screen, the title screen, the animated buttons and Play's handover (PR #32), and the title theme, the menu sounds and the saved settings (PR #33). The feature spec is PR #30.
+- `?race=1` opens straight on the race, with no menu and no sound, for automated checks (#22).
 - The feature spec for driving on the winding road (PR #21).
 - Constitution 1.0.1: touch may wait for the roadmap's touch slice (PR #24).
-- Assets: the Barlow Condensed typeface under the OFL (PR #25) and the title theme (PR #27); the game does not use either yet (see `CREDITS.md`).
+- Assets: the Barlow Condensed typeface under the OFL (PR #25) and the title theme (PR #27), both used by the start screen (see `CREDITS.md`).
 
 ## v0.1.0
 
