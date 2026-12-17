@@ -2,7 +2,7 @@
 
 ## v0.2.0
 
-Dawn Stint now opens on a start screen and you can drive your car along a winding road with the keyboard. There is no goal yet, and **touch controls for driving are not there yet**, so on a phone you can use the menus but not drive.
+Dawn Stint now opens on a start screen, you can drive your car along a winding road with the keyboard, and the sky changes through a whole day of sunrise, daylight, dusk and night. There is no goal yet, and **touch controls for driving are not there yet**, so on a phone you can use the menus but not drive.
 
 ### What you can do
 
@@ -14,17 +14,25 @@ Dawn Stint now opens on a start screen and you can drive your car along a windin
 - Steer the car left and right with the arrow keys or A and D, and brake with the down arrow or S (#2; PRs #23, #26, #28).
 - Follow a road that winds from side to side instead of running straight, the same every time you play the same seed.
 - Drive onto the shoulder, where the car slows down, and run into the barrier at the road's edge, where it slows even more and cannot go through.
-- See the road, the barriers and the trees and rocks beside it drawn as you move, under the curved horizon and sunrise sky of the first version.
+- Watch a whole day go by in 3 minutes, on the title screen and in the race: the sun rises, climbs and sets, the sky turns from sunrise colours to blue and then to orange and purple, the stars and the moon come out at night, and the sky brightens into the next sunrise (#3; PRs #35, #36, #37).
+- See the light follow the sun and the moon: the colours and the brightness of the scene change through the day, and the shadows are long when the sun is low and short when it is high.
+
+### What changed since the first version
+
+- The sunrise sun now stands left of the middle of the screen, and moves to the right as it climbs.
+- Only the car casts a shadow; the road and the barriers receive it.
+- At the start of the day the shadows fade in over the first seconds as the sun rises, and they fade out again before sunset and at night.
 
 ### Not there yet
 
-Touch controls for driving, sounds for the menu buttons (they are asked for but the game has no sound files for them yet), traffic, the passing day, scores, night, weather, sounds in the race and online play.
+Touch controls for driving, sounds for the menu buttons (they are asked for but the game has no sound files for them yet), traffic, scores, weather, sounds in the race and online play.
 
 ### Under the hood
 
 - The rules for the road, the car, the race and the fixed game tick are plain, unit-tested data in the deterministic core (#2; PR #23). The drawing reads them and never decides a rule (PR #26), and a keyboard adapter turns keys into one command per tick (PR #28).
 - The start screen is built in three slices: the core rules and the pure menu logic (PR #31), the first screen, the title screen, the animated buttons and Play's handover (PR #32), and the title theme, the menu sounds and the saved settings (PR #33). The feature spec is PR #30.
-- `?race=1` opens straight on the race, with no menu and no sound, for automated checks (#22).
+- The living horizon is built in three slices: the day clock in the core, the pure sky and the light geometry (PR #35), the sky, the stars, the moon, the sun, the mountains, the debug jump and the title screen's day (PR #36), and the light and the shadows of the scene through the day (PR #37). The feature spec is PR #34.
+- `?race=1` opens straight on the race, with no menu and no sound, for automated checks (#22). `?tod=<f>` with `?debug=1` starts a drive at a share of the day, and `__dawn.setTimeOfDay(share)` jumps there (#3).
 - The feature spec for driving on the winding road (PR #21).
 - Constitution 1.0.1: touch may wait for the roadmap's touch slice (PR #24).
 - Assets: the Barlow Condensed typeface under the OFL (PR #25) and the title theme (PR #27), both used by the start screen (see `CREDITS.md`).
