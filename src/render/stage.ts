@@ -8,9 +8,15 @@ import {
   WebGLRenderer,
   type Object3D,
 } from 'three';
-import type { CarPlace } from '../core/road';
-import type { CentreLineSamples } from '../core/road-path';
-import type { PlacedSceneryItem as SceneryItem } from '../core/scenery';
+import { TOP_SPEED } from '../core/car';
+import { ROAD_LAYOUT, startCarPlace } from '../core/road';
+import {
+  headingAt,
+  sampleCentreLine,
+  type CentreLineSamples,
+  type RoadPath,
+} from '../core/road-path';
+import type { SceneryItem } from '../core/scenery';
 import type {
   CameraSnapshot,
   RendererSnapshot,
@@ -21,9 +27,9 @@ import { createBackdrop } from './backdrop';
 import { createBendUniforms } from './bend';
 import { loadCar } from './car';
 import { bendPoint, FAR, frameFor, NEAR, type Frame, type Vec3 } from './framing';
-import { createProps, PROP_ROWS } from './props';
-import { createRoadMesh, ROAD_END_Z, ROAD_START_Z } from './road-mesh';
-import { ROAD_LAYOUT } from '../core/road';
+import { createProps, sceneryWindow } from './props';
+import { createRoadMesh, ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-mesh';
+import { visibleAhead } from './visible-ahead';
 
 /** The sky before sunrise. Keep in sync with the page background in src/style.css. */
 export const SKY_COLOR = 0x1d2550;
@@ -45,23 +51,45 @@ const SKY_TINT = 0xb9c2f0;
 const GROUND_TINT = 0x4a4038;
 const HEMISPHERE_INTENSITY = 1.6;
 
+/** The road ahead walked for `view()`: samples every metre from the car to 120 m ahead. */
+const VIEW_STEP = 1;
+const VIEW_SAMPLES = 121;
+
+/** The car's footprint, from the core (the same for the whole race). */
+const CAR_SIZE = startCarPlace(ROAD_LAYOUT);
+
+/**
+ * What the stage draws: the car's road distance, its offset from the centre line (positive to the
+ * left) and its heading (radians, positive to the left), interpolated between two ticks by the loop.
+ */
+export interface CarPose {
+  readonly distance: number;
+  readonly offset: number;
+  readonly heading: number;
+}
+
 export interface StageOptions {
-  /** The core's car place and scenery, drawn as they are. */
-  readonly car: CarPlace;
-  readonly scenery: readonly SceneryItem[];
+  /** The race's seed, for the scenery. */
+  readonly seed: number;
+  /** The race's road; the stage only samples it (the core extends it lazily). */
+  readonly path: RoadPath;
 }
 
 export interface Stage {
-  /** Fits the camera, the backdrop and the render size to the canvas, then draws once. */
+  /** Draws the world around the car at `pose` (floating origin) and keeps it as the last pose. */
+  draw(pose: CarPose): void;
+  /** Fits the camera, the backdrop and the render size to the canvas, then redraws the last pose. */
   resize(): void;
   /** True once the car model is loaded and drawn. */
   isReady(): boolean;
   /** The camera's values for the current size (a fresh object). */
   camera(): CameraSnapshot;
-  /** Measured screen positions for the current size (a fresh object). */
+  /** Measured screen positions of the last drawn picture (a fresh object). */
   view(): ViewSnapshot;
   /** Viewport size and memory counts (fresh objects). */
   info(): { viewport: ViewportSnapshot; renderer: RendererSnapshot };
+  /** The scenery items drawn by the last `draw`. */
+  drawnScenery(): readonly SceneryItem[];
 }
 
 const DEG = Math.PI / 180;
@@ -69,10 +97,14 @@ const DEG = Math.PI / 180;
 /**
  * The 3D stage: the renderer on the page's canvas, the screen-space backdrop (sky, sun, mountains)
  * and the race scene (road, props, car) under a fixed sunrise light, seen by the camera of
- * `frameFor`. It draws on demand only: at once, when the car arrives and on every resize. It reads
- * the core's data and decides no rule (constitution III).
+ * `frameFor`. The world is drawn around a floating origin, the road's centre line at the car's
+ * distance (research R6): the camera, the bend origin and the ground never move, while the road,
+ * the props and the scenery are rewritten from the core's centre line on every `draw`, reusing the
+ * same geometries, materials and textures. It reads the core's data and decides no rule
+ * (constitution III).
  */
 export function createStage(canvas: HTMLCanvasElement, options: StageOptions): Stage {
+  const { seed, path } = options;
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.autoClear = false;
   renderer.setClearColor(SKY_COLOR);
@@ -84,33 +116,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, NEAR, FAR);
 
-  scene.add(createRoadMesh(uniforms).group);
-  // The still scene until T018: a straight road sampled every 2 m over the drawn window, and the
-  // placed scenery back as road distance (z) and offset (x).
+  const road = createRoadMesh(uniforms);
   const props = createProps(uniforms);
-  const straight: CentreLineSamples = { s: [], x: [], z: [], sin: [], cos: [] };
-  for (let i = 0; i < PROP_ROWS; i++) {
-    const s = ROAD_START_Z + i * 2;
-    straight.s.push(s);
-    straight.x.push(0);
-    straight.z.push(s);
-    straight.sin.push(0);
-    straight.cos.push(1);
-  }
-  props.update(
-    straight,
-    options.scenery.map(({ kind, x, z, scale, quarterTurns }) => ({
-      kind,
-      s: z,
-      offset: x,
-      scale,
-      quarterTurns,
-    })),
-  );
-  scene.add(props.group);
+  scene.add(road.group, props.group);
   scene.add(new HemisphereLight(SKY_TINT, GROUND_TINT, HEMISPHERE_INTENSITY));
 
-  const carAt = new Vector3(options.car.x, 0, options.car.z);
+  // The single shadow caster. Its target follows the car, and the light keeps the same place
+  // relative to it, so the shadow camera (aimed from the light at the target) follows the car too.
   const sun = new DirectionalLight(SUN_COLOR, SUN_INTENSITY);
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
@@ -122,7 +134,6 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   shadowCamera.near = 1;
   shadowCamera.far = SUN_DISTANCE * 2;
   sun.shadow.bias = -0.0005;
-  sun.target.position.copy(carAt);
   scene.add(sun, sun.target);
 
   let frame: Frame = frameFor(1);
@@ -131,6 +142,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   let sunCentre = { x: 0, y: 0 };
   let car: Object3D | undefined;
   let ready = false;
+  let pose: CarPose = { distance: 0, offset: CAR_SIZE.x, heading: 0 };
+  // The car's place around the floating origin at the last pose.
+  const carAt = new Vector3();
+  // The sun's direction from the car (unit vector), set by `resize` from the camera's heading.
+  const sunDirection = new Vector3(0, 1, 0);
 
   function placeSun(heading: Frame['heading']): void {
     // The camera's right on the ground is (−heading.z, heading.x); the sun stands ahead and to the
@@ -139,12 +155,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const elevation = SUN_ELEVATION_DEG * DEG;
     const dx = heading.x * Math.cos(azimuth) - heading.z * Math.sin(azimuth);
     const dz = heading.z * Math.cos(azimuth) + heading.x * Math.sin(azimuth);
-    const ground = SUN_DISTANCE * Math.cos(elevation);
-    sun.position.set(
-      carAt.x + dx * ground,
-      carAt.y + SUN_DISTANCE * Math.sin(elevation),
-      carAt.z + dz * ground,
-    );
+    sunDirection.set(dx * Math.cos(elevation), Math.sin(elevation), dz * Math.cos(elevation));
   }
 
   function render(): void {
@@ -152,6 +163,37 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     renderer.render(backdrop.scene, backdrop.camera);
     renderer.clearDepth();
     renderer.render(scene, camera);
+  }
+
+  /** The road's left normal at the anchor, (cos, −sin) of the road's heading at the car. */
+  function anchorNormal(distance: number): { x: number; z: number } {
+    const heading = headingAt(path, distance);
+    return { x: Math.cos(heading), z: -Math.sin(heading) };
+  }
+
+  function draw(next: CarPose): void {
+    pose = { distance: next.distance, offset: next.offset, heading: next.heading };
+    const samples = sampleCentreLine(
+      path,
+      pose.distance,
+      roadRowsFrom(pose.distance),
+      ROW_STEP,
+      ROAD_ROWS,
+    );
+    road.update(samples);
+    props.update(samples, sceneryWindow(seed, pose.distance));
+
+    // The anchor is the origin; the car stands at its offset along the road's normal there.
+    const normal = anchorNormal(pose.distance);
+    carAt.set(pose.offset * normal.x, 0, pose.offset * normal.z);
+    if (car) {
+      car.position.copy(carAt);
+      // Rotation about +Y turns +Z toward +X, the road's left: the same sign as the heading.
+      car.rotation.set(0, pose.heading, 0);
+    }
+    sun.target.position.copy(carAt);
+    sun.position.copy(carAt).addScaledVector(sunDirection, SUN_DISTANCE);
+    render();
   }
 
   function resize(): void {
@@ -169,7 +211,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     sunCentre = backdrop.update(frame.horizonShare, aspect).sun;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, PIXEL_RATIO_CAP));
     renderer.setSize(width, height, false);
-    render();
+    draw(pose);
   }
 
   // One scratch vector for every projection; the view is measured only when asked.
@@ -180,53 +222,92 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     return { x: (scratch.x + 1) / 2, y: (1 - scratch.y) / 2 };
   }
 
+  /** The centre line at the last pose from 1 m behind the car to 120 m ahead, every metre. */
+  function viewSamples(): CentreLineSamples {
+    return sampleCentreLine(
+      path,
+      pose.distance,
+      pose.distance - VIEW_STEP,
+      VIEW_STEP,
+      VIEW_SAMPLES + 1,
+    );
+  }
+
   function view(): ViewSnapshot {
-    const place = options.car;
     const { heading, horizonDistance } = frame;
     const horizon = share({ x: heading.x * horizonDistance, y: 0, z: heading.z * horizonDistance });
+    const line = viewSamples();
+    // line index 0 is 1 m behind the car, 1 the anchor, 2 one metre ahead.
+    const ahead = { s: line.s.slice(1), x: line.x.slice(1), z: line.z.slice(1) };
 
-    // The centre-line point whose distance along the heading is the horizon distance.
-    const roadFarZ = Math.min(ROAD_END_Z, horizonDistance / heading.z);
-    const roadFar = share({ x: 0, y: 0, z: roadFarZ });
+    // The farthest centre-line point the road reaches toward the horizon: where its distance along
+    // the camera's heading reaches the horizon distance (or the end of the samples).
+    let roadFar: Vec3 = { x: ahead.x[ahead.x.length - 1]!, y: 0, z: ahead.z[ahead.z.length - 1]! };
+    for (let i = 1; i < ahead.s.length; i++) {
+      const f1 = ahead.x[i]! * heading.x + ahead.z[i]! * heading.z;
+      if (f1 < horizonDistance) continue;
+      const f0 = ahead.x[i - 1]! * heading.x + ahead.z[i - 1]! * heading.z;
+      const t = (horizonDistance - f0) / (f1 - f0);
+      roadFar = {
+        x: ahead.x[i - 1]! + (ahead.x[i]! - ahead.x[i - 1]!) * t,
+        y: 0,
+        z: ahead.z[i - 1]! + (ahead.z[i]! - ahead.z[i - 1]!) * t,
+      };
+      break;
+    }
 
-    let left = Infinity;
-    let top = Infinity;
-    let right = -Infinity;
-    let bottom = -Infinity;
-    for (const dx of [-place.width / 2, place.width / 2]) {
+    // The car's box, turned by its heading at its offset along the road's normal.
+    const forward = { x: Math.sin(pose.heading), z: Math.cos(pose.heading) };
+    const left = { x: forward.z, z: -forward.x };
+    let boxLeft = Infinity;
+    let boxTop = Infinity;
+    let boxRight = -Infinity;
+    let boxBottom = -Infinity;
+    for (const dx of [-CAR_SIZE.width / 2, CAR_SIZE.width / 2]) {
       for (const y of [0, CAR_HEIGHT]) {
-        for (const dz of [-place.length / 2, place.length / 2]) {
-          const corner = share({ x: place.x + dx, y, z: place.z + dz });
-          left = Math.min(left, corner.x);
-          right = Math.max(right, corner.x);
-          top = Math.min(top, corner.y);
-          bottom = Math.max(bottom, corner.y);
+        for (const dz of [-CAR_SIZE.length / 2, CAR_SIZE.length / 2]) {
+          const corner = share({
+            x: carAt.x + dx * left.x + dz * forward.x,
+            y,
+            z: carAt.z + dx * left.z + dz * forward.z,
+          });
+          boxLeft = Math.min(boxLeft, corner.x);
+          boxRight = Math.max(boxRight, corner.x);
+          boxTop = Math.min(boxTop, corner.y);
+          boxBottom = Math.max(boxBottom, corner.y);
         }
       }
     }
-    const carCentre = share({ x: place.x, y: CAR_HEIGHT / 2, z: place.z });
+    const carCentre = share({ x: carAt.x, y: CAR_HEIGHT / 2, z: carAt.z });
 
-    // In CSS pixels, so the aspect is accounted for.
-    const back = share({ x: 0, y: 0, z: place.z - 1 });
-    const ahead = share({ x: 0, y: 0, z: place.z + 1 });
+    // The centre line 1 m before and after the car, in CSS pixels so the aspect is accounted for.
+    const back = share({ x: line.x[0]!, y: 0, z: line.z[0]! });
+    const next = share({ x: line.x[2]!, y: 0, z: line.z[2]! });
     const roadAngleDeg =
-      Math.atan2(Math.abs((ahead.x - back.x) * width), Math.abs((ahead.y - back.y) * height)) / DEG;
+      Math.atan2(Math.abs((next.x - back.x) * width), Math.abs((next.y - back.y) * height)) / DEG;
 
-    const offset = ROAD_LAYOUT.barrierOffset;
+    const normal = anchorNormal(pose.distance);
+    const barrier = ROAD_LAYOUT.barrierOffset;
+    const drawn = props.drawnScenery();
+    const metres = visibleAhead(ahead, frame, width / height);
     return {
       horizonShare: horizon.y,
       horizonDistance,
-      roadAhead: ROAD_END_Z,
-      farthestScenery: options.scenery.reduce((far, item) => Math.max(far, item.z), -Infinity),
-      roadFarShare: roadFar.y,
-      carBox: { left, top, right, bottom },
+      roadAhead: roadRowsFrom(pose.distance) + (ROAD_ROWS - 1) * ROW_STEP - pose.distance,
+      farthestScenery: drawn.reduce(
+        (far, item) => Math.max(far, item.s - pose.distance),
+        -Infinity,
+      ),
+      roadFarShare: share(roadFar).y,
+      carBox: { left: boxLeft, top: boxTop, right: boxRight, bottom: boxBottom },
       carCentre,
       roadAngleDeg,
       barrierShares: {
-        left: share({ x: offset, y: 0, z: place.z }).x,
-        right: share({ x: -offset, y: 0, z: place.z }).x,
+        left: share({ x: barrier * normal.x, y: 0, z: barrier * normal.z }).x,
+        right: share({ x: -barrier * normal.x, y: 0, z: -barrier * normal.z }).x,
       },
       sunCentre: { x: sunCentre.x, y: sunCentre.y },
+      visibleAhead: { metres, seconds: metres / TOP_SPEED },
     };
   }
 
@@ -257,10 +338,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   loadCar(scene, uniforms).then(
     (loaded) => {
       car = loaded;
-      // Until the stage draws poses (T018), the car stands at the core's start place.
-      car.position.set(options.car.x, 0, options.car.z);
-      render();
-      ready = car !== undefined;
+      draw(pose);
+      ready = true;
     },
     (error: unknown) => {
       // The scene stays without the car; `ready` stays false (spec "Later": a car that never loads).
@@ -268,5 +347,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     },
   );
 
-  return { resize, isReady: () => ready, camera: cameraValues, view, info };
+  return {
+    draw,
+    resize,
+    isReady: () => ready,
+    camera: cameraValues,
+    view,
+    info,
+    drawnScenery: () => props.drawnScenery(),
+  };
 }

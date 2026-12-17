@@ -21,6 +21,7 @@ import { ROAD_LAYOUT, type RoadLayout } from '../core/road';
 import type { CentreLineSamples } from '../core/road-path';
 import { SCENERY_WINDOW, sceneryBetween, type SceneryItem } from '../core/scenery';
 import { applyBend, type BendUniforms } from './bend';
+import { ROAD_ROWS } from './road-mesh';
 
 /**
  * The code-built props of the manifest keys `road.barrier`, `scenery.tree` and `scenery.rock`, in
@@ -46,12 +47,6 @@ const POST_SIZE = 0.15;
 /** Posts stand at road distances that are multiples of this, in metres. */
 export const POST_STEP = 4;
 
-/**
- * Rows of the drawn window (data-model.md "Drawn window"): from 20 m behind to 120 m ahead of the
- * car, one every 2 m, as the road strips. The rail ribbons have this many rows; fewer samples
- * collapse the rows left over onto the last one.
- */
-export const PROP_ROWS = 71;
 /** Posts per side in the drawn window: one every `POST_STEP` metres over 140 m, plus one. */
 const POSTS_PER_SIDE = 36;
 /** Trees and rocks drawn at most per kind: the 32 items of `SCENERY_WINDOW` (16 per side). */
@@ -187,10 +182,10 @@ function railFaces(layout: RoadLayout): RailFace[] {
   return faces;
 }
 
-/** The rail ribbons: `PROP_ROWS` rows per face line, indices fixed, positions rewritten per frame. */
+/** The rail ribbons: `ROAD_ROWS` rows per face line, indices fixed, positions rewritten per frame. */
 function railGeometry(faces: readonly RailFace[]): BufferGeometry {
   const geometry = new BufferGeometry();
-  const vertices = faces.length * 2 * PROP_ROWS;
+  const vertices = faces.length * 2 * ROAD_ROWS;
   const position = new BufferAttribute(new Float32Array(vertices * 3), 3);
   const normal = new BufferAttribute(new Float32Array(vertices * 3), 3);
   position.setUsage(DynamicDrawUsage);
@@ -199,9 +194,9 @@ function railGeometry(faces: readonly RailFace[]): BufferGeometry {
   geometry.setAttribute('normal', normal);
   const indices: number[] = [];
   faces.forEach((_, f) => {
-    const line0 = f * 2 * PROP_ROWS;
-    const line1 = line0 + PROP_ROWS;
-    for (let row = 0; row < PROP_ROWS - 1; row++) {
+    const line0 = f * 2 * ROAD_ROWS;
+    const line1 = line0 + ROAD_ROWS;
+    for (let row = 0; row < ROAD_ROWS - 1; row++) {
       const a = line0 + row;
       const b = line0 + row + 1;
       const c = line1 + row + 1;
@@ -319,9 +314,9 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
     const normal = rails.geometry.getAttribute('normal') as BufferAttribute;
     const p = position.array as Float32Array;
     const n = normal.array as Float32Array;
-    const rows = Math.min(samples.s.length, PROP_ROWS);
+    const rows = Math.min(samples.s.length, ROAD_ROWS);
     faces.forEach((face, f) => {
-      for (let row = 0; row < PROP_ROWS; row++) {
+      for (let row = 0; row < ROAD_ROWS; row++) {
         const r = Math.min(row, rows - 1);
         const x = samples.x[r] ?? 0;
         const z = samples.z[r] ?? 0;
@@ -334,7 +329,7 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
           [0, face.o0, face.y0],
           [1, face.o1, face.y1],
         ] as const) {
-          const v = ((f * 2 + line) * PROP_ROWS + row) * 3;
+          const v = ((f * 2 + line) * ROAD_ROWS + row) * 3;
           p[v] = x + o * cosine;
           p[v + 1] = y;
           p[v + 2] = z - o * sine;
