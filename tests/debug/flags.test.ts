@@ -3,11 +3,21 @@ import { readUrlFlags } from '../../src/debug/flags';
 
 describe('url flags', () => {
   it('are off without parameters', () => {
-    expect(readUrlFlags('')).toEqual({ debug: false, seed: undefined, race: false });
+    expect(readUrlFlags('')).toEqual({
+      debug: false,
+      seed: undefined,
+      race: false,
+      tod: undefined,
+    });
   });
 
   it('read debug mode and a fixed seed', () => {
-    expect(readUrlFlags('?debug=1&seed=42')).toEqual({ debug: true, seed: 42, race: false });
+    expect(readUrlFlags('?debug=1&seed=42')).toEqual({
+      debug: true,
+      seed: 42,
+      race: false,
+      tod: undefined,
+    });
   });
 
   it('accept a seed without debug mode', () => {
@@ -15,6 +25,7 @@ describe('url flags', () => {
       debug: false,
       seed: 4294967295,
       race: false,
+      tod: undefined,
     });
   });
 
@@ -34,5 +45,16 @@ describe('url flags', () => {
     expect(readUrlFlags('?race=0').race).toBe(false);
     expect(readUrlFlags('?race').race).toBe(false);
     expect(readUrlFlags('').race).toBe(false);
+  });
+
+  it('read a share of the day with debug mode only', () => {
+    expect(readUrlFlags('?debug=1&tod=0.6').tod).toBe(0.6);
+    expect(readUrlFlags('?debug=1&tod=.97').tod).toBe(0.97);
+    expect(readUrlFlags('?debug=1&tod=0').tod).toBe(0);
+    for (const bad of ['1', '-0.1', 'abc', '', '1.0', '0.']) {
+      expect(readUrlFlags(`?debug=1&tod=${bad}`).tod).toBeUndefined();
+    }
+    expect(readUrlFlags('?tod=0.6').tod).toBeUndefined();
+    expect(readUrlFlags('?debug=0&tod=0.6').tod).toBeUndefined();
   });
 });
