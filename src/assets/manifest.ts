@@ -16,6 +16,10 @@ export type VisualKey =
   | 'vehicle.truck'
   | 'scenery.tree'
   | 'scenery.rock'
+  | 'scenery.sign'
+  | 'scenery.pole'
+  | 'scenery.fence'
+  | 'scenery.building'
   | 'road.barrier';
 
 export type AssetSource =
@@ -31,10 +35,23 @@ export type AssetSource =
       readonly kind: 'gltf-set';
       /** Relative to the public folder, like `gltf`'s. */
       readonly urls: readonly string[];
+      /**
+       * The models' axis that runs along the road, for landscape sets: 'z' (the way a model faces)
+       * or 'x' (fences, signs and houses, which stand side-on to the road). Vehicles use 'z'.
+       */
+      readonly alongAxis?: 'x' | 'z';
     }
-  | { readonly kind: 'code'; readonly builder: 'tree' | 'rock' | 'barrier' };
+  | { readonly kind: 'code'; readonly builder: 'barrier' };
 
 const CAR_KIT = 'models/kenney-car-kit/';
+const NATURE_KIT = 'models/kenney-nature-kit/';
+const ROADS_KIT = 'models/kenney-city-kit-roads/';
+const SUBURBAN_KIT = 'models/kenney-city-kit-suburban/';
+
+/** A landscape set (spec 010 FR-006): models from the Kenney kits the owner named (CC0). */
+function landscapeSet(alongAxis: 'x' | 'z', ...paths: string[]): AssetSource {
+  return Object.freeze({ kind: 'gltf-set', urls: Object.freeze(paths), alongAxis });
+}
 
 function gltfSet(...names: string[]): AssetSource {
   return Object.freeze({
@@ -55,8 +72,24 @@ export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
   'vehicle.car': gltfSet('sedan', 'hatchback-sports', 'taxi', 'suv'),
   'vehicle.van': gltfSet('van'),
   'vehicle.truck': gltfSet('delivery', 'delivery-flat'),
-  'scenery.tree': Object.freeze({ kind: 'code', builder: 'tree' }),
-  'scenery.rock': Object.freeze({ kind: 'code', builder: 'rock' }),
+  // The landscape (spec 010): Kenney Nature Kit 2.1, City Kit (Roads) 2.2 and City Kit (Suburban)
+  // 2.0, all CC0; each model is fitted to its object's footprint and height in the rules.
+  'scenery.tree': landscapeSet(
+    'z',
+    `${NATURE_KIT}tree_default.glb`,
+    `${NATURE_KIT}tree_oak.glb`,
+    `${NATURE_KIT}tree_cone.glb`,
+  ),
+  'scenery.rock': landscapeSet('z', `${NATURE_KIT}rock_largeB.glb`, `${NATURE_KIT}rock_tallA.glb`),
+  'scenery.sign': landscapeSet('x', `${NATURE_KIT}sign.glb`, `${ROADS_KIT}road-sign-empty.glb`),
+  'scenery.pole': landscapeSet('z', `${ROADS_KIT}electricity-pole-single.glb`),
+  'scenery.fence': landscapeSet('x', `${NATURE_KIT}fence_simple.glb`),
+  'scenery.building': landscapeSet(
+    'x',
+    `${SUBURBAN_KIT}building-type-a.glb`,
+    `${SUBURBAN_KIT}building-type-h.glb`,
+    `${SUBURBAN_KIT}building-type-i.glb`,
+  ),
   'road.barrier': Object.freeze({ kind: 'code', builder: 'barrier' }),
 });
 

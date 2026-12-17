@@ -6,6 +6,7 @@
  * of day from `src/core/day-clock.ts`, never this.
  */
 
+import { swatch } from '../assets/palette';
 import { TICKS_PER_SECOND } from '../core/car';
 import { DAY_SECONDS, PHASE_STARTS, type DayPhase } from '../core/day-clock';
 
@@ -111,14 +112,14 @@ export interface SkyKey {
  * must keep `gap ≥ 15 × |Δ|` seconds to its neighbour (FR-006, checked by a unit test).
  */
 export const SKY_KEYS: readonly SkyKey[] = [
-  skyKey(0, 0x2a3474, 0xffb067, 0x5a3f6e, 0xc8bce0, 0.9),
-  skyKey(22, 0x4a78c4, 0xf2c8a0, 0x5e5878, 0xc4d4f4, 1),
-  skyKey(45, 0x3f80d8, 0xa8d0f0, 0x5a6c88, 0xcfe0ff, 1),
-  skyKey(90, 0x3b76cc, 0xb4cce6, 0x5a6a86, 0xc8d8f6, 1),
-  skyKey(106, 0x5560a8, 0xff9a58, 0x5a4470, 0xe0b8b0, 0.95),
-  skyKey(SUNSET_S, 0x2e2a66, 0xa8507a, 0x3a2a50, 0x9a88c0, 0.88),
-  skyKey(135, 0x0e1638, 0x1e2a5c, 0x121a34, 0x8494cc, 0.85),
-  skyKey(160, 0x0e1638, 0x1e2a5c, 0x121a34, 0x8494cc, 0.85),
+  skyKey(0, 0x2a3474, 0xffb067, swatch('mountainDawn'), 0xc8bce0, 0.9),
+  skyKey(22, 0x4a78c4, 0xf2c8a0, swatch('mountainMorning'), 0xc4d4f4, 1),
+  skyKey(45, 0x3f80d8, 0xa8d0f0, swatch('mountainDay'), 0xcfe0ff, 1),
+  skyKey(90, 0x3b76cc, 0xb4cce6, swatch('mountainAfternoon'), 0xc8d8f6, 1),
+  skyKey(106, 0x5560a8, 0xff9a58, swatch('mountainEvening'), 0xe0b8b0, 0.95),
+  skyKey(SUNSET_S, 0x2e2a66, 0xa8507a, swatch('mountainDusk'), 0x9a88c0, 0.88),
+  skyKey(135, 0x0e1638, 0x1e2a5c, swatch('mountainNight'), 0x8494cc, 0.85),
+  skyKey(160, 0x0e1638, 0x1e2a5c, swatch('mountainNight'), 0x8494cc, 0.85),
 ];
 
 const DEG = Math.PI / 180;

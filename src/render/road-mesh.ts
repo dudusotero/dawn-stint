@@ -1,3 +1,4 @@
+import { swatch } from '../assets/palette';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -47,11 +48,11 @@ const DASH_ROWS = 3;
 const SURFACE_Y = 0.02;
 const LINE_Y = 0.04;
 
-const COLOURS = {
-  ground: 0x58743d,
-  asphalt: 0x3d4047,
-  shoulder: 0x7a7468,
-  line: 0xefece3,
+export const COLOURS = {
+  ground: swatch('grass'),
+  asphalt: swatch('asphalt'),
+  shoulder: swatch('gravel'),
+  line: swatch('marking'),
 } as const;
 
 /**
@@ -59,10 +60,10 @@ const COLOURS = {
  * shoulders turn white, the asphalt a light grey under its brighter lines, and the lines keep their
  * colour, so the lanes and the road's edges stay readable on the white.
  */
-const SNOW: Record<string, { tint: number; mix: number }> = {
-  ground: { tint: 0xf2f5fa, mix: 0.9 },
-  asphalt: { tint: 0xaeb5bd, mix: 0.5 },
-  shoulders: { tint: 0xe8edf2, mix: 0.85 },
+export const SNOW: Record<string, { tint: number; mix: number }> = {
+  ground: { tint: swatch('snow'), mix: 0.9 },
+  asphalt: { tint: swatch('slush'), mix: 0.5 },
+  shoulders: { tint: swatch('drift'), mix: 0.85 },
 };
 
 export interface RoadMesh {

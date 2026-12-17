@@ -2,12 +2,8 @@ import {
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
-  Color,
-  ConeGeometry,
-  CylinderGeometry,
   DynamicDrawUsage,
   Group,
-  IcosahedronGeometry,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -15,32 +11,24 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS, type VisualKey } from '../assets/manifest';
+import { swatch } from '../assets/palette';
 import { ROAD_LAYOUT, type RoadLayout } from '../core/road';
 import type { CentreLineSamples } from '../core/road-path';
-import { SCENERY_WINDOW, sceneryBetween, type SceneryItem } from '../core/scenery';
+import { BARRIER_THICKNESS } from '../core/scenery';
 import { applyBend, type BendUniforms } from './bend';
 import { perWindow, ROAD_ROWS } from './road-window';
 
 /**
- * The code-built props of the manifest keys `road.barrier`, `scenery.tree` and `scenery.rock`, in
- * metres, drawn along the moving road around the floating origin (research R6). Everything is built
- * once with a fixed size and rewritten per frame from the core's centre-line samples: the barrier
- * rails are ribbons with one vertex row per sample, the posts and the trees and rocks are
- * `InstancedMesh` pools whose matrices and `count` are set per frame.
- *
- * Sizes are chosen so nothing overhangs a barrier toward the road: scenery stands at least 2 m
- * beyond a barrier's inner face (`sceneryBetween`) at a scale of up to 1.3, so the widest prop
- * (the tree canopy, radius 1.2 m, 1.56 m at scale 1.3) still clears the barrier's outer face
- * (0.3 m beyond its inner face) by about 0.14 m; every offset is taken along the road's normal at
- * the item's own road distance. Props near the horizon distance may show their tops above the
- * horizon line, as in the concept images; only the road and the ground must go down behind it.
- * Presentation only (constitution III).
+ * The code-built barrier of the manifest key `road.barrier`, in metres, drawn along the moving road
+ * around the floating origin (research R6): built once with a fixed size and rewritten per frame
+ * from the core's centre-line samples. The rails are ribbons with one vertex row per sample, the
+ * posts an `InstancedMesh` pool whose matrices and `count` are set per frame. The landscape beside
+ * the road is `landscape.ts`. Presentation only (constitution III).
  */
 
 /** The barrier: a rail on posts whose inner face is at `barrierOffset`. */
-export const BARRIER_THICKNESS = 0.3;
+export { BARRIER_THICKNESS };
 export const BARRIER_RAIL_BOTTOM = 0.45;
 export const BARRIER_HEIGHT = 0.75;
 const POST_SIZE = 0.15;
@@ -49,95 +37,24 @@ export const POST_STEP = 4;
 
 /** Posts per side in the drawn window: one every `POST_STEP` metres over its 150 m (38). */
 const POSTS_PER_SIDE = perWindow(POST_STEP);
-/** Trees and rocks drawn at most per kind: the up to 40 items of `SCENERY_WINDOW` (20 per side). */
-export const SCENERY_POOL = 40;
 
-/** The tree at scale 1: a trunk under a cone canopy. */
-export const TREE_TRUNK_RADIUS = 0.2;
-export const TREE_TRUNK_HEIGHT = 1.2;
-export const TREE_CANOPY_RADIUS = 1.2;
-export const TREE_CANOPY_HEIGHT = 3.2;
-/** The rock at scale 1: a low-detail icosahedron, flattened and half sunk into the ground. */
-export const ROCK_RADIUS = 0.9;
-const ROCK_FLATTEN = 0.6;
-
-const COLOURS = {
-  barrier: 0xb9bec4,
-  trunk: 0x6b4a2f,
-  canopy: 0x2f5e35,
-  rock: 0x8a8580,
-} as const;
+/** The barrier's colour (the palette's steel). */
+export const BARRIER_COLOUR = swatch('steel');
 
 export interface Props {
   readonly group: Group;
-  /**
-   * Rewrites the rails, the posts and the scenery around the floating origin. `samples` are the
-   * centre line's samples of the drawn window (a grid fixed to the road, relative to the anchor);
-   * `items` are the scenery to draw (`sceneryWindow`). Items outside the samples are not drawn.
-   */
-  update(samples: CentreLineSamples, items: readonly SceneryItem[]): void;
-  /** The scenery items drawn by the last `update`, by increasing road distance. */
-  drawnScenery(): readonly SceneryItem[];
+  /** Rewrites the rails and the posts around the floating origin from the drawn window's `samples`. */
+  update(samples: CentreLineSamples): void;
   /** Frees the geometries and materials; the group is removed from its parent. */
   dispose(): void;
 }
 
-/** The scenery the props draw around the car's road distance `anchor`: `SCENERY_WINDOW`. */
-export function sceneryWindow(
-  seed: number,
-  anchor: number,
-  layout: RoadLayout = ROAD_LAYOUT,
-): SceneryItem[] {
-  return sceneryBetween(
-    seed,
-    layout,
-    anchor - SCENERY_WINDOW.behind,
-    anchor + SCENERY_WINDOW.ahead,
-  );
-}
-
 /** The manifest must still name a code builder for a key this module builds. */
-function requireCodeBuilder(key: VisualKey, builder: 'tree' | 'rock' | 'barrier'): void {
+function requireCodeBuilder(key: VisualKey, builder: 'barrier'): void {
   const source = ASSETS[key];
   if (source.kind !== 'code' || source.builder !== builder) {
     throw new Error(`Asset ${key} is not the code-built ${builder}`);
   }
-}
-
-/** Gives every vertex of `geometry` one colour, so parts of different colours share a material. */
-function paint(geometry: BufferGeometry, colour: number): BufferGeometry {
-  const { r, g, b } = new Color(colour);
-  const count = geometry.getAttribute('position').count;
-  const colours = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) colours.set([r, g, b], i * 3);
-  geometry.setAttribute('color', new BufferAttribute(colours, 3));
-  return geometry;
-}
-
-function merged(parts: BufferGeometry[]): BufferGeometry {
-  const geometry = mergeGeometries(parts);
-  for (const part of parts) part.dispose();
-  return geometry;
-}
-
-function treeGeometry(): BufferGeometry {
-  const trunk = new CylinderGeometry(
-    TREE_TRUNK_RADIUS * 0.8,
-    TREE_TRUNK_RADIUS,
-    TREE_TRUNK_HEIGHT,
-    6,
-  );
-  trunk.translate(0, TREE_TRUNK_HEIGHT / 2, 0);
-  const canopy = new ConeGeometry(TREE_CANOPY_RADIUS, TREE_CANOPY_HEIGHT, 7);
-  canopy.translate(0, TREE_TRUNK_HEIGHT + TREE_CANOPY_HEIGHT / 2, 0);
-  return merged([paint(trunk, COLOURS.trunk), paint(canopy, COLOURS.canopy)]);
-}
-
-function rockGeometry(): BufferGeometry {
-  const rock = new IcosahedronGeometry(ROCK_RADIUS, 0);
-  rock.scale(1, ROCK_FLATTEN, 1);
-  rock.translate(0, (ROCK_RADIUS * ROCK_FLATTEN) / 3, 0);
-  return rock;
 }
 
 function postGeometry(): BufferGeometry {
@@ -248,18 +165,11 @@ export function pointAt(samples: CentreLineSamples, s: number, out: RoadPoint): 
  */
 export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LAYOUT): Props {
   requireCodeBuilder('road.barrier', 'barrier');
-  requireCodeBuilder('scenery.tree', 'tree');
-  requireCodeBuilder('scenery.rock', 'rock');
 
-  const barrierMaterial = new MeshLambertMaterial({ color: COLOURS.barrier });
-  const treeMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  const rockMaterial = new MeshLambertMaterial({ color: COLOURS.rock, flatShading: true });
-  const materials = [barrierMaterial, treeMaterial, rockMaterial];
-  // The snow whitens the trees and the rocks; the barrier keeps its grey against the white (spec
-  // 009 research R4).
+  const barrierMaterial = new MeshLambertMaterial({ color: BARRIER_COLOUR });
+  const materials = [barrierMaterial];
+  // The barrier keeps its grey against the snow's white (spec 009 research R4).
   applyBend(barrierMaterial, uniforms);
-  applyBend(treeMaterial, uniforms, { snow: { tint: 0xf2f5fa, mix: 0.55 } });
-  applyBend(rockMaterial, uniforms, { snow: { tint: 0xf2f5fa, mix: 0.6 } });
 
   const group = new Group();
   group.name = 'props';
@@ -285,9 +195,7 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
   }
   const posts = pool(postGeometry(), barrierMaterial, POSTS_PER_SIDE * 2, 'barrier-posts');
   posts.receiveShadow = true;
-  const trees = pool(treeGeometry(), treeMaterial, SCENERY_POOL, 'trees');
-  const rocks = pool(rockGeometry(), rockMaterial, SCENERY_POOL, 'rocks');
-  group.add(rails, posts, trees, rocks);
+  group.add(rails, posts);
 
   // Scratch values reused by every update, so a frame allocates nothing that lasts.
   const point: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
@@ -296,7 +204,6 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
   const turn = new Quaternion();
   const size = new Vector3();
   const up = new Vector3(0, 1, 0);
-  const drawn: SceneryItem[] = [];
 
   /** Sets instance `index` of `mesh` at `offset` along the left normal of `point`, turned by `yaw`. */
   function setInstance(
@@ -363,36 +270,15 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
     posts.instanceMatrix.needsUpdate = true;
   }
 
-  function updateScenery(samples: CentreLineSamples, items: readonly SceneryItem[]): void {
-    drawn.length = 0;
-    let treeCount = 0;
-    let rockCount = 0;
-    for (const item of items) {
-      const mesh = item.kind === 'tree' ? trees : rocks;
-      const index = item.kind === 'tree' ? treeCount : rockCount;
-      if (index >= SCENERY_POOL || !pointAt(samples, item.s, point)) continue;
-      setInstance(mesh, index, item.offset, (item.quarterTurns * Math.PI) / 2, item.scale);
-      if (item.kind === 'tree') treeCount++;
-      else rockCount++;
-      drawn.push(item);
-    }
-    trees.count = treeCount;
-    rocks.count = rockCount;
-    trees.instanceMatrix.needsUpdate = true;
-    rocks.instanceMatrix.needsUpdate = true;
-  }
-
   return {
     group,
-    update(samples, items) {
+    update(samples) {
       updateRails(samples);
       updatePosts(samples);
-      updateScenery(samples, items);
     },
-    drawnScenery: () => drawn,
     dispose() {
       group.removeFromParent();
-      for (const mesh of [posts, trees, rocks]) {
+      for (const mesh of [posts]) {
         mesh.geometry.dispose();
         mesh.dispose();
       }

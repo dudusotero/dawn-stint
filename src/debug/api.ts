@@ -182,6 +182,11 @@ export interface DrawnVehicleSnapshot {
   readonly model: string;
   readonly length: number;
   readonly width: number;
+  /** Spec 010: its lane speed, wheels and lean. */
+  readonly speed: number;
+  readonly wheels: LivelySnapshot['wheels'];
+  readonly lean: number;
+  readonly lateralAccel: number;
   /** Any part of its drawn footprint lies in the beam's sector (30 m, ±30° from the nose). */
   readonly inBeam: boolean;
   /** 'lamps' when the night share is at least 0.5 and it is not in the beam, else 'full'. */
@@ -250,6 +255,43 @@ export interface EffectsSnapshot {
   readonly lampGlow: boolean;
   /** Snowflakes drawn (= `snow.flakes`, spec 009). */
   readonly flakes: number;
+  /** Spec 010: the dust, the snow tracks and the landscape's soft shadows are drawn. */
+  readonly dust: boolean;
+  readonly trails: boolean;
+  readonly landscapeShadows: boolean;
+}
+
+/** The lively details of one car (`specs/010-scenery-finish/contracts/debug-api.md`). */
+export interface LivelySnapshot {
+  readonly wheels: { readonly revPerSecond: number; readonly radius: number };
+  /** Degrees, positive toward the car's left. */
+  readonly lean: number;
+  /** m/s², positive toward the left. */
+  readonly lateralAccel: number;
+  readonly speed: number;
+}
+
+export type LandscapeKindSnapshot = 'tree' | 'rock' | 'sign' | 'pole' | 'fence' | 'building';
+
+/** The landscape as drawn (spec 010). */
+export interface LandscapeSnapshot {
+  readonly objects: readonly {
+    readonly kind: LandscapeKindSnapshot;
+    readonly side: 'left' | 'right';
+    readonly model: string;
+    readonly ahead: number;
+    readonly beyond: number;
+    readonly height: number;
+  }[];
+  readonly counts: Readonly<Record<LandscapeKindSnapshot, number>>;
+  readonly drawn: number;
+  readonly capacity: number;
+  /** Outlines over the road from the car's line to 40 m ahead or over a vehicle. */
+  readonly overlaps: number;
+  /** The highest top above the horizon line, as a share of the viewport height. */
+  readonly maxRise: number;
+  readonly horizonShare: number;
+  readonly shadows: { readonly on: boolean; readonly visibility: number; readonly opacity: number };
 }
 
 /** The camera's values; angles in degrees, distances in metres. */
@@ -578,6 +620,21 @@ export interface DebugSnapshot {
   /** On every screen that draws the scene (spec 009); none without weather. */
   readonly snow?: SnowSnapshot;
   readonly fog?: FogSnapshot;
+  /** On every screen that draws the scene (spec 010). */
+  readonly palette?: {
+    readonly id: string;
+    readonly count: number;
+    readonly colors: Readonly<Record<string, string>>;
+  };
+  readonly landscape?: LandscapeSnapshot;
+  readonly lively?: { readonly car: LivelySnapshot };
+  readonly dust?: { readonly active: boolean; readonly puffs: number };
+  readonly trail?: {
+    readonly active: boolean;
+    readonly car: boolean;
+    readonly vehicles: number;
+    readonly longest: number;
+  };
 }
 
 /** What the game does when the debug API is asked to pause, resume or step the race. */

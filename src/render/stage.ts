@@ -1,3 +1,4 @@
+import { swatch } from '../assets/palette';
 import {
   DirectionalLight,
   HemisphereLight,
@@ -7,6 +8,7 @@ import {
   SpotLight,
   SRGBColorSpace,
   Vector3,
+  type PointsMaterial,
   WebGLRenderer,
   type Object3D,
 } from 'three';
@@ -20,7 +22,7 @@ import {
   type CentreLineSamples,
   type RoadPath,
 } from '../core/road-path';
-import type { SceneryItem } from '../core/scenery';
+import { landscapeWindow, beyondBarrier, type LandscapeKind } from '../core/scenery';
 import type { TrafficPlan } from '../core/traffic';
 import type { WeatherPlan } from '../core/weather';
 import type {
@@ -61,11 +63,17 @@ import {
   type SkyState,
 } from './day-sky';
 import { lightDirection, SHADOW_BOX } from './light-geometry';
-import { createProps, sceneryWindow } from './props';
+import { createProps } from './props';
+import { createLandscape } from './landscape';
+import { clipHidden, convexHull, convexOverlap, type ScreenPoint } from './landscape-view';
+import { createDustTrail, type TrailView } from './dust-trail';
+import { wheelRevs } from './lively';
+import { projectShare } from './framing';
 import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
 import { TRAFFIC_DRAW_WINDOW } from './traffic-window';
 import { shakeAt } from './shake';
+import type { LivelyState } from './lively';
 import { createVehicles, MAX_DRAWN_VEHICLES, type DrawnVehicle } from './vehicles';
 import { createSnowfall } from './snowfall';
 import {
@@ -81,7 +89,7 @@ import { visibleAhead } from './visible-ahead';
 import { VEHICLE_SIZE } from '../core/traffic';
 
 /** The sky before sunrise. Keep in sync with the page background in src/style.css. */
-export const SKY_COLOR = 0x1d2550;
+export const SKY_COLOR = swatch('night');
 /** The device pixel ratio is capped here, so a phone does not draw 9 pixels per CSS pixel. */
 export const PIXEL_RATIO_CAP = 2;
 /** The car model's height, in metres, for the measured car box. */
@@ -118,6 +126,18 @@ export interface CarPose {
   readonly shake: number;
   /** The car's brake lights are on (spec 008 FR-005, `brakeLightsOn`). */
   readonly brakeLights: boolean;
+  /** The lively details between the two ticks (spec 010); none on the first screen's picture. */
+  readonly lively?: PoseLively;
+}
+
+/** The player car's lively details as drawn (`src/render/lively.ts`). */
+export interface PoseLively {
+  readonly speed: number;
+  readonly rolled: number;
+  /** Degrees, positive toward the car's left. */
+  readonly lean: number;
+  readonly lateralAccel: number;
+  readonly state: LivelyState | undefined;
 }
 
 /** A drawn vehicle with what the night shows of it (spec 008 contract). */
@@ -166,6 +186,35 @@ export interface NightView {
   };
 }
 
+/** The landscape as last drawn (spec 010 contract, `landscape`). */
+export interface LandscapeView {
+  readonly objects: readonly {
+    readonly kind: LandscapeKind;
+    readonly side: 'left' | 'right';
+    readonly model: string;
+    readonly ahead: number;
+    readonly beyond: number;
+    readonly height: number;
+  }[];
+  readonly counts: Record<LandscapeKind, number>;
+  readonly drawn: number;
+  readonly capacity: number;
+  readonly overlaps: number;
+  readonly maxRise: number;
+  readonly horizonShare: number;
+  readonly shadows: { readonly on: boolean; readonly visibility: number; readonly opacity: number };
+}
+
+/** The player car's lively details as last drawn (spec 010 contract, `lively.car`). */
+export interface LivelyView {
+  readonly car: {
+    readonly wheels: { readonly revPerSecond: number; readonly radius: number };
+    readonly lean: number;
+    readonly lateralAccel: number;
+    readonly speed: number;
+  };
+}
+
 /** What Reduce effects changes, as last drawn (spec 008 contract, `effects`). */
 export interface EffectsView {
   readonly reduced: boolean;
@@ -176,6 +225,10 @@ export interface EffectsView {
   readonly lampGlow: boolean;
   /** Snowflakes drawn: 0 while none fall, else 400 or 200 with Reduce effects (spec 009). */
   readonly flakes: number;
+  /** Spec 010: the dust, the snow tracks and the landscape's soft shadows are drawn. */
+  readonly dust: boolean;
+  readonly trails: boolean;
+  readonly landscapeShadows: boolean;
 }
 
 /** A named camera, fitted to the viewport's aspect on every resize, or a frame given as it is. */
@@ -227,8 +280,13 @@ export interface Stage {
   view(): ViewSnapshot;
   /** Viewport size and memory counts (fresh objects). */
   info(): { viewport: ViewportSnapshot; renderer: RendererSnapshot };
-  /** The scenery items drawn by the last `draw`. */
-  drawnScenery(): readonly SceneryItem[];
+  /** The landscape as last drawn, measured on the picture (spec 010 contract, a fresh object). */
+  landscape(): LandscapeView;
+  /** The player car's lively details as last drawn (a fresh object). */
+  lively(): LivelyView;
+  /** The dust and the snow tracks as last drawn (fresh objects). */
+  dust(): { readonly active: boolean; readonly puffs: number };
+  trail(): TrailView;
   /**
    * The traffic drawn from now on (the race's plan), or none (the title drive). Vehicles are placed
    * at the pose's tick, never with the debug day offset. Creates no GPU resource.
@@ -288,9 +346,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
   const road = createRoadMesh(uniforms);
   const props = createProps(uniforms);
+  const landscape = createLandscape(uniforms);
   const vehicles = createVehicles(uniforms);
   let traffic: TrafficPlan | null = null;
-  scene.add(road.group, props.group, vehicles.group);
+  scene.add(road.group, props.group, landscape.group, vehicles.group);
   // The sky's light: its sky colour and intensity are written by every draw from `skyAt`.
   const skyLight = new HemisphereLight(0xffffff, GROUND_TINT, 0);
   scene.add(skyLight);
@@ -339,6 +398,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   // opacity only. The snow and the fog themselves are uniforms of every bent material (`bend.ts`).
   const snowfall = createSnowfall(uniforms);
   scene.add(snowfall.points);
+  // The dust and the snow tracks (spec 010), the puffs sharing the flakes' round texture.
+  const dustTrail = createDustTrail(uniforms, (snowfall.points.material as PointsMaterial).map);
+  scene.add(dustTrail.dust, dustTrail.tracks);
+  // The player car's lively details at the last draw.
+  const carLively = { speed: 0, rolled: 0, lean: 0, lateralAccel: 0 };
+  let livelyState: LivelyState | undefined;
   let weather: WeatherPlan | null = null;
   let snowNow: SnowLook = NO_SNOW;
   let fogNow: FogLook = NO_FOG;
@@ -430,8 +495,15 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       ROAD_ROWS,
     );
     road.update(samples);
-    props.update(samples, sceneryWindow(path.seed, pose.distance));
-    vehicles.update(traffic, pose.tick, pose.distance, samples);
+    props.update(samples);
+    landscape.update(samples, landscapeWindow(path.seed, ROAD_LAYOUT, pose.distance));
+    vehicles.update(traffic, pose.tick, pose.distance, samples, path);
+    carLively.speed = next.lively?.speed ?? 0;
+    carLively.rolled = next.lively?.rolled ?? 0;
+    carLively.lean = next.lively?.lean ?? 0;
+    carLively.lateralAccel = next.lively?.lateralAccel ?? 0;
+    livelyState = next.lively?.state;
+    loadedCar?.setLively(carLively.rolled, carLively.lean);
 
     // The anchor is the origin; the car stands at its offset along the road's normal there.
     const left = anchorNormal(pose.distance);
@@ -488,6 +560,25 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     shadowPass = !reduced && drawnSky.shadows.visibility > 0;
     light(drawnSky, level0 > 0 ? sceneLevel / level0 : 1);
     vehicles.shade(keyDirection, drawnSky.light.key.strength, drawnSky.shadows.visibility);
+    landscape.shade(keyDirection, drawnSky.light.key.strength, drawnSky.shadows.visibility);
+    dustTrail.update(
+      livelyState,
+      pose.tick,
+      samples,
+      {
+        distance: pose.distance,
+        offset: pose.offset,
+        length: loadedCar?.length ?? CAR_SIZE.length,
+        width: loadedCar?.width ?? CAR_SIZE.width,
+      },
+      vehicles.places().slice(0, vehicles.drawnVehicles().length),
+      carAt.x,
+      carAt.z,
+      -left.z,
+      left.x,
+      snowNow,
+      1 - 0.85 * nightNow,
+    );
     nightLights();
     render();
   }
@@ -598,6 +689,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     lamps.setGlow(!on);
     backdrop.setStarCount(on ? STAR_COUNT / 2 : STAR_COUNT);
     snowfall.setReduced(on);
+    landscape.setShadows(!on);
+    dustTrail.setReduced(on);
   }
 
   function snow(): SnowView {
@@ -629,6 +722,134 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       stars: backdrop.starCount(),
       lampGlow: lamps.glowOn(),
       flakes: snowfall.drawn(),
+      dust: dustTrail.dustOn(),
+      trails: dustTrail.trailsOn(),
+      landscapeShadows: landscape.shadowsOn(),
+    };
+  }
+
+  /** The landscape measured on the last picture (spec 010 FR-005, FR-008; plan R3). */
+  function landscapeView(): LandscapeView {
+    const { heading, horizonDistance } = frame;
+    const horizonShare = share({
+      x: heading.x * horizonDistance,
+      y: 0,
+      z: heading.z * horizonDistance,
+    }).y;
+    const horizonY = horizonShare * height;
+    const corner = (x: number, y: number, z: number) => {
+      const p = projectShare({ x, y, z }, frame, aspect);
+      return {
+        x: p.x * width,
+        y: p.y * height,
+        ahead: x * heading.x + z * heading.z,
+        depth: p.depth,
+      };
+    };
+    /** The outline of a box at (x, z) turned by `yaw`, `along` × `across` × `tall`. */
+    const outline = (
+      x: number,
+      z: number,
+      yaw: number,
+      along: number,
+      across: number,
+      tall: number,
+    ) => {
+      const fx = Math.sin(yaw);
+      const fz = Math.cos(yaw);
+      const corners = [];
+      for (const a of [-along / 2, along / 2]) {
+        for (const b of [-across / 2, across / 2]) {
+          for (const y of [0, tall]) {
+            const c = corner(x + a * fx + b * fz, y, z + a * fz - b * fx);
+            if (c.depth > NEAR) corners.push(c);
+          }
+        }
+      }
+      return convexHull(clipHidden(corners, horizonY, horizonDistance));
+    };
+    // The road between the barriers' inner faces from the car's line to 40 m ahead, 2 m strips.
+    const strips: ScreenPoint[][] = [];
+    const road = sampleCentreLine(path, pose.distance, pose.distance, 2, 21);
+    const inner = ROAD_LAYOUT.barrierOffset;
+    for (let i = 0; i + 1 < road.s.length; i++) {
+      const points = [];
+      for (const k of [i, i + 1]) {
+        const x = road.x[k] ?? 0;
+        const z = road.z[k] ?? 0;
+        const nx = road.cos[k] ?? 1;
+        const nz = -(road.sin[k] ?? 0);
+        points.push(
+          corner(x + inner * nx, 0, z + inner * nz),
+          corner(x - inner * nx, 0, z - inner * nz),
+        );
+      }
+      strips.push(convexHull(clipHidden(points, horizonY, horizonDistance)));
+    }
+    const places = vehicles.places();
+    const vehicleOutlines = vehicles
+      .drawnVehicles()
+      .map((_, i) => places[i])
+      .filter((p) => p !== undefined)
+      .map((p) => outline(p.x, p.z, p.yaw, p.length, p.width, p.height));
+    const counts: Record<LandscapeKind, number> = {
+      tree: 0,
+      rock: 0,
+      sign: 0,
+      pole: 0,
+      fence: 0,
+      building: 0,
+    };
+    let overlaps = 0;
+    let maxRise = -Infinity;
+    const objects = landscape.drawn().map((d) => {
+      const { item } = d;
+      counts[item.kind] += 1;
+      const hull = outline(d.x, d.z, d.yaw, item.along, item.across, item.height);
+      if (
+        strips.some((strip) => convexOverlap(hull, strip)) ||
+        vehicleOutlines.some((v) => convexOverlap(hull, v))
+      ) {
+        overlaps += 1;
+      }
+      for (const point of hull) {
+        if (point.x >= 0 && point.x <= width)
+          maxRise = Math.max(maxRise, (horizonY - point.y) / height);
+      }
+      return {
+        kind: item.kind,
+        side: item.offset > 0 ? ('left' as const) : ('right' as const),
+        model: d.model,
+        ahead: item.s - pose.distance,
+        beyond: beyondBarrier(item, ROAD_LAYOUT),
+        height: item.height,
+      };
+    });
+    return {
+      objects,
+      counts,
+      drawn: objects.length,
+      capacity: landscape.capacity,
+      overlaps,
+      maxRise: Number.isFinite(maxRise) ? maxRise : -1,
+      horizonShare,
+      shadows: {
+        on: landscape.shadowsOn(),
+        visibility: landscape.shadowsOn() ? drawnSky.shadows.visibility : 0,
+        opacity: landscape.shadowOpacity(),
+      },
+    };
+  }
+
+  function livelyView(): LivelyView {
+    const radius = loadedCar?.wheelRadius ?? 0;
+    return {
+      car: {
+        wheels: { revPerSecond: wheelRevs(carLively.speed, radius), radius },
+        lean: carLively.lean,
+        lateralAccel: carLively.lateralAccel,
+        speed: carLively.speed,
+      },
     };
   }
 
@@ -716,7 +937,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
     const normal = anchorNormal(pose.distance);
     const barrier = ROAD_LAYOUT.barrierOffset;
-    const drawn = props.drawnScenery();
+    const drawn = landscape.drawn().map((d) => d.item);
     const metres = visibleAhead(ahead, frame, aspect);
     return {
       horizonShare: horizon.y,
@@ -920,7 +1141,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     camera: cameraValues,
     view,
     info,
-    drawnScenery: () => props.drawnScenery(),
+    landscape: landscapeView,
+    lively: livelyView,
+    dust: () => ({ active: dustTrail.puffs() > 0, puffs: dustTrail.puffs() }),
+    trail: () => ({ ...dustTrail.trail() }),
     setTraffic(plan) {
       traffic = plan;
     },
