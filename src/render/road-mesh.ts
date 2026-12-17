@@ -10,35 +10,18 @@ import {
 import { ROAD_LAYOUT, type RoadLayout } from '../core/road';
 import type { CentreLineSamples } from '../core/road-path';
 import { applyBend, type BendUniforms } from './bend';
+import { ROAD_END_Z, ROAD_ROWS, ROAD_START_Z, ROW_STEP } from './road-window';
 
 /**
  * The road surface around the floating origin (research R6): a static ground plane, and the
  * asphalt of the lanes, the shoulders, the solid edge lines and the dashed lane lines, which follow
  * the core's centre line. The strips are built once with fixed vertex counts: one vertex row every
  * `ROW_STEP` metres of road distance, on a grid fixed to the road, from `ROAD_START_Z` behind to
- * `ROAD_END_Z` ahead of the car. Each frame `update(samples)` rewrites their x and z from
+ * `ROAD_END_Z` ahead of the car (`road-window.ts`). Each frame `update(samples)` rewrites their x and z from
  * `sampleCentreLine` (the normals stay up) and places a fixed pool of lane dashes at road distances
  * that are multiples of `DASH_PERIOD`. Nothing is allocated per frame. Every material is bent
  * (`bend.ts`). Presentation only (constitution III).
  */
-
-/** The road drawn, in metres of road distance relative to the car (negative behind it). */
-export const ROAD_START_Z = -20;
-export const ROAD_END_Z = 120;
-/** One vertex row every 2 m of road distance, so the bend and the curves are smooth. */
-export const ROW_STEP = 2;
-/** Rows of the drawn window: 140 m in steps of 2 m. `update` takes exactly this many samples. */
-export const ROAD_ROWS = (ROAD_END_Z - ROAD_START_Z) / ROW_STEP + 1;
-
-/**
- * The road distance of the first row for a car at `distance`: the window's start snapped down to
- * the grid fixed to the road, so a row stays at the same road distance from frame to frame and the
- * picture does not shimmer. The stage samples the centre line with
- * `sampleCentreLine(path, distance, roadRowsFrom(distance), ROW_STEP, ROAD_ROWS)`.
- */
-export function roadRowsFrom(distance: number): number {
-  return Math.floor((distance + ROAD_START_Z) / ROW_STEP) * ROW_STEP;
-}
 
 /**
  * The ground is wider and starts farther back than the road, so its edges never show at the sides

@@ -21,7 +21,7 @@ import { ROAD_LAYOUT, type RoadLayout } from '../core/road';
 import type { CentreLineSamples } from '../core/road-path';
 import { SCENERY_WINDOW, sceneryBetween, type SceneryItem } from '../core/scenery';
 import { applyBend, type BendUniforms } from './bend';
-import { ROAD_ROWS } from './road-mesh';
+import { perWindow, ROAD_ROWS } from './road-window';
 
 /**
  * The code-built props of the manifest keys `road.barrier`, `scenery.tree` and `scenery.rock`, in
@@ -47,8 +47,8 @@ const POST_SIZE = 0.15;
 /** Posts stand at road distances that are multiples of this, in metres. */
 export const POST_STEP = 4;
 
-/** Posts per side in the drawn window: one every `POST_STEP` metres over 140 m, plus one. */
-const POSTS_PER_SIDE = 36;
+/** Posts per side in the drawn window: one every `POST_STEP` metres over its 150 m (38). */
+const POSTS_PER_SIDE = perWindow(POST_STEP);
 /** Trees and rocks drawn at most per kind: the up to 40 items of `SCENERY_WINDOW` (20 per side). */
 export const SCENERY_POOL = 40;
 

@@ -15,7 +15,8 @@ export interface SceneryItem {
 
 /**
  * The stretch of road around the car that the render asks scenery for: 19 or 20 slots per side.
- * It reaches 30 m behind the car so that trees and rocks beside the camera do not vanish on screen.
+ * It reaches 30 m behind the car so that trees and rocks beside the camera do not vanish on screen;
+ * the render draws the road from as far behind (`road-window.ts`), since items sit on its samples.
  */
 export const SCENERY_WINDOW = Object.freeze({ behind: 30, ahead: 90 });
 

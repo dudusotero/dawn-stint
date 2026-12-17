@@ -123,7 +123,7 @@ Tilt 58°, rotation 12°, bend radius 50 m, aim 6 m ahead, distance `52 × max(1
 
 | Part | Window | Rule |
 |---|---|---|
-| road strips, barrier rails | road distance from 20 m behind to 120 m ahead of the car, rows every 2 m on a grid fixed to the road | vertex x and z rewritten per frame; counts fixed |
+| road strips, barrier rails | road distance from 30 m behind to 120 m ahead of the car (`road-window.ts`, as far behind as the scenery window, whose items sit on these samples), rows every 2 m on a grid fixed to the road | vertex x and z rewritten per frame; counts fixed |
 | lane dashes | same window | fixed pool; dash starts at multiples of 9 m of road distance |
 | barrier posts | same window, every 4 m of road distance | `InstancedMesh`, fixed pool |
 | trees and rocks | 30 m behind to 90 m ahead | `InstancedMesh` per kind, pool of 40, `count` set per frame |

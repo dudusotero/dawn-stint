@@ -37,7 +37,7 @@ interface DebugSnapshot {
     // (= race.car.distance), lane the lane its centre is in (0 left, 1 middle, 2 right; the nearest
     // lane when on the shoulder).
     car: { lane: number; x: number; z: number; width: number; length: number };
-    sceneryCount: number;               // trees and rocks drawn now (34 to 38)
+    sceneryCount: number;               // trees and rocks drawn now (38 to 40)
   };
   race?: {
     tick: number;
