@@ -26,6 +26,8 @@ export function readUrlFlags(search: string): UrlFlags {
       : undefined;
   const debug = params.get('debug') === '1';
   const rawTod = params.get('tod');
-  const tod = debug && rawTod !== null && DAY_SHARE.test(rawTod) ? Number(rawTod) : undefined;
+  // A long run of nines parses to exactly 1, which is not a share of the day.
+  const share = rawTod !== null && DAY_SHARE.test(rawTod) ? Number(rawTod) : undefined;
+  const tod = debug && share !== undefined && share < 1 ? share : undefined;
   return { debug, seed, race: params.get('race') === '1', tod };
 }

@@ -8,7 +8,8 @@ import {
   WebGLRenderer,
   type Object3D,
 } from 'three';
-import { TOP_SPEED } from '../core/car';
+import { TICKS_PER_SECOND, TOP_SPEED } from '../core/car';
+import { DAY_TICKS } from '../core/day-clock';
 import { ROAD_LAYOUT, startCarPlace } from '../core/road';
 import {
   headingAt,
@@ -18,12 +19,15 @@ import {
 } from '../core/road-path';
 import type { SceneryItem } from '../core/scenery';
 import type {
+  BodySnapshot,
   CameraSnapshot,
   RendererSnapshot,
+  SkySnapshot,
   ViewSnapshot,
   ViewportSnapshot,
 } from '../debug/api';
 import { createBackdrop } from './backdrop';
+import type { BackdropLayout, DiscPlace } from './backdrop-layout';
 import { createBendUniforms } from './bend';
 import { loadCar } from './car';
 import {
@@ -36,6 +40,7 @@ import {
   type Frame,
   type Vec3,
 } from './framing';
+import { skyAt, type Rgb, type SkyBody, type SkyState } from './day-sky';
 import { createProps, sceneryWindow } from './props';
 import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
@@ -48,7 +53,10 @@ export const PIXEL_RATIO_CAP = 2;
 /** The car model's height, in metres, for the measured car box. */
 export const CAR_HEIGHT = 1.65;
 
-/** The sunrise light: about 20° above the ground, ahead of the camera and to its right. */
+/**
+ * Spec 001's sunrise light: about 20° above the ground, ahead of the camera and to its right. The
+ * scene keeps it while the sky passes through the day; spec 004 slice 3 drives it from `skyAt`.
+ */
 const SUN_ELEVATION_DEG = 20;
 const SUN_AZIMUTH_DEG = 35;
 const SUN_DISTANCE = 40;
@@ -69,10 +77,12 @@ const VIEW_SAMPLES = 121;
 const CAR_SIZE = startCarPlace(ROAD_LAYOUT);
 
 /**
- * What the stage draws: the car's road distance, its offset from the centre line (positive to the
- * left) and its heading (radians, positive to the left), interpolated between two ticks by the loop.
+ * What the stage draws: the drive's tick, the car's road distance, its offset from the centre line
+ * (positive to the left) and its heading (radians, positive to the left), interpolated between two
+ * ticks by the loop. The tick sets the time of day drawn (with the debug offset, `setDayOffset`).
  */
 export interface CarPose {
+  readonly tick: number;
   readonly distance: number;
   readonly offset: number;
   readonly heading: number;
@@ -95,6 +105,13 @@ export interface Stage {
   draw(pose: CarPose): void;
   /** Draws the last pose again, with the current road and camera. */
   redraw(): void;
+  /**
+   * The debug offset of the day, in whole ticks, added to the pose's tick from the next draw on (0
+   * outside debug mode; spec 004 research R10).
+   */
+  setDayOffset(ticks: number): void;
+  /** The sky as last drawn: the bodies' elevations and places, the stars and the colours (fresh objects). */
+  sky(): SkySnapshot;
   /**
    * Draws the road of `path` from now on (the title drive's or the race's). Never samples more than
    * `-ROAD_START_Z + ROW_STEP` metres behind the pose, well inside the title drive's pruning margin.
@@ -129,10 +146,11 @@ export interface Stage {
 const DEG = Math.PI / 180;
 
 /**
- * The 3D stage: the renderer on the page's canvas, the screen-space backdrop (sky, sun, mountains)
- * and the race scene (road, props, car) under a fixed sunrise light, seen by the camera of
- * `frameFor`. The world is drawn around a floating origin, the road's centre line at the car's
- * distance (research R6): the camera, the bend origin and the ground never move, while the road,
+ * The 3D stage: the renderer on the page's canvas, the screen-space backdrop (the sky of the time
+ * of day drawn, from `skyAt`: gradient, stars, moon, sun, mountains) and the race scene (road,
+ * props, car) under spec 001's sunrise light, seen by the camera of `frameFor`. The world is drawn
+ * around a floating origin, the road's centre line at the car's distance (research R6): the
+ * camera, the bend origin and the ground never move, while the road,
  * the props and the scenery are rewritten from the core's centre line on every `draw`, reusing the
  * same geometries, materials and textures. It reads the core's data and decides no rule
  * (constitution III).
@@ -176,11 +194,14 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   let aspect = 1;
   let width = 1;
   let height = 1;
-  let sunCentre = { x: 0, y: 0 };
+  let dayOffset = 0;
+  // The sky and its layout as last drawn.
+  let drawnSky: SkyState = skyAt(0);
+  let layout: BackdropLayout | undefined;
   let car: Object3D | undefined;
   let ready = false;
   // The last pose, rewritten in place by `draw`.
-  const pose = { distance: 0, offset: CAR_SIZE.x, heading: 0 };
+  const pose = { tick: 0, distance: 0, offset: CAR_SIZE.x, heading: 0 };
   // The car's place around the floating origin at the last pose.
   const carAt = new Vector3();
   // The sun's direction from the car (unit vector), set by `resize` from the camera's heading.
@@ -214,6 +235,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   }
 
   function draw(next: CarPose): void {
+    pose.tick = next.tick;
     pose.distance = next.distance;
     pose.offset = next.offset;
     pose.heading = next.heading;
@@ -237,6 +259,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     }
     sun.target.position.copy(carAt);
     sun.position.copy(carAt).addScaledVector(sunDirection, SUN_DISTANCE);
+
+    // The day: the interpolated tick plus the debug offset, as seconds into the day.
+    const dayTick = (pose.tick + dayOffset) % DAY_TICKS;
+    drawnSky = skyAt(dayTick / TICKS_PER_SECOND);
+    layout = backdrop.update(frame.horizonShare, aspect, drawnSky);
     render();
   }
 
@@ -253,7 +280,6 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     placeSun(frame.heading);
-    sunCentre = backdrop.update(frame.horizonShare, aspect).sun;
   }
 
   function resize(): void {
@@ -262,6 +288,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     aspect = width / height;
     applyFrame();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, PIXEL_RATIO_CAP));
+    backdrop.setPixelRatio(renderer.getPixelRatio());
     renderer.setSize(width, height, false);
     draw(pose);
   }
@@ -358,8 +385,22 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         left: share({ x: barrier * normal.x, y: 0, z: barrier * normal.z }).x,
         right: share({ x: -barrier * normal.x, y: 0, z: -barrier * normal.z }).x,
       },
-      sunCentre: { x: sunCentre.x, y: sunCentre.y },
+      sunCentre: { x: layout?.sun.x ?? 0, y: layout?.sun.y ?? 0 },
       visibleAhead: { metres, seconds: metres / TOP_SPEED },
+    };
+  }
+
+  function sky(): SkySnapshot {
+    const { colors } = drawnSky;
+    return {
+      sun: bodySnapshot(drawnSky.sun, layout?.sun),
+      moon: bodySnapshot(drawnSky.moon, layout?.moon),
+      stars: drawnSky.stars,
+      colors: {
+        top: rgb(colors.top),
+        horizon: rgb(colors.horizon),
+        mountains: rgb(colors.mountains),
+      },
     };
   }
 
@@ -403,6 +444,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   return {
     draw,
     redraw: () => draw(pose),
+    setDayOffset(ticks) {
+      dayOffset = ticks;
+    },
+    sky,
     setPath(next) {
       path = next;
     },
@@ -421,4 +466,17 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     info,
     drawnScenery: () => props.drawnScenery(),
   };
+}
+
+function bodySnapshot(body: SkyBody, place: DiscPlace | undefined): BodySnapshot {
+  return {
+    elevationDeg: body.elevationDeg,
+    centre: { x: place?.x ?? 0, y: place?.y ?? 0 },
+    radius: place?.radius ?? 0,
+    radiusX: place?.radiusX ?? 0,
+  };
+}
+
+function rgb(color: Rgb): { r: number; g: number; b: number } {
+  return { r: color.r, g: color.g, b: color.b };
 }

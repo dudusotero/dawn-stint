@@ -174,8 +174,8 @@ function bodyUp(u: number, highest: number): SkyBody {
 
 /**
  * A body below the horizon, `u` of the way from its set to its next rise: down to −20° and back,
- * its progress `1 + u` going on past 1 so the layout carries its place back from the set side to
- * the rise side while it is hidden (no jump while its top still shows at the set or the rise).
+ * its progress `1 + u` going on past 1, so the layout keeps it at the set side for the first half
+ * of its time below and at the rise side for the second (`backdropLayout`).
  */
 function bodyBelow(u: number): SkyBody {
   const up = 1 + u;

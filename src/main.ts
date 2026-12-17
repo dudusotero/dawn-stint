@@ -7,6 +7,7 @@ import {
   TOP_SPEED,
   type CarState,
 } from './core/car';
+import { DAY_TICKS, offsetForShare, timeOfDay } from './core/day-clock';
 import { createRace, type RaceState } from './core/race';
 import { ROAD_LAYOUT, startCarPlace } from './core/road';
 import {
@@ -126,6 +127,20 @@ let handoverFrame: TransitionFrame = transitionAt(Number.POSITIVE_INFINITY, fals
 let audio: Audio | undefined;
 /** The road the race runs on: the one created at load with `?race=1`, a fresh one at Play. */
 let racePath = path;
+/**
+ * The day's debug offset in ticks (spec 004 research R10): every drive (the first screen's picture,
+ * the title drive at its opening, the race at Play or at load) starts at `dayStartOffset`, the one
+ * that puts tick 0 at `?tod`'s share (0 without it); `__dawn.setTimeOfDay` changes `dayOffset` for
+ * the drive on screen. Never part of the race's state.
+ */
+const dayStartOffset = flags.tod === undefined ? 0 : offsetForShare(0, flags.tod);
+let dayOffset = dayStartOffset;
+
+/** A new drive starts its day at `dayStartOffset`. */
+function startDay(): void {
+  dayOffset = dayStartOffset;
+  stage?.setDayOffset(dayOffset);
+}
 
 const stageCanvas = document.querySelector<HTMLCanvasElement>('#stage')!;
 const handoverCanvas = document.querySelector<HTMLCanvasElement>('#handover')!;
@@ -153,6 +168,7 @@ function startHandover(): void {
   }
   racePath = createRoadPath(seed);
   loop.setDrive(raceDrive(createRace(seed), racePath, keyboard));
+  startDay();
   loop.hold(true);
   stage.setPath(racePath);
   handoverFrame = transitionAt(0, reducedMotion);
@@ -181,6 +197,7 @@ function act(action: MenuAction): void {
       const drive = titleDriveOf(createTitleDrive(seed));
       stage.setPath(drive.path);
       loop.setDrive(drive);
+      startDay();
       loop.start();
       audio?.startTheme();
       return;
@@ -236,9 +253,10 @@ if (hasWebGL2()) {
   try {
     stage = createStage(stageCanvas, { seed, path, frame: flags.race ? 'race' : 'title' });
     const { distance, offset, heading } = race.car;
+    startDay();
     // On the first screen this is the only picture until the press: it is drawn again once the car
-    // has loaded and on resize, with no loop and no timer (FR-001).
-    stage.draw({ distance, offset, heading });
+    // has loaded and on resize, with no loop and no timer (FR-001), at the start of its day.
+    stage.draw({ tick: race.tick, distance, offset, heading });
     if (flags.race) {
       // The loop steps the race on the same road object the stage draws.
       loop = createLoop({ stage, drive: raceDrive(race, path, keyboard) });
@@ -310,6 +328,12 @@ if (stage) {
   message.hidden = false;
 }
 
+/** The snapshot's `day` block: the rules' time of day of the drive on screen at its tick. */
+function daySnapshot(tick: number) {
+  const { share, seconds, phase, day } = timeOfDay(tick, dayOffset);
+  return { share, seconds, phase, day, offsetShare: dayOffset / DAY_TICKS };
+}
+
 /** The snapshot's audio block where no audio is created (`?race=1`). */
 const NO_AUDIO = {
   context: 'none',
@@ -336,6 +360,13 @@ if (flags.debug) {
       if (screen.screen === 'first' && !flags.race) return;
       if (playAt !== null && !handoverFrame.raceMayTick) return;
       running.step(ticks);
+    },
+    setTimeOfDay: (share) => {
+      // The drive on screen keeps its tick; only its day moves (tick 0 on the first screen).
+      const tick = running.state()?.tick ?? 0;
+      dayOffset = offsetForShare(tick, share);
+      stage?.setDayOffset(dayOffset);
+      stage?.redraw();
     },
   };
   const read = (): DebugSnapshot => {
@@ -391,6 +422,8 @@ if (flags.debug) {
       viewport,
       renderer,
       view: stage.view(),
+      day: daySnapshot(state.tick),
+      sky: stage.sky(),
     };
   };
   installDebugApi(read, controls);

@@ -47,10 +47,10 @@ Nothing to set up: no new dependency, tool or configuration (plan.md Technical C
 
 **Independent test**: quickstart scenario 1 (its sky checks) with `pause()` and `step(60)`.
 
-- [ ] T008 [P] [US1] Add `tick` to `CarPose` in `src/loop.ts` per data-model.md "Loop" (`CarPose.tick`; research R11), interpolated like `distance`; extend `tests/loop.test.ts`: a drawn pose's `tick` lies between the previous and current state's ticks and equals the current tick after `pause()` and `step()`
-- [ ] T009 [P] [US1] Change `src/render/backdrop.ts` per data-model.md "Backdrop" (research R5, R9, R12): the moon disc sharing the sun's `CircleGeometry`, 160 stars as one `Points` from `createRng` with a fixed `STAR_SEED`, `update(horizonShare, aspect, sky)` writing the gradient's colour attribute (middle row the mix of top and horizon), the mountains' colour, the discs' places, scales and visibility, the star heights (only when the horizon share or aspect changed) and the star opacity, the stars hidden at visibility 0; nothing created in `update`; `dispose()` frees everything
-- [ ] T010 [US1] Change `src/render/stage.ts` (depends on T005, T008, T009) per data-model.md "Stage": `setDayOffset(ticks)`; in `draw`, the seconds into the day from `pose.tick` and the offset, `skyAt`, and `backdrop.update` on every draw (not only on resize); `view.sunCentre` from the moving sun; `sky()` returning the contract's `sun`, `moon`, `stars` and `colors` for the last draw (fresh objects)
-- [ ] T011 [US1] Wire the day in `src/main.ts` and the types in `src/debug/api.ts` (depends on T001, T010): the first screen's draw passes `tick: 0`; `dayStartOffset` (0 until T012) and `dayOffset` reset to it and passed to `stage.setDayOffset` at load (before the first screen's picture, or the race with `?race=1`), at `openTitle` and at Play; the snapshot's `day` block (`timeOfDay` of the drive's tick and `dayOffset`, `offsetShare`) and the `sky` block's `sun`, `moon`, `stars` and `colors` on every screen that draws, per contracts/debug-api.md
+- [x] T008 [P] [US1] Add `tick` to `CarPose` in `src/loop.ts` per data-model.md "Loop" (`CarPose.tick`; research R11), interpolated like `distance`; extend `tests/loop.test.ts`: a drawn pose's `tick` lies between the previous and current state's ticks and equals the current tick after `pause()` and `step()`
+- [x] T009 [P] [US1] Change `src/render/backdrop.ts` per data-model.md "Backdrop" (research R5, R9, R12): the moon disc sharing the sun's `CircleGeometry`, 160 stars as one `Points` from `createRng` with a fixed `STAR_SEED`, `update(horizonShare, aspect, sky)` writing the gradient's colour attribute (middle row the mix of top and horizon), the mountains' colour, the discs' places, scales and visibility, the star heights (only when the horizon share or aspect changed) and the star opacity, the stars hidden at visibility 0; nothing created in `update`; `dispose()` frees everything
+- [x] T010 [US1] Change `src/render/stage.ts` (depends on T005, T008, T009) per data-model.md "Stage": `setDayOffset(ticks)`; in `draw`, the seconds into the day from `pose.tick` and the offset, `skyAt`, and `backdrop.update` on every draw (not only on resize); `view.sunCentre` from the moving sun; `sky()` returning the contract's `sun`, `moon`, `stars` and `colors` for the last draw (fresh objects)
+- [x] T011 [US1] Wire the day in `src/main.ts` and the types in `src/debug/api.ts` (depends on T001, T010): the first screen's draw passes `tick: 0`; `dayStartOffset` (0 until T012) and `dayOffset` reset to it and passed to `stage.setDayOffset` at load (before the first screen's picture, or the race with `?race=1`), at `openTitle` and at Play; the snapshot's `day` block (`timeOfDay` of the drive's tick and `dayOffset`, `offsetShare`) and the `sky` block's `sun`, `moon`, `stars` and `colors` on every screen that draws, per contracts/debug-api.md
 
 **Checkpoint**: quickstart scenario 1's sky checks pass (phases, bodies, stars, colours, SC-003 on those fields).
 
@@ -62,7 +62,7 @@ Nothing to set up: no new dependency, tool or configuration (plan.md Technical C
 
 **Independent test**: quickstart scenario 3.
 
-- [ ] T012 [US2] Add `setTimeOfDay` to `src/debug/api.ts` and wire it and `?tod` in `src/main.ts` (depends on T007, T011) per contracts/debug-api.md and research R10: `dayStartOffset = offsetForShare(0, flags.tod)` when set; `DebugApi.setTimeOfDay` calls the control only when `isDayShare`; the control sets `dayOffset = offsetForShare(currentTick, share)` (tick 0 on the first screen), `stage.setDayOffset` and `stage.redraw()` at once; nothing on `no-webgl`; the race's state untouched
+- [x] T012 [US2] Add `setTimeOfDay` to `src/debug/api.ts` and wire it and `?tod` in `src/main.ts` (depends on T007, T011) per contracts/debug-api.md and research R10: `dayStartOffset = offsetForShare(0, flags.tod)` when set; `DebugApi.setTimeOfDay` calls the control only when `isDayShare`; the control sets `dayOffset = offsetForShare(currentTick, share)` (tick 0 on the first screen), `stage.setDayOffset` and `stage.redraw()` at once; nothing on `no-webgl`; the race's state untouched
 
 **Checkpoint**: quickstart scenario 3 passes for the sky's fields.
 
@@ -74,7 +74,7 @@ Nothing to set up: no new dependency, tool or configuration (plan.md Technical C
 
 **Independent test**: quickstart scenario 4's first part.
 
-- [ ] T013 [US3] Play quickstart scenarios 1 (sky checks), 3 and 4 (first part) and 5 once on `pnpm build && pnpm preview` (depends on T011, T012): the first screen at share 0, the title's share ≥ 0.2 after 40 s with the horizon in [0.25, 0.40] and the sun inside the viewport, Play's race at share 0 and `sunrise`; fix what fails in `src/main.ts`, `src/render/stage.ts` or `src/render/backdrop.ts`; on the slice's PR, note for the owner that the scene's light still follows spec 001's sunrise until the next slice (research R13)
+- [x] T013 [US3] Play quickstart scenarios 1 (sky checks), 3 and 4 (first part) and 5 once on `pnpm build && pnpm preview` (depends on T011, T012): the first screen at share 0, the title's share ≥ 0.2 after 40 s with the horizon in [0.25, 0.40] and the sun inside the viewport, Play's race at share 0 and `sunrise`; fix what fails in `src/main.ts`, `src/render/stage.ts` or `src/render/backdrop.ts`; on the slice's PR, note for the owner that the scene's light still follows spec 001's sunrise until the next slice (research R13)
 
 **Checkpoint**: US2 and US3 complete; US1's sky complete.
 

@@ -6,39 +6,45 @@ import {
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
+  Points,
+  PointsMaterial,
+  SRGBColorSpace,
   Scene,
 } from 'three';
-import { backdropLayout, type BackdropLayout } from './backdrop-layout';
-import { skyAt } from './day-sky';
+import { createRng, nextFloat } from '../core/rng';
+import { backdropLayout, type BackdropLayout, type DiscPlace } from './backdrop-layout';
+import type { SkyState } from './day-sky';
 
 /**
- * The screen-space backdrop drawn before the 3D scene: a sunrise sky gradient, a low sun disc and a
- * strip of mountain silhouettes standing on the horizon line (research R3). Its orthographic camera
- * maps x 0..1 left to right and y 0..1 bottom to top; shares (y from the top) become `1 − y`.
- * Everything is built once; `update` only moves vertices, positions and scales.
+ * The screen-space backdrop drawn before the 3D scene (spec 001 research R3, spec 004 research R4,
+ * R5, R9): the sky gradient, the stars, the moon and the sun, and a strip of mountain silhouettes
+ * standing on the horizon line, in that order, so the bodies rise and set behind the mountains. Its
+ * orthographic camera maps x 0..1 left to right and y 0..1 bottom to top; shares (y from the top)
+ * become `1 − y`. Everything is built once; `update` only writes colours, vertices, positions,
+ * scales, opacity and visibility.
  */
 export interface Backdrop {
   readonly scene: Scene;
   readonly camera: OrthographicCamera;
-  /** Places the sky, sun and mountains for the horizon share and the viewport aspect; returns the layout used. */
-  update(horizonShare: number, aspect: number): BackdropLayout;
+  /**
+   * Draws the sky of the moment for the horizon share and the viewport aspect: the gradient's and
+   * the mountains' colours, the sun's and the moon's places, the stars; returns the layout used.
+   */
+  update(horizonShare: number, aspect: number, sky: SkyState): BackdropLayout;
+  /** The stars' size follows the drawing buffer's pixels: call on every resize. */
+  setPixelRatio(ratio: number): void;
   dispose(): void;
 }
 
-/** Sky colours from the top edge down to the horizon line (and below it, hidden by the ground). */
-const SKY_TOP = 0x2a3474;
-const SKY_MIDDLE = 0xb8618a;
-const SKY_HORIZON = 0xffb067;
 const SUN_COLOR = 0xffe7a3;
-const MOUNTAIN_COLOR = 0x5a3f6e;
-/**
- * Spec 001's fixed sunrise sun, right of the middle and a little above the horizon line. Spec 004
- * slice 1 changed the layout to the moving sun but keeps this picture until slice 2 draws the day
- * (tasks T009, T010); then these two constants go.
- */
-const SUNRISE_SUN_X = 0.62;
-const SUNRISE_SUN_RISE = 0.06;
-const SUNRISE_SKY = skyAt(0);
+/** The full moon, pale and cool (research R9). */
+const MOON_COLOR = 0xe8ecff;
+/** The night sky's stars: how many, the fixed seed of their places (the same sky every race). */
+const STAR_COUNT = 160;
+const STAR_SEED = 0x5eed_57a2;
+/** A star's size in CSS pixels, and the dimmest star's brightness (the brightest is 1). */
+const STAR_SIZE = 2;
+const STAR_DIMMEST = 0.45;
 
 /** Silhouette heights across the width (0..1 of the strip's height), left to right; hand-drawn. */
 const RIDGE = [
@@ -49,57 +55,117 @@ const RIDGE = [
 export function createBackdrop(): Backdrop {
   const scene = new Scene();
   const camera = new OrthographicCamera(0, 1, 1, 0, -1, 1);
-
-  // Sky: a full-screen quad of four rows (top, middle, horizon, bottom), two vertices each.
-  const skyColors = [SKY_TOP, SKY_MIDDLE, SKY_HORIZON, SKY_HORIZON];
-  const skyPositions = new BufferAttribute(new Float32Array(8 * 3), 3);
-  const skyColorValues = new Float32Array(8 * 3);
   const color = new Color();
-  skyColors.forEach((hex, row) => {
-    color.setHex(hex);
-    for (let side = 0; side < 2; side++) color.toArray(skyColorValues, (row * 2 + side) * 3);
-  });
+
+  // Sky: a full-screen quad of four rows (top, middle, horizon, below), two vertices each. The
+  // middle row is the mix of the top and the horizon; the row below the horizon (under the ground)
+  // keeps the horizon's colour.
+  const skyPositions = new BufferAttribute(new Float32Array(8 * 3), 3);
+  const skyColors = new BufferAttribute(new Float32Array(8 * 3), 3);
   const skyGeometry = new BufferGeometry();
   skyGeometry.setAttribute('position', skyPositions);
-  skyGeometry.setAttribute('color', new BufferAttribute(skyColorValues, 3));
+  skyGeometry.setAttribute('color', skyColors);
   skyGeometry.setIndex([0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5, 4, 6, 5, 5, 6, 7]);
   const skyMaterial = backdropMaterial({ vertexColors: true });
   const sky = new Mesh(skyGeometry, skyMaterial);
-  sky.renderOrder = 0;
 
-  // Sun: a unit disc scaled to the layout's radius on each axis.
-  const sunGeometry = new CircleGeometry(1, 48);
+  // Stars: places drawn once from a fixed seed as (x, v), v a share of the star band from the top
+  // down to the mountains' peak; each with its own brightness.
+  const rng = createRng(STAR_SEED);
+  const starPlaces = new Float32Array(STAR_COUNT * 2);
+  const starColors = new Float32Array(STAR_COUNT * 3);
+  for (let i = 0; i < STAR_COUNT; i++) {
+    starPlaces[i * 2] = nextFloat(rng);
+    starPlaces[i * 2 + 1] = nextFloat(rng);
+    const brightness = STAR_DIMMEST + (1 - STAR_DIMMEST) * nextFloat(rng);
+    starColors.fill(brightness, i * 3, i * 3 + 3);
+  }
+  const starPositions = new BufferAttribute(new Float32Array(STAR_COUNT * 3), 3);
+  const starGeometry = new BufferGeometry();
+  starGeometry.setAttribute('position', starPositions);
+  starGeometry.setAttribute('color', new BufferAttribute(starColors, 3));
+  const starMaterial = new PointsMaterial({
+    size: STAR_SIZE,
+    sizeAttenuation: false,
+    vertexColors: true,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    fog: false,
+  });
+  const stars = new Points(starGeometry, starMaterial);
+  stars.visible = false;
+  // The star band's bottom the positions were last written for; NaN before the first update.
+  let starBottom = Number.NaN;
+
+  // Sun and moon: one unit disc, scaled to the layout's radius on each axis.
+  const discGeometry = new CircleGeometry(1, 48);
+  const moonMaterial = backdropMaterial({ color: MOON_COLOR });
+  const moon = new Mesh(discGeometry, moonMaterial);
   const sunMaterial = backdropMaterial({ color: SUN_COLOR });
-  const sun = new Mesh(sunGeometry, sunMaterial);
-  sun.renderOrder = 1;
+  const sun = new Mesh(discGeometry, sunMaterial);
 
   // Mountains: a strip over the full width with the horizon at y = 0 and the ridge at its heights
   // (0..1), placed on the horizon line and scaled to the strip's height share. The base row sits
   // one strip-height below the horizon, under the ground, so no sky shows between them.
   const mountainGeometry = ridgeGeometry();
-  const mountainMaterial = backdropMaterial({ color: MOUNTAIN_COLOR });
+  const mountainMaterial = backdropMaterial({});
   const mountains = new Mesh(mountainGeometry, mountainMaterial);
-  mountains.renderOrder = 2;
 
-  scene.add(sky, sun, mountains);
-  for (const mesh of [sky, sun, mountains]) mesh.frustumCulled = false;
+  const layers = [sky, stars, moon, sun, mountains];
+  layers.forEach((layer, order) => {
+    layer.renderOrder = order;
+    layer.frustumCulled = false;
+  });
+  scene.add(...layers);
 
-  function update(horizonShare: number, aspect: number): BackdropLayout {
-    const moving = backdropLayout(horizonShare, aspect, SUNRISE_SKY);
-    const layout: BackdropLayout = {
-      ...moving,
-      sun: { ...moving.sun, x: SUNRISE_SUN_X, y: horizonShare - SUNRISE_SUN_RISE, visible: true },
-    };
-    const rows = [0, horizonShare / 2, horizonShare, 1];
+  /** Writes an sRGB colour (0..1, as `skyAt` gives it) into the sky's colour attribute at `row`. */
+  function setRow(row: number, r: number, g: number, b: number): void {
+    color.setRGB(r, g, b, SRGBColorSpace);
+    skyColors.setXYZ(row * 2, color.r, color.g, color.b);
+    skyColors.setXYZ(row * 2 + 1, color.r, color.g, color.b);
+  }
+
+  function placeDisc(mesh: Mesh, place: DiscPlace): void {
+    mesh.visible = place.visible;
+    mesh.position.set(place.x, 1 - place.y, 0);
+    mesh.scale.set(place.radiusX, place.radius, 1);
+  }
+
+  function update(horizonShare: number, aspect: number, state: SkyState): BackdropLayout {
+    const layout = backdropLayout(horizonShare, aspect, state);
+    const middle = horizonShare / 2;
+    const rows = [0, middle, horizonShare, 1];
     rows.forEach((share, row) => {
       skyPositions.setXYZ(row * 2, 0, 1 - share, 0);
       skyPositions.setXYZ(row * 2 + 1, 1, 1 - share, 0);
     });
     skyPositions.needsUpdate = true;
+    const { top, horizon } = state.colors;
+    setRow(0, top.r, top.g, top.b);
+    setRow(1, (top.r + horizon.r) / 2, (top.g + horizon.g) / 2, (top.b + horizon.b) / 2);
+    setRow(2, horizon.r, horizon.g, horizon.b);
+    setRow(3, horizon.r, horizon.g, horizon.b);
+    skyColors.needsUpdate = true;
 
-    sun.position.set(layout.sun.x, 1 - layout.sun.y, 0);
-    sun.scale.set(layout.sun.radiusX, layout.sun.radius, 1);
+    const bottom = layout.stars.bottom;
+    if (bottom !== starBottom) {
+      starBottom = bottom;
+      for (let i = 0; i < STAR_COUNT; i++) {
+        const x = starPlaces[i * 2] ?? 0;
+        const v = starPlaces[i * 2 + 1] ?? 0;
+        starPositions.setXYZ(i, x, 1 - v * bottom, 0);
+      }
+      starPositions.needsUpdate = true;
+    }
+    stars.visible = state.stars > 0;
+    starMaterial.opacity = state.stars;
 
+    placeDisc(sun, layout.sun);
+    placeDisc(moon, layout.moon);
+
+    const { mountains: ridge } = state.colors;
+    mountainMaterial.color.setRGB(ridge.r, ridge.g, ridge.b, SRGBColorSpace);
     mountains.position.set(0, 1 - layout.mountains.base, 0);
     mountains.scale.set(1, layout.mountains.base - layout.mountains.peak, 1);
     return layout;
@@ -107,11 +173,22 @@ export function createBackdrop(): Backdrop {
 
   function dispose(): void {
     scene.clear();
-    for (const geometry of [skyGeometry, sunGeometry, mountainGeometry]) geometry.dispose();
-    for (const material of [skyMaterial, sunMaterial, mountainMaterial]) material.dispose();
+    for (const geometry of [skyGeometry, starGeometry, discGeometry, mountainGeometry]) {
+      geometry.dispose();
+    }
+    const materials = [skyMaterial, starMaterial, moonMaterial, sunMaterial, mountainMaterial];
+    for (const material of materials) material.dispose();
   }
 
-  return { scene, camera, update, dispose };
+  return {
+    scene,
+    camera,
+    update,
+    setPixelRatio(ratio) {
+      starMaterial.size = STAR_SIZE * ratio;
+    },
+    dispose,
+  };
 }
 
 function backdropMaterial(options: { color?: number; vertexColors?: boolean }): MeshBasicMaterial {

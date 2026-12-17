@@ -51,7 +51,7 @@ describe('url flags', () => {
     expect(readUrlFlags('?debug=1&tod=0.6').tod).toBe(0.6);
     expect(readUrlFlags('?debug=1&tod=.97').tod).toBe(0.97);
     expect(readUrlFlags('?debug=1&tod=0').tod).toBe(0);
-    for (const bad of ['1', '-0.1', 'abc', '', '1.0', '0.']) {
+    for (const bad of ['1', '-0.1', 'abc', '', '1.0', '0.', '0.99999999999999999']) {
       expect(readUrlFlags(`?debug=1&tod=${bad}`).tod).toBeUndefined();
     }
     expect(readUrlFlags('?tod=0.6').tod).toBeUndefined();
