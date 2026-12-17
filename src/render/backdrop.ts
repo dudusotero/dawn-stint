@@ -93,8 +93,11 @@ export function createBackdrop(): Backdrop {
     depthWrite: false,
     fog: false,
   });
+  // The stars stay visible and fade by opacity only (0 by day draws nothing): a `visible` toggle
+  // would upload their geometry and shader program at the first nightfall, so the renderer's
+  // geometry and program counts would grow during the race (SC-006).
+  starMaterial.opacity = 0;
   const stars = new Points(starGeometry, starMaterial);
-  stars.visible = false;
   // The star band's bottom the positions were last written for; NaN before the first update.
   let starBottom = Number.NaN;
 
@@ -162,7 +165,6 @@ export function createBackdrop(): Backdrop {
       }
       starPositions.needsUpdate = true;
     }
-    stars.visible = state.stars > 0;
     starMaterial.opacity = state.stars;
 
     placeDisc(sun, layout.sun);
