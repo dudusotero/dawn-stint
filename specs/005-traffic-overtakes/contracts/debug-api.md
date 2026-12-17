@@ -77,9 +77,11 @@ interface DebugSnapshot {
     /** The label and the number as shown. */
     readonly label: string;
     readonly text: string;
-    /** Rendered heights of the number's and the label's font, CSS px. */
+    /** The number's and the label's font sizes, CSS px (the digits and capitals draw shorter). */
     readonly numberPx: number;
     readonly labelPx: number;
+    /** Where the layout put it: `left` or `right` (a bottom corner, tried first on a landscape viewport), or `under` the car's sweep (tried first on a portrait one); null before the first layout. */
+    readonly place: 'under' | 'left' | 'right' | null;
   };
 }
 ```

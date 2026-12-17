@@ -1,6 +1,8 @@
 /**
- * Where the scoreboard goes (research R11): centred under the car's sweep (the car's on-screen box
- * from barrier to barrier), else in the bottom-left corner, else in the bottom-right one, 12 px from
+ * Where the scoreboard goes (research R11): on a landscape viewport (wider than high) in the
+ * bottom-left corner, else the bottom-right one, else centred under the car's sweep (the car's
+ * on-screen box from barrier to barrier), so it keeps clear of the road behind the car where the
+ * corners lie off it; on a portrait one under the sweep first, then the corners. Always 12 px from
  * the edges, never above the sweep's top and 6 px clear of the sweep; when none fits at the full
  * size, the text shrinks by steps down to the minimums. Pure, so the three Web QA sizes are tested.
  */
@@ -70,15 +72,16 @@ export function scoreboardLayout(
     const labelPx = LABEL_PX - ((LABEL_PX - MIN_LABEL_PX) * step) / STEPS;
     const { width, height } = measure(numberPx, labelPx);
     const bottomTop = viewport.height - EDGE - height;
-    const candidates: { place: ScoreboardLayout['place']; left: number; top: number }[] = [
-      {
-        place: 'under',
-        left: (sweep.left + sweep.right) / 2 - width / 2,
-        top: sweep.bottom + SWEEP_MARGIN,
-      },
-      { place: 'left', left: EDGE, top: bottomTop },
-      { place: 'right', left: viewport.width - EDGE - width, top: bottomTop },
+    const under = {
+      place: 'under' as const,
+      left: (sweep.left + sweep.right) / 2 - width / 2,
+      top: sweep.bottom + SWEEP_MARGIN,
+    };
+    const corners = [
+      { place: 'left' as const, left: EDGE, top: bottomTop },
+      { place: 'right' as const, left: viewport.width - EDGE - width, top: bottomTop },
     ];
+    const candidates = viewport.width > viewport.height ? [...corners, under] : [under, ...corners];
     for (const { place, left, top } of candidates) {
       const box = { left, top, right: left + width, bottom: top + height };
       const layout = { left, top, width, height, numberPx, labelPx, place };

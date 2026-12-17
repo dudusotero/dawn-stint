@@ -58,24 +58,43 @@ describe('the scoreboard layout (FR-007, SC-006)', () => {
     }
   }
 
-  it('prefers under the sweep, then the bottom-left and bottom-right corners', () => {
+  it('prefers the bottom-left, then the bottom-right corner on a landscape viewport', () => {
     const measure: Measure = () => ({ width: 100, height: 60 });
     const viewport = { width: 800, height: 600 };
     expect(
       scoreboardLayout(viewport, { left: 300, top: 300, right: 500, bottom: 400 }, measure),
-    ).toMatchObject({ place: 'under', top: 400 + SWEEP_MARGIN, left: 350, numberPx: 36 });
-    expect(
-      scoreboardLayout(viewport, { left: 300, top: 300, right: 500, bottom: 560 }, measure),
-    ).toMatchObject({ place: 'left', left: EDGE, top: 600 - EDGE - 60 });
+    ).toMatchObject({ place: 'left', left: EDGE, top: 600 - EDGE - 60, numberPx: 36 });
     expect(
       scoreboardLayout(viewport, { left: 0, top: 300, right: 500, bottom: 560 }, measure),
     ).toMatchObject({ place: 'right', left: 800 - EDGE - 100 });
   });
 
+  it('prefers under the sweep on a portrait viewport, then the bottom-left and bottom-right corners', () => {
+    const measure: Measure = () => ({ width: 100, height: 60 });
+    const viewport = { width: 600, height: 800 };
+    expect(
+      scoreboardLayout(viewport, { left: 200, top: 300, right: 400, bottom: 400 }, measure),
+    ).toMatchObject({ place: 'under', top: 400 + SWEEP_MARGIN, left: 250, numberPx: 36 });
+    expect(
+      scoreboardLayout(viewport, { left: 200, top: 300, right: 400, bottom: 760 }, measure),
+    ).toMatchObject({ place: 'left', left: EDGE, top: 800 - EDGE - 60 });
+    expect(
+      scoreboardLayout(viewport, { left: 0, top: 300, right: 400, bottom: 760 }, measure),
+    ).toMatchObject({ place: 'right', left: 600 - EDGE - 100 });
+  });
+
+  it('puts the board in a corner at the landscape Web QA sizes and under the car in portrait', () => {
+    const places = SIZES.map(
+      ({ width, height, sweep }) =>
+        scoreboardLayout({ width, height }, sweep, measureFor(TEXT.pt.overtakes)).place,
+    );
+    expect(places).toEqual(['left', 'under', 'left']);
+  });
+
   it('shrinks the text to no less than 28 and 14 px when nothing fits', () => {
     const measure: Measure = (n, l) => ({ width: 100, height: n + l + 10 });
     const viewport = { width: 300, height: 600 };
-    // Room for a board 56 px high under the sweep, not 62.
+    // Portrait. Room for a board 56 px high under the sweep, not 62.
     const layout = scoreboardLayout(
       viewport,
       { left: 0, top: 400, right: 300, bottom: 600 - EDGE - 56 - SWEEP_MARGIN },

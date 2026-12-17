@@ -13,6 +13,7 @@ export interface ScoreboardView {
   readonly text: string;
   readonly numberPx: number;
   readonly labelPx: number;
+  readonly place: ScoreboardLayout['place'] | null;
 }
 
 export interface ScoreboardDom {
@@ -85,6 +86,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
         text: number.textContent ?? '',
         numberPx: placed?.numberPx ?? 0,
         labelPx: placed?.labelPx ?? 0,
+        place: placed?.place ?? null,
       };
     },
   };

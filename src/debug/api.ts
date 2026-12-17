@@ -114,6 +114,8 @@ export interface ScoreboardSnapshot {
   readonly text: string;
   readonly numberPx: number;
   readonly labelPx: number;
+  /** Where the layout put it: under the car's sweep or in the bottom-left or bottom-right corner. */
+  readonly place: 'under' | 'left' | 'right' | null;
 }
 
 /** A vehicle of the last frame, with its model and drawn footprint (spec 005). */
