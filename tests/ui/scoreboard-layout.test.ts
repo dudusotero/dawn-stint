@@ -9,6 +9,7 @@ import {
   type Measure,
 } from '../../src/ui/scoreboard-layout';
 import { TEXT } from '../../src/ui/text';
+import { brakeRect, plainArea } from '../../src/ui/touch-layout';
 
 // The car's sweep (`view().carSweep`, CSS px: from barrier to barrier at every road heading and
 // steering angle) measured on a production build of this branch with `?race=1&debug=1&seed=1`, in
@@ -104,5 +105,31 @@ describe('the scoreboard layout (FR-007, SC-006)', () => {
     expect(layout.numberPx).toBeLessThan(36);
     expect(layout.numberPx).toBeGreaterThanOrEqual(MIN_NUMBER_PX);
     expect(layout.labelPx).toBeGreaterThanOrEqual(MIN_LABEL_PX);
+  });
+});
+
+describe('scoreboardLayout with the touch brake button (spec 006 FR-005)', () => {
+  const measure = measureFor(TEXT.pt.overtakes);
+  const overlaps = (a: Box, b: Box) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+  it('takes the other bottom corner in landscape, and stays put in portrait, clear of the brake', () => {
+    for (const { width, height, sweep } of SIZES.slice(1)) {
+      for (const side of ['left', 'right'] as const) {
+        const r = brakeRect(plainArea(width, height, 0.175 * height, side));
+        const brake = { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height };
+        const plain = scoreboardLayout({ width, height }, sweep, measure);
+        const layout = scoreboardLayout({ width, height }, sweep, measure, brake);
+        const box = {
+          left: layout.left,
+          top: layout.top,
+          right: layout.left + layout.width,
+          bottom: layout.top + layout.height,
+        };
+        expect(overlaps(box, brake), `${width}x${height} ${side}`).toBe(false);
+        if (width < height || side === 'right') expect(layout).toEqual(plain);
+        else expect(layout.place).toBe('right');
+      }
+    }
   });
 });

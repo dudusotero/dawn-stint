@@ -4,7 +4,10 @@
  * on-screen box from barrier to barrier), so it keeps clear of the road behind the car where the
  * corners lie off it; on a portrait one under the sweep first, then the corners. Always 12 px from
  * the edges, never above the sweep's top and 6 px clear of the sweep; when none fits at the full
- * size, the text shrinks by steps down to the minimums. Pure, so the three Web QA sizes are tested.
+ * size, the text shrinks by steps down to the minimums. With the touch controls on, a place that
+ * would overlap the brake button (`avoid`, plus the same margin) is skipped, so on a landscape
+ * phone the board takes the other bottom corner (spec 006 FR-005, research R5). Pure, so the three
+ * Web QA sizes are tested.
  */
 
 export interface ScoreboardLayout {
@@ -45,13 +48,18 @@ function overlaps(a: Box, b: Box): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
-function fits(box: Box, viewport: Viewport, sweep: Box): boolean {
-  const clear = {
-    left: sweep.left - SWEEP_MARGIN,
-    top: sweep.top - SWEEP_MARGIN,
-    right: sweep.right + SWEEP_MARGIN,
-    bottom: sweep.bottom + SWEEP_MARGIN,
+function grown(box: Box): Box {
+  return {
+    left: box.left - SWEEP_MARGIN,
+    top: box.top - SWEEP_MARGIN,
+    right: box.right + SWEEP_MARGIN,
+    bottom: box.bottom + SWEEP_MARGIN,
   };
+}
+
+function fits(box: Box, viewport: Viewport, sweep: Box, avoid: Box | undefined): boolean {
+  const clear = grown(sweep);
+  if (avoid && overlaps(box, grown(avoid))) return false;
   return (
     box.left >= EDGE &&
     box.right <= viewport.width - EDGE &&
@@ -65,6 +73,7 @@ export function scoreboardLayout(
   viewport: Viewport,
   sweep: Box,
   measure: Measure,
+  avoid?: Box,
 ): ScoreboardLayout {
   let last: ScoreboardLayout | undefined;
   for (let step = 0; step <= STEPS; step++) {
@@ -85,7 +94,7 @@ export function scoreboardLayout(
     for (const { place, left, top } of candidates) {
       const box = { left, top, right: left + width, bottom: top + height };
       const layout = { left, top, width, height, numberPx, labelPx, place };
-      if (fits(box, viewport, sweep)) return layout;
+      if (fits(box, viewport, sweep, avoid)) return layout;
       last = layout;
     }
   }

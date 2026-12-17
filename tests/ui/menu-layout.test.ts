@@ -21,6 +21,8 @@ const SIZES: [number, number][] = [
   [568, 320],
 ];
 const SCREENS: MenuScreen[] = ['first', 'title', 'options'];
+/** The sizes spec 006 checks with the touch controls on (the options' fifth row). */
+const TOUCH_SIZES = new Set(['1280x720', '390x844', '844x390']);
 /** Width of a heavy system sans-serif, wider than Barlow Condensed (research R7). */
 const EM_PER_CHAR = 0.68;
 
@@ -33,6 +35,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   volumeDown: [],
   volumeUp: [],
   mute: ['soundOn', 'soundOff'],
+  sides: ['brakeLeft', 'brakeRight'],
   back: ['back'],
 };
 const EXPECTED: Record<ButtonId, string[]> = {
@@ -43,6 +46,7 @@ const EXPECTED: Record<ButtonId, string[]> = {
   volumeDown: ['−'],
   volumeUp: ['+'],
   mute: ['Sound on', 'Sound off', 'Som ligado', 'Som desligado'],
+  sides: ['Brake: left', 'Brake: right', 'Freio: esquerda', 'Freio: direita'],
   back: ['Back', 'Voltar'],
 };
 const VOLUME_LABELS = ['Volume 100%'];
@@ -69,8 +73,10 @@ function overlaps(a: Rect, b: Rect): boolean {
 }
 
 describe.each(SIZES)('menuLayout at %d × %d', (width, height) => {
-  describe.each(SCREENS)('on the %s screen', (screen) => {
-    const layout = menuLayout(screen, width, height);
+  const cases: [string, MenuScreen, boolean][] = SCREENS.map((screen) => [screen, screen, false]);
+  if (TOUCH_SIZES.has(`${width}x${height}`)) cases.push(['options with touch', 'options', true]);
+  describe.each(cases)('on the %s screen', (_name, screen, touch) => {
+    const layout = menuLayout(screen, width, height, touch);
     const buttons = Object.entries(layout.buttons) as [ButtonId, Rect][];
     const rects: Rect[] = [
       ...buttons.map(([, rect]) => rect),
@@ -130,5 +136,22 @@ describe.each(SIZES)('menuLayout at %d × %d', (width, height) => {
           }
         }
     });
+  });
+});
+
+describe('the options screen with touch (spec 006)', () => {
+  it('adds the sides button before Back and keeps the other screens as they were', () => {
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+    ] as const) {
+      const layout = menuLayout('options', width, height, true);
+      const { mute, sides, back } = layout.buttons;
+      expect(sides).toBeDefined();
+      expect(sides!.y).toBeGreaterThan(mute!.y);
+      expect(back!.y).toBeGreaterThan(sides!.y);
+      expect(menuLayout('options', width, height)).not.toHaveProperty('buttons.sides');
+      expect(menuLayout('title', width, height, true)).toEqual(menuLayout('title', width, height));
+    }
   });
 });

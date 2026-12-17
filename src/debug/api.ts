@@ -279,7 +279,7 @@ export interface RectSnapshot {
 }
 
 export type ButtonIdSnapshot =
-  'start' | 'play' | 'options' | 'language' | 'volumeDown' | 'volumeUp' | 'mute' | 'back';
+  'start' | 'play' | 'options' | 'language' | 'volumeDown' | 'volumeUp' | 'mute' | 'sides' | 'back';
 
 /** The menu as drawn (`specs/003-start-screen/contracts/debug-api.md`). */
 export interface MenuSnapshot {
@@ -302,6 +302,37 @@ export interface SettingsSnapshot {
   readonly language: Language;
   readonly volume: number;
   readonly muted: boolean;
+  /** The touch brake's side (spec 006). */
+  readonly brakeSide: 'left' | 'right';
+}
+
+/** The touch controls (`specs/006-touch-controls/contracts/debug-api.md`). */
+export interface TouchSnapshot {
+  /** The page has had its first finger touch. */
+  readonly on: boolean;
+  readonly side: 'left' | 'right';
+  readonly safeArea: {
+    readonly top: number;
+    readonly right: number;
+    readonly bottom: number;
+    readonly left: number;
+  };
+  /** The brake button as drawn while the race is on top with touch on; null otherwise. */
+  readonly brake: null | {
+    readonly rect: RectSnapshot;
+    readonly label: string;
+    readonly pressed: boolean;
+  };
+  /** The joystick as drawn while a finger holds it; null otherwise. */
+  readonly joystick: null | {
+    readonly centre: { readonly x: number; readonly y: number };
+    readonly knob: { readonly x: number; readonly y: number };
+    readonly ringRadius: number;
+    readonly knobRadius: number;
+    readonly steer: number;
+  };
+  /** The race camera's horizon line in CSS px, the ring is kept below it. */
+  readonly horizonY: number;
 }
 
 export type SoundKeySnapshot = 'sound.theme' | 'sound.highlight' | 'sound.press';
@@ -348,6 +379,8 @@ export interface DebugSnapshot {
   /** Car model loaded and drawn; false on `no-webgl`. */
   readonly ready: boolean;
   readonly settings?: SettingsSnapshot;
+  /** On every screen except no-webgl (spec 006). */
+  readonly touch?: TouchSnapshot;
   readonly menu?: MenuSnapshot;
   readonly audio?: AudioSnapshot;
   /** On the title and options screens. */
@@ -360,7 +393,7 @@ export interface DebugSnapshot {
   readonly scoreboard?: ScoreboardSnapshot;
   readonly drawnVehicles?: readonly DrawnVehicleSnapshot[];
   readonly camera?: CameraSnapshot & { readonly horizonShare: number };
-  readonly viewport?: ViewportSnapshot;
+  readonly viewport?: ViewportSnapshot & { readonly orientation: 'portrait' | 'landscape' };
   readonly renderer?: RendererSnapshot;
   readonly view?: ViewSnapshot;
   /** On every screen that draws the scene. */

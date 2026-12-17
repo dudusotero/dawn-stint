@@ -32,6 +32,7 @@ import { createAudio, type Audio } from './audio/audio';
 import { createTitleDrive } from './core/title-drive';
 import { createKeyboard } from './input/keyboard';
 import { createMenuInput } from './input/menu-input';
+import { createTouch, mergeCommands } from './input/touch';
 import { createLoop, raceDrive, titleDriveOf, type Loop } from './loop';
 import { frameBetween, frameFor, TITLE_CAMERA, titleAimSide } from './render/framing';
 import { hasWebGL2 } from './render/probe';
@@ -52,6 +53,8 @@ import {
 import { loadSettings, saveSettings, type SettingsStorage } from './save/settings-store';
 import { stepVolume, type Settings } from './ui/settings';
 import { TEXT } from './ui/text';
+import { createTouchDom, type TouchDom } from './ui/touch-dom';
+import { brakeRect, type TouchArea } from './ui/touch-layout';
 
 const flags = readUrlFlags(window.location.search);
 // Randomness is picked here, in the adapter; the game rules only ever receive the seed.
@@ -194,6 +197,78 @@ const keyboard = createKeyboard(window);
 const menuScreen = (): MenuScreen => (screen.screen === 'race' ? 'title' : screen.screen);
 const aspect = (): number => Math.max(window.innerWidth, 1) / Math.max(window.innerHeight, 1);
 
+/** The page has had its first finger touch (spec 006 FR-001); on until a reload. */
+let touchOn = false;
+let touchDom: TouchDom | undefined;
+/** Set on resize, a new race and a side change: the touch controls are laid out in the next frame. */
+let touchStale = true;
+const isLandscape = (): boolean => window.innerWidth >= window.innerHeight;
+let landscape = isLandscape();
+
+/** The screen as the touch controls need it (research R6): the safe area and the race's horizon. */
+function measureTouchArea(): TouchArea {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const insets = touchDom?.insets() ?? { top: 0, right: 0, bottom: 0, left: 0 };
+  return {
+    width,
+    height,
+    safe: {
+      left: insets.left,
+      top: insets.top,
+      right: width - insets.right,
+      bottom: height - insets.bottom,
+    },
+    horizonY: frameFor(aspect()).horizonShare * height,
+    side: settings.brakeSide,
+  };
+}
+let touchArea: TouchArea = measureTouchArea();
+
+/** Whether the race is on top with its camera, after Play's handover (or `?race=1`). */
+const raceShown = (): boolean =>
+  flags.race || (screen.screen === 'race' && handoverFrame.raceMayTick);
+
+const touch = createTouch(window, {
+  onFirstTouch: () => {
+    touchOn = true;
+    feed({ kind: 'touch' });
+    menuDom?.setTouch(true);
+    scoreboardStale = true;
+    touchStale = true;
+  },
+  active: () => touchOn && raceShown(),
+  area: () => touchArea,
+});
+
+/** The race's player: the keys and the fingers merged into one command per tick (FR-001). */
+const controls = {
+  command: () => mergeCommands(keyboard.command(), touch.command()),
+};
+
+/** The brake button's box for the scoreboard to keep clear of, while the touch controls are on. */
+function brakeBox() {
+  if (!touchOn) return undefined;
+  const r = brakeRect(touchArea);
+  return { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height };
+}
+
+/** The touch controls on each frame: shown only on the race with touch on, drawn from the fingers. */
+function updateTouch(): void {
+  if (!touchDom) return;
+  const on = touchOn && raceShown();
+  touchDom.show(on);
+  if (!on) return;
+  if (touchStale) {
+    touchArea = measureTouchArea();
+    touch.relayout(false);
+    touchDom.layout(brakeRect(touchArea));
+    touchDom.setLabel(TEXT[settings.language].brake);
+    touchStale = false;
+  }
+  touchDom.update(touch.state());
+}
+
 function titleFrame() {
   const a = aspect();
   return frameFor(a, { ...TITLE_CAMERA, aimSide: titleAimSide(a) });
@@ -211,7 +286,7 @@ function startHandover(): void {
   }
   racePath = createRoadPath(seed);
   const next = createRace(seed);
-  loop.setDrive(raceDrive(next, racePath, keyboard));
+  loop.setDrive(raceDrive(next, racePath, controls));
   startDay();
   loop.hold(true);
   stage.setPath(racePath);
@@ -269,11 +344,18 @@ function act(action: MenuAction): void {
     case 'toggleMute':
       settings = { ...settings, muted: !settings.muted };
       break;
+    case 'toggleSides':
+      settings = { ...settings, brakeSide: settings.brakeSide === 'left' ? 'right' : 'left' };
+      touchArea = measureTouchArea();
+      touchStale = true;
+      scoreboardStale = true;
+      break;
   }
   audio?.setVolume(settings.volume);
   audio?.setMuted(settings.muted);
   saveSettings(storage, settings);
   menuDom?.setLabels(settings);
+  touchStale = true;
 }
 
 function cue(kind: MenuCue): void {
@@ -296,7 +378,7 @@ function feed(input: MenuInput): void {
  */
 function updateScoreboard(): void {
   if (!stage || !loop || !scoreboard) return;
-  const onRace = flags.race || (screen.screen === 'race' && handoverFrame.raceMayTick);
+  const onRace = raceShown();
   if (onRace !== scoreboard.isShown()) {
     scoreboard.show(onRace);
     scoreboardStale = true;
@@ -304,7 +386,7 @@ function updateScoreboard(): void {
   if (!onRace) return;
   if (scoreboardStale) {
     scoreboard.setLanguage(settings.language);
-    scoreboard.layout(window.innerWidth, window.innerHeight, stage.view().carSweep);
+    scoreboard.layout(window.innerWidth, window.innerHeight, stage.view().carSweep, brakeBox());
     scoreboardStale = false;
   }
   scoreboard.setCount(loop.state()?.overtakes.count ?? 0);
@@ -324,14 +406,19 @@ if (hasWebGL2()) {
     // has loaded and on resize, with no loop and no timer (FR-001), at the start of its day.
     stage.draw({ tick: race.tick, distance, offset, heading, shake: -1 });
     scoreboard = createScoreboard(document.body);
+    touchDom = createTouchDom(document.body);
+    touchArea = measureTouchArea();
     if (flags.race) {
       // The loop steps the race on the same road object the stage draws.
       stage.setTraffic(race.traffic);
       void registerFonts();
       loop = createLoop({
         stage,
-        drive: raceDrive(race, path, keyboard),
-        onFrame: () => updateScoreboard(),
+        drive: raceDrive(race, path, controls),
+        onFrame: () => {
+          updateScoreboard();
+          updateTouch();
+        },
       });
       loop.start();
     } else {
@@ -343,6 +430,7 @@ if (hasWebGL2()) {
           stepHandover();
           menuDom?.update(screen, menuNow, reducedMotion);
           updateScoreboard();
+          updateTouch();
         },
       });
     }
@@ -375,7 +463,11 @@ if (stage && !flags.race) {
     buttonAt: (x, y) =>
       screen.screen === 'race'
         ? null
-        : hitTest(menuLayout(screen.screen, window.innerWidth, window.innerHeight), x, y),
+        : hitTest(
+            menuLayout(screen.screen, window.innerWidth, window.innerHeight, screen.touch),
+            x,
+            y,
+          ),
     menuOnTop: () => screen.screen !== 'race',
     // Synchronously inside the gesture, before the input that may open the title screen.
     onActivate: () => sound.unlock(),
@@ -388,6 +480,12 @@ if (stage) {
   window.addEventListener('resize', () => {
     drawn.resize();
     scoreboardStale = true;
+    // The touch controls follow the new area at once; a turned screen drops the joystick (R4).
+    const turned = isLandscape() !== landscape;
+    landscape = isLandscape();
+    touchArea = measureTouchArea();
+    touch.relayout(turned);
+    touchStale = true;
     if (!menuDom) return;
     // Resizing the overlay clears it: keep the title's copied frame through the cross-fade.
     if (handoverFrame.phase !== 'crossfade') fitHandover();
@@ -460,6 +558,13 @@ if (flags.debug) {
       language,
       ready: stage.isReady(),
       settings: { ...settings },
+      touch: {
+        on: touchOn,
+        side: settings.brakeSide,
+        safeArea: touchDom?.insets() ?? { top: 0, right: 0, bottom: 0, left: 0 },
+        ...(touchDom?.view() ?? { brake: null, joystick: null }),
+        horizonY: touchArea.horizonY,
+      },
       menu: {
         // [] on the race, also while the title's buttons leave after Play (contracts/debug-api.md).
         buttons: onRace
@@ -497,7 +602,7 @@ if (flags.debug) {
       // On every screen that draws the scene: [] on the title drive's empty road.
       drawnVehicles: stage.drawnVehicles(),
       camera: stage.camera(),
-      viewport,
+      viewport: { ...viewport, orientation: isLandscape() ? 'landscape' : 'portrait' },
       renderer,
       view: stage.view(),
       day: daySnapshot(state.tick),

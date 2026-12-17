@@ -7,7 +7,7 @@
 
 export type ScreenId = 'first' | 'title' | 'options' | 'race';
 export type ButtonId =
-  'start' | 'play' | 'options' | 'language' | 'volumeDown' | 'volumeUp' | 'mute' | 'back';
+  'start' | 'play' | 'options' | 'language' | 'volumeDown' | 'volumeUp' | 'mute' | 'sides' | 'back';
 
 export type MenuInput =
   | { kind: 'key'; phase: 'down' | 'up'; code: string; repeat: boolean }
@@ -20,7 +20,9 @@ export type MenuInput =
       button: ButtonId | null;
     }
   /** The menu clock now, in ms; it never changes the screen on its own. */
-  | { kind: 'time'; ms: number };
+  | { kind: 'time'; ms: number }
+  /** The page's first finger touch: the options screen gains the sides button (spec 006 FR-004). */
+  | { kind: 'touch' };
 
 export interface ScreenState {
   readonly screen: ScreenId;
@@ -45,6 +47,8 @@ export interface ScreenState {
   readonly down: readonly string[];
   /** The menu clock, ms. */
   readonly now: number;
+  /** The touch controls are on (spec 006 FR-001). */
+  readonly touch: boolean;
 }
 
 export type MenuAction =
@@ -55,6 +59,7 @@ export type MenuAction =
   | 'volumeDown'
   | 'volumeUp'
   | 'toggleMute'
+  | 'toggleSides'
   | 'back';
 
 export type MenuCue = 'highlight' | 'press';
@@ -75,6 +80,16 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   race: [],
 };
 
+/** The options screen with the touch controls on: the sides button before Back. */
+const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
+  'language',
+  'volumeDown',
+  'volumeUp',
+  'mute',
+  'sides',
+  'back',
+];
+
 const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   start: 'openTitle',
   play: 'play',
@@ -83,6 +98,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   volumeDown: 'volumeDown',
   volumeUp: 'volumeUp',
   mute: 'toggleMute',
+  sides: 'toggleSides',
   back: 'back',
 };
 
@@ -99,9 +115,12 @@ const PREVIOUS_KEYS = new Set(['ArrowUp', 'ArrowLeft']);
 const NEXT_KEYS = new Set(['ArrowDown', 'ArrowRight']);
 const MODIFIER = /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/;
 
-/** The buttons of a screen in highlight order; the first screen's whole area is the Start button. */
-export function buttonsOf(screen: ScreenId): readonly ButtonId[] {
-  return BUTTONS[screen];
+/**
+ * The buttons of a screen in highlight order; the first screen's whole area is the Start button.
+ * The options screen has the sides button only with the touch controls on.
+ */
+export function buttonsOf(screen: ScreenId, touch = false): readonly ButtonId[] {
+  return touch && screen === 'options' ? OPTIONS_WITH_TOUCH : BUTTONS[screen];
 }
 
 /** The state at load: the first screen on top at menu clock `now`. */
@@ -116,6 +135,7 @@ export function createScreenState(now = 0): ScreenState {
     heldAtOpen: [],
     down: [],
     now,
+    touch: false,
   };
 }
 
@@ -124,6 +144,7 @@ const NOTHING = (state: ScreenState): ScreenStep => ({ state, action: null, cue:
 export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
   if (input.kind === 'time') return onTime(state, input.ms);
   if (input.kind === 'key') return onKey(state, input);
+  if (input.kind === 'touch') return NOTHING(state.touch ? state : { ...state, touch: true });
   return onPointer(state, input);
 }
 
@@ -133,7 +154,7 @@ function open(state: ScreenState, screen: ScreenId): ScreenState {
     ...state,
     screen,
     openedAt: state.now,
-    highlighted: buttonsOf(screen)[0] ?? null,
+    highlighted: buttonsOf(screen, state.touch)[0] ?? null,
     highlightedAt: state.now,
     pressed: null,
     armed: null,
@@ -223,7 +244,7 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
       const previous = PREVIOUS_KEYS.has(code) || (code === 'Tab' && shift);
       const next = NEXT_KEYS.has(code) || (code === 'Tab' && !shift);
       if (!previous && !next) return NOTHING(tracked);
-      const buttons = buttonsOf(tracked.screen);
+      const buttons = buttonsOf(tracked.screen, tracked.touch);
       const at = tracked.highlighted === null ? -1 : buttons.indexOf(tracked.highlighted);
       const index =
         at < 0

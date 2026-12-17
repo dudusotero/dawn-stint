@@ -252,6 +252,7 @@ describe('the highlight on the menu screens', () => {
           volumeDown: 'volumeDown',
           volumeUp: 'volumeUp',
           mute: 'toggleMute',
+          sides: 'toggleSides',
           back: 'back',
         };
         expect(due.action, button).toBe(expected[button]);
@@ -336,5 +337,38 @@ describe('the race screen', () => {
     expect(state.screen).toBe('race');
     expect(state.highlighted).toBeNull();
     expect(state.pressed).toBeNull();
+  });
+});
+
+describe('the sides button (spec 006 FR-004)', () => {
+  it('is on the options screen only once the touch controls are on, before Back', () => {
+    expect(buttonsOf('options')).not.toContain('sides');
+    expect(buttonsOf('options', true)).toEqual([
+      'language',
+      'volumeDown',
+      'volumeUp',
+      'mute',
+      'sides',
+      'back',
+    ]);
+    expect(buttonsOf('title', true)).toEqual(buttonsOf('title'));
+  });
+
+  it('gives toggleSides when tapped, keeping the options screen', () => {
+    const options = run(optionsScreen(), [{ kind: 'touch' }]).state;
+    expect(options.touch).toBe(true);
+    const { state, actions } = run(options, [
+      pointer('down', 'sides', 'touch'),
+      pointer('up', 'sides', 'touch'),
+      time(options.now + 1000),
+    ]);
+    expect(actions).toEqual(['toggleSides']);
+    expect(state.screen).toBe('options');
+  });
+
+  it('is reached with the keys once touch is on', () => {
+    const options = run(optionsScreen(), [{ kind: 'touch' }]).state;
+    const { state } = run(options, [keyDown('ArrowUp'), keyUp('ArrowUp'), keyDown('ArrowUp')]);
+    expect(state.highlighted).toBe('sides');
   });
 });

@@ -22,8 +22,8 @@ export interface ScoreboardDom {
   setLanguage(language: Language): void;
   /** Writes the count; lays the board out again when its number of digits changes. */
   setCount(count: number): void;
-  /** Places the board for the viewport and the car's sweep (CSS px). */
-  layout(width: number, height: number, sweep: Box): void;
+  /** Places the board for the viewport and the car's sweep, clear of `avoid` if given (CSS px). */
+  layout(width: number, height: number, sweep: Box, avoid?: Box): void;
   view(): ScoreboardView;
 }
 
@@ -41,20 +41,20 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
 
   let shown = false;
   let placed: ScoreboardLayout | undefined;
-  let last: { width: number; height: number; sweep: Box } | undefined;
+  let last: { width: number; height: number; sweep: Box; avoid?: Box } | undefined;
 
   function sizes(numberPx: number, labelPx: number): void {
     number.style.fontSize = `${numberPx}px`;
     label.style.fontSize = `${labelPx}px`;
   }
 
-  function layout(width: number, height: number, sweep: Box): void {
-    last = { width, height, sweep };
+  function layout(width: number, height: number, sweep: Box, avoid?: Box): void {
+    last = { width, height, sweep, avoid };
     const measure = (numberPx: number, labelPx: number) => {
       sizes(numberPx, labelPx);
       return { width: element.offsetWidth, height: element.offsetHeight };
     };
-    placed = scoreboardLayout({ width, height }, sweep, measure);
+    placed = scoreboardLayout({ width, height }, sweep, measure, avoid);
     sizes(placed.numberPx, placed.labelPx);
     element.style.left = `${placed.left}px`;
     element.style.top = `${placed.top}px`;
@@ -68,14 +68,14 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
     isShown: () => shown,
     setLanguage(language) {
       label.textContent = TEXT[language].overtakes;
-      if (last) layout(last.width, last.height, last.sweep);
+      if (last) layout(last.width, last.height, last.sweep, last.avoid);
     },
     setCount(count) {
       const text = String(count);
       if (number.textContent === text) return;
       const relayout = number.textContent?.length !== text.length;
       number.textContent = text;
-      if (relayout && last) layout(last.width, last.height, last.sweep);
+      if (relayout && last) layout(last.width, last.height, last.sweep, last.avoid);
     },
     layout,
     view() {
