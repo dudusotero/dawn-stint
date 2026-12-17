@@ -9,6 +9,7 @@ import {
   Scene,
 } from 'three';
 import { backdropLayout, type BackdropLayout } from './backdrop-layout';
+import { skyAt } from './day-sky';
 
 /**
  * The screen-space backdrop drawn before the 3D scene: a sunrise sky gradient, a low sun disc and a
@@ -30,6 +31,14 @@ const SKY_MIDDLE = 0xb8618a;
 const SKY_HORIZON = 0xffb067;
 const SUN_COLOR = 0xffe7a3;
 const MOUNTAIN_COLOR = 0x5a3f6e;
+/**
+ * Spec 001's fixed sunrise sun, right of the middle and a little above the horizon line. Spec 004
+ * slice 1 changed the layout to the moving sun but keeps this picture until slice 2 draws the day
+ * (tasks T009, T010); then these two constants go.
+ */
+const SUNRISE_SUN_X = 0.62;
+const SUNRISE_SUN_RISE = 0.06;
+const SUNRISE_SKY = skyAt(0);
 
 /** Silhouette heights across the width (0..1 of the strip's height), left to right; hand-drawn. */
 const RIDGE = [
@@ -76,7 +85,11 @@ export function createBackdrop(): Backdrop {
   for (const mesh of [sky, sun, mountains]) mesh.frustumCulled = false;
 
   function update(horizonShare: number, aspect: number): BackdropLayout {
-    const layout = backdropLayout(horizonShare, aspect);
+    const moving = backdropLayout(horizonShare, aspect, SUNRISE_SKY);
+    const layout: BackdropLayout = {
+      ...moving,
+      sun: { ...moving.sun, x: SUNRISE_SUN_X, y: horizonShare - SUNRISE_SUN_RISE, visible: true },
+    };
     const rows = [0, horizonShare / 2, horizonShare, 1];
     rows.forEach((share, row) => {
       skyPositions.setXYZ(row * 2, 0, 1 - share, 0);

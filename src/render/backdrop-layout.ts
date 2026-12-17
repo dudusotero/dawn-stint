@@ -1,28 +1,42 @@
 /**
- * Pure layout of the backdrop (sky, sun, mountains), in viewport shares: x from 0 (left) to 1
- * (right), y from 0 (top) to 1 (bottom). No Three.js import, so Vitest can test it. The layout
- * hangs from the horizon line, so the sun always stands above it and the mountains always meet it
- * at every aspect (research R3). Presentation only.
+ * Pure layout of the backdrop (sky, sun, moon, stars, mountains), in viewport shares: x from 0
+ * (left) to 1 (right), y from 0 (top) to 1 (bottom). No Three.js import, so Vitest can test it. The
+ * layout hangs from the horizon line, so a body at elevation 0 stands on it, a body at its highest
+ * stands `PEAK_Y` under the top edge, and the mountains always meet it at every aspect (spec 001
+ * research R3, spec 004 research R4). Presentation only.
  */
 
-/** Horizontal share of the sun's centre. */
-export const SUN_X = 0.62;
-/** How far the sun's centre stands above the horizon line, as a share of the viewport height. */
-export const SUN_RISE = 0.06;
-/** The sun's radius as a share of the viewport height. */
+import { E_MOON, E_SUN, type SkyBody, type SkyState } from './day-sky';
+
+/** Horizontal share of a body's centre at its rise and at its set. */
+export const SKY_X_RISE = 0.2;
+export const SKY_X_SET = 0.8;
+/** Share of the viewport height from the top edge to a body's centre at its highest. */
+export const PEAK_Y = 0.05;
+/** The sun's and the moon's radii as shares of the viewport height. */
 export const SUN_RADIUS = 0.035;
+export const MOON_RADIUS = 0.028;
 /** Height of the highest mountain peak above the horizon line, as a share of the viewport height. */
 export const MOUNTAIN_HEIGHT = 0.05;
 
+/** A disc in the sky (the sun or the moon). */
+export interface DiscPlace {
+  /** Centre, in viewport shares (y from the top). */
+  readonly x: number;
+  readonly y: number;
+  /** Radius as a share of the viewport height. */
+  readonly radius: number;
+  /** The same radius as a share of the viewport width (a round disc on any aspect). */
+  readonly radiusX: number;
+  /** False once the disc is wholly below the horizon line. */
+  readonly visible: boolean;
+}
+
 export interface BackdropLayout {
-  readonly sun: {
-    readonly x: number;
-    readonly y: number;
-    /** Radius as a share of the viewport height. */
-    readonly radius: number;
-    /** The same radius as a share of the viewport width (a round disc on any aspect). */
-    readonly radiusX: number;
-  };
+  readonly sun: DiscPlace;
+  readonly moon: DiscPlace;
+  /** The star band: from the top of the screen down to `bottom`, the mountains' peak. */
+  readonly stars: { readonly bottom: number };
   readonly mountains: {
     /** The strip's base: the horizon line. */
     readonly base: number;
@@ -31,15 +45,37 @@ export interface BackdropLayout {
   };
 }
 
-/** Where the sun and the mountains go for a horizon at `horizonShare` and a viewport `aspect` (width / height). */
-export function backdropLayout(horizonShare: number, aspect: number): BackdropLayout {
+/**
+ * Where the sun, the moon, the stars and the mountains go for a horizon at `horizonShare`, a
+ * viewport `aspect` (width / height) and the sky of the moment.
+ */
+export function backdropLayout(
+  horizonShare: number,
+  aspect: number,
+  sky: SkyState,
+): BackdropLayout {
+  const peak = horizonShare - MOUNTAIN_HEIGHT;
   return {
-    sun: {
-      x: SUN_X,
-      y: horizonShare - SUN_RISE,
-      radius: SUN_RADIUS,
-      radiusX: SUN_RADIUS / aspect,
-    },
-    mountains: { base: horizonShare, peak: horizonShare - MOUNTAIN_HEIGHT },
+    sun: discPlace(sky.sun, E_SUN, SUN_RADIUS, horizonShare, aspect),
+    moon: discPlace(sky.moon, E_MOON, MOON_RADIUS, horizonShare, aspect),
+    stars: { bottom: peak },
+    mountains: { base: horizonShare, peak },
   };
+}
+
+/**
+ * A body's place: across from `SKY_X_RISE` to `SKY_X_SET` as `0.5 − 0.3 cos(π u)` of its progress
+ * `up` while up, and back to `SKY_X_RISE` by the same formula while below (`up` in (1, 2)); up from
+ * the horizon line to `PEAK_Y` in proportion to its elevation over its `highest`.
+ */
+function discPlace(
+  body: SkyBody,
+  highest: number,
+  radius: number,
+  horizonShare: number,
+  aspect: number,
+): DiscPlace {
+  const x = SKY_X_RISE + ((SKY_X_SET - SKY_X_RISE) * (1 - Math.cos(Math.PI * body.up))) / 2;
+  const y = horizonShare - ((horizonShare - PEAK_Y) * body.elevationDeg) / highest;
+  return { x, y, radius, radiusX: radius / aspect, visible: y - radius < horizonShare };
 }

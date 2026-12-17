@@ -270,6 +270,11 @@ function isTickCount(ticks: unknown): ticks is number {
   return typeof ticks === 'number' && Number.isSafeInteger(ticks) && ticks >= 0;
 }
 
+/** A share of the day that `setTimeOfDay` accepts: a finite number of type number, 0 ≤ value < 1. */
+export function isDayShare(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 1;
+}
+
 /**
  * Installs `window.__dawn`: `read` gives the current snapshot (deep-frozen before it is returned),
  * `controls` pause, resume and step the race. Without `controls` the three calls do nothing.
