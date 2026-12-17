@@ -38,8 +38,8 @@
 
 ## R7. The clear distance
 
-- **Decision**: 15 m kept, as the spec says. Recorded after the SC-003 screenshots: see the report of the build (the screenshots in full fog at 1280 × 720, 390 × 844 and 844 × 390).
-- **Rationale**: design SC-004 asks for half a second of road at night and in fog (20 m at 40 m/s). With 15 m clear and 25 m hidden the road at 20 m is half fog over the beam; the screenshots were checked for the road's edges and lines reading to about 20 m ahead before deciding.
+- **Decision**: 15 m kept, as the spec says. Checked on the full-fog screenshots at 1280 × 720, 390 × 844 and 844 × 390 (seed 7, the night's fog at 153 s): in the beam the lane lines and the road's edges read clearly to the vehicle about 15 to 20 m ahead and fade into the fog by about 25 m, so the road's direction half a second ahead (20 m) is still readable; the car stays clear and the horizon is fully hidden.
+- **Rationale**: design SC-004 asks for half a second of road at night and in fog (20 m at 40 m/s). With 15 m clear and 25 m hidden the road at 20 m is half fog over the beam, which the screenshots showed to be enough to read the lines' direction. The owner may tune it by playing.
 - **Alternatives considered**: 18 m (road at 20 m 30% hidden) if the curve did not read.
 
 ## R8. The snowflakes
