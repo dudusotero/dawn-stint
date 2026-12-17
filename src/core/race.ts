@@ -4,7 +4,7 @@
  * as plain data. Each tick consumes one input command; the road and the traffic come from the seed
  * alone, and the day turns at every sunrise of the day clock (spec 007).
  */
-import { STEER_MAX, createCar, stepCar, type CarState } from './car';
+import { STEER_MAX, TOP_SPEED, createCar, stepCar, type CarState } from './car';
 import { resolveContact } from './contact';
 import {
   applyCrash,
@@ -15,9 +15,10 @@ import {
   type CrashState,
 } from './crash';
 import { DAY_TICKS } from './day-clock';
-import { DAY_ONE_TARGET, countDay, startDay, type DayState, type RaceResult } from './days';
+import { TARGET_STEP, countDay, dayTarget, startDay, type DayState, type RaceResult } from './days';
+import { DAY_DISTANCE } from './difficulty';
 import { COUNT_WINDOW, createOvertakes, updateOvertakes, type OvertakeState } from './overtakes';
-import type { RoadPath } from './road-path';
+import { headingAt, type RoadPath } from './road-path';
 import { trafficBetween, trafficPlan, type TrafficPlan } from './traffic';
 import { weatherAt, weatherPlan, type WeatherPlan } from './weather';
 
@@ -68,25 +69,49 @@ export interface RaceOptions {
   target?: number | false;
   /** False for a drive with no snow or fog (the title drive's). */
   weather?: boolean;
+  /**
+   * Debug only (`?day`, spec 011 FR-007): the race starts at the sunrise of this day (1 to 20), at
+   * the pace's place and tick, at top speed in the middle lane along the road, with the days before
+   * counted as completed; `target` is then this day's target. Needs `path` for the road's heading.
+   */
+  startDay?: number;
+  /** The race's road (`createRoadPath(seed)`), read only with `startDay` above 1. */
+  path?: RoadPath;
+}
+
+/**
+ * The race's first day: day 1 with `target` (60 by default), or with a later start day that day
+ * with `target` as its own (its rules' target by default); day 1's target is set back so
+ * `dayTarget` gives it and the days after it add 15 up to 150.
+ */
+function firstDay(first: number, target: number | undefined): DayState {
+  const own = target ?? dayTarget(first);
+  return startDay(first, own - TARGET_STEP * (first - 1));
 }
 
 export function createRace(seed: number, options: RaceOptions = {}): RaceState {
-  const car = createCar();
+  const first = options.startDay ?? 1;
+  const tick = (first - 1) * DAY_TICKS;
+  let car = createCar();
+  if (first > 1 && options.path) {
+    const distance = (first - 1) * DAY_DISTANCE;
+    car = { ...car, distance, speed: TOP_SPEED, heading: headingAt(options.path, distance) };
+  }
   const traffic = options.traffic === false ? null : trafficPlan(seed);
   const near =
     traffic === null
       ? []
-      : trafficBetween(traffic, 0, car.distance - COUNT_WINDOW, car.distance + COUNT_WINDOW);
+      : trafficBetween(traffic, tick, car.distance - COUNT_WINDOW, car.distance + COUNT_WINDOW);
   return {
     seed,
-    tick: 0,
+    tick,
     car,
     lastCommand: { steer: 0, brake: false },
     traffic,
     weather: options.weather === false ? null : weatherPlan(seed),
     crash: createCrashState(),
     overtakes: createOvertakes(near, car),
-    day: options.target === false ? null : startDay(1, options.target ?? DAY_ONE_TARGET),
+    day: options.target === false ? null : firstDay(first, options.target),
     result: null,
   };
 }

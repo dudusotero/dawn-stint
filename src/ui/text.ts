@@ -56,6 +56,8 @@ export interface Text {
   readonly distance: string;
   readonly best: string;
   readonly newBest: string;
+  /** The result screen's trophy line for 5 days or more (spec 011 FR-005). */
+  readonly trophy: string;
   readonly raceAgain: string;
   readonly menu: string;
   /** The title screen's best result; `{days}` and `{km}` are `oneDay`/`manyDays` and `km`. */
@@ -101,6 +103,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     distance: 'Distance',
     best: 'Best',
     newBest: 'New best!',
+    trophy: 'Trophy! 5 days completed',
     raceAgain: 'Race again',
     menu: 'Menu',
     bestLine: 'Best: {days} · {km}',
@@ -142,6 +145,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     distance: 'Distância',
     best: 'Recorde',
     newBest: 'Novo recorde!',
+    trophy: 'Troféu! 5 dias completos',
     raceAgain: 'Correr de novo',
     menu: 'Menu',
     bestLine: 'Recorde: {days} · {km}',

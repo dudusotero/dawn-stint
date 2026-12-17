@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ROAD_LAYOUT, startCarPlace } from '../../src/core/road';
-import { SLOT_JITTER, SLOT_SPACING, VEHICLE_SIZE } from '../../src/core/traffic';
+import { EXTRA_OFFSET, SLOT_JITTER, SLOT_SPACING, VEHICLE_SIZE } from '../../src/core/traffic';
 import { ROAD_END_Z, ROAD_START_Z, ROW_STEP } from '../../src/render/road-window';
 import { TRAFFIC_DRAW_WINDOW, VEHICLE_POOL_PER_MODEL } from '../../src/render/traffic-window';
 
@@ -24,6 +24,11 @@ describe('the traffic draw window (lesson from #28)', () => {
     const span = TRAFFIC_DRAW_WINDOW.behind + TRAFFIC_DRAW_WINDOW.ahead;
     const sameLaneGap = SLOT_SPACING - 2 * SLOT_JITTER;
     const perLane = Math.floor(span / sameLaneGap) + 1;
-    expect(perLane * ROAD_LAYOUT.laneCount).toBeLessThanOrEqual(VEHICLE_POOL_PER_MODEL);
+    // The middle lane holds a second family half a slot apart from day 2 on (spec 011).
+    const middleGap = EXTRA_OFFSET - 2 * SLOT_JITTER;
+    const middle = Math.floor(span / middleGap) + 1;
+    expect(perLane * (ROAD_LAYOUT.laneCount - 1) + middle).toBeLessThanOrEqual(
+      VEHICLE_POOL_PER_MODEL,
+    );
   });
 });

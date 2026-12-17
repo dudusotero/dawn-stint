@@ -4,8 +4,12 @@
  * from straight ahead, +Z, positive toward the car's left, +X) stays within ±7°. A curve's
  * curvature rises linearly over its first quarter, holds over the middle half and falls back to
  * zero over the last quarter, so the direction has no corner and the sharpness changes gradually.
- * Segments are generated lazily from the seeded RNG as far as asked for.
+ * Segments are generated lazily from the seeded RNG as far as asked for. Each segment draws its
+ * length (and a curve its stretch limit) from the harder days' table for the day of its start
+ * place (spec 011, `difficulty.ts`), so the road grows harder along its length and every segment
+ * that starts on day 1's road is exactly the road of specs 002 to 010.
  */
+import { difficulty, roadDayAt } from './difficulty';
 import { createRng, nextFloat, type Rng } from './rng';
 import { cos, sin } from './trig';
 
@@ -13,9 +17,10 @@ const DEG = 3.141592653589793 / 180;
 
 export const MAX_HEADING_DEG = 7;
 export const MIN_TURN_DEG = 4;
-/** Per metre: a radius of 250 m. */
+/** Per metre: day 1's sharpest radius of 250 m (later days' come from `difficulty`). */
 export const MAX_CURVATURE = 1 / 250;
 export const START_STRAIGHT = 80;
+/** Day 1's ranges (later days' come from `difficulty`). */
 export const STRAIGHT_LENGTH: readonly [number, number] = [40, 120];
 export const CURVE_LENGTH: readonly [number, number] = [80, 200];
 
@@ -101,8 +106,10 @@ function addCurve(path: RoadPath, start: number, heading: number): RoadSegment {
   const room = side === 1 ? roomLeft : roomRight;
   const turn = MIN_TURN + (room - MIN_TURN) * nextFloat(rng);
   const headingEnd = heading + side * turn;
-  // Stretched if needed so the peak curvature 4Δ/(3L) stays within the maximum.
-  const length = Math.max(between(rng, CURVE_LENGTH), (4 * turn) / (3 * MAX_CURVATURE));
+  // Stretched if needed so the peak curvature 4Δ/(3L) stays within the day's maximum.
+  const day = difficulty(roadDayAt(start));
+  const maxCurvature = 1 / day.sharpestRadius;
+  const length = Math.max(between(rng, day.curve), (4 * turn) / (3 * maxCurvature));
   recentSides.push(side);
   if (recentSides.length > 2) recentSides.shift();
   return {
@@ -128,7 +135,7 @@ export function ensureRoad(path: RoadPath, s: number): void {
         : {
             kind: 'straight',
             start,
-            length: between(path.rng, STRAIGHT_LENGTH),
+            length: between(path.rng, difficulty(roadDayAt(start)).straight),
             headingStart: heading,
             headingEnd: heading,
             side: 0,

@@ -15,6 +15,7 @@ import {
   type RoadSegment,
 } from '../../src/core/road-path';
 import { TOP_SPEED } from '../../src/core/car';
+import { CAP_DAY, difficulty } from '../../src/core/difficulty';
 
 const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const ROAD_LENGTH = 20000;
@@ -59,8 +60,12 @@ describe('road path', () => {
         heading = nextHeading;
         curvature = nextCurvature;
       }
-      expect(headingStep).toBeLessThanOrEqual(MAX_CURVATURE * 0.5 + EPSILON);
-      expect(curvatureStep).toBeLessThanOrEqual((MAX_CURVATURE / 20) * 0.5 + EPSILON);
+      // Over 20 km (days 1 to 3) the bounds are the cap's (spec 011): radius 200 m, quarter ≥ 12 m.
+      const cap = difficulty(CAP_DAY);
+      const sharpest = 1 / cap.sharpestRadius;
+      expect(headingStep).toBeLessThanOrEqual(sharpest * 0.5 + EPSILON);
+      expect(curvatureStep).toBeLessThanOrEqual((sharpest / (cap.curve[0] / 4)) * 0.5 + EPSILON);
+      if (seed === 1) expect(MAX_CURVATURE).toBe(1 / 250);
     }
   });
 
