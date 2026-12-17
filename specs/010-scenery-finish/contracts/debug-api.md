@@ -18,7 +18,8 @@ interface Snapshot {
     readonly counts: Record<'tree' | 'rock' | 'sign' | 'pole' | 'fence' | 'building', number>;
     readonly drawn: number;
     readonly capacity: number;         // fixed; ≤ 160
-    readonly overlaps: number;         // outlines over the road ahead (car line to 40 m) or a vehicle
+    readonly overlaps: number;         // outlines over the road ahead (car line to 40 m) or over a vehicle from in front of it
+    // each object also has `covers: 'road' | 'vehicle' | null`
     readonly maxRise: number;          // highest top above the horizon line, share of the viewport height (negative: none rises)
     readonly horizonShare: number;
     readonly shadows: { readonly on: boolean; readonly visibility: number; readonly opacity: number };

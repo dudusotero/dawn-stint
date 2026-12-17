@@ -195,6 +195,8 @@ export interface LandscapeView {
     readonly ahead: number;
     readonly beyond: number;
     readonly height: number;
+    /** What its outline covers, if anything (FR-005). */
+    readonly covers: 'road' | 'vehicle' | null;
   }[];
   readonly counts: Record<LandscapeKind, number>;
   readonly drawn: number;
@@ -791,7 +793,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       .drawnVehicles()
       .map((_, i) => places[i])
       .filter((p) => p !== undefined)
-      .map((p) => outline(p.x, p.z, p.yaw, p.length, p.width, p.height));
+      .map((p) => ({
+        hull: outline(p.x, p.z, p.yaw, p.length, p.width, p.height),
+        depth: projectShare({ x: p.x, y: p.height / 2, z: p.z }, frame, aspect).depth,
+      }));
     const counts: Record<LandscapeKind, number> = {
       tree: 0,
       rock: 0,
@@ -806,12 +811,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       const { item } = d;
       counts[item.kind] += 1;
       const hull = outline(d.x, d.z, d.yaw, item.along, item.across, item.height);
-      if (
-        strips.some((strip) => convexOverlap(hull, strip)) ||
-        vehicleOutlines.some((v) => convexOverlap(hull, v))
-      ) {
-        overlaps += 1;
-      }
+      const road = strips.some((strip) => convexOverlap(hull, strip));
+      // An object hides a vehicle only from in front of it: one behind it is hidden by it instead.
+      const depth = projectShare({ x: d.x, y: item.height / 2, z: d.z }, frame, aspect).depth;
+      const vehicle = vehicleOutlines.some((v) => depth < v.depth && convexOverlap(hull, v.hull));
+      if (road || vehicle) overlaps += 1;
       for (const point of hull) {
         if (point.x >= 0 && point.x <= width)
           maxRise = Math.max(maxRise, (horizonY - point.y) / height);
@@ -823,6 +827,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         ahead: item.s - pose.distance,
         beyond: beyondBarrier(item, ROAD_LAYOUT),
         height: item.height,
+        covers: road ? ('road' as const) : vehicle ? ('vehicle' as const) : null,
       };
     });
     return {

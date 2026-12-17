@@ -37,7 +37,7 @@ export const PALETTE = Object.freeze({
     mountainDusk: 0x3a2a50,
     mountainNight: 0x121a34,
     // The lively details (spec 010 FR-003).
-    dust: 0xc8b48c,
+    dust: 0xd8c8a0,
     tracks: 0x5c6470,
   }),
 });

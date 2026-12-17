@@ -21,9 +21,9 @@ export const DUST_COLOUR = swatch('dust');
 export const TRACK_COLOUR = swatch('tracks');
 
 /** A puff's size (metres, size attenuation on), its rise over its life and its opacity when new. */
-const PUFF_SIZE = 1.1;
+const PUFF_SIZE = 2.4;
 const PUFF_RISE = 1.2;
-const PUFF_ALPHA = 0.55;
+const PUFF_ALPHA = 0.7;
 /** Vehicles with tracks at most, segments per track, the tracks' half width and opacity. */
 export const TRACKED_VEHICLES = 24;
 const SEGMENTS = 20;

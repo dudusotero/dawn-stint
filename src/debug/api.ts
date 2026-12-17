@@ -282,6 +282,8 @@ export interface LandscapeSnapshot {
     readonly ahead: number;
     readonly beyond: number;
     readonly height: number;
+    /** What its outline covers, if anything: the road ahead or a vehicle (FR-005). */
+    readonly covers: 'road' | 'vehicle' | null;
   }[];
   readonly counts: Readonly<Record<LandscapeKindSnapshot, number>>;
   readonly drawn: number;
