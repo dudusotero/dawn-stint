@@ -58,7 +58,7 @@ Relation of a vehicle to the car: `ahead` when its rear (`place − length / 2`)
 
 ### RaceState (`race.ts`, changed)
 
-`{ seed, tick, car, lastCommand, traffic: TrafficPlan, crash: CrashState, overtakes: OvertakeState }`. `stepRace(state, command, path)` order: (1) effective command (neutral while `tick + 1 ≤ crash.controlUntil`); (2) `stepCar`; (3) contact against `trafficBetween(traffic, tick + 1, d − 12, d + 12)` with the previous tick's vehicles for the classification; (4) crash rule; (5) the count against `trafficBetween(traffic, tick + 1, d − 200, d + 200)`. `lastCommand` is the command as given.
+`{ seed, tick, car, lastCommand, traffic: TrafficPlan | null, crash: CrashState, overtakes: OvertakeState }`. `createRace(seed)` draws the plan; `createRace(seed, { traffic: false })` (the title drive) gives `traffic: null`, and then `stepRace` skips steps (3) to (5). `stepRace(state, command, path)` order: (1) effective command (neutral while `tick + 1 ≤ crash.controlUntil`); (2) `stepCar`; (3) contact against `trafficBetween(traffic, tick + 1, d − 12, d + 12)` with the previous tick's vehicles for the classification; (4) crash rule; (5) the count against `trafficBetween(traffic, tick + 1, d − 200, d + 200)`. `lastCommand` is the command as given.
 
 ## Presentation
 

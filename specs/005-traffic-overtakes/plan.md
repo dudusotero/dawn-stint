@@ -56,8 +56,8 @@ Post-design re-check (after research, data model, contract and quickstart): PASS
 
 ## Lessons from earlier features, applied
 
-- Every vehicle clone is created at load and drawn in the first frame after loading, so all geometries and textures are uploaded then; later `visible` changes upload nothing (lesson from #36; tasks T016, T024).
-- The traffic draw window is tied to the road's sampled range by a unit test (lesson from #28; task T017); every window constant lists its consumers (data-model.md).
+- Every vehicle clone is created at load and drawn in the first frame after loading, so all geometries and textures are uploaded then; later `visible` changes upload nothing (lesson from #36; tasks T011, T024).
+- The traffic draw window is tied to the road's sampled range by a unit test (lesson from #28; task T010); every window constant lists its consumers (data-model.md).
 - Kenney nodes are picked by full name if ever touched (`suv` has a spare `wheel-back`, `sedan-sports` a `spoiler`); `delivery` and `delivery-flat` play the truck, not `truck` (a pickup) (research R9).
 - No `Math.random`, clock or engine math in the core: slot hashes use `Math.imul` like `scenery.ts`.
 
@@ -69,7 +69,8 @@ Post-design re-check (after research, data model, contract and quickstart): PASS
 - `contact.ts` (new): `SIDE_BUMP`, `footprintsOverlap`, `resolveContact`.
 - `crash.ts` (new): `CrashState`, `CrashRecord`, `CRASH_SPEED_SHARE`, `CONTROL_LOSS_TICKS`, `PROTECTION_TICKS`, `createCrashState`, `hasControl`, `isProtected`, `applyCrash`.
 - `overtakes.ts` (new): `OvertakeState`, `COUNT_WINDOW`, `relationOf`, `createOvertakes`, `updateOvertakes`.
-- `race.ts` (changed): `RaceState` gains `traffic`, `crash`, `overtakes`; `stepRace` follows data-model.md's order.
+- `race.ts` (changed): `RaceState` gains `traffic`, `crash`, `overtakes`; `stepRace` follows data-model.md's order; `createRace(seed, { traffic: false })` for the title drive.
+- `title-drive.ts` (changed): its race has no traffic.
 
 ### Presentation, pure (no Three.js)
 

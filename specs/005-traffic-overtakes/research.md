@@ -73,7 +73,7 @@ Decisions for [plan.md](./plan.md). Numbers are in metres, metres per second and
 
 ## R12. The title screen and the drives
 
-- **Decision**: The stage gains `setTraffic(plan | null)`; the race drive sets the race's plan, the title drive sets `null`, so the title screen's road stays empty (spec Assumptions). Play's handover keeps the title drive's empty road until the race takes over, as the road path does today.
+- **Decision**: The title drive's race is created with `createRace(seed, { traffic: false })` (`traffic: null`: no contact, no count), so its autopilot never meets a vehicle; the stage gains `setTraffic(plan | null)`, the race drive sets the race's plan and the title drive `null`, so the title screen's road stays empty (spec Assumptions). Play's handover keeps the title drive's empty road until the race takes over, as the road path does today.
 
 ## R13. Slicing
 
