@@ -4,7 +4,7 @@
  * given the elapsed time and never reads a clock, so the race advances the same at any frame rate.
  */
 
-const TICKS_PER_SECOND = 60;
+import { TICKS_PER_SECOND } from './car';
 
 /** Length of one tick in milliseconds. */
 export const TICK_MS = 1000 / TICKS_PER_SECOND;
