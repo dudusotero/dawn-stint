@@ -166,6 +166,30 @@ export interface SkySnapshot {
     readonly horizon: RgbSnapshot;
     readonly mountains: RgbSnapshot;
   };
+  readonly light: {
+    /** The one directional light: the sun's from 0 to 117 s, the moon's from 117 to 180 s. */
+    readonly key: {
+      readonly source: 'sun' | 'moon';
+      readonly color: RgbSnapshot;
+      /** 0..1 of the sun's highest. */
+      readonly strength: number;
+    };
+    /** The sky's (hemisphere) light; strength 0..1 of its daylight value. */
+    readonly sky: { readonly color: RgbSnapshot; readonly strength: number };
+    /** FR-005's light level: about 1 with the sun at its highest. */
+    readonly level: number;
+  };
+  readonly shadows: {
+    /** 0..1; 0 at night. */
+    readonly visibility: number;
+    /**
+     * On-screen direction of the car's shadow, from its foot to a point 1 m along it on the
+     * ground: degrees from straight down, positive toward the right. 0 when not visible.
+     */
+    readonly directionDeg: number;
+    /** Length as a multiple of an upright object's height (cot of the sun's elevation); 0 when not visible. */
+    readonly length: number;
+  };
 }
 
 /** A rectangle in CSS px from the viewport's top left. */

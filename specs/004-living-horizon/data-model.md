@@ -102,7 +102,7 @@ One cyclic table, keyed by seconds of the day, eased with smoothstep between nei
 
 | s | top | horizon | mountains | sky light | sky strength |
 |---|---|---|---|---|---|
-| 0 | `#2a3474` | `#ffb067` | `#5a3f6e` | `#b9c2f0` | 0.9 |
+| 0 | `#2a3474` | `#ffb067` | `#5a3f6e` | `#c8bce0` | 0.9 |
 | 22 | `#4a78c4` | `#f2c8a0` | `#5e5878` | `#c4d4f4` | 1.0 |
 | 45 | `#3f80d8` | `#a8d0f0` | `#5a6c88` | `#cfe0ff` | 1.0 |
 | 90 | `#3b76cc` | `#b4cce6` | `#5a6a86` | `#c8d8f6` | 1.0 |
