@@ -8,6 +8,11 @@ export interface CoreSnapshot {
     readonly shoulderWidth: number;
     readonly barrierOffset: number;
   };
+  /**
+   * The moving car: x is its offset from the centre line (positive to the left), z its distance
+   * along the road, lane the lane its centre is in (0 left, 1 middle, 2 right; the nearest lane
+   * when on the shoulder).
+   */
   readonly car: {
     readonly lane: number;
     readonly x: number;
@@ -15,6 +20,7 @@ export interface CoreSnapshot {
     readonly width: number;
     readonly length: number;
   };
+  /** Trees and rocks drawn now. */
   readonly sceneryCount: number;
 }
 
@@ -43,17 +49,18 @@ export interface RendererSnapshot {
 }
 
 /**
- * Measured screen positions, recomputed after every resize. Shares are fractions of the viewport
+ * Measured screen positions of the picture last drawn, around the anchor (the road's centre line
+ * at the car's distance). Shares are fractions of the viewport
  * in CSS pixels: x from 0 (left) to 1 (right), y from 0 (top) to 1 (bottom).
  */
 export interface ViewSnapshot {
   /** Horizon line, from the top. */
   readonly horizonShare: number;
-  /** Ground distance ahead of the car to the horizon. */
+  /** Ground distance along the camera's heading from the anchor to the horizon. */
   readonly horizonDistance: number;
-  /** Length of road drawn ahead of the car. */
+  /** Road distance drawn ahead of the car (118 to 120 on the 2 m grid). */
   readonly roadAhead: number;
-  /** z of the farthest scenery object drawn. */
+  /** Road distance ahead of the car of the farthest scenery item drawn. */
   readonly farthestScenery: number;
   /** y share of the farthest visible point of the road. */
   readonly roadFarShare: number;
@@ -69,11 +76,14 @@ export interface ViewSnapshot {
   /** x shares at the car's line. */
   readonly barrierShares: { readonly left: number; readonly right: number };
   readonly sunCentre: { readonly x: number; readonly y: number };
+  /** The road visible ahead of the car (FR-006); seconds = metres / top speed. */
+  readonly visibleAhead: { readonly metres: number; readonly seconds: number };
 }
 
 /**
  * Read-only view of the game for automated checks and developers (contract:
- * `specs/001-base-scene/contracts/debug-snapshot.md`).
+ * `specs/001-base-scene/contracts/debug-snapshot.md`, extended by
+ * `specs/002-winding-road/contracts/debug-api.md`).
  */
 export interface DebugSnapshot {
   /** The screen on top: the race scene, or the message of a browser without 3D graphics. */

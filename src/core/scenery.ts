@@ -62,19 +62,3 @@ export function sceneryBetween(
   }
   return items.sort((a, b) => a.s - b.s);
 }
-
-/** Scenery as the still scene of spec 001 draws it: x across the road, z along it. */
-export interface PlacedSceneryItem {
-  readonly kind: 'tree' | 'rock';
-  readonly x: number;
-  readonly z: number;
-  readonly scale: number;
-  readonly quarterTurns: number;
-}
-
-/** The scenery around the start, for the still scene; removed once the render follows the road. */
-export function placeScenery(seed: number, layout: RoadLayout): PlacedSceneryItem[] {
-  return sceneryBetween(seed, layout, -SCENERY_WINDOW.behind, SCENERY_WINDOW.ahead).map(
-    ({ kind, s, offset, scale, quarterTurns }) => ({ kind, x: offset, z: s, scale, quarterTurns }),
-  );
-}
