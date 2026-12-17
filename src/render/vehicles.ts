@@ -1,4 +1,16 @@
-import { Box3, Group, Mesh, Vector3, type Material, type Object3D } from 'three';
+import {
+  Box3,
+  DataTexture,
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  RGBAFormat,
+  Vector3,
+  type Material,
+  type Object3D,
+} from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS, type VisualKey } from '../assets/manifest';
 import type { CentreLineSamples } from '../core/road-path';
@@ -11,7 +23,9 @@ import {
 } from '../core/traffic';
 import { applyBend, type BendUniforms } from './bend';
 import { pointAt, type RoadPoint } from './props';
+import type { Vec3 } from './framing';
 import { TRAFFIC_DRAW_WINDOW, VEHICLE_POOL_PER_MODEL } from './traffic-window';
+import { SHADOW_OPACITY, vehicleShadow, type ShadowShape } from './vehicle-shadow';
 import { footprintScale, modelIndex } from './vehicle-fit';
 
 /** A vehicle of the last draw, with what was drawn of it. */
@@ -37,14 +51,22 @@ export interface Vehicles {
     distance: number,
     samples: CentreLineSamples,
   ): void;
+  /**
+   * Lays every drawn vehicle's shadow on the ground for a key light in `direction` (a unit vector
+   * toward the light), faded by the sky's shadow `visibility`; called after `update`.
+   */
+  shade(direction: Vec3, visibility: number): void;
   drawnVehicles(): readonly DrawnVehicle[];
 }
 
 interface Model {
   readonly file: string;
   readonly clones: readonly Object3D[];
+  /** One shadow per clone, in the same order. */
+  readonly shadows: readonly Mesh[];
   readonly length: number;
   readonly width: number;
+  readonly height: number;
   used: number;
 }
 
@@ -63,6 +85,32 @@ function urlsOf(kind: VehicleKind): readonly string[] {
   return source.urls;
 }
 
+/** Height of the shadows above the ground: over the road surface (0.02) and its lines (0.04). */
+const SHADOW_LIFT = 0.05;
+
+/** Cells per side of a shadow's square (see `shadowGeometry`). */
+const SHADOW_CELLS = 8;
+
+/** A soft rectangle: opaque in the middle, fading to nothing over the outer fifth of each side. */
+function softRectangle(): DataTexture {
+  const size = 32;
+  const data = new Uint8Array(size * size * 4);
+  const fade = (t: number): number => {
+    const edge = Math.min(t, 1 - t) / 0.2;
+    const k = Math.min(1, Math.max(0, edge));
+    return k * k * (3 - 2 * k);
+  };
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const value = Math.round(255 * fade((i + 0.5) / size) * fade((j + 0.5) / size));
+      data.set([value, value, value, 255], (j * size + i) * 4);
+    }
+  }
+  const texture = new DataTexture(data, size, size, RGBAFormat);
+  texture.needsUpdate = true;
+  return texture;
+}
+
 function materialsOf(mesh: Mesh): readonly Material[] {
   return Array.isArray(mesh.material) ? mesh.material : [mesh.material];
 }
@@ -73,7 +121,10 @@ function materialsOf(mesh: Mesh): readonly Material[] {
  * sharing the model's geometries and materials. Every clone is added at load and drawn once in the
  * first frame after it (parked under the ground), so every geometry and texture is uploaded then;
  * afterwards unused clones are hidden, which uploads nothing (lesson from #36). A model that fails
- * to load warns once and its vehicles are not drawn. Presentation only: it reads the core's traffic.
+ * to load warns once and its vehicles are not drawn. Each clone has its shadow, a soft parallelogram
+ * on the ground (`vehicle-shadow.ts`) created and parked with it, sharing one geometry, material and
+ * texture: the key light's shadow map covers only the player's car, so the vehicles cast none there
+ * and have their shadow wherever they are drawn. Presentation only: it reads the core's traffic.
  */
 export function createVehicles(uniforms: BendUniforms): Vehicles {
   const group = new Group();
@@ -87,13 +138,32 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
   const drawn: DrawnVehicle[] = [];
   const point: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
   const loader = new GLTFLoader();
+  // The shadows' shared geometry (a unit square on the ground), material and texture. The square is
+  // cut in cells of at most 2 m for the longest shadow (6 m + the 10 m sweep), as the road's rows
+  // are, so the bent ground's chords stay under the shadow's lift.
+  const shadowGeometry = new PlaneGeometry(1, 1, SHADOW_CELLS, SHADOW_CELLS).rotateX(-Math.PI / 2);
+  const shadowMaterial = new MeshBasicMaterial({
+    color: 0x000000,
+    alphaMap: softRectangle(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    // The shadow's matrix may mirror the square (its edges in either order), so both faces draw.
+    side: DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  applyBend(shadowMaterial, uniforms);
+  const shape: ShadowShape = { cx: 0, cz: 0, firstX: 0, firstZ: 0, secondX: 0, secondZ: 0 };
 
   async function load(kind: VehicleKind, index: number, url: string): Promise<void> {
     const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}${url}`);
     const scene = gltf.scene;
     scene.traverse((node) => {
       if (!(node instanceof Mesh)) return;
-      node.castShadow = true;
+      // The vehicles' shadows are their own meshes (`shade`), not the key light's shadow map.
+      node.castShadow = false;
       node.receiveShadow = true;
       // The bent vertices can lie outside the mesh's unbent bounds (bend.ts).
       node.frustumCulled = false;
@@ -110,7 +180,15 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     template.add(scene);
     template.scale.set(scale.x, scale.y, scale.z);
     const clones: Object3D[] = [];
+    const shadows: Mesh[] = [];
     for (let i = 0; i < VEHICLE_POOL_PER_MODEL; i++) {
+      const shadow = new Mesh(shadowGeometry, shadowMaterial);
+      shadow.matrixAutoUpdate = false;
+      shadow.frustumCulled = false;
+      shadow.matrix.makeTranslation(0, PARKED_Y, 0);
+      shadow.visible = true;
+      group.add(shadow);
+      shadows.push(shadow);
       // `clone` shares the meshes' geometries and materials.
       const clone = i === 0 ? template : template.clone();
       clone.position.set(0, PARKED_Y, 0);
@@ -121,8 +199,10 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     models[kind][index] = {
       file: url.slice(url.lastIndexOf('/') + 1),
       clones,
+      shadows,
       length: size.z * scale.z,
       width: size.x * scale.x,
+      height: size.y * scale.y,
       used: 0,
     };
     primed = false;
@@ -165,6 +245,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
       clone.position.set(point.x + offset * point.cos, 0, point.z - offset * point.sin);
       clone.rotation.set(0, Math.atan2(point.sin, point.cos), 0);
       clone.visible = true;
+      (model.shadows[model.used - 1] as Mesh).visible = true;
       drawn.push({
         id: vehicle.id,
         kind: vehicle.kind,
@@ -178,14 +259,62 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
         if (!model) continue;
         for (let i = model.used; i < model.clones.length; i++) {
           const clone = model.clones[i] as Object3D;
+          const shadow = model.shadows[i] as Mesh;
           // Until a new clone has been drawn once, it stays visible under the ground.
-          if (primed) clone.visible = false;
-          else clone.position.set(0, PARKED_Y, 0);
+          if (primed) {
+            clone.visible = false;
+            shadow.visible = false;
+          } else {
+            clone.position.set(0, PARKED_Y, 0);
+            shadow.matrix.makeTranslation(0, PARKED_Y, 0);
+          }
         }
       }
     }
     primed = true;
   }
 
-  return { group, update, drawnVehicles: () => drawn };
+  function shade(direction: Vec3, visibility: number): void {
+    shadowMaterial.opacity = SHADOW_OPACITY * visibility;
+    for (const list of Object.values(models)) {
+      for (const model of list) {
+        if (!model) continue;
+        for (let i = 0; i < model.used; i++) {
+          const clone = model.clones[i] as Object3D;
+          const p = clone.position;
+          vehicleShadow(
+            p.x,
+            p.z,
+            clone.rotation.y,
+            model.length,
+            model.width,
+            model.height,
+            direction,
+            shape,
+          );
+          // Columns: the first edge (x), up (y), the second edge (z), the centre.
+          (model.shadows[i] as Mesh).matrix.set(
+            shape.firstX,
+            0,
+            shape.secondX,
+            shape.cx,
+            0,
+            1,
+            0,
+            SHADOW_LIFT,
+            shape.firstZ,
+            0,
+            shape.secondZ,
+            shape.cz,
+            0,
+            0,
+            0,
+            1,
+          );
+        }
+      }
+    }
+  }
+
+  return { group, update, shade, drawnVehicles: () => drawn };
 }
