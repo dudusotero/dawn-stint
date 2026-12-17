@@ -322,7 +322,7 @@ if (hasWebGL2()) {
     startDay();
     // On the first screen this is the only picture until the press: it is drawn again once the car
     // has loaded and on resize, with no loop and no timer (FR-001), at the start of its day.
-    stage.draw({ tick: race.tick, distance, offset, heading });
+    stage.draw({ tick: race.tick, distance, offset, heading, shake: -1 });
     scoreboard = createScoreboard(document.body);
     if (flags.race) {
       // The loop steps the race on the same road object the stage draws.
@@ -492,9 +492,10 @@ if (flags.debug) {
           sceneryCount: stage.drawnScenery().length,
         },
         race: raceSnapshot(state, loop.isPaused(), racePath),
-        drawnVehicles: stage.drawnVehicles(),
         ...(scoreboard && { scoreboard: scoreboard.view() }),
       }),
+      // On every screen that draws the scene: [] on the title drive's empty road.
+      drawnVehicles: stage.drawnVehicles(),
       camera: stage.camera(),
       viewport,
       renderer,

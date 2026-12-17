@@ -49,6 +49,7 @@ import { createProps, sceneryWindow } from './props';
 import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
 import { TRAFFIC_DRAW_WINDOW } from './traffic-window';
+import { shakeAt } from './shake';
 import { createVehicles, type DrawnVehicle } from './vehicles';
 import { visibleAhead } from './visible-ahead';
 import { VEHICLE_SIZE } from '../core/traffic';
@@ -84,6 +85,8 @@ export interface CarPose {
   readonly distance: number;
   readonly offset: number;
   readonly heading: number;
+  /** Ticks since the last crash while control is off, else −1: the drawn car shakes (R10). */
+  readonly shake: number;
 }
 
 /** A named camera, fitted to the viewport's aspect on every resize, or a frame given as it is. */
@@ -215,7 +218,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   let car: Object3D | undefined;
   let ready = false;
   // The last pose, rewritten in place by `draw`.
-  const pose = { tick: 0, distance: 0, offset: CAR_SIZE.x, heading: 0 };
+  const pose = { tick: 0, distance: 0, offset: CAR_SIZE.x, heading: 0, shake: -1 };
   // The car's place around the floating origin at the last pose.
   const carAt = new Vector3();
   // The key light's direction from the car (unit vector) as last drawn.
@@ -257,6 +260,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     pose.distance = next.distance;
     pose.offset = next.offset;
     pose.heading = next.heading;
+    pose.shake = next.shake;
     const samples = sampleCentreLine(
       path,
       pose.distance,
@@ -272,9 +276,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const left = anchorNormal(pose.distance);
     carAt.set(pose.offset * left.x, 0, pose.offset * left.z);
     if (car) {
-      car.position.copy(carAt);
+      // The crash's shake moves the drawn car only, never the pose's place or the camera.
+      const shake = shakeAt(pose.shake);
+      car.position.set(carAt.x + shake.offset * left.x, 0, carAt.z + shake.offset * left.z);
       // Rotation about +Y turns +Z toward +X, the road's left: the same sign as the heading.
-      car.rotation.set(0, pose.heading, 0);
+      car.rotation.set(0, pose.heading + shake.yaw, 0);
     }
 
     // The day: the interpolated tick plus the debug offset, as seconds into the day.
