@@ -2,6 +2,7 @@ import {
   Box3,
   DataTexture,
   DoubleSide,
+  LinearFilter,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -25,7 +26,7 @@ import { applyBend, type BendUniforms } from './bend';
 import { pointAt, type RoadPoint } from './props';
 import type { Vec3 } from './framing';
 import { TRAFFIC_DRAW_WINDOW, VEHICLE_POOL_PER_MODEL } from './traffic-window';
-import { SHADOW_OPACITY, vehicleShadow, type ShadowShape } from './vehicle-shadow';
+import { shadowOpacity, vehicleShadow, type ShadowShape } from './vehicle-shadow';
 import { footprintScale, modelIndex } from './vehicle-fit';
 
 /** A vehicle of the last draw, with what was drawn of it. */
@@ -53,9 +54,10 @@ export interface Vehicles {
   ): void;
   /**
    * Lays every drawn vehicle's shadow on the ground for a key light in `direction` (a unit vector
-   * toward the light), faded by the sky's shadow `visibility`; called after `update`.
+   * toward the light) of `strength` 0..1, as dark as the key light's share of the ground's light
+   * and faded by the sky's shadow `visibility`; called after `update`.
    */
-  shade(direction: Vec3, visibility: number): void;
+  shade(direction: Vec3, strength: number, visibility: number): void;
   drawnVehicles(): readonly DrawnVehicle[];
 }
 
@@ -107,6 +109,9 @@ function softRectangle(): DataTexture {
     }
   }
   const texture = new DataTexture(data, size, size, RGBAFormat);
+  // Smooth steps on the long shadows of a low sun (a DataTexture defaults to nearest).
+  texture.magFilter = LinearFilter;
+  texture.minFilter = LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
@@ -274,8 +279,8 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     primed = true;
   }
 
-  function shade(direction: Vec3, visibility: number): void {
-    shadowMaterial.opacity = SHADOW_OPACITY * visibility;
+  function shade(direction: Vec3, strength: number, visibility: number): void {
+    shadowMaterial.opacity = shadowOpacity(strength, direction.y, visibility);
     for (const list of Object.values(models)) {
       for (const model of list) {
         if (!model) continue;

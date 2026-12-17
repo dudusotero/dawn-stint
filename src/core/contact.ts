@@ -143,15 +143,26 @@ function candidatesFor(
 ): CarState[] {
   const placeBefore = placeBeforeOf(vehicle, vehiclesBefore);
   const candidates: CarState[] = [];
+  // Each along place is tried at the stepped car's place across and at the previous tick's, which
+  // was clear then: a car wedged beside one vehicle and behind another stays in its lane.
+  const across = [
+    { offset: car.offset, surface: car.surface },
+    { offset: previousCar.offset, surface: previousCar.surface },
+  ];
   if (previousCar.distance <= placeBefore) {
-    candidates.push({ ...car, distance: vehicle.place - alongReach(vehicle) });
+    for (const place of across) {
+      candidates.push({ ...car, ...place, distance: vehicle.place - alongReach(vehicle) });
+    }
   }
   if (previousCar.distance >= placeBefore) {
-    candidates.push({
-      ...car,
-      distance: vehicle.place + alongReach(vehicle),
-      speed: Math.max(car.speed, vehicle.speed),
-    });
+    for (const place of across) {
+      candidates.push({
+        ...car,
+        ...place,
+        distance: vehicle.place + alongReach(vehicle),
+        speed: Math.max(car.speed, vehicle.speed),
+      });
+    }
   }
   const centre = vehicleOffset(vehicle);
   for (const side of [-1, 1]) {

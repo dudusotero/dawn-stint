@@ -164,6 +164,18 @@ describe('squeezed between vehicles in two lanes (review of PR #40)', () => {
     },
   );
 
+  it('keeps a car wedged beside one vehicle and behind another in its lane (seed 161, tick 7851)', () => {
+    const path = createRoadPath(161);
+    let race = createRace(161);
+    while (race.tick < 7851 + 60) {
+      const previous = race;
+      race = stepRace(race, NONE, path);
+      expect(overlapsAny(race)).toBe(false);
+      expect(Math.abs(race.car.offset - previous.car.offset)).toBeLessThan(1);
+      expect(Math.abs(race.car.distance - previous.car.distance)).toBeLessThan(1);
+    }
+  });
+
   it('never jumps past a vehicle or leaves an overlap while straddling the lane lines', () => {
     for (const seed of [6, 9, 11, 17, 28]) {
       for (const line of [-1.75, 1.75]) {

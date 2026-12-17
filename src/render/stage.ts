@@ -292,7 +292,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     drawnSky = skyAt(dayTick / TICKS_PER_SECOND);
     layout = backdrop.update(frame.horizonShare, aspect, drawnSky);
     light(drawnSky);
-    vehicles.shade(keyDirection, drawnSky.shadows.visibility);
+    vehicles.shade(keyDirection, drawnSky.light.key.strength, drawnSky.shadows.visibility);
     render();
   }
 

@@ -11,8 +11,21 @@ import type { Vec3 } from './framing';
 /** The sweep's longest reach in metres, for a sun close to the horizon. */
 export const MAX_SHADOW_SWEEP = 10;
 
-/** Opacity of a vehicle's shadow at full shadow visibility: the player's car's shadow darkens the road by about 40% at midday. */
-export const SHADOW_OPACITY = 0.4;
+/** The key light's direct share at midday: the sun's highest elevation is 40°, sin 40° ≈ 0.643. */
+const MIDDAY_DIRECT = 0.643;
+/** Fitted so a vehicle's shadow darkens the road by about 37% at midday, as the player's car's does. */
+const SHADOW_GAIN = 0.59;
+
+/**
+ * Opacity of a vehicle's shadow: the share of the ground's light the key light gives there, so it
+ * stays as dark as the player's car's shadow-map shadow through the day (faint at sunrise and before
+ * nightfall, about 0.37 at midday). `strength` is the key light's 0..1, `upward` the y of the unit
+ * direction toward it, `visibility` the sky's shadow visibility.
+ */
+export function shadowOpacity(strength: number, upward: number, visibility: number): number {
+  const direct = (strength * Math.max(0, upward)) / MIDDAY_DIRECT;
+  return visibility * (1 - 1 / (1 + SHADOW_GAIN * direct));
+}
 
 /**
  * The parallelogram on the ground (x, z): its centre and its two edge vectors. The unit square

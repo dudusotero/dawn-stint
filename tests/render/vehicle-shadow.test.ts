@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_SHADOW_SWEEP, vehicleShadow, type ShadowShape } from '../../src/render/vehicle-shadow';
+import {
+  MAX_SHADOW_SWEEP,
+  shadowOpacity,
+  vehicleShadow,
+  type ShadowShape,
+} from '../../src/render/vehicle-shadow';
 
 function shape(): ShadowShape {
   return { cx: 0, cz: 0, firstX: 0, firstZ: 0, secondX: 0, secondZ: 0 };
@@ -83,5 +88,23 @@ describe('a vehicle shadow', () => {
     const direction = { x: Math.cos(elevation), y: Math.sin(elevation), z: 0 };
     const s = vehicleShadow(0, 0, 0, 6, 2.4, 3, direction, shape());
     expect(Math.hypot(s.cx, s.cz)).toBeCloseTo(MAX_SHADOW_SWEEP / 2, 9);
+  });
+});
+
+describe('shadowOpacity', () => {
+  const sin = (deg: number): number => Math.sin((deg * Math.PI) / 180);
+
+  it('is about as dark as the car shadow at midday and fades with the key light', () => {
+    expect(shadowOpacity(1, sin(40), 1)).toBeCloseTo(0.371, 2);
+    // A low sun at sunrise or before nightfall: the key light gives little of the ground's light.
+    expect(shadowOpacity(0.5, sin(10), 1)).toBeLessThan(0.1);
+    expect(shadowOpacity(1, sin(10), 1)).toBeLessThan(shadowOpacity(1, sin(25), 1));
+  });
+
+  it('is nothing with no key light, a light below the horizon or no shadow visibility', () => {
+    expect(shadowOpacity(0, sin(40), 1)).toBe(0);
+    expect(shadowOpacity(1, -0.2, 1)).toBe(0);
+    expect(shadowOpacity(1, sin(40), 0)).toBe(0);
+    expect(shadowOpacity(1, sin(40), 0.5)).toBeCloseTo(0.371 / 2, 2);
   });
 });
