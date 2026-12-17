@@ -9,6 +9,7 @@ import {
   type Object3D,
 } from 'three';
 import type { CarPlace } from '../core/road';
+import type { CentreLineSamples } from '../core/road-path';
 import type { PlacedSceneryItem as SceneryItem } from '../core/scenery';
 import type {
   CameraSnapshot,
@@ -20,8 +21,8 @@ import { createBackdrop } from './backdrop';
 import { createBendUniforms } from './bend';
 import { loadCar } from './car';
 import { bendPoint, FAR, frameFor, NEAR, type Frame, type Vec3 } from './framing';
-import { createProps } from './props';
-import { createRoadMesh, ROAD_END_Z } from './road-mesh';
+import { createProps, PROP_ROWS } from './props';
+import { createRoadMesh, ROAD_END_Z, ROAD_START_Z } from './road-mesh';
 import { ROAD_LAYOUT } from '../core/road';
 
 /** The sky before sunrise. Keep in sync with the page background in src/style.css. */
@@ -84,7 +85,29 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const camera = new PerspectiveCamera(40, 1, NEAR, FAR);
 
   scene.add(createRoadMesh(uniforms).group);
-  scene.add(createProps(options.scenery, uniforms).group);
+  // The still scene until T018: a straight road sampled every 2 m over the drawn window, and the
+  // placed scenery back as road distance (z) and offset (x).
+  const props = createProps(uniforms);
+  const straight: CentreLineSamples = { s: [], x: [], z: [], sin: [], cos: [] };
+  for (let i = 0; i < PROP_ROWS; i++) {
+    const s = ROAD_START_Z + i * 2;
+    straight.s.push(s);
+    straight.x.push(0);
+    straight.z.push(s);
+    straight.sin.push(0);
+    straight.cos.push(1);
+  }
+  props.update(
+    straight,
+    options.scenery.map(({ kind, x, z, scale, quarterTurns }) => ({
+      kind,
+      s: z,
+      offset: x,
+      scale,
+      quarterTurns,
+    })),
+  );
+  scene.add(props.group);
   scene.add(new HemisphereLight(SKY_TINT, GROUND_TINT, HEMISPHERE_INTENSITY));
 
   const carAt = new Vector3(options.car.x, 0, options.car.z);
