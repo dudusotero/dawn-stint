@@ -63,7 +63,7 @@ Relation of a vehicle to the car: `ahead` when its rear (`place − length / 2`)
 ## Presentation
 
 - `CarPose` (`src/render/stage.ts`) gains `shake: number`: ticks since the crash while control is off, else −1 (research R10).
-- `Stage` gains `setTraffic(plan: TrafficPlan | null)`, `drawnVehicles()` (the vehicles of the last draw: id, kind, model, drawn length and width) and `view().carSweep` (a rectangle in CSS px).
+- `Stage` gains `setTraffic(plan: TrafficPlan | null)`, `drawnVehicles()` (the vehicles of the last draw: id, kind, model, drawn length and width) `view().carSweep` (a rectangle in CSS px) and `view().trafficNearY` (screen-y share of the draw window's near end, research R9).
 - `ScoreboardLayout` (`src/ui/scoreboard-layout.ts`): `{ left, top, width, height, numberPx, labelPx, place: 'under' | 'left' | 'right' }` in CSS px.
 - Asset manifest: `VisualKey` gains `vehicle.car`, `vehicle.van`, `vehicle.truck`, each `{ kind: 'gltf-set', urls: readonly string[] }` (research R9).
 - `text.ts`: key `overtakes`: en "Overtakes", pt "Ultrapassagens".
