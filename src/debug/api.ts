@@ -24,6 +24,49 @@ export interface CoreSnapshot {
   readonly sceneryCount: number;
 }
 
+/** A curve of the road: the side it bends to, where it starts and its length along the road. */
+export interface CurveSnapshot {
+  readonly side: 'left' | 'right';
+  readonly start: number;
+  readonly length: number;
+}
+
+/** The race as the game rules hold it; never depends on the viewport. Speeds in metres per second. */
+export interface RaceSnapshot {
+  readonly tick: number;
+  /** 60. */
+  readonly ticksPerSecond: number;
+  readonly paused: boolean;
+  readonly car: {
+    readonly speed: number;
+    /** 40. */
+    readonly topSpeed: number;
+    /** Metres along the road from the start. */
+    readonly distance: number;
+    /** Metres from the centre line, positive to the left. */
+    readonly offset: number;
+    readonly surface: 'road' | 'shoulder' | 'barrier';
+    /** Car heading minus road heading at the car, positive to the left. */
+    readonly angleToRoadDeg: number;
+    /** 5.25: |offset| beyond it is the shoulder. */
+    readonly roadEdge: number;
+    /** 7.025: |offset| at the barrier (barrierOffset − width / 2). */
+    readonly barrierContact: number;
+  };
+  /** The last input command; steer > 0 is right. */
+  readonly input: { readonly steer: number; readonly steerMax: number; readonly brake: boolean };
+  readonly road: {
+    /** The road at the car. */
+    readonly at: 'straight' | 'left' | 'right';
+    /** Road heading at the car, positive to the left. */
+    readonly headingDeg: number;
+    /** 7. */
+    readonly maxHeadingDeg: number;
+    /** Curves starting in the first 2000 m. */
+    readonly curves: readonly CurveSnapshot[];
+  };
+}
+
 /** The camera's values; angles in degrees, distances in metres. */
 export interface CameraSnapshot {
   readonly tiltDeg: number;
@@ -96,18 +139,37 @@ export interface DebugSnapshot {
   readonly ready: boolean;
   /** The blocks below are present only when `scene` is `race`. */
   readonly core?: CoreSnapshot;
+  readonly race?: RaceSnapshot;
   readonly camera?: CameraSnapshot;
   readonly viewport?: ViewportSnapshot;
   readonly renderer?: RendererSnapshot;
   readonly view?: ViewSnapshot;
 }
 
+/** What the game does when the debug API is asked to pause, resume or step the race. */
+export interface DebugControls {
+  pause(): void;
+  resume(): void;
+  /** Called only with a whole number ≥ 0. */
+  step(ticks: number): void;
+}
+
 /**
- * Debug and test API, installed only with `?debug=1` as `window.__dawn`. Features extend the
- * snapshot with the race state and add pause and step controls.
+ * Debug and test API, installed only with `?debug=1` as `window.__dawn` (contract:
+ * `specs/002-winding-road/contracts/debug-api.md`).
  */
 export interface DebugApi {
   snapshot(): DebugSnapshot;
+  /** Stops ticking; the picture holds the last tick. Does nothing when already paused. */
+  pause(): void;
+  /** Continues from the same state; the paused time is not caught up. Does nothing when running. */
+  resume(): void;
+  /**
+   * While paused: advances exactly `ticks` ticks (a whole number ≥ 0), each with the input command
+   * the keyboard gives at that moment, then draws once. While running, or for any other value of
+   * `ticks`: does nothing.
+   */
+  step(ticks: number): void;
 }
 
 declare global {
@@ -125,8 +187,38 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-export function installDebugApi(read: () => DebugSnapshot): DebugApi {
-  const api: DebugApi = Object.freeze({ snapshot: () => deepFreeze(read()) });
+/** Controls of a game whose race does not run (the `no-webgl` screen): every call does nothing. */
+const NO_CONTROLS: DebugControls = Object.freeze({
+  pause: () => undefined,
+  resume: () => undefined,
+  step: () => undefined,
+});
+
+/** A whole number ≥ 0 that `step` may run: a finite, non-negative integer of type number. */
+function isTickCount(ticks: unknown): ticks is number {
+  return typeof ticks === 'number' && Number.isSafeInteger(ticks) && ticks >= 0;
+}
+
+/**
+ * Installs `window.__dawn`: `read` gives the current snapshot (deep-frozen before it is returned),
+ * `controls` pause, resume and step the race. Without `controls` the three calls do nothing.
+ */
+export function installDebugApi(
+  read: () => DebugSnapshot,
+  controls: DebugControls = NO_CONTROLS,
+): DebugApi {
+  const api: DebugApi = Object.freeze({
+    snapshot: () => deepFreeze(read()),
+    pause: () => {
+      controls.pause();
+    },
+    resume: () => {
+      controls.resume();
+    },
+    step: (ticks: number) => {
+      if (isTickCount(ticks)) controls.step(ticks);
+    },
+  });
   window.__dawn = api;
   return api;
 }
