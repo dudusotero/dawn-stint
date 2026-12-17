@@ -51,6 +51,8 @@ In the menus, any key or a tap starts the game; the arrow keys or Tab move betwe
 
 **Next: the first public version, the complete single-player game**
 
+Step 6 comes first, right after step 4, so the game can be driven on a phone sooner; the steps keep their numbers.
+
 5. The day's quota, the end of a race, the result and the best result.
 6. Touch controls, in portrait and landscape.
 7. The night, with headlights and tail lights.
