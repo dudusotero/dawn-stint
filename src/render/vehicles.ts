@@ -14,7 +14,7 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS, type VisualKey } from '../assets/manifest';
-import type { CentreLineSamples } from '../core/road-path';
+import { curvatureAt, type CentreLineSamples, type RoadPath } from '../core/road-path';
 import {
   VEHICLE_SIZE,
   trafficBetween,
@@ -28,6 +28,8 @@ import type { Vec3 } from './framing';
 import { TRAFFIC_DRAW_WINDOW, VEHICLE_POOL_PER_MODEL } from './traffic-window';
 import { shadowOpacity, vehicleShadow, type ShadowShape } from './vehicle-shadow';
 import { footprintScale, modelIndex } from './vehicle-fit';
+import { trafficLean, wheelRevs } from './lively';
+import { centreWheels, partsOf, poseParts, wheelRadius, type CarParts } from './wheels';
 
 /** A vehicle of the last draw, with what was drawn of it. */
 export interface DrawnVehicle {
@@ -38,6 +40,11 @@ export interface DrawnVehicle {
   /** The drawn footprint in metres, from the scaled model's box. */
   readonly length: number;
   readonly width: number;
+  /** The lively details as drawn (spec 010 contract): lane speed, wheels, lean and its source. */
+  readonly speed: number;
+  readonly wheels: { readonly revPerSecond: number; readonly radius: number };
+  readonly lean: number;
+  readonly lateralAccel: number;
 }
 
 /** Where a vehicle of the last draw stands, around the floating origin, for its lamps and the beam. */
@@ -49,6 +56,9 @@ export interface PlacedVehicle {
   readonly length: number;
   readonly width: number;
   readonly height: number;
+  /** Road distance of its centre and its lane offset, for its tracks in the snow. */
+  readonly s: number;
+  readonly offset: number;
 }
 
 export interface Vehicles {
@@ -62,6 +72,7 @@ export interface Vehicles {
     tick: number,
     distance: number,
     samples: CentreLineSamples,
+    path: RoadPath,
   ): void;
   /**
    * Lays every drawn vehicle's shadow on the ground for a key light in `direction` (a unit vector
@@ -87,6 +98,10 @@ export interface Vehicles {
 interface Model {
   readonly file: string;
   readonly clones: readonly Object3D[];
+  /** Each clone's wheels and body, in the same order. */
+  readonly parts: readonly CarParts[];
+  /** The wheels' drawn radius in metres. */
+  readonly radius: number;
   /** One shadow per clone, in the same order. */
   readonly shadows: readonly Mesh[];
   readonly length: number;
@@ -177,6 +192,8 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     length: number;
     width: number;
     height: number;
+    s: number;
+    offset: number;
   }[] = [];
   let placedCount = 0;
   let shadowsOn = true;
@@ -221,10 +238,13 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     const scale = footprintScale({ width: size.x, length: size.z }, rule);
     // The model centred on its footprint, standing on y = 0, inside a holder that is scaled.
     scene.position.set(-centre.x, -box.min.y, -centre.z);
+    centreWheels(partsOf(scene));
     const template = new Group();
     template.add(scene);
     template.scale.set(scale.x, scale.y, scale.z);
+    const radius = wheelRadius(template, partsOf(scene));
     const clones: Object3D[] = [];
+    const parts: CarParts[] = [];
     const shadows: Mesh[] = [];
     for (let i = 0; i < VEHICLE_POOL_PER_MODEL; i++) {
       const shadow = new Mesh(shadowGeometry, shadowMaterial);
@@ -240,10 +260,13 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
       clone.visible = true;
       group.add(clone);
       clones.push(clone);
+      parts.push(partsOf(clone.children[0] as Object3D));
     }
     models[kind][index] = {
       file: url.slice(url.lastIndexOf('/') + 1),
       clones,
+      parts,
+      radius,
       shadows,
       length: size.z * scale.z,
       width: size.x * scale.x,
@@ -266,6 +289,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     tick: number,
     distance: number,
     samples: CentreLineSamples,
+    path: RoadPath,
   ): void {
     drawn.length = 0;
     placedCount = 0;
@@ -291,9 +315,13 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
       clone.position.set(point.x + offset * point.cos, 0, point.z - offset * point.sin);
       clone.rotation.set(0, Math.atan2(point.sin, point.cos), 0);
       clone.visible = true;
+      // The lively details (spec 010 FR-002): wheels rolled by the place, the lean from the curve.
+      const accel = vehicle.speed * vehicle.speed * curvatureAt(path, vehicle.place);
+      const lean = trafficLean(vehicle.speed, curvatureAt(path, vehicle.place));
+      poseParts(model.parts[model.used - 1] as CarParts, vehicle.place, model.radius, lean);
       (model.shadows[model.used - 1] as Mesh).visible = shadowsOn || !primed;
       if (placedCount === places.length) {
-        places.push({ x: 0, z: 0, yaw: 0, length: 0, width: 0, height: 0 });
+        places.push({ x: 0, z: 0, yaw: 0, length: 0, width: 0, height: 0, s: 0, offset: 0 });
       }
       const place = places[placedCount] as (typeof places)[number];
       placedCount += 1;
@@ -303,12 +331,18 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
       place.length = model.length;
       place.width = model.width;
       place.height = model.height;
+      place.s = vehicle.place;
+      place.offset = offset;
       drawn.push({
         id: vehicle.id,
         kind: vehicle.kind,
         model: model.file,
         length: model.length,
         width: model.width,
+        speed: vehicle.speed,
+        wheels: { revPerSecond: wheelRevs(vehicle.speed, model.radius), radius: model.radius },
+        lean,
+        lateralAccel: accel,
       });
     }
     for (const list of Object.values(models)) {

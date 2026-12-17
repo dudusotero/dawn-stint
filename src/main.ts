@@ -1,3 +1,4 @@
+import { PALETTE } from './assets/palette';
 import './style.css';
 import {
   BARRIER_CONTACT,
@@ -778,7 +779,7 @@ if (flags.debug) {
         core: {
           road: { ...ROAD_LAYOUT },
           car: carSnapshot(state.car),
-          sceneryCount: stage.drawnScenery().length,
+          sceneryCount: stage.landscape().drawn,
         },
         race: raceSnapshot(state, loop.isPaused(), racePath),
       }),
@@ -814,6 +815,20 @@ if (flags.debug) {
       effects: stage.effects(),
       snow: stage.snow(),
       fog: stage.fog(),
+      palette: {
+        id: PALETTE.id,
+        count: Object.keys(PALETTE.swatches).length,
+        colors: Object.fromEntries(
+          Object.entries(PALETTE.swatches).map(([name, hex]) => [
+            name,
+            `#${hex.toString(16).padStart(6, '0')}`,
+          ]),
+        ),
+      },
+      landscape: stage.landscape(),
+      lively: stage.lively(),
+      dust: stage.dust(),
+      trail: stage.trail(),
     };
   };
   installDebugApi(read, controls);

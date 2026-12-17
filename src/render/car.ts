@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS } from '../assets/manifest';
 import { applyBend, type BendUniforms } from './bend';
 import { LEVEL_UNIT } from './day-sky';
+import { centreWheels, partsOf, poseParts, wheelRadius } from './wheels';
 
 /** The player's car as loaded: the object the stage places, its drawn size and its light floor. */
 export interface LoadedCar {
@@ -16,6 +17,10 @@ export interface LoadedCar {
    * emissive term with the car's own colour texture as its map, so it reads as that much more light.
    */
   setGlow(level: number): void;
+  /** The wheels' drawn radius in metres (spec 010). */
+  readonly wheelRadius: number;
+  /** Turns the wheels for `rolled` metres and rolls the body by `leanDeg` (positive left). */
+  setLively(rolled: number, leanDeg: number): void;
 }
 
 /**
@@ -23,8 +28,8 @@ export interface LoadedCar {
  * at the origin, facing +Z; it does not place it, since the stage sets its position and rotation
  * from the car's pose every frame. Every material goes through the ground bend, gets the emissive
  * floor (dark until `setGlow`) and every mesh casts a shadow, all before its first draw so no
- * shader is compiled later. Wheels are not touched in this slice; later slices pick them by full
- * node name (spec 001 research R6). Resolves with the added car.
+ * shader is compiled later. The wheels (`wheel-*` nodes) spin and the other nodes lean (spec 010,
+ * `wheels.ts`). Resolves with the added car.
  */
 export async function loadCar(parent: Object3D, uniforms: BendUniforms): Promise<LoadedCar> {
   const source = ASSETS['car.player'];
@@ -32,6 +37,9 @@ export async function loadCar(parent: Object3D, uniforms: BendUniforms): Promise
   const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}${source.url}`);
   const car = gltf.scene;
   car.scale.setScalar(source.scale);
+  const parts = partsOf(car);
+  centreWheels(parts);
+  const radius = wheelRadius(car, parts);
   const glowing = new Set<MeshStandardMaterial>();
   car.traverse((node) => {
     if (!(node instanceof Mesh)) return;
@@ -61,6 +69,10 @@ export async function loadCar(parent: Object3D, uniforms: BendUniforms): Promise
     setGlow(level) {
       const g = Math.max(0, level) * perLevel;
       for (const material of glowing) material.emissive.setRGB(g, g, g);
+    },
+    wheelRadius: radius,
+    setLively(rolled, leanDeg) {
+      poseParts(parts, rolled, radius, leanDeg);
     },
   };
 }

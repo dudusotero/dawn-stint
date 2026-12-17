@@ -4,6 +4,9 @@ import { ROAD_LAYOUT, startCarPlace } from '../../src/core/road';
 
 // Vite lists the files that exist, with their exact names and case.
 const CAR_KIT_FILES = Object.keys(import.meta.glob('/public/models/kenney-car-kit/*.glb'));
+const LANDSCAPE_FILES = Object.keys(
+  import.meta.glob('/public/models/kenney-{nature-kit,city-kit-roads,city-kit-suburban}/*.glb'),
+);
 
 /** Width of the Kenney Car Kit `sedan-sports` model before scaling, in metres. */
 const SEDAN_SPORTS_WIDTH = 1.3;
@@ -17,6 +20,10 @@ describe('asset manifest', () => {
       'vehicle.truck',
       'scenery.tree',
       'scenery.rock',
+      'scenery.sign',
+      'scenery.pole',
+      'scenery.fence',
+      'scenery.building',
       'road.barrier',
     ];
     expect(Object.keys(ASSETS).sort()).toEqual([...keys].sort());
@@ -42,6 +49,15 @@ describe('asset manifest', () => {
       if (source.kind !== 'gltf-set') throw new Error(`${key} must be a gltf-set`);
       expect(source.urls).toEqual(names.map((n) => `models/kenney-car-kit/${n}.glb`));
       for (const url of source.urls) expect(CAR_KIT_FILES).toContain(`/public/${url}`);
+    }
+  });
+
+  it('points every landscape kind to files of the Kenney kits the owner named (spec 010)', () => {
+    for (const kind of ['tree', 'rock', 'sign', 'pole', 'fence', 'building'] as const) {
+      const source = ASSETS[`scenery.${kind}`];
+      if (source.kind !== 'gltf-set') throw new Error(`scenery.${kind} must be a gltf-set`);
+      expect(source.urls.length).toBeGreaterThan(0);
+      for (const url of source.urls) expect(LANDSCAPE_FILES).toContain(`/public/${url}`);
     }
   });
 

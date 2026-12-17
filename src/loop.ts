@@ -10,7 +10,9 @@ import { brakeLightsOn } from './render/lamps';
 import { stepRace, type InputCommand, type RaceState } from './core/race';
 import type { RoadPath } from './core/road-path';
 import { stepTitleDrive, type TitleDrive } from './core/title-drive';
+import { createLively, stepLively, type LivelyState } from './render/lively';
 import type { CarPose, Stage } from './render/stage';
+import { weatherLookAt } from './render/weather-look';
 
 /**
  * What the loop steps: a race state on its road and the rule for one tick. The stage must draw the
@@ -79,7 +81,13 @@ export interface Loop {
 }
 
 /** The car's pose between two ticks, `t` from 0 (previous) to 1 (current), written into `out`. */
-function poseBetween(previous: RaceState, current: RaceState, t: number, out: CarPose): CarPose {
+function poseBetween(
+  previous: RaceState,
+  current: RaceState,
+  t: number,
+  out: CarPose,
+  lively: LivelyState | undefined,
+): CarPose {
   const a = previous.car;
   const b = current.car;
   const pose = out as {
@@ -100,6 +108,23 @@ function poseBetween(previous: RaceState, current: RaceState, t: number, out: Ca
   pose.shake = crash !== null && !control ? pose.tick - crash.tick : -1;
   // The current tick's brake lights (spec 008 FR-005): its command braked and the car had control.
   pose.brakeLights = brakeLightsOn(current.lastCommand.brake, control);
+  // The lively details between the two ticks (spec 010): the tick before's values at t = 0.
+  if (lively) {
+    const view = out.lively as {
+      speed: number;
+      rolled: number;
+      lean: number;
+      lateralAccel: number;
+      state: LivelyState;
+    };
+    const p = lively.previous;
+    const at = previous === current ? 1 : t;
+    view.speed = p.speed + (lively.speed - p.speed) * at;
+    view.rolled = p.rolled + (lively.rolled - p.rolled) * at;
+    view.lean = p.lean + (lively.lean - p.lean) * at;
+    view.lateralAccel = lively.lateralAccel;
+    view.state = lively;
+  }
   return pose;
 }
 
@@ -108,6 +133,8 @@ export function createLoop(options: LoopOptions): Loop {
   let drive: Drive | undefined;
   let previous: RaceState | undefined;
   let current: RaceState | undefined;
+  // The lively details stepped beside the drive, never inside it (spec 010 FR-007).
+  let lively: LivelyState | undefined;
   let clock: TickClock = createTickClock();
   let paused = false;
   let held = false;
@@ -127,12 +154,14 @@ export function createLoop(options: LoopOptions): Loop {
     heading: 0,
     shake: -1,
     brakeLights: false,
+    lively: { speed: 0, rolled: 0, lean: 0, lateralAccel: 0, state: undefined },
   };
 
   function setDrive(next: Drive | undefined): void {
     drive = next;
     previous = next?.state;
     current = next?.state;
+    lively = next ? createLively(next.state.car, next.state.tick) : undefined;
     clock = createTickClock();
     restart = true;
   }
@@ -143,12 +172,16 @@ export function createLoop(options: LoopOptions): Loop {
     for (let i = 0; i < count; i++) {
       previous = current;
       current = drive.step(current);
+      if (lively) {
+        const white = weatherLookAt(current.weather, current.tick).snow.whiteAtCar;
+        stepLively(lively, current.car, current.tick, white);
+      }
     }
   }
 
   function drawAt(t: number): void {
     if (previous === undefined || current === undefined) stage.redraw();
-    else stage.draw(poseBetween(previous, current, t, pose));
+    else stage.draw(poseBetween(previous, current, t, pose, lively));
   }
 
   function frame(now: number): void {
