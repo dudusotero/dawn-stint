@@ -1,0 +1,68 @@
+/**
+ * The player's settings as plain data (data-model.md Settings, research R10): the language, the
+ * volume and the mute. Pure: the storage adapter (`src/save/settings-store.ts`) reads and writes the
+ * text these functions parse and give.
+ */
+import { LANGUAGES, pickLanguage, type Language } from './text';
+
+export interface Settings {
+  readonly language: Language;
+  /** 0 to 100, in steps of `VOLUME_STEP`. */
+  readonly volume: number;
+  readonly muted: boolean;
+}
+
+export const DEFAULT_VOLUME = 80;
+export const VOLUME_STEP = 10;
+const MAX_VOLUME = 100;
+
+/** A first visit's settings: the browser's language, volume 80 and the sound on. */
+export function defaultSettings(browserLanguages: readonly string[]): Settings {
+  return { language: pickLanguage(browserLanguages), volume: DEFAULT_VOLUME, muted: false };
+}
+
+const isLanguage = (value: unknown): value is Language =>
+  typeof value === 'string' && (LANGUAGES as readonly string[]).includes(value);
+
+const isVolume = (value: unknown): value is number =>
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= 0 &&
+  value <= MAX_VOLUME &&
+  value % VOLUME_STEP === 0;
+
+/**
+ * Settings from their saved text; each field that is missing or not valid falls back to its
+ * default, and text that is not a JSON object gives the defaults.
+ */
+export function parseSettings(raw: string | null, browserLanguages: readonly string[]): Settings {
+  const defaults = defaultSettings(browserLanguages);
+  if (raw === null) return defaults;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return defaults;
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return defaults;
+  const fields = data as Record<string, unknown>;
+  return {
+    language: isLanguage(fields.language) ? fields.language : defaults.language,
+    volume: isVolume(fields.volume) ? fields.volume : defaults.volume,
+    muted: typeof fields.muted === 'boolean' ? fields.muted : defaults.muted,
+  };
+}
+
+export function serializeSettings(settings: Settings): string {
+  return JSON.stringify({
+    language: settings.language,
+    volume: settings.volume,
+    muted: settings.muted,
+  });
+}
+
+/** The volume one step down (−1) or up (+1), kept within 0 and 100. */
+export function stepVolume(volume: number, direction: -1 | 1): number {
+  const next = volume + direction * VOLUME_STEP;
+  return next < 0 ? 0 : next > MAX_VOLUME ? MAX_VOLUME : next;
+}

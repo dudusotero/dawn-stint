@@ -33,4 +33,9 @@ describe('TEXT', () => {
     }
     expect(TEXT.pt.noWebGL).not.toBe(TEXT.en.noWebGL);
   });
+
+  it('names each language in itself', () => {
+    expect(TEXT.en.languageName).toBe('English');
+    expect(TEXT.pt.languageName).toBe('Português');
+  });
 });
