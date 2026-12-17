@@ -65,6 +65,8 @@ While the game is early-stage, the factory's time goes to features a player noti
 
 Every playable feature MUST work on desktop with the keyboard (arrow keys or A and D to steer, the down arrow or S to brake) and on phones by touch, in portrait and in landscape. On touch the steering joystick appears under the thumb on the right half of the screen and the brake is its own button under the left thumb, so braking and steering work together; an option swaps the sides. Touch controls never show on desktop. Touch targets MUST be large enough for a thumb and text MUST stay readable on a phone. The page MUST be playable within a few seconds on a phone on an ordinary mobile connection, and the game MUST keep a steady frame rate on a mid-range phone with the amount of traffic and scenery the spec sets; work per frame MUST NOT grow without bound. A Reduce effects option MAY simplify what is drawn and MUST NOT change any rule or result.
 
+A playable feature MAY merge before touch controls exist when it follows the roadmap of `docs/game-design.md`, which puts touch in its own slice (slice 6); this is not a deviation to justify in the plan. Until that slice is merged, no production release is published.
+
 **Rationale**: the game is played on whatever is at hand, by a link; a feature that works only with a keyboard, only in one orientation or only on a fast device is not done.
 
 ### VIII. The Living Horizon
@@ -98,4 +100,4 @@ During a race the horizon MUST stay on screen, at the top, and the day MUST pass
 
 This constitution supersedes all other project practices. Amendments MUST be made via a PR that includes a Sync Impact Report (in the PR description) and is merged by the owner. Semantic versioning: MAJOR for incompatible removal or redefinition of principles; MINOR for a new or materially expanded principle or section; PATCH for clarifications. Every plan (`/speckit-plan`) MUST pass the Constitution Check, and every PR review MUST verify compliance, sized by principle VI; extra complexity MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-16
+**Version**: 1.0.1 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-17

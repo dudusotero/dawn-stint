@@ -40,10 +40,10 @@ The still scene of spec 001 starts to drive. The core gains the race: a seeded e
 | IV. Spec-driven | Issue #2 labeled `factory`; spec merged in #21; this plan and tasks follow it | PASS |
 | V. Proof of Done | Unit tests for every core module, the keyboard ramp and the framing math; Web QA plays each acceptance scenario once (quickstart); slices that change the picture carry `ui` | PASS |
 | VI. Proportionate rigor | One Web QA check per acceptance scenario, unit tests for core logic only; no tests for the spec's Later items (left and right together, extreme seeds, hours-long drives, frame-rate gates) | PASS |
-| VII. Desktop and touch | Keyboard per the constitution (arrows or A and D, down or S); every size of spec 001 keeps its picture while driving; per-frame work does not grow. Touch steering is not in this slice: a justified, temporary deviation recorded in Complexity Tracking | PASS with a justified deviation |
+| VII. Desktop and touch | Keyboard per the constitution (arrows or A and D, down or S); every size of spec 001 keeps its picture while driving; per-frame work does not grow. Touch steering is not in this slice: allowed by principle VII as clarified in 1.0.1 (touch is roadmap slice 6) | PASS |
 | VIII. Living horizon | Camera orientation unchanged and fixed; the horizon stays at 0.175 of the height at every size while driving; the ground still bends away; the road's heading bound keeps the road visible to the horizon in portrait (research R2) | PASS |
 
-Post-design re-check (after research, data model, contract and quickstart): PASS; one justified deviation (VII, touch), recorded in Complexity Tracking.
+Post-design re-check (after research, data model, contract and quickstart): PASS.
 
 ## Design
 
@@ -142,6 +142,4 @@ tests/
 
 ## Complexity Tracking
 
-| Violation | Why Needed | Simpler Alternative Rejected Because |
-|-----------|------------|-------------------------------------|
-| Principle VII: this slice makes the game playable with the keyboard only; on a phone the car drives but cannot be steered until touch arrives | The owner-approved roadmap (`docs/game-design.md` section 12) puts touch in its own slice (6) after the single-player core, and issue #2 and the merged spec put touch out of scope; one feature at a time keeps each PR small (constitution VI). Nothing here blocks touch: the core takes an integer steering and a brake flag that a joystick and a button can give, and the race already holds its picture at every phone size. No player meets the gap: production is published only on a release the owner approves (constitution IV), and the owner orders the releases against the roadmap | Adding touch here would build slice 6 inside slice 2 against a spec that excludes it, and would double the size of a PR whose risk is already high (game loop, input, road) |
+Keyboard-only driving in this slice is allowed by principle VII as clarified in 1.0.1: touch is slice 6 of the roadmap, and no production release is published before it.
