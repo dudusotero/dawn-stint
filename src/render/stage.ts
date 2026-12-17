@@ -4,11 +4,13 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
+  SRGBColorSpace,
   Vector3,
   WebGLRenderer,
   type Object3D,
 } from 'three';
-import { TOP_SPEED } from '../core/car';
+import { TICKS_PER_SECOND, TOP_SPEED } from '../core/car';
+import { DAY_TICKS } from '../core/day-clock';
 import { ROAD_LAYOUT, startCarPlace } from '../core/road';
 import {
   headingAt,
@@ -18,12 +20,15 @@ import {
 } from '../core/road-path';
 import type { SceneryItem } from '../core/scenery';
 import type {
+  BodySnapshot,
   CameraSnapshot,
   RendererSnapshot,
+  SkySnapshot,
   ViewSnapshot,
   ViewportSnapshot,
 } from '../debug/api';
 import { createBackdrop } from './backdrop';
+import type { BackdropLayout, DiscPlace } from './backdrop-layout';
 import { createBendUniforms } from './bend';
 import { loadCar } from './car';
 import {
@@ -36,6 +41,8 @@ import {
   type Frame,
   type Vec3,
 } from './framing';
+import { KEY_MAX, SKY_MAX, skyAt, type Rgb, type SkyBody, type SkyState } from './day-sky';
+import { lightDirection, SHADOW_BOX } from './light-geometry';
 import { createProps, sceneryWindow } from './props';
 import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
@@ -48,18 +55,12 @@ export const PIXEL_RATIO_CAP = 2;
 /** The car model's height, in metres, for the measured car box. */
 export const CAR_HEIGHT = 1.65;
 
-/** The sunrise light: about 20° above the ground, ahead of the camera and to its right. */
-const SUN_ELEVATION_DEG = 20;
-const SUN_AZIMUTH_DEG = 35;
-const SUN_DISTANCE = 40;
-const SUN_COLOR = 0xffd2a0;
-const SUN_INTENSITY = 2.6;
-/** Half the side of the square the shadow map covers around the car, in metres. */
-const SHADOW_HALF_SIZE = 8;
+/** The shadow map's side in texels (spec 004 research R7). */
 const SHADOW_MAP_SIZE = 1024;
-const SKY_TINT = 0xb9c2f0;
+/** Pushes the shadow lookup along the receiver's normal, against acne under grazing light (R7). */
+const SHADOW_NORMAL_BIAS = 0.02;
+/** The hemisphere light's ground colour; its sky colour and intensity follow the day. */
 const GROUND_TINT = 0x4a4038;
-const HEMISPHERE_INTENSITY = 1.6;
 
 /** The road ahead walked for `view()`: samples every metre from the car to 120 m ahead. */
 const VIEW_STEP = 1;
@@ -69,10 +70,12 @@ const VIEW_SAMPLES = 121;
 const CAR_SIZE = startCarPlace(ROAD_LAYOUT);
 
 /**
- * What the stage draws: the car's road distance, its offset from the centre line (positive to the
- * left) and its heading (radians, positive to the left), interpolated between two ticks by the loop.
+ * What the stage draws: the drive's tick, the car's road distance, its offset from the centre line
+ * (positive to the left) and its heading (radians, positive to the left), interpolated between two
+ * ticks by the loop. The tick sets the time of day drawn (with the debug offset, `setDayOffset`).
  */
 export interface CarPose {
+  readonly tick: number;
   readonly distance: number;
   readonly offset: number;
   readonly heading: number;
@@ -95,6 +98,13 @@ export interface Stage {
   draw(pose: CarPose): void;
   /** Draws the last pose again, with the current road and camera. */
   redraw(): void;
+  /**
+   * The debug offset of the day, in whole ticks, added to the pose's tick from the next draw on (0
+   * outside debug mode; spec 004 research R10).
+   */
+  setDayOffset(ticks: number): void;
+  /** The sky as last drawn: the bodies' elevations and places, the stars and the colours (fresh objects). */
+  sky(): SkySnapshot;
   /**
    * Draws the road of `path` from now on (the title drive's or the race's). Never samples more than
    * `-ROAD_START_Z + ROW_STEP` metres behind the pose, well inside the title drive's pruning margin.
@@ -129,11 +139,12 @@ export interface Stage {
 const DEG = Math.PI / 180;
 
 /**
- * The 3D stage: the renderer on the page's canvas, the screen-space backdrop (sky, sun, mountains)
- * and the race scene (road, props, car) under a fixed sunrise light, seen by the camera of
- * `frameFor`. The world is drawn around a floating origin, the road's centre line at the car's
- * distance (research R6): the camera, the bend origin and the ground never move, while the road,
- * the props and the scenery are rewritten from the core's centre line on every `draw`, reusing the
+ * The 3D stage: the renderer on the page's canvas, the screen-space backdrop (the sky of the time
+ * of day drawn, from `skyAt`: gradient, stars, moon, sun, mountains) and the race scene (road,
+ * props, car) under the day's key light and sky light, seen by the camera of `frameFor`. The
+ * world is drawn around a floating origin, the road's centre line at the car's distance (research
+ * R6): the camera, the bend origin and the ground never move, while the road, the props, the
+ * scenery and the lights are rewritten from the core's centre line on every `draw`, reusing the
  * same geometries, materials and textures. It reads the core's data and decides no rule
  * (constitution III).
  */
@@ -155,45 +166,59 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const road = createRoadMesh(uniforms);
   const props = createProps(uniforms);
   scene.add(road.group, props.group);
-  scene.add(new HemisphereLight(SKY_TINT, GROUND_TINT, HEMISPHERE_INTENSITY));
+  // The sky's light: its sky colour and intensity are written by every draw from `skyAt`.
+  const skyLight = new HemisphereLight(0xffffff, GROUND_TINT, 0);
+  scene.add(skyLight);
 
-  // The single shadow caster. Its target follows the car, and the light keeps the same place
-  // relative to it, so the shadow camera (aimed from the light at the target) follows the car too.
-  const sun = new DirectionalLight(SUN_COLOR, SUN_INTENSITY);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
-  const shadowCamera = sun.shadow.camera;
-  shadowCamera.left = -SHADOW_HALF_SIZE;
-  shadowCamera.right = SHADOW_HALF_SIZE;
-  shadowCamera.top = SHADOW_HALF_SIZE;
-  shadowCamera.bottom = -SHADOW_HALF_SIZE;
-  shadowCamera.near = 1;
-  shadowCamera.far = SUN_DISTANCE * 2;
-  sun.shadow.bias = -0.0005;
-  scene.add(sun, sun.target);
+  // The key light, the single shadow caster: the sun by day, the moon by night (research R6). Its
+  // target follows the car, and the light stands `SHADOW_BOX.lightDistance` from it toward the sun
+  // or the moon, so the shadow camera (aimed from the light at the target) follows the car too.
+  // `castShadow` stays on all day and the shadows fade through `shadow.intensity` (research R7), so
+  // no shader program is recompiled and nothing is created as the day passes.
+  const key = new DirectionalLight(0xffffff, 0);
+  key.castShadow = true;
+  key.shadow.mapSize.set(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+  const shadowCamera = key.shadow.camera;
+  shadowCamera.left = -SHADOW_BOX.halfSize;
+  shadowCamera.right = SHADOW_BOX.halfSize;
+  shadowCamera.top = SHADOW_BOX.halfSize;
+  shadowCamera.bottom = -SHADOW_BOX.halfSize;
+  shadowCamera.near = SHADOW_BOX.near;
+  shadowCamera.far = SHADOW_BOX.far;
+  shadowCamera.updateProjectionMatrix();
+  key.shadow.bias = -0.0005;
+  key.shadow.normalBias = SHADOW_NORMAL_BIAS;
+  scene.add(key, key.target);
 
   let frame: Frame = frameFor(1);
   let aspect = 1;
   let width = 1;
   let height = 1;
-  let sunCentre = { x: 0, y: 0 };
+  let dayOffset = 0;
+  // The sky and its layout as last drawn.
+  let drawnSky: SkyState = skyAt(0);
+  let layout: BackdropLayout | undefined;
   let car: Object3D | undefined;
   let ready = false;
   // The last pose, rewritten in place by `draw`.
-  const pose = { distance: 0, offset: CAR_SIZE.x, heading: 0 };
+  const pose = { tick: 0, distance: 0, offset: CAR_SIZE.x, heading: 0 };
   // The car's place around the floating origin at the last pose.
   const carAt = new Vector3();
-  // The sun's direction from the car (unit vector), set by `resize` from the camera's heading.
-  const sunDirection = new Vector3(0, 1, 0);
+  // The key light's direction from the car (unit vector) as last drawn.
+  const keyDirection = new Vector3(0, 1, 0);
 
-  function placeSun(heading: Frame['heading']): void {
-    // The camera's right on the ground is (−heading.z, heading.x); the sun stands ahead and to the
-    // right of the camera's heading, so the car's shadow falls back and to the side on the road.
-    const azimuth = SUN_AZIMUTH_DEG * DEG;
-    const elevation = SUN_ELEVATION_DEG * DEG;
-    const dx = heading.x * Math.cos(azimuth) - heading.z * Math.sin(azimuth);
-    const dz = heading.z * Math.cos(azimuth) + heading.x * Math.sin(azimuth);
-    sunDirection.set(dx * Math.cos(elevation), Math.sin(elevation), dz * Math.cos(elevation));
+  /** Points and colours the key light and the sky light for `sky`, with the camera's heading. */
+  function light(sky: SkyState): void {
+    const { key: keyState, sky: skyState } = sky.light;
+    const d = lightDirection(frame.heading, keyState.elevationDeg, keyState.sideDeg);
+    keyDirection.set(d.x, d.y, d.z);
+    key.target.position.copy(carAt);
+    key.position.copy(carAt).addScaledVector(keyDirection, SHADOW_BOX.lightDistance);
+    key.color.setRGB(keyState.color.r, keyState.color.g, keyState.color.b, SRGBColorSpace);
+    key.intensity = keyState.strength * KEY_MAX;
+    key.shadow.intensity = sky.shadows.visibility;
+    skyLight.color.setRGB(skyState.color.r, skyState.color.g, skyState.color.b, SRGBColorSpace);
+    skyLight.intensity = skyState.strength * SKY_MAX;
   }
 
   function render(): void {
@@ -214,6 +239,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   }
 
   function draw(next: CarPose): void {
+    pose.tick = next.tick;
     pose.distance = next.distance;
     pose.offset = next.offset;
     pose.heading = next.heading;
@@ -235,12 +261,16 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       // Rotation about +Y turns +Z toward +X, the road's left: the same sign as the heading.
       car.rotation.set(0, pose.heading, 0);
     }
-    sun.target.position.copy(carAt);
-    sun.position.copy(carAt).addScaledVector(sunDirection, SUN_DISTANCE);
+
+    // The day: the interpolated tick plus the debug offset, as seconds into the day.
+    const dayTick = (pose.tick + dayOffset) % DAY_TICKS;
+    drawnSky = skyAt(dayTick / TICKS_PER_SECOND);
+    layout = backdrop.update(frame.horizonShare, aspect, drawnSky);
+    light(drawnSky);
     render();
   }
 
-  /** Points the camera, the sun and the backdrop at `frameChoice` for the current aspect. */
+  /** Points the camera at `frameChoice` for the current aspect (the lights follow at the next draw). */
   function applyFrame(): void {
     if (frameChoice === 'race') frame = frameFor(aspect);
     else if (frameChoice === 'title') {
@@ -252,8 +282,6 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     camera.lookAt(frame.target.x, frame.target.y, frame.target.z);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    placeSun(frame.heading);
-    sunCentre = backdrop.update(frame.horizonShare, aspect).sun;
   }
 
   function resize(): void {
@@ -262,6 +290,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     aspect = width / height;
     applyFrame();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, PIXEL_RATIO_CAP));
+    backdrop.setPixelRatio(renderer.getPixelRatio());
     renderer.setSize(width, height, false);
     draw(pose);
   }
@@ -358,8 +387,55 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         left: share({ x: barrier * normal.x, y: 0, z: barrier * normal.z }).x,
         right: share({ x: -barrier * normal.x, y: 0, z: -barrier * normal.z }).x,
       },
-      sunCentre: { x: sunCentre.x, y: sunCentre.y },
+      sunCentre: { x: layout?.sun.x ?? 0, y: layout?.sun.y ?? 0 },
       visibleAhead: { metres, seconds: metres / TOP_SPEED },
+    };
+  }
+
+  /**
+   * The car's shadow on screen as last drawn: degrees from straight down toward the right, from
+   * the car's foot to a point 1 m along the shadow on the ground. The near point keeps the
+   * projection in front of the camera even when the sun is a sliver and the shadow's tip lies
+   * kilometres away behind it (spec 004 contract). 0 when the shadows are off.
+   */
+  function shadowDirectionDeg(): number {
+    if (drawnSky.shadows.visibility <= 0) return 0;
+    const ground = Math.hypot(keyDirection.x, keyDirection.z);
+    if (ground === 0) return 0;
+    const foot = share({ x: carAt.x, y: 0, z: carAt.z });
+    const along = share({
+      x: carAt.x - keyDirection.x / ground,
+      y: 0,
+      z: carAt.z - keyDirection.z / ground,
+    });
+    return Math.atan2((along.x - foot.x) * width, (along.y - foot.y) * height) / DEG;
+  }
+
+  function sky(): SkySnapshot {
+    const { colors, light: lights, shadows } = drawnSky;
+    return {
+      sun: bodySnapshot(drawnSky.sun, layout?.sun),
+      moon: bodySnapshot(drawnSky.moon, layout?.moon),
+      stars: drawnSky.stars,
+      colors: {
+        top: rgb(colors.top),
+        horizon: rgb(colors.horizon),
+        mountains: rgb(colors.mountains),
+      },
+      light: {
+        key: {
+          source: lights.key.source,
+          color: rgb(lights.key.color),
+          strength: lights.key.strength,
+        },
+        sky: { color: rgb(lights.sky.color), strength: lights.sky.strength },
+        level: lights.level,
+      },
+      shadows: {
+        visibility: shadows.visibility,
+        directionDeg: shadowDirectionDeg(),
+        length: shadows.length,
+      },
     };
   }
 
@@ -403,6 +479,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   return {
     draw,
     redraw: () => draw(pose),
+    setDayOffset(ticks) {
+      dayOffset = ticks;
+    },
+    sky,
     setPath(next) {
       path = next;
     },
@@ -421,4 +501,17 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     info,
     drawnScenery: () => props.drawnScenery(),
   };
+}
+
+function bodySnapshot(body: SkyBody, place: DiscPlace | undefined): BodySnapshot {
+  return {
+    elevationDeg: body.elevationDeg,
+    centre: { x: place?.x ?? 0, y: place?.y ?? 0 },
+    radius: place?.radius ?? 0,
+    radiusX: place?.radiusX ?? 0,
+  };
+}
+
+function rgb(color: Rgb): { r: number; g: number; b: number } {
+  return { r: color.r, g: color.g, b: color.b };
 }

@@ -6,9 +6,16 @@ export interface UrlFlags {
   readonly seed: number | undefined;
   /** `?race=1` opens straight on the race, with no first screen, menu or sound (Web QA of races). */
   readonly race: boolean;
+  /**
+   * `?tod=<f>` with `?debug=1`: every drive starts its day at share `f` (a decimal, 0 ≤ f < 1;
+   * spec 004 research R10). Undefined without debug mode or with any other value.
+   */
+  readonly tod: number | undefined;
 }
 
 const MAX_SEED = 0xffffffff;
+/** A decimal share of the day: `0`, `0.6`, `.97`; never 1 or more. */
+const DAY_SHARE = /^(0(\.\d+)?|\.\d+)$/;
 
 export function readUrlFlags(search: string): UrlFlags {
   const params = new URLSearchParams(search);
@@ -17,5 +24,10 @@ export function readUrlFlags(search: string): UrlFlags {
     rawSeed !== null && /^\d{1,10}$/.test(rawSeed) && Number(rawSeed) <= MAX_SEED
       ? Number(rawSeed)
       : undefined;
-  return { debug: params.get('debug') === '1', seed, race: params.get('race') === '1' };
+  const debug = params.get('debug') === '1';
+  const rawTod = params.get('tod');
+  // A long run of nines parses to exactly 1, which is not a share of the day.
+  const share = rawTod !== null && DAY_SHARE.test(rawTod) ? Number(rawTod) : undefined;
+  const tod = debug && share !== undefined && share < 1 ? share : undefined;
+  return { debug, seed, race: params.get('race') === '1', tod };
 }

@@ -80,7 +80,8 @@ export interface Loop {
 function poseBetween(previous: RaceState, current: RaceState, t: number, out: CarPose): CarPose {
   const a = previous.car;
   const b = current.car;
-  const pose = out as { distance: number; offset: number; heading: number };
+  const pose = out as { tick: number; distance: number; offset: number; heading: number };
+  pose.tick = previous.tick + (current.tick - previous.tick) * t;
   pose.distance = a.distance + (b.distance - a.distance) * t;
   pose.offset = a.offset + (b.offset - a.offset) * t;
   pose.heading = a.heading + (b.heading - a.heading) * t;
@@ -104,7 +105,7 @@ export function createLoop(options: LoopOptions): Loop {
   // starts from the drive's state with none of the time before it caught up, also when that frame
   // comes after a hidden tab or the restart happens inside its `onFrame`.
   let restart = true;
-  const pose: CarPose = { distance: 0, offset: 0, heading: 0 };
+  const pose: CarPose = { tick: 0, distance: 0, offset: 0, heading: 0 };
 
   function setDrive(next: Drive | undefined): void {
     drive = next;
