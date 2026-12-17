@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { TEXT, LANGUAGES } from '../../src/ui/text';
+import {
+  GAP_PX,
+  hitTest,
+  LABEL_PAD_EM,
+  menuLayout,
+  MIN_BUTTON_PX,
+  type ButtonId,
+  type MenuScreen,
+  type Rect,
+} from '../../src/ui/menu-layout';
+
+const SIZES: [number, number][] = [
+  [1280, 720],
+  [390, 844],
+  [844, 390],
+  [320, 568],
+];
+const SCREENS: MenuScreen[] = ['first', 'title', 'options'];
+/** Width of a heavy system sans-serif, wider than Barlow Condensed (research R7). */
+const EM_PER_CHAR = 0.68;
+
+// The labels each button can show, in both languages: the text table's (read by key, so the keys
+// the start screen adds are checked as soon as they exist) and the expected ones, whichever is longer.
+const LABEL_KEYS: Record<ButtonId, string[]> = {
+  start: ['start'],
+  play: ['play'],
+  options: ['options'],
+  language: ['languageName'],
+  volumeDown: [],
+  volumeUp: [],
+  mute: ['soundOn', 'soundOff'],
+  back: ['back'],
+};
+const EXPECTED: Record<ButtonId, string[]> = {
+  start: ['Start', 'Começar'],
+  play: ['Play', 'Jogar'],
+  options: ['Options', 'Opções'],
+  language: ['English', 'Português'],
+  volumeDown: ['−'],
+  volumeUp: ['+'],
+  mute: ['Sound on', 'Sound off', 'Som ligado', 'Som desligado'],
+  back: ['Back', 'Voltar'],
+};
+const VOLUME_LABELS = ['Volume 100%'];
+
+function labelsOf(button: ButtonId): string[] {
+  const fromTable = LANGUAGES.flatMap((language) =>
+    LABEL_KEYS[button].map((key) => (TEXT[language] as unknown as Record<string, unknown>)[key]),
+  ).filter((label): label is string => typeof label === 'string');
+  return [...EXPECTED[button], ...fromTable];
+}
+
+function volumeLabels(): string[] {
+  const fromTable = LANGUAGES.map(
+    (language) => (TEXT[language] as unknown as Record<string, unknown>)['volume'],
+  ).filter((label): label is string => typeof label === 'string');
+  return [...VOLUME_LABELS, ...fromTable.map((label) => label.replace('{value}', '100'))];
+}
+
+function fits(label: string, rect: Rect, fontPx: number): boolean {
+  const chars = Array.from(label).length;
+  return chars * EM_PER_CHAR * fontPx + 2 * LABEL_PAD_EM * fontPx <= rect.width;
+}
+
+function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+}
+
+describe.each(SIZES)('menuLayout at %d × %d', (width, height) => {
+  describe.each(SCREENS)('on the %s screen', (screen) => {
+    const layout = menuLayout(screen, width, height);
+    const buttons = Object.entries(layout.buttons) as [ButtonId, Rect][];
+    const rects: Rect[] = [
+      ...buttons.map(([, rect]) => rect),
+      ...(layout.logo ? [layout.logo] : []),
+      ...(layout.volume ? [layout.volume] : []),
+    ];
+
+    it('keeps every rectangle inside the viewport', () => {
+      for (const rect of rects) {
+        expect(rect.x).toBeGreaterThanOrEqual(0);
+        expect(rect.y).toBeGreaterThanOrEqual(0);
+        expect(rect.x + rect.width).toBeLessThanOrEqual(width);
+        expect(rect.y + rect.height).toBeLessThanOrEqual(height);
+      }
+    });
+
+    it('makes every rectangle at least 48 × 48', () => {
+      for (const rect of rects) {
+        expect(rect.width).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
+        expect(rect.height).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
+      }
+    });
+
+    it('overlaps no rectangle with another', () => {
+      for (let i = 0; i < rects.length; i += 1)
+        for (let j = i + 1; j < rects.length; j += 1)
+          expect(overlaps(rects[i] as Rect, rects[j] as Rect)).toBe(false);
+    });
+
+    it('fits the longest label of both languages', () => {
+      for (const [id, rect] of buttons)
+        for (const label of labelsOf(id))
+          expect(fits(label, rect, layout.fontPx), label).toBe(true);
+      if (layout.volume)
+        for (const label of volumeLabels())
+          expect(fits(label, layout.volume, layout.fontPx), label).toBe(true);
+    });
+
+    it('hit-tests each button at its centre and nothing between buttons', () => {
+      for (const [id, rect] of buttons)
+        expect(hitTest(layout, rect.x + rect.width / 2, rect.y + rect.height / 2)).toBe(id);
+      for (const [, a] of buttons)
+        for (const [, b] of buttons) {
+          const xOverlap = a.x < b.x + b.width && b.x < a.x + a.width;
+          const yOverlap = a.y < b.y + b.height && b.y < a.y + a.height;
+          // Neighbours in a column: the middle of the gap between them.
+          const gap = b.y - (a.y + a.height);
+          if (xOverlap && gap > 0 && gap <= 2 * GAP_PX) {
+            const x = (Math.max(a.x, b.x) + Math.min(a.x + a.width, b.x + b.width)) / 2;
+            expect(hitTest(layout, x, a.y + a.height + gap / 2)).toBeNull();
+          }
+          // Neighbours in a row: just outside each one's facing edge.
+          if (yOverlap && a.x + a.width < b.x) {
+            const y = (Math.max(a.y, b.y) + Math.min(a.y + a.height, b.y + b.height)) / 2;
+            expect(hitTest(layout, a.x + a.width + 1, y)).toBeNull();
+            expect(hitTest(layout, b.x - 1, y)).toBeNull();
+          }
+        }
+    });
+  });
+});

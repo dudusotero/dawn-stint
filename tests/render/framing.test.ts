@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { frameFor, projectShare, type Frame } from '../../src/render/framing';
+import {
+  ease,
+  frameBetween,
+  frameFor,
+  projectShare,
+  TITLE_CAMERA,
+  titleAimSide,
+  type Frame,
+} from '../../src/render/framing';
+import { menuLayout, type Rect } from '../../src/ui/menu-layout';
 
 // The car's box as the render scales it (1.95 × 3.83 × 1.65 m: the GLB at scale 1.5) and the barriers' inner faces
 // (ROAD_LAYOUT.barrierOffset, data-model.md), with the car standing at the origin.
@@ -147,5 +156,81 @@ describe.each(SIZES)('frameFor while driving at %s', (_name, aspect) => {
         expect(centreX(OFFSETS[i - 1] as number)).toBeGreaterThan(centreX(OFFSETS[i] as number));
       }
     });
+  });
+});
+
+// The title screen's camera and Play's move to the race's (research R6, FR-002, SC-003).
+const TITLE_SIZES: [number, number][] = [
+  [1280, 720],
+  [390, 844],
+  [844, 390],
+];
+
+function titleFrame(aspect: number): Frame {
+  return frameFor(aspect, { ...TITLE_CAMERA, aimSide: titleAimSide(aspect) });
+}
+
+function overlapArea(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+describe.each(TITLE_SIZES)('the title camera at %d × %d', (width, height) => {
+  const aspect = width / height;
+  const title = titleFrame(aspect);
+  const race = frameFor(aspect);
+
+  it('puts the horizon line between 25% and 40% of the height', () => {
+    const y = horizonY(title, aspect);
+    expect(y).toBeGreaterThanOrEqual(0.25);
+    expect(y).toBeLessThanOrEqual(0.4);
+  });
+
+  it('shows the whole car, at least half of it clear of the buttons (FR-002)', () => {
+    const shares = carCorners().map((corner) => projectShare(corner, title, aspect));
+    for (const share of shares) {
+      expect(share.depth).toBeGreaterThan(0);
+      expect(share.x).toBeGreaterThanOrEqual(0);
+      expect(share.x).toBeLessThanOrEqual(1);
+      expect(share.y).toBeGreaterThanOrEqual(0);
+      expect(share.y).toBeLessThanOrEqual(1);
+    }
+    const xs = shares.map((share) => share.x * width);
+    const ys = shares.map((share) => share.y * height);
+    const box: Rect = {
+      x: Math.min(...xs),
+      y: Math.min(...ys),
+      width: Math.max(...xs) - Math.min(...xs),
+      height: Math.max(...ys) - Math.min(...ys),
+    };
+    // The buttons never overlap one another, so the sum is the area they cover together.
+    const covered = Object.values(menuLayout('title', width, height).buttons).reduce(
+      (sum, rect) => sum + overlapArea(box, rect),
+      0,
+    );
+    expect(covered).toBeLessThanOrEqual((box.width * box.height) / 2);
+  });
+
+  // 100 ms samples of the 1 s move: the handover eases its time, frameBetween takes it eased.
+  const steps = Array.from({ length: 11 }, (_, i) =>
+    frameBetween(title, race, ease(i / 10), aspect),
+  );
+
+  it.each(['tiltDeg', 'distance', 'fovDeg'] as const)(
+    'moves %s in one direction with no step above a third of the change',
+    (key) => {
+      const change = race[key] - title[key];
+      for (let i = 1; i < steps.length; i += 1) {
+        const step = (steps[i] as Frame)[key] - (steps[i - 1] as Frame)[key];
+        expect(step * Math.sign(change)).toBeGreaterThanOrEqual(0);
+        expect(Math.abs(step)).toBeLessThanOrEqual(Math.abs(change) / 3);
+      }
+    },
+  );
+
+  it("starts at the title's frame and ends exactly at the race's", () => {
+    expect(steps[0]).toStrictEqual(title);
+    expect(steps[10]).toStrictEqual(race);
   });
 });
