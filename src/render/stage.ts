@@ -9,7 +9,7 @@ import {
   type Object3D,
 } from 'three';
 import type { CarPlace } from '../core/road';
-import type { SceneryItem } from '../core/scenery';
+import type { PlacedSceneryItem as SceneryItem } from '../core/scenery';
 import type {
   CameraSnapshot,
   RendererSnapshot,
