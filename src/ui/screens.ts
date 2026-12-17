@@ -152,8 +152,19 @@ function onTime(state: ScreenState, ms: number): ScreenStep {
   return { state: opens === undefined ? acted : open(acted, opens), action, cue: null };
 }
 
+/**
+ * Starts a press of `button`. A press still waiting for its action is not lost: when its button
+ * keeps the screen (language, volume, mute) its action is given now and the new press starts, so
+ * no animation makes the player wait to press again (FR-003); when it changes the screen the new
+ * press is dropped, since its screen is about to go.
+ */
 function press(state: ScreenState, button: ButtonId): ScreenStep {
-  if (state.pressed !== null && !state.pressed.acted) return NOTHING(state);
+  const pending = state.pressed;
+  let flushed: MenuAction | null = null;
+  if (pending !== null && !pending.acted) {
+    flushed = ACTION_OF[pending.button];
+    if (OPENS[flushed] !== undefined) return NOTHING(state);
+  }
   return {
     state: {
       ...state,
@@ -161,7 +172,7 @@ function press(state: ScreenState, button: ButtonId): ScreenStep {
       highlightedAt: state.highlighted === button ? state.highlightedAt : state.now,
       pressed: { button, at: state.now, acted: false },
     },
-    action: null,
+    action: flushed,
     cue: 'press',
   };
 }
@@ -199,6 +210,8 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
     case 'options': {
       if (code === 'Escape') {
         if (tracked.screen !== 'options') return NOTHING(tracked);
+        // With a press still waiting, Esc presses Back, so the waiting action is not lost.
+        if (tracked.pressed !== null && !tracked.pressed.acted) return press(tracked, 'back');
         return { state: open(tracked, 'title'), action: 'back', cue: null };
       }
       if (PRESS_KEYS.has(code)) {
@@ -250,7 +263,8 @@ function onPointer(state: ScreenState, input: Extract<MenuInput, { kind: 'pointe
 
   switch (input.phase) {
     case 'down': {
-      if (input.button === null) return NOTHING({ ...state, armed: null });
+      // Empty space clears only this pointer's arm: a second finger must not cancel the first's.
+      if (input.button === null) return NOTHING(mine ? { ...state, armed: null } : state);
       const arm = { pointerId: input.pointerId, button: input.button, screen: state.screen };
       return highlight({ ...state, armed: arm }, input.button);
     }
