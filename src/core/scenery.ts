@@ -13,8 +13,11 @@ export interface SceneryItem {
   readonly quarterTurns: number;
 }
 
-/** The stretch of road around the car that the render asks scenery for: 16 slots per side. */
-export const SCENERY_WINDOW = Object.freeze({ behind: 10, ahead: 90 });
+/**
+ * The stretch of road around the car that the render asks scenery for: 19 or 20 slots per side.
+ * It reaches 30 m behind the car so that trees and rocks beside the camera do not vanish on screen.
+ */
+export const SCENERY_WINDOW = Object.freeze({ behind: 30, ahead: 90 });
 
 /** Length of road each side's slot covers: 16 items per side in every 100 m. */
 const SLOT_LENGTH = 6.25;

@@ -49,8 +49,8 @@ export const POST_STEP = 4;
 
 /** Posts per side in the drawn window: one every `POST_STEP` metres over 140 m, plus one. */
 const POSTS_PER_SIDE = 36;
-/** Trees and rocks drawn at most per kind: the 32 items of `SCENERY_WINDOW` (16 per side). */
-export const SCENERY_POOL = 32;
+/** Trees and rocks drawn at most per kind: the up to 40 items of `SCENERY_WINDOW` (20 per side). */
+export const SCENERY_POOL = 40;
 
 /** The tree at scale 1: a trunk under a cone canopy. */
 export const TREE_TRUNK_RADIUS = 0.2;
