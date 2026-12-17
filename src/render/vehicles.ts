@@ -198,7 +198,8 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
   });
-  applyBend(shadowMaterial, uniforms);
+  // A transparent overlay: the fog fades it out instead of painting it (spec 009 research R5).
+  applyBend(shadowMaterial, uniforms, { fog: 'fade' });
   const shape: ShadowShape = { cx: 0, cz: 0, firstX: 0, firstZ: 0, secondX: 0, secondZ: 0 };
 
   async function load(kind: VehicleKind, index: number, url: string): Promise<void> {

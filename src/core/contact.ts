@@ -91,6 +91,7 @@ export function resolveContact(
       ...car,
       offset,
       heading: headingAt(path, car.distance),
+      slideTo: null,
       surface: surfaceAt(offset),
     };
   } else if (previousCar.distance < placeBefore) {
@@ -172,6 +173,7 @@ function candidatesFor(
       ...car,
       offset,
       heading: headingAt(path, car.distance),
+      slideTo: null,
       surface: surfaceAt(offset),
     });
   }

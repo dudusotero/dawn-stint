@@ -34,7 +34,14 @@ describe('footprints', () => {
     const before = [{ ...v, place: 9.6 }];
     const now = [v];
     const frozen = JSON.stringify([before, now]);
-    const prev = { distance: 3, offset: 0, speed: 40, heading: 0, surface: 'road' as const };
+    const prev = {
+      distance: 3,
+      offset: 0,
+      speed: 40,
+      heading: 0,
+      surface: 'road' as const,
+      slideTo: null,
+    };
     const car = { ...prev, distance: 7 };
     const result = resolveContact(prev, car, before, now, path);
     expect(result.kind).toBe('behind');

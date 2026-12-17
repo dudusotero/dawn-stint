@@ -19,7 +19,14 @@ import { NONE, driveToCrash, near, overlapsAny, planOf } from './race-helpers';
 describe('the crash state', () => {
   it('takes control for ticks t + 1 to t + 30 and protects until t + 60', () => {
     const path = createRoadPath(1);
-    const car = { distance: 100, offset: 0, speed: 40, heading: 0.05, surface: 'road' as const };
+    const car = {
+      distance: 100,
+      offset: 0,
+      speed: 40,
+      heading: 0.05,
+      surface: 'road' as const,
+      slideTo: null,
+    };
     const { crash, car: after } = applyCrash(createCrashState(), car, 500, 4, path);
     expect(after.speed).toBe(CRASH_SPEED_SHARE * TOP_SPEED);
     expect(crash.last).toEqual({
@@ -41,7 +48,14 @@ describe('the crash state', () => {
 
   it('never raises a slower car', () => {
     const path = createRoadPath(1);
-    const car = { distance: 0, offset: 0, speed: 5, heading: 0, surface: 'road' as const };
+    const car = {
+      distance: 0,
+      offset: 0,
+      speed: 5,
+      heading: 0,
+      surface: 'road' as const,
+      slideTo: null,
+    };
     expect(applyCrash(createCrashState(), car, 1, 1, path).car.speed).toBe(5);
   });
 });

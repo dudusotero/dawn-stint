@@ -255,7 +255,11 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
   const treeMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const rockMaterial = new MeshLambertMaterial({ color: COLOURS.rock, flatShading: true });
   const materials = [barrierMaterial, treeMaterial, rockMaterial];
-  for (const material of materials) applyBend(material, uniforms);
+  // The snow whitens the trees and the rocks; the barrier keeps its grey against the white (spec
+  // 009 research R4).
+  applyBend(barrierMaterial, uniforms);
+  applyBend(treeMaterial, uniforms, { snow: { tint: 0xf2f5fa, mix: 0.55 } });
+  applyBend(rockMaterial, uniforms, { snow: { tint: 0xf2f5fa, mix: 0.6 } });
 
   const group = new Group();
   group.name = 'props';

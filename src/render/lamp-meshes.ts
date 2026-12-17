@@ -124,7 +124,8 @@ export function createLampMeshes(uniforms: BendUniforms, maxLamps: number): Lamp
     blending: AdditiveBlending,
     depthWrite: false,
   });
-  applyBend(glowMaterial, uniforms);
+  // Additive: the fog fades the glow out instead of painting it (spec 009 research R5).
+  applyBend(glowMaterial, uniforms, { fog: 'fade' });
   const glow = new Points(glowGeometry, glowMaterial);
   glow.frustumCulled = false;
   let glowWanted = true;
