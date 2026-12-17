@@ -107,4 +107,44 @@ describe('the game loop', () => {
     expect(drawn[drawn.length - 1]?.tick).toBe(9);
     expect(loop.state()?.tick).toBe(9);
   });
+
+  it('gives the pose the ticks since a crash while control is off, else −1', () => {
+    const drawn: CarPose[] = [];
+    const recording = { ...stage, draw: (pose: CarPose) => void drawn.push({ ...pose }) };
+    const crashAt = 3;
+    const drive: Drive = {
+      ...countingDrive(),
+      step: (state: RaceState) => {
+        const tick = state.tick + 1;
+        if (tick !== crashAt) return { ...state, tick };
+        const last = {
+          tick,
+          speedBefore: 40,
+          speedAfter: 12,
+          vehicleId: 4,
+          controlUntil: tick + 30,
+          protectedUntil: tick + 60,
+        };
+        return {
+          ...state,
+          tick,
+          crash: { controlUntil: tick + 30, protectedUntil: tick + 60, last },
+        };
+      },
+    };
+    const loop = createLoop({ stage: recording, drive });
+    loop.start();
+    frame(0);
+    loop.pause();
+    loop.step(2);
+    expect(drawn[drawn.length - 1]?.shake).toBe(-1);
+    loop.step(1);
+    expect(drawn[drawn.length - 1]?.shake).toBe(-1);
+    loop.step(10);
+    expect(drawn[drawn.length - 1]?.shake).toBe(10);
+    loop.step(20);
+    expect(drawn[drawn.length - 1]?.shake).toBe(30);
+    loop.step(1);
+    expect(drawn[drawn.length - 1]?.shake).toBe(-1);
+  });
 });

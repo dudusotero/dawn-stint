@@ -10,7 +10,15 @@ const SEDAN_SPORTS_WIDTH = 1.3;
 
 describe('asset manifest', () => {
   it('has a source for every key', () => {
-    const keys: VisualKey[] = ['car.player', 'scenery.tree', 'scenery.rock', 'road.barrier'];
+    const keys: VisualKey[] = [
+      'car.player',
+      'vehicle.car',
+      'vehicle.van',
+      'vehicle.truck',
+      'scenery.tree',
+      'scenery.rock',
+      'road.barrier',
+    ];
     expect(Object.keys(ASSETS).sort()).toEqual([...keys].sort());
     for (const key of keys) expect(ASSETS[key]).toBeDefined();
   });
@@ -21,6 +29,20 @@ describe('asset manifest', () => {
     if (car.kind !== 'gltf') return;
     expect(car.url).toBe('models/kenney-car-kit/sedan-sports.glb');
     expect(CAR_KIT_FILES).toContain(`/public/${car.url}`);
+  });
+
+  it('points every traffic model to a file of the car kit, case kept', () => {
+    const expected = {
+      'vehicle.car': ['sedan', 'hatchback-sports', 'taxi', 'suv'],
+      'vehicle.van': ['van'],
+      'vehicle.truck': ['delivery', 'delivery-flat'],
+    } as const;
+    for (const [key, names] of Object.entries(expected)) {
+      const source = ASSETS[key as VisualKey];
+      if (source.kind !== 'gltf-set') throw new Error(`${key} must be a gltf-set`);
+      expect(source.urls).toEqual(names.map((n) => `models/kenney-car-kit/${n}.glb`));
+      for (const url of source.urls) expect(CAR_KIT_FILES).toContain(`/public/${url}`);
+    }
   });
 
   it('scales the car to the core car width', () => {

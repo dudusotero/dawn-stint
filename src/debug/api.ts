@@ -52,6 +52,10 @@ export interface RaceSnapshot {
     readonly roadEdge: number;
     /** 7.025: |offset| at the barrier (barrierOffset − width / 2). */
     readonly barrierContact: number;
+    /** False while the crash's 0.5 s without control runs (spec 005). */
+    readonly control: boolean;
+    /** True while a contact would cost nothing (1 s from a crash). */
+    readonly protected: boolean;
   };
   /** The last input command; steer > 0 is right. */
   readonly input: { readonly steer: number; readonly steerMax: number; readonly brake: boolean };
@@ -65,6 +69,62 @@ export interface RaceSnapshot {
     /** Curves starting in the first 2000 m. */
     readonly curves: readonly CurveSnapshot[];
   };
+  /** Spec 005 (`specs/005-traffic-overtakes/contracts/debug-api.md`). */
+  readonly traffic: {
+    /** Lane speeds of this race, [left, middle, right]. */
+    readonly laneSpeeds: readonly [number, number, number];
+    /** Vehicles whose centres lie from 40 m behind to 120 m ahead of the car's centre, by place. */
+    readonly vehicles: readonly VehicleSnapshot[];
+  };
+  readonly overtakes: {
+    readonly count: number;
+    readonly passes: number;
+    readonly passedBy: number;
+  };
+  /** The last crash of the race, or null. */
+  readonly crash: null | {
+    readonly tick: number;
+    readonly speedBefore: number;
+    readonly speedAfter: number;
+    readonly vehicleId: number;
+    readonly controlUntil: number;
+    readonly protectedUntil: number;
+  };
+}
+
+export interface VehicleSnapshot {
+  readonly id: number;
+  readonly kind: 'car' | 'van' | 'truck';
+  /** 0 left, 1 middle, 2 right. */
+  readonly lane: 0 | 1 | 2;
+  /** Centre's road distance. */
+  readonly place: number;
+  /** Metres between the footprints along the road (≥ 0), 0 when alongside. */
+  readonly gap: number;
+  readonly speed: number;
+  readonly length: number;
+  readonly width: number;
+  readonly relation: 'ahead' | 'alongside' | 'behind';
+}
+
+/** The scoreboard as last laid out (spec 005). */
+export interface ScoreboardSnapshot {
+  readonly rect: CssRect;
+  readonly label: string;
+  readonly text: string;
+  readonly numberPx: number;
+  readonly labelPx: number;
+  /** Where the layout put it: under the car's sweep or in the bottom-left or bottom-right corner. */
+  readonly place: 'under' | 'left' | 'right' | null;
+}
+
+/** A vehicle of the last frame, with its model and drawn footprint (spec 005). */
+export interface DrawnVehicleSnapshot {
+  readonly id: number;
+  readonly kind: 'car' | 'van' | 'truck';
+  readonly model: string;
+  readonly length: number;
+  readonly width: number;
 }
 
 /** The camera's values; angles in degrees, distances in metres. */
@@ -121,6 +181,24 @@ export interface ViewSnapshot {
   readonly sunCentre: { readonly x: number; readonly y: number };
   /** The road visible ahead of the car (FR-006); seconds = metres / top speed. */
   readonly visibleAhead: { readonly metres: number; readonly seconds: number };
+  /**
+   * CSS px: the union of the car's on-screen boxes from the left to the right barrier contact, at
+   * every road heading (±7°) and steering angle (±8°), so it holds on every curve (spec 005).
+   */
+  readonly carSweep: CssRect;
+  /**
+   * Screen-y share (0 top, 1 bottom) of the centre line 23 m behind the car, the nose of a vehicle
+   * at the traffic draw window's near end; above 1 means below the bottom edge (spec 005).
+   */
+  readonly trafficNearY: number;
+}
+
+/** A rectangle in CSS px. */
+export interface CssRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
 }
 
 /** The rules' time of day for the drive on screen (`specs/004-living-horizon/contracts/debug-api.md`). */
@@ -278,6 +356,9 @@ export interface DebugSnapshot {
   /** Present when `scene` is `race`. */
   readonly core?: CoreSnapshot;
   readonly race?: RaceSnapshot;
+  /** Present when `scene` is `race` (spec 005). */
+  readonly scoreboard?: ScoreboardSnapshot;
+  readonly drawnVehicles?: readonly DrawnVehicleSnapshot[];
   readonly camera?: CameraSnapshot & { readonly horizonShare: number };
   readonly viewport?: ViewportSnapshot;
   readonly renderer?: RendererSnapshot;

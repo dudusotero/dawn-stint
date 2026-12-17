@@ -34,6 +34,11 @@ describe('TEXT', () => {
     expect(TEXT.pt.noWebGL).not.toBe(TEXT.en.noWebGL);
   });
 
+  it('labels the scoreboard in each language', () => {
+    expect(TEXT.en.overtakes).toBe('Overtakes');
+    expect(TEXT.pt.overtakes).toBe('Ultrapassagens');
+  });
+
   it('names each language in itself', () => {
     expect(TEXT.en.languageName).toBe('English');
     expect(TEXT.pt.languageName).toBe('Português');

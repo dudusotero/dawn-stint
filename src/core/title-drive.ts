@@ -1,7 +1,7 @@
 /**
  * The title screen's drive: a race from the seed on its own road, steered by the autopilot, whose
  * road behind the car is dropped every `PRUNE_EVERY` ticks so memory does not grow while the title
- * screen stays open. It never touches the race's road.
+ * screen stays open. It never touches the race's road, and it has no traffic.
  */
 import { autopilotCommand } from './autopilot';
 import { createRace, stepRace, type RaceState } from './race';
@@ -17,7 +17,7 @@ export interface TitleDrive {
 }
 
 export function createTitleDrive(seed: number): TitleDrive {
-  return { race: createRace(seed), path: createRoadPath(seed) };
+  return { race: createRace(seed, { traffic: false }), path: createRoadPath(seed) };
 }
 
 /** One tick of the title drive; prunes the road behind the car every `PRUNE_EVERY` ticks. */

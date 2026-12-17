@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import {
+  EDGE,
+  MIN_LABEL_PX,
+  MIN_NUMBER_PX,
+  SWEEP_MARGIN,
+  scoreboardLayout,
+  type Box,
+  type Measure,
+} from '../../src/ui/scoreboard-layout';
+import { TEXT } from '../../src/ui/text';
+
+// The car's sweep (`view().carSweep`, CSS px: from barrier to barrier at every road heading and
+// steering angle) measured on a production build of this branch with `?race=1&debug=1&seed=1`, in
+// headless Chromium (spec 005 task T014).
+const SIZES: readonly { width: number; height: number; sweep: Box }[] = [
+  { width: 1280, height: 720, sweep: { left: 498.0, top: 368.31, right: 831.48, bottom: 536.82 } },
+  { width: 390, height: 844, sweep: { left: 52.83, top: 430.46, right: 386.58, bottom: 598.5 } },
+  { width: 844, height: 390, sweep: { left: 345.08, top: 199.5, right: 525.72, bottom: 290.78 } },
+];
+
+/**
+ * The board's size as the stylesheet draws it: 14 px of padding each side, 4 above and 6 below; the
+ * label's width per character close to Barlow Condensed 600's measured 0.435 em (with a margin).
+ */
+function measureFor(label: string): Measure {
+  return (numberPx, labelPx) => ({
+    width: Math.max(label.length * 0.48 * labelPx, 3 * 0.5 * numberPx) + 28,
+    height: numberPx + labelPx + 10,
+  });
+}
+
+describe('the scoreboard layout (FR-007, SC-006)', () => {
+  for (const { width, height, sweep } of SIZES) {
+    for (const language of ['en', 'pt'] as const) {
+      it(`fits at ${width} × ${height} in ${language}`, () => {
+        const layout = scoreboardLayout(
+          { width, height },
+          sweep,
+          measureFor(TEXT[language].overtakes),
+        );
+        const right = layout.left + layout.width;
+        const bottom = layout.top + layout.height;
+        expect(layout.left).toBeGreaterThanOrEqual(0);
+        expect(layout.top).toBeGreaterThanOrEqual(0);
+        expect(right).toBeLessThanOrEqual(width);
+        expect(bottom).toBeLessThanOrEqual(height);
+        expect(layout.top).toBeGreaterThanOrEqual(sweep.top);
+        const apart =
+          right <= sweep.left ||
+          layout.left >= sweep.right ||
+          bottom <= sweep.top ||
+          layout.top >= sweep.bottom;
+        expect(apart).toBe(true);
+        expect(layout.numberPx).toBeGreaterThanOrEqual(MIN_NUMBER_PX);
+        expect(layout.labelPx).toBeGreaterThanOrEqual(MIN_LABEL_PX);
+      });
+    }
+  }
+
+  it('prefers the bottom-left, then the bottom-right corner on a landscape viewport', () => {
+    const measure: Measure = () => ({ width: 100, height: 60 });
+    const viewport = { width: 800, height: 600 };
+    expect(
+      scoreboardLayout(viewport, { left: 300, top: 300, right: 500, bottom: 400 }, measure),
+    ).toMatchObject({ place: 'left', left: EDGE, top: 600 - EDGE - 60, numberPx: 36 });
+    expect(
+      scoreboardLayout(viewport, { left: 0, top: 300, right: 500, bottom: 560 }, measure),
+    ).toMatchObject({ place: 'right', left: 800 - EDGE - 100 });
+  });
+
+  it('prefers under the sweep on a portrait viewport, then the bottom-left and bottom-right corners', () => {
+    const measure: Measure = () => ({ width: 100, height: 60 });
+    const viewport = { width: 600, height: 800 };
+    expect(
+      scoreboardLayout(viewport, { left: 200, top: 300, right: 400, bottom: 400 }, measure),
+    ).toMatchObject({ place: 'under', top: 400 + SWEEP_MARGIN, left: 250, numberPx: 36 });
+    expect(
+      scoreboardLayout(viewport, { left: 200, top: 300, right: 400, bottom: 760 }, measure),
+    ).toMatchObject({ place: 'left', left: EDGE, top: 800 - EDGE - 60 });
+    expect(
+      scoreboardLayout(viewport, { left: 0, top: 300, right: 400, bottom: 760 }, measure),
+    ).toMatchObject({ place: 'right', left: 600 - EDGE - 100 });
+  });
+
+  it('puts the board in a corner at the landscape Web QA sizes and under the car in portrait', () => {
+    const places = SIZES.map(
+      ({ width, height, sweep }) =>
+        scoreboardLayout({ width, height }, sweep, measureFor(TEXT.pt.overtakes)).place,
+    );
+    expect(places).toEqual(['left', 'under', 'left']);
+  });
+
+  it('shrinks the text to no less than 28 and 14 px when nothing fits', () => {
+    const measure: Measure = (n, l) => ({ width: 100, height: n + l + 10 });
+    const viewport = { width: 300, height: 600 };
+    // Portrait. Room for a board 56 px high under the sweep, not 62.
+    const layout = scoreboardLayout(
+      viewport,
+      { left: 0, top: 400, right: 300, bottom: 600 - EDGE - 56 - SWEEP_MARGIN },
+      measure,
+    );
+    expect(layout.place).toBe('under');
+    expect(layout.numberPx).toBeLessThan(36);
+    expect(layout.numberPx).toBeGreaterThanOrEqual(MIN_NUMBER_PX);
+    expect(layout.labelPx).toBeGreaterThanOrEqual(MIN_LABEL_PX);
+  });
+});
