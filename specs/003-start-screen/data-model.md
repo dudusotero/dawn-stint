@@ -43,7 +43,7 @@ interface ScreenState {
   openedAt: number;                               // ms of the menu clock when the screen opened
   highlighted: ButtonId | null;
   highlightedAt: number;
-  pressed: { button: ButtonId; at: number } | null;
+  pressed: { button: ButtonId; at: number; acted: boolean } | null;   // acted: the action was given, so it is given once
   armed: { pointerId: number; button: ButtonId | null; screen: ScreenId } | null;
   heldAtOpen: string[];                           // key codes down when the screen opened
   down: string[];                                 // key codes down now
@@ -74,10 +74,10 @@ interface ButtonPose { opacity: number; liftPx: number; tiltDeg: number; scale: 
 
 ```ts
 interface Rect { x: number; y: number; width: number; height: number }   // CSS px, from the top left
-interface MenuLayout { logo: Rect | null; buttons: Partial<Record<ButtonId, Rect>>; fontPx: number }
+interface MenuLayout { logo: Rect | null; buttons: Partial<Record<ButtonId, Rect>>; volume: Rect | null; fontPx: number }   // volume: the value between − and + on options, null elsewhere
 ```
 
-`menuLayout(screen, width, height)` per research R7; `hitTest(layout, x, y): ButtonId | null`. The first screen's layout is the logo and one Start button centred in the lower half; its press area is the whole screen.
+`ButtonId` and the screen type come from `screens.ts` (`MenuScreen = Exclude<ScreenId, 'race'>`). `menuLayout(screen, width, height)` per research R7; `hitTest(layout, x, y): ButtonId | null`. The first screen's layout is the logo and one Start button centred in the lower half; its press area is the whole screen.
 
 ### Settings (`settings.ts`)
 
@@ -102,6 +102,8 @@ interface CameraParams { tiltDeg: number; rotationDeg: number; baseDistance: num
 ```
 
 `RACE_CAMERA` (today's constants, `aimSide` 0), `TITLE_CAMERA` (research R6, `aimSide` per aspect from `titleAimSide(aspect)`), `frameFor(aspect, params = RACE_CAMERA)`, `frameBetween(from: Frame, to: Frame, t, aspect)`, `ease(t)` (smoothstep).
+
+`Frame` gains `aimSide` (metres to the road's left of the aim point, 0 for the race). `TITLE_CAMERA.aimAhead` is 3 m, not research R6's 10 m, so the car's box stays in the middle band at every size. `frameBetween` takes `t` already eased and does not ease again: the loop passes `transitionAt(…).cameraT`, which is smoothstep-eased once in `handover.ts`.
 
 ### Transition (`src/ui/handover.ts`, pure timeline)
 

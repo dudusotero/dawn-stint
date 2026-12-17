@@ -10,12 +10,10 @@
  * band. The first screen centres its logo and its one Start button.
  */
 
-/** A button of the menus (mirrors `ButtonId` of `screens.ts`). */
-export type ButtonId =
-  'start' | 'play' | 'options' | 'language' | 'volumeDown' | 'volumeUp' | 'mute' | 'back';
+import type { ButtonId, ScreenId } from './screens';
 
 /** A screen that has a menu. */
-export type MenuScreen = 'first' | 'title' | 'options';
+export type MenuScreen = Exclude<ScreenId, 'race'>;
 
 /** A rectangle in CSS px, from the viewport's top left. */
 export interface Rect {

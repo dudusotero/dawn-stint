@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { TEXT, LANGUAGES } from '../../src/ui/text';
+import { TEXT, LANGUAGES, type Text } from '../../src/ui/text';
+import type { ButtonId } from '../../src/ui/screens';
 import {
   GAP_PX,
   hitTest,
   LABEL_PAD_EM,
   menuLayout,
   MIN_BUTTON_PX,
-  type ButtonId,
   type MenuScreen,
   type Rect,
 } from '../../src/ui/menu-layout';
@@ -21,9 +21,8 @@ const SCREENS: MenuScreen[] = ['first', 'title', 'options'];
 /** Width of a heavy system sans-serif, wider than Barlow Condensed (research R7). */
 const EM_PER_CHAR = 0.68;
 
-// The labels each button can show, in both languages: the text table's (read by key, so the keys
-// the start screen adds are checked as soon as they exist) and the expected ones, whichever is longer.
-const LABEL_KEYS: Record<ButtonId, string[]> = {
+// The labels each button can show, in both languages: the text table's and the expected ones.
+const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   start: ['start'],
   play: ['play'],
   options: ['options'],
@@ -47,15 +46,13 @@ const VOLUME_LABELS = ['Volume 100%'];
 
 function labelsOf(button: ButtonId): string[] {
   const fromTable = LANGUAGES.flatMap((language) =>
-    LABEL_KEYS[button].map((key) => (TEXT[language] as unknown as Record<string, unknown>)[key]),
-  ).filter((label): label is string => typeof label === 'string');
+    LABEL_KEYS[button].map((key) => TEXT[language][key]),
+  );
   return [...EXPECTED[button], ...fromTable];
 }
 
 function volumeLabels(): string[] {
-  const fromTable = LANGUAGES.map(
-    (language) => (TEXT[language] as unknown as Record<string, unknown>)['volume'],
-  ).filter((label): label is string => typeof label === 'string');
+  const fromTable = LANGUAGES.map((language) => TEXT[language].volume);
   return [...VOLUME_LABELS, ...fromTable.map((label) => label.replace('{value}', '100'))];
 }
 
