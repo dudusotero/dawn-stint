@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.4.0
+
+You can now drive Dawn Stint by touch, on a phone or a tablet, held upright or on its side. There is still no goal for the day, but the whole game now plays with a keyboard or with your thumbs.
+
+### What you can do
+
+- Steer with a joystick: put a thumb down on the right half of the screen and a joystick appears under it. Slide left or right to steer, as far as you slide is how hard you steer, and lift the thumb to go straight. The joystick only steers (#6; PR #43).
+- Brake with a button: a big brake button sits in the bottom-left corner, under the other thumb, so you can steer and brake at the same time. Both controls stay inside the safe area of a phone with a notch and never cover the road ahead of the horizon.
+- Play in portrait and in landscape: every screen, the menus and the race, fits both ways in English and Portuguese. Turning the phone drops a held joystick and lays the controls out again.
+- Swap the sides: Options has a new button that puts the brake on the right and the joystick on the left, for left-handed play. The choice is kept on your device.
+- Keep playing with the keyboard on a computer: the touch controls only appear after your first finger touch, so nothing changes with a keyboard and a mouse. On a touch screen with a keyboard attached, both work, the brake from either and the steering from the joystick while it is held.
+- Read the scoreboard while you drive: on a landscape phone it moves to the bottom-right corner so the brake button never covers it.
+
+### Not there yet
+
+A goal for the day, headlights and tail lights on the vehicles at night, weather, sounds in the race (and files for the menu button sounds) and online play.
+
+### Under the hood
+
+- Touch controls are built in one slice (#6; PR #43) and the feature spec is PR #42. A pure finger reducer and layout turn touches into the same command the keyboard gives, merged once per tick; `src/core` is untouched.
+- The saved settings gain one field, `brakeSide`, under the same key; older or invalid saves read as left.
+- With `?debug=1` the snapshot reports the joystick, the brake button, the touch mode, the safe area and the orientation, for automated checks (#6).
+
 ## v0.3.0
 
 The road now has traffic. Cars, vans and trucks drive the same way as you, running into one makes you crash, and a scoreboard counts your overtakes. There is no goal yet, and **touch controls for driving are not there yet**, so on a phone you can use the menus but not drive the car.
