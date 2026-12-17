@@ -1,0 +1,275 @@
+/**
+ * The menu's screen machine (data-model.md "Screen and MenuInput", research R1): pure, fed with plain
+ * inputs by the DOM adapter and with the menu clock by the loop. One gesture does one thing: keys act
+ * on a fresh `keydown` only, pointers act on the lift of a press that started on the same button of
+ * the same screen, and every key held when a screen opens is ignored until it is released.
+ */
+
+export type ScreenId = 'first' | 'title' | 'options' | 'race';
+export type ButtonId =
+  'start' | 'play' | 'options' | 'language' | 'volumeDown' | 'volumeUp' | 'mute' | 'back';
+
+export type MenuInput =
+  | { kind: 'key'; phase: 'down' | 'up'; code: string; repeat: boolean }
+  | {
+      kind: 'pointer';
+      phase: 'down' | 'move' | 'up' | 'cancel';
+      pointerId: number;
+      pointerType: 'mouse' | 'touch' | 'pen';
+      /** The button under the pointer (hit-tested on the settled layout), or `null`. */
+      button: ButtonId | null;
+    }
+  /** The menu clock now, in ms; it never changes the screen on its own. */
+  | { kind: 'time'; ms: number };
+
+export interface ScreenState {
+  readonly screen: ScreenId;
+  /** Ms of the menu clock when the screen opened. */
+  readonly openedAt: number;
+  readonly highlighted: ButtonId | null;
+  readonly highlightedAt: number;
+  /** The press under way; `acted` once its action has been given, so it is given only once. */
+  readonly pressed: {
+    readonly button: ButtonId;
+    readonly at: number;
+    readonly acted: boolean;
+  } | null;
+  readonly armed: {
+    readonly pointerId: number;
+    readonly button: ButtonId | null;
+    readonly screen: ScreenId;
+  } | null;
+  /** Key codes down when the screen opened; their `keydown`s are ignored until their `keyup`. */
+  readonly heldAtOpen: readonly string[];
+  /** Key codes down now. */
+  readonly down: readonly string[];
+  /** The menu clock, ms. */
+  readonly now: number;
+}
+
+export type MenuAction =
+  | 'openTitle'
+  | 'play'
+  | 'openOptions'
+  | 'toggleLanguage'
+  | 'volumeDown'
+  | 'volumeUp'
+  | 'toggleMute'
+  | 'back';
+
+export type MenuCue = 'highlight' | 'press';
+
+export interface ScreenStep {
+  readonly state: ScreenState;
+  readonly action: MenuAction | null;
+  readonly cue: MenuCue | null;
+}
+
+/** A press gives its action this long after it starts, so its animation shows first. */
+export const PRESS_ACTION_MS = 100;
+
+const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
+  first: ['start'],
+  title: ['play', 'options', 'language'],
+  options: ['language', 'volumeDown', 'volumeUp', 'mute', 'back'],
+  race: [],
+};
+
+const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
+  start: 'openTitle',
+  play: 'play',
+  options: 'openOptions',
+  language: 'toggleLanguage',
+  volumeDown: 'volumeDown',
+  volumeUp: 'volumeUp',
+  mute: 'toggleMute',
+  back: 'back',
+};
+
+/** The screen each screen-changing action opens. */
+const OPENS: Partial<Record<MenuAction, ScreenId>> = {
+  openTitle: 'title',
+  play: 'race',
+  openOptions: 'options',
+  back: 'title',
+};
+
+const PRESS_KEYS = new Set(['Enter', 'Space', 'NumpadEnter']);
+const PREVIOUS_KEYS = new Set(['ArrowUp', 'ArrowLeft']);
+const NEXT_KEYS = new Set(['ArrowDown', 'ArrowRight']);
+const MODIFIER = /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/;
+
+/** The buttons of a screen in highlight order; the first screen's whole area is the Start button. */
+export function buttonsOf(screen: ScreenId): readonly ButtonId[] {
+  return BUTTONS[screen];
+}
+
+/** The state at load: the first screen on top at menu clock `now`. */
+export function createScreenState(now = 0): ScreenState {
+  return {
+    screen: 'first',
+    openedAt: now,
+    highlighted: null,
+    highlightedAt: now,
+    pressed: null,
+    armed: null,
+    heldAtOpen: [],
+    down: [],
+    now,
+  };
+}
+
+const NOTHING = (state: ScreenState): ScreenStep => ({ state, action: null, cue: null });
+
+export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
+  if (input.kind === 'time') return onTime(state, input.ms);
+  if (input.kind === 'key') return onKey(state, input);
+  return onPointer(state, input);
+}
+
+/** Opens `screen` with its first button highlighted, remembering the keys held now. */
+function open(state: ScreenState, screen: ScreenId): ScreenState {
+  return {
+    ...state,
+    screen,
+    openedAt: state.now,
+    highlighted: buttonsOf(screen)[0] ?? null,
+    highlightedAt: state.now,
+    pressed: null,
+    armed: null,
+    heldAtOpen: [...state.down],
+  };
+}
+
+function onTime(state: ScreenState, ms: number): ScreenStep {
+  const now = Math.max(state.now, ms);
+  const next = { ...state, now };
+  const pressed = next.pressed;
+  if (pressed === null || pressed.acted || now - pressed.at < PRESS_ACTION_MS) return NOTHING(next);
+  const action = ACTION_OF[pressed.button];
+  const opens = OPENS[action];
+  const acted = { ...next, pressed: { ...pressed, acted: true } };
+  return { state: opens === undefined ? acted : open(acted, opens), action, cue: null };
+}
+
+function press(state: ScreenState, button: ButtonId): ScreenStep {
+  if (state.pressed !== null && !state.pressed.acted) return NOTHING(state);
+  return {
+    state: {
+      ...state,
+      highlighted: button,
+      highlightedAt: state.highlighted === button ? state.highlightedAt : state.now,
+      pressed: { button, at: state.now, acted: false },
+    },
+    action: null,
+    cue: 'press',
+  };
+}
+
+function highlight(state: ScreenState, button: ButtonId): ScreenStep {
+  if (state.highlighted === button) return NOTHING(state);
+  return {
+    state: { ...state, highlighted: button, highlightedAt: state.now },
+    action: null,
+    cue: 'highlight',
+  };
+}
+
+function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): ScreenStep {
+  const { code } = input;
+  if (input.phase === 'up') {
+    return NOTHING({
+      ...state,
+      down: state.down.filter((held) => held !== code),
+      heldAtOpen: state.heldAtOpen.filter((held) => held !== code),
+    });
+  }
+  const fresh = !input.repeat && !state.heldAtOpen.includes(code) && !state.down.includes(code);
+  const tracked = state.down.includes(code) ? state : { ...state, down: [...state.down, code] };
+  if (!fresh) return NOTHING(tracked);
+
+  switch (tracked.screen) {
+    case 'race':
+      return NOTHING(tracked);
+    case 'first': {
+      if (code === 'Escape' || MODIFIER.test(code)) return NOTHING(tracked);
+      return { state: open(tracked, 'title'), action: 'openTitle', cue: null };
+    }
+    case 'title':
+    case 'options': {
+      if (code === 'Escape') {
+        if (tracked.screen !== 'options') return NOTHING(tracked);
+        return { state: open(tracked, 'title'), action: 'back', cue: null };
+      }
+      if (PRESS_KEYS.has(code)) {
+        return tracked.highlighted === null
+          ? NOTHING(tracked)
+          : press(tracked, tracked.highlighted);
+      }
+      const shift = tracked.down.includes('ShiftLeft') || tracked.down.includes('ShiftRight');
+      const previous = PREVIOUS_KEYS.has(code) || (code === 'Tab' && shift);
+      const next = NEXT_KEYS.has(code) || (code === 'Tab' && !shift);
+      if (!previous && !next) return NOTHING(tracked);
+      const buttons = buttonsOf(tracked.screen);
+      const at = tracked.highlighted === null ? -1 : buttons.indexOf(tracked.highlighted);
+      const index =
+        at < 0
+          ? previous
+            ? buttons.length - 1
+            : 0
+          : (at + (previous ? buttons.length - 1 : 1)) % buttons.length;
+      return highlight(tracked, buttons[index] as ButtonId);
+    }
+  }
+}
+
+function onPointer(state: ScreenState, input: Extract<MenuInput, { kind: 'pointer' }>): ScreenStep {
+  if (state.screen === 'race') return NOTHING(state);
+  const armed = state.armed;
+  const mine = armed !== null && armed.pointerId === input.pointerId;
+
+  if (state.screen === 'first') {
+    // The whole first screen is the Start button's press area, so a press there never slides off.
+    switch (input.phase) {
+      case 'down':
+        return NOTHING({
+          ...state,
+          armed: { pointerId: input.pointerId, button: input.button, screen: 'first' },
+        });
+      case 'up':
+        if (mine && armed.screen === 'first') {
+          return { state: open(state, 'title'), action: 'openTitle', cue: null };
+        }
+        return NOTHING(mine ? { ...state, armed: null } : state);
+      case 'cancel':
+        return NOTHING(mine ? { ...state, armed: null } : state);
+      case 'move':
+        return NOTHING(state);
+    }
+  }
+
+  switch (input.phase) {
+    case 'down': {
+      if (input.button === null) return NOTHING({ ...state, armed: null });
+      const arm = { pointerId: input.pointerId, button: input.button, screen: state.screen };
+      return highlight({ ...state, armed: arm }, input.button);
+    }
+    case 'move': {
+      let next = state;
+      if (mine && input.button !== armed.button) next = { ...next, armed: null };
+      if (input.pointerType === 'mouse' && input.button !== null)
+        return highlight(next, input.button);
+      return NOTHING(next);
+    }
+    case 'up': {
+      if (!mine) return NOTHING(state);
+      const cleared = { ...state, armed: null };
+      if (armed.screen !== state.screen || armed.button === null || input.button !== armed.button) {
+        return NOTHING(cleared);
+      }
+      return press(cleared, armed.button);
+    }
+    case 'cancel':
+      return NOTHING(mine ? { ...state, armed: null } : state);
+  }
+}
