@@ -548,6 +548,61 @@ export interface AudioSnapshot {
   readonly lastCue: { readonly key: SoundKeySnapshot; readonly hasFile: boolean } | null;
   /** Cues asked for since load. */
   readonly cueCount: number;
+  /** The master output measured when the snapshot is read; null with no context (spec 012). */
+  readonly output: { readonly rms: number } | null;
+  /** The race's sounds; null before the page's first race (`specs/012-race-sounds/contracts/debug-api.md`). */
+  readonly race: RaceSoundSnapshot | null;
+}
+
+/** A race sound as set by the game: its level after the volume and the mute, 0 to 1. */
+export interface VoiceSnapshot {
+  /** The context runs, the race's sounds are on and `level > 0`. */
+  readonly playing: boolean;
+  readonly level: number;
+}
+
+export type RaceSoundKeySnapshot =
+  | 'sound.engine'
+  | 'sound.wind'
+  | 'sound.tyres.asphalt'
+  | 'sound.tyres.shoulder'
+  | 'sound.tyres.snow'
+  | 'sound.barrier'
+  | 'sound.crash'
+  | 'sound.target'
+  | 'sound.dayTurn'
+  | 'sound.ambience.sunrise'
+  | 'sound.ambience.daylight'
+  | 'sound.ambience.dusk'
+  | 'sound.ambience.night';
+
+/** The race's sounds at the race's last tick (spec 012 FR-008). */
+export interface RaceSoundSnapshot {
+  readonly on: boolean;
+  readonly tick: number;
+  readonly engine: VoiceSnapshot & { readonly pitch: number };
+  readonly wind: VoiceSnapshot;
+  readonly tyres: VoiceSnapshot & { readonly kind: 'asphalt' | 'shoulder' | 'snow' | 'none' };
+  readonly scrape: VoiceSnapshot;
+  readonly ambience: {
+    readonly inForce: 'sunrise' | 'daylight' | 'dusk' | 'night';
+    readonly sunrise: VoiceSnapshot;
+    readonly daylight: VoiceSnapshot;
+    readonly dusk: VoiceSnapshot;
+    readonly night: VoiceSnapshot;
+  };
+  readonly events: {
+    readonly crash: number;
+    readonly barrier: number;
+    readonly target: number;
+    readonly dayTurn: number;
+  };
+  readonly played: { readonly crash: number; readonly target: number; readonly dayTurn: number };
+  readonly lastEvent: null | {
+    readonly kind: 'crash' | 'barrier' | 'target' | 'dayTurn';
+    readonly tick: number;
+  };
+  readonly sources: Readonly<Record<RaceSoundKeySnapshot, 'file' | 'generated'>>;
 }
 
 /** The car driving behind the menu on the title screens. */

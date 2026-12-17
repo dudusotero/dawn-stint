@@ -93,8 +93,41 @@ export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
   'road.barrier': Object.freeze({ kind: 'code', builder: 'barrier' }),
 });
 
+/** The race's sounds (spec 012 FR-007). */
+export type RaceSoundKey =
+  | 'sound.engine'
+  | 'sound.wind'
+  | 'sound.tyres.asphalt'
+  | 'sound.tyres.shoulder'
+  | 'sound.tyres.snow'
+  | 'sound.barrier'
+  | 'sound.crash'
+  | 'sound.target'
+  | 'sound.dayTurn'
+  | 'sound.ambience.sunrise'
+  | 'sound.ambience.daylight'
+  | 'sound.ambience.dusk'
+  | 'sound.ambience.night';
+
+/** Every race sound key, in a fixed order. */
+export const RACE_SOUND_KEYS: readonly RaceSoundKey[] = Object.freeze([
+  'sound.engine',
+  'sound.wind',
+  'sound.tyres.asphalt',
+  'sound.tyres.shoulder',
+  'sound.tyres.snow',
+  'sound.barrier',
+  'sound.crash',
+  'sound.target',
+  'sound.dayTurn',
+  'sound.ambience.sunrise',
+  'sound.ambience.daylight',
+  'sound.ambience.dusk',
+  'sound.ambience.night',
+]);
+
 /** Every sound reaches the game through one of these keys (constitution II). */
-export type SoundKey = 'sound.theme' | 'sound.highlight' | 'sound.press';
+export type SoundKey = 'sound.theme' | 'sound.highlight' | 'sound.press' | RaceSoundKey;
 
 export interface SoundSource {
   readonly kind: 'audio';
@@ -115,7 +148,12 @@ export const SOUNDS: Readonly<Record<SoundKey, SoundSource>> = Object.freeze({
   }),
   'sound.highlight': Object.freeze({ kind: 'audio', url: null }),
   'sound.press': Object.freeze({ kind: 'audio', url: null }),
-});
+  // The race's sounds (spec 012): the owner decided they are generated in code with Web Audio
+  // (issue #11), so no key has a file; a file set here later replaces the generated sound.
+  ...Object.fromEntries(
+    RACE_SOUND_KEYS.map((key) => [key, Object.freeze({ kind: 'audio', url: null })]),
+  ),
+} as Record<SoundKey, SoundSource>);
 
 /** Every typeface reaches the game through one of these keys. */
 export type FontKey = 'font.display' | 'font.text';

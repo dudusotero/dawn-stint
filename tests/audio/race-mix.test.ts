@@ -1,0 +1,310 @@
+import { describe, expect, it } from 'vitest';
+import {
+  AMBIENCE_FULL,
+  AMBIENCE_PHASES,
+  ambienceLevels,
+  enginePitch,
+  raceEvents,
+  raceMix,
+  reportedLevel,
+  tyreKind,
+  type RaceEvents,
+} from '../../src/audio/race-mix';
+import { autopilotCommand } from '../../src/core/autopilot';
+import { TOP_SPEED } from '../../src/core/car';
+import { DAY_TICKS } from '../../src/core/day-clock';
+import {
+  createRace,
+  stepRace,
+  type InputCommand,
+  type RaceOptions,
+  type RaceState,
+} from '../../src/core/race';
+import { createRoadPath, type RoadPath } from '../../src/core/road-path';
+
+const NONE: InputCommand = { steer: 0, brake: false };
+const LEFT: InputCommand = { steer: -15, brake: false };
+const RIGHT: InputCommand = { steer: 15, brake: false };
+const BRAKE: InputCommand = { steer: 0, brake: true };
+
+/** A race of `seed` and the events of every tick it is stepped. */
+function run(seed: number, options: RaceOptions = {}) {
+  const path: RoadPath = createRoadPath(seed);
+  let race = createRace(seed, { ...options, path });
+  const log: { tick: number; events: RaceEvents }[] = [];
+  const step = (command: InputCommand | ((r: RaceState) => InputCommand)): RaceState => {
+    const before = race;
+    race = stepRace(race, typeof command === 'function' ? command(race) : command, path);
+    log.push({ tick: race.tick, events: raceEvents(before, race) });
+    return race;
+  };
+  const steps = (n: number, command: InputCommand | ((r: RaceState) => InputCommand)) => {
+    for (let i = 0; i < n; i++) step(command);
+    return race;
+  };
+  const count = (kind: keyof RaceEvents) => log.filter((e) => e.events[kind]).length;
+  return { path, step, steps, count, log, state: () => race };
+}
+
+const ON_ROAD = (path: RoadPath) => (r: RaceState) => autopilotCommand(r.car, path);
+
+describe('SC-001: the pure mappings', () => {
+  it('pitches the engine from 1.0 to 2.0 and never lowers the engine or the wind as the speed rises', () => {
+    expect(enginePitch(0)).toBe(1);
+    expect(enginePitch(20)).toBe(1.5);
+    expect(enginePitch(40)).toBe(2);
+    const base = createRace(1);
+    let engine = -1;
+    let wind = -1;
+    for (let speed = 0; speed <= TOP_SPEED; speed += 0.5) {
+      const mix = raceMix({ ...base, car: { ...base.car, speed } }, 0);
+      if (speed === 0) {
+        expect(mix.wind).toBe(0);
+        expect(mix.engine.level).toBeGreaterThan(0);
+      }
+      expect(mix.engine.level).toBeGreaterThanOrEqual(engine);
+      expect(mix.wind).toBeGreaterThanOrEqual(wind);
+      engine = mix.engine.level;
+      wind = mix.wind;
+    }
+  });
+
+  it('picks the tyres: snow over the shoulder over the brake, no squeal at 8 m/s or below', () => {
+    expect(tyreKind(20, 'shoulder', true, true)).toBe('snow');
+    expect(tyreKind(20, 'road', true, false)).toBe('snow');
+    expect(tyreKind(20, 'shoulder', false, true)).toBe('shoulder');
+    expect(tyreKind(20, 'road', false, true)).toBe('asphalt');
+    expect(tyreKind(8, 'road', false, true)).toBe('none');
+    expect(tyreKind(20, 'road', false, false)).toBe('none');
+    expect(tyreKind(0, 'shoulder', true, true)).toBe('none');
+    // The brake without control is no brake: the mix passes `brake && control`.
+    const race = createRace(1);
+    const crashed = {
+      ...race,
+      tick: 10,
+      car: { ...race.car, speed: 20 },
+      lastCommand: BRAKE,
+      crash: { controlUntil: 30, protectedUntil: 60, last: { tick: 5 } },
+    } as unknown as RaceState;
+    expect(raceMix(crashed, 0).tyres.kind).toBe('none');
+  });
+
+  it('crossfades the ambiences over the 360 ticks before each phase, every 60 ticks of a day', () => {
+    let previous = ambienceLevels(0);
+    for (let tick = 0; tick <= DAY_TICKS; tick += 60) {
+      const levels = ambienceLevels(tick % DAY_TICKS);
+      const day = tick % DAY_TICKS;
+      const inChange = [1080, 5400, 7020, 10800].some(
+        (start) => start - day > 0 && start - day < 360,
+      );
+      const full = AMBIENCE_PHASES.filter((p) => levels[p] === AMBIENCE_FULL);
+      const heard = AMBIENCE_PHASES.filter((p) => levels[p] > 0);
+      if (!inChange) {
+        expect(full).toHaveLength(1);
+        expect(heard).toHaveLength(1);
+      } else {
+        expect(heard).toHaveLength(2);
+        // In the day's order, except the night's change to the next sunrise.
+        const [o, i] = (day > DAY_TICKS - 360 ? ['night', 'sunrise'] : heard) as [
+          keyof typeof levels,
+          keyof typeof levels,
+        ];
+        expect(levels[o]).toBeLessThanOrEqual(previous[o]);
+        expect(levels[i]).toBeGreaterThanOrEqual(previous[i]);
+      }
+      previous = levels;
+    }
+    expect(ambienceLevels(0).sunrise).toBe(AMBIENCE_FULL);
+    expect(ambienceLevels(1080).daylight).toBe(AMBIENCE_FULL);
+    expect(ambienceLevels(5400).dusk).toBe(AMBIENCE_FULL);
+    expect(ambienceLevels(7020).night).toBe(AMBIENCE_FULL);
+  });
+
+  it('finds the events between consecutive states', () => {
+    const race = createRace(1);
+    const at = (tick: number, patch: Partial<RaceState>) => ({ ...race, tick, ...patch });
+    const crash = {
+      tick: 11,
+      speedBefore: 30,
+      speedAfter: 12,
+      vehicleId: 1,
+      controlUntil: 41,
+      protectedUntil: 71,
+    };
+    const crashed = { controlUntil: 41, protectedUntil: 71, last: crash };
+    // A new crash.
+    expect(raceEvents(at(10, {}), at(11, { crash: crashed })).crash).toBe(true);
+    // A contact while protected keeps the old record: no crash.
+    expect(raceEvents(at(20, { crash: crashed }), at(21, { crash: crashed })).crash).toBe(false);
+    // Entering the barrier, then staying at it.
+    const barrier = { ...race.car, surface: 'barrier' as const };
+    expect(raceEvents(at(1, {}), at(2, { car: barrier })).barrier).toBe(true);
+    expect(raceEvents(at(2, { car: barrier }), at(3, { car: barrier })).barrier).toBe(false);
+    // The target met, then the day's turn, then a sunrise that ends the race.
+    const day = race.day!;
+    const met = { ...day, left: 0, met: true };
+    expect(raceEvents(at(5, {}), at(6, { day: met })).target).toBe(true);
+    const next = { ...day, number: 2, target: 75, left: 75 };
+    const turn = raceEvents(at(10799, { day: met }), at(10800, { day: next }));
+    expect(turn).toMatchObject({ dayTurn: true, target: false, end: false });
+    const result = { days: 0, distance: 1, overtakes: 0, endTick: 10800 };
+    const end = raceEvents(at(10799, {}), at(10800, { result }));
+    expect(end).toMatchObject({ dayTurn: false, end: true });
+  });
+
+  it('gives the same events on the same ticks for the same seed and commands', () => {
+    const runs = [run(3), run(3)];
+    for (const r of runs) r.steps(2000, (s) => (s.tick % 300 < 150 ? RIGHT : BRAKE));
+    expect(runs[0]!.log).toEqual(runs[1]!.log);
+  });
+});
+
+describe('US1: the car sounds like it drives', () => {
+  it('scenario 1: from rest to top speed the engine goes from pitch 1 to 2 and the wind from 0 up', () => {
+    const r = run(1);
+    const start = raceMix(r.state(), 0);
+    expect(start.engine.pitch).toBe(1);
+    expect(start.wind).toBe(0);
+    expect(start.tyres.kind).toBe('none');
+    let wind = 0;
+    for (let i = 0; i < 270; i++) {
+      const mix = raceMix(r.step(NONE), 0);
+      expect(mix.wind).toBeGreaterThanOrEqual(wind);
+      wind = mix.wind;
+      if (r.state().tick === 135) expect(mix.engine.pitch).toBeCloseTo(1.5, 2);
+    }
+    const top = raceMix(r.state(), 0);
+    expect(top.engine.pitch).toBeCloseTo(2, 2);
+    expect(top.wind).toBeGreaterThan(0);
+  });
+
+  it('scenario 2: braking lowers the pitch with the speed and the tyres squeal above 8 m/s', () => {
+    const r = run(1);
+    r.steps(270, NONE);
+    let pitch = 2;
+    for (let i = 0; i < 60; i++) {
+      const state = r.step(BRAKE);
+      const mix = raceMix(state, 0);
+      expect(mix.engine.pitch).toBeCloseTo(1 + state.car.speed / 40, 10);
+      expect(mix.engine.pitch).toBeLessThanOrEqual(pitch);
+      pitch = mix.engine.pitch;
+      expect(mix.tyres.kind).toBe(state.car.speed > 8 ? 'asphalt' : 'none');
+    }
+    expect(raceMix(r.state(), 0).tyres.kind).toBe('asphalt');
+  });
+
+  it('scenario 3: the shoulder and the snow change the tyres while they last', () => {
+    const r = run(1);
+    r.steps(120, NONE);
+    while (r.state().car.surface !== 'shoulder') r.step(LEFT);
+    expect(raceMix(r.state(), 0).tyres.kind).toBe('shoulder');
+
+    const snow = run(7);
+    const keep = ON_ROAD(snow.path);
+    snow.steps(1200 + 60, keep);
+    const mix = raceMix(snow.state(), 0);
+    expect(mix.tyres.kind).toBe('snow');
+    expect(mix.tyres.level).toBeGreaterThan(0);
+  });
+});
+
+describe('US2: every event has its own sound', () => {
+  it('scenario 1: seed 3 crashes once, at tick 921', () => {
+    const r = run(3);
+    r.steps(925, NONE);
+    expect(r.count('crash')).toBe(1);
+    expect(r.log.find((e) => e.events.crash)?.tick).toBe(921);
+  });
+
+  it('scenario 2: the scrape starts at the barrier, lasts while held and stops when left', () => {
+    const r = run(1);
+    while (r.state().car.surface !== 'barrier') r.step(RIGHT);
+    expect(r.count('barrier')).toBe(1);
+    expect(raceMix(r.state(), 0).scrape).toBeGreaterThan(0);
+    for (let i = 0; i < 60; i++) {
+      r.step(RIGHT);
+      expect(r.state().car.surface).toBe('barrier');
+      expect(raceMix(r.state(), 0).scrape).toBeGreaterThan(0);
+    }
+    while (r.state().car.surface === 'barrier') r.step(LEFT);
+    expect(raceMix(r.state(), 0).scrape).toBe(0);
+    expect(r.count('barrier')).toBe(1);
+  });
+
+  it('scenario 3: the target met plays once, the next sunrise turns the day once', () => {
+    const r = run(1, { target: 1 });
+    const keep = ON_ROAD(r.path);
+    r.steps(DAY_TICKS, keep);
+    expect(r.count('target')).toBe(1);
+    expect(r.count('dayTurn')).toBe(1);
+    expect(r.log.find((e) => e.events.dayTurn)?.tick).toBe(DAY_TICKS);
+    expect(r.state().day?.number).toBe(2);
+  });
+
+  it('scenario 4: a sunrise that ends the race plays no turn and silences the race', () => {
+    const r = run(3);
+    r.steps(DAY_TICKS, NONE);
+    expect(r.state().result).not.toBeNull();
+    expect(r.count('dayTurn')).toBe(0);
+    expect(r.count('end')).toBe(1);
+    const mix = raceMix(r.state(), 0);
+    expect(mix.engine.level + mix.wind + mix.tyres.level + mix.scrape).toBe(0);
+    for (const phase of AMBIENCE_PHASES) expect(mix.ambience.levels[phase]).toBe(0);
+  });
+});
+
+describe('US3: the ambience of each hour', () => {
+  it('scenario 1: a race at sunrise hears the birds alone at full level', () => {
+    const mix = raceMix(createRace(1), 0);
+    expect(mix.ambience.inForce).toBe('sunrise');
+    expect(mix.ambience.levels).toEqual({ sunrise: AMBIENCE_FULL, daylight: 0, dusk: 0, night: 0 });
+    // With the debug offset of `?tod=0.8` the race starts at night.
+    expect(raceMix(createRace(1), 0.8 * DAY_TICKS).ambience.inForce).toBe('night');
+  });
+
+  it('scenario 2: each hour fades in over the 6 s before it, with no jump', () => {
+    const changes = [
+      { from: 'sunrise', to: 'daylight', start: 1080 },
+      { from: 'daylight', to: 'dusk', start: 5400 },
+      { from: 'dusk', to: 'night', start: 7020 },
+      { from: 'night', to: 'sunrise', start: 10800 },
+    ] as const;
+    for (const { from, to, start } of changes) {
+      let previous = ambienceLevels(start - 361);
+      expect(previous[from]).toBe(AMBIENCE_FULL);
+      for (let tick = start - 360; tick <= start; tick++) {
+        const levels = ambienceLevels(tick % DAY_TICKS);
+        expect(levels[from]).toBeLessThanOrEqual(previous[from]);
+        expect(levels[to]).toBeGreaterThanOrEqual(previous[to]);
+        expect(Math.abs(levels[to] - previous[to])).toBeLessThan(0.001);
+        previous = levels;
+      }
+      expect(previous[to]).toBe(AMBIENCE_FULL);
+      expect(previous[from]).toBe(0);
+    }
+  });
+});
+
+describe('US4: volume and mute hold for every sound', () => {
+  it('scenario 1: at volume 30% every level is 0.09 times its level at 100%', () => {
+    const r = run(1);
+    r.steps(270, NONE);
+    const mix = raceMix(r.state(), 0);
+    for (const level of [mix.engine.level, mix.wind, mix.ambience.levels.sunrise]) {
+      expect(reportedLevel(level, 30, false)).toBeCloseTo(
+        0.09 * reportedLevel(level, 100, false),
+        10,
+      );
+    }
+  });
+
+  it('scenario 2: with mute on nothing is heard while the events still count', () => {
+    const r = run(3);
+    r.steps(925, NONE);
+    expect(r.count('crash')).toBe(1);
+    const mix = raceMix(r.state(), 0);
+    for (const level of [mix.engine.level, mix.wind, mix.ambience.levels.sunrise]) {
+      expect(reportedLevel(level, 80, true)).toBe(0);
+    }
+  });
+});

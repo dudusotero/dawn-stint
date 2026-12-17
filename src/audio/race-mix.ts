@@ -1,0 +1,168 @@
+/**
+ * The race's sounds as numbers (spec 012, research R2 to R4, data-model.md): from one race state, the
+ * debug day offset, the volume and the mute, every sound's level and the engine's pitch; and the
+ * events between two consecutive race states. Pure: no Web Audio, no clock. It reads the rules' state
+ * and never changes it; nothing in the core imports it.
+ */
+import { TOP_SPEED } from '../core/car';
+import { hasControl } from '../core/crash';
+import { DAY_TICKS, PHASE_STARTS, timeOfDay, type DayPhase } from '../core/day-clock';
+import type { RaceState } from '../core/race';
+import { weatherAt } from '../core/weather';
+
+export type TyreKind = 'asphalt' | 'shoulder' | 'snow' | 'none';
+
+/** The four ambiences, in the day's order. */
+export const AMBIENCE_PHASES: readonly DayPhase[] = ['sunrise', 'daylight', 'dusk', 'night'];
+
+/** Levels at volume 100% (research R3). */
+export const ENGINE_IDLE = 0.25;
+export const ENGINE_FULL = 0.5;
+export const WIND_FULL = 0.35;
+/** Below this speed (m/s) the wind is silent: a dead zone for the first ticks after rest. */
+export const WIND_DEAD_ZONE = 1;
+export const TYRES_FULL: Readonly<Record<Exclude<TyreKind, 'none'>, number>> = {
+  asphalt: 0.3,
+  shoulder: 0.35,
+  snow: 0.3,
+};
+/** The tyres squeal under the brake only above this speed (m/s; 40 km/h, FR-003). */
+export const SQUEAL_SPEED = 8;
+export const SCRAPE_FULL = 0.4;
+export const AMBIENCE_FULL = 0.2;
+/** The ambience changes over the 6 s (360 ticks) before each phase begins (FR-005). */
+export const AMBIENCE_FADE_TICKS = 360;
+/** One-shot cues' levels. */
+export const CUE_LEVELS = { crash: 0.7, target: 0.5, dayTurn: 0.5 } as const;
+
+export interface RaceMix {
+  readonly engine: { readonly pitch: number; readonly level: number };
+  readonly wind: number;
+  readonly tyres: { readonly kind: TyreKind; readonly level: number };
+  readonly scrape: number;
+  readonly ambience: {
+    readonly inForce: DayPhase;
+    readonly levels: Readonly<Record<DayPhase, number>>;
+  };
+}
+
+export interface RaceEvents {
+  readonly crash: boolean;
+  readonly barrier: boolean;
+  readonly target: boolean;
+  readonly dayTurn: boolean;
+  readonly end: boolean;
+}
+
+/** The master gain for a volume of 0 to 100: squared, so 50 sounds about a quarter as strong; 0 when muted. */
+export function masterGainFor(volume: number, muted: boolean): number {
+  if (muted) return 0;
+  const share = Math.min(Math.max(volume, 0), 100) / 100;
+  return share * share;
+}
+
+/** The level a sound is heard at: its own level times the master gain (`(volume / 100)²`, 0 muted). */
+export function reportedLevel(level: number, volume: number, muted: boolean): number {
+  return level * masterGainFor(volume, muted);
+}
+
+/** The engine's pitch: ×1.0 at rest, ×2.0 at top speed, linear (FR-002). */
+export function enginePitch(speed: number): number {
+  return 1 + clampSpeed(speed) / TOP_SPEED;
+}
+
+function clampSpeed(speed: number): number {
+  return Math.min(Math.max(speed, 0), TOP_SPEED);
+}
+
+/** The tyres' kind (FR-003): snow, then the shoulder, then the asphalt under a hard brake. */
+export function tyreKind(
+  speed: number,
+  surface: RaceState['car']['surface'],
+  snow: boolean,
+  brakeWithControl: boolean,
+): TyreKind {
+  if (speed <= 0) return 'none';
+  if (snow) return 'snow';
+  if (surface === 'shoulder') return 'shoulder';
+  if (brakeWithControl && speed > SQUEAL_SPEED) return 'asphalt';
+  return 'none';
+}
+
+/**
+ * The four ambiences' levels at day tick `dayTick` (FR-005): the phase's own at full level, except in
+ * the 360 ticks before the next phase begins, where the next one rises linearly to full on its first
+ * tick and the ending one falls by as much.
+ */
+export function ambienceLevels(dayTick: number): Record<DayPhase, number> {
+  const levels: Record<DayPhase, number> = { sunrise: 0, daylight: 0, dusk: 0, night: 0 };
+  let index = 0;
+  for (let i = 0; i < PHASE_STARTS.length; i++) {
+    if (dayTick >= (PHASE_STARTS[i]?.tick ?? 0)) index = i;
+  }
+  const current = PHASE_STARTS[index]!.phase;
+  const next = PHASE_STARTS[(index + 1) % PHASE_STARTS.length]!;
+  const nextStart = index + 1 < PHASE_STARTS.length ? next.tick : DAY_TICKS;
+  const left = nextStart - dayTick;
+  if (left > AMBIENCE_FADE_TICKS) {
+    levels[current] = AMBIENCE_FULL;
+    return levels;
+  }
+  const incoming = AMBIENCE_FULL * (1 - left / AMBIENCE_FADE_TICKS);
+  levels[next.phase] = incoming;
+  levels[current] = AMBIENCE_FULL - incoming;
+  return levels;
+}
+
+const SILENT_AMBIENCE: Readonly<Record<DayPhase, number>> = Object.freeze({
+  sunrise: 0,
+  daylight: 0,
+  dusk: 0,
+  night: 0,
+});
+
+/**
+ * The race's sounds at the state's tick, at volume 100% (data-model.md `RaceMix`). `dayOffset` is the
+ * debug day offset the sky also uses. An ended race is silent.
+ */
+export function raceMix(state: RaceState, dayOffset: number): RaceMix {
+  const speed = clampSpeed(state.car.speed);
+  const share = speed / TOP_SPEED;
+  const pitch = enginePitch(speed);
+  const { phase, dayTick } = timeOfDay(state.tick, dayOffset);
+  if (state.result !== null) {
+    return {
+      engine: { pitch, level: 0 },
+      wind: 0,
+      tyres: { kind: 'none', level: 0 },
+      scrape: 0,
+      ambience: { inForce: phase, levels: SILENT_AMBIENCE },
+    };
+  }
+  const brake = state.lastCommand.brake && hasControl(state.crash, state.tick);
+  const snow = weatherAt(state.weather, state.tick) === 'snow';
+  const kind = tyreKind(speed, state.car.surface, snow, brake);
+  const windShare = speed <= WIND_DEAD_ZONE ? 0 : (speed - WIND_DEAD_ZONE) / (TOP_SPEED - 1);
+  return {
+    engine: { pitch, level: ENGINE_IDLE + (ENGINE_FULL - ENGINE_IDLE) * share },
+    wind: WIND_FULL * windShare * windShare,
+    tyres: { kind, level: kind === 'none' ? 0 : TYRES_FULL[kind] * share },
+    scrape: state.car.surface === 'barrier' && speed > 0 ? SCRAPE_FULL * (0.4 + 0.6 * share) : 0,
+    ambience: { inForce: phase, levels: ambienceLevels(dayTick) },
+  };
+}
+
+/**
+ * The events between two consecutive race states (FR-004, research R2). A target met on the sunrise
+ * tick itself still counts, since a day only turns with its target met.
+ */
+export function raceEvents(before: RaceState, after: RaceState): RaceEvents {
+  const crash = after.crash.last !== null && after.crash.last.tick === after.tick;
+  const barrier = before.car.surface !== 'barrier' && after.car.surface === 'barrier';
+  const a = before.day;
+  const b = after.day;
+  const dayTurn = a !== null && b !== null && b.number > a.number;
+  const target = a !== null && b !== null && !a.met && (dayTurn || b.met);
+  const end = before.result === null && after.result !== null;
+  return { crash, barrier, target, dayTurn, end };
+}

@@ -1,0 +1,297 @@
+/**
+ * The race's sounds on the one audio context (spec 012, research R5): a gain node per sound and the
+ * sounds' buffers, created once on the first race; one looping source per continuous sound for each
+ * race, stopped when the race's sounds stop; the cues as one-shot sources that disconnect when they
+ * end. The levels come from the pure mix of the race's last tick (`race-mix.ts`) and are written once
+ * per frame, only when they change. It reads the race and never changes it.
+ */
+import {
+  RACE_SOUND_KEYS,
+  type RaceSoundKey,
+  type SoundKey,
+  type SoundSource,
+} from '../assets/manifest';
+import type { DayPhase } from '../core/day-clock';
+import type { RaceState } from '../core/race';
+import {
+  AMBIENCE_PHASES,
+  CUE_LEVELS,
+  raceEvents,
+  raceMix,
+  reportedLevel,
+  type RaceMix,
+  type TyreKind,
+} from './race-mix';
+import { SYNTH_RATE, renderSound } from './synth';
+
+/** The continuous sounds, each a looping source for the whole race. */
+const LOOPS: readonly RaceSoundKey[] = [
+  'sound.engine',
+  'sound.wind',
+  'sound.tyres.asphalt',
+  'sound.tyres.shoulder',
+  'sound.tyres.snow',
+  'sound.barrier',
+  'sound.ambience.sunrise',
+  'sound.ambience.daylight',
+  'sound.ambience.dusk',
+  'sound.ambience.night',
+];
+
+type CueKind = 'crash' | 'target' | 'dayTurn';
+const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
+  crash: 'sound.crash',
+  target: 'sound.target',
+  dayTurn: 'sound.dayTurn',
+};
+const TYRE_KEYS: Readonly<Record<Exclude<TyreKind, 'none'>, RaceSoundKey>> = {
+  asphalt: 'sound.tyres.asphalt',
+  shoulder: 'sound.tyres.shoulder',
+  snow: 'sound.tyres.snow',
+};
+const AMBIENCE_KEYS: Readonly<Record<DayPhase, RaceSoundKey>> = {
+  sunrise: 'sound.ambience.sunrise',
+  daylight: 'sound.ambience.daylight',
+  dusk: 'sound.ambience.dusk',
+  night: 'sound.ambience.night',
+};
+
+/** How fast a gain follows its level (s); the end's fade and the stop's are slower. */
+const FOLLOW_S = 0.03;
+const FADE_S = 0.1;
+/** The sources stop this long after the fade starts. */
+const STOP_AFTER_S = 1;
+
+export type EventKind = 'crash' | 'barrier' | 'target' | 'dayTurn';
+
+interface Voice {
+  readonly playing: boolean;
+  readonly level: number;
+}
+
+/** The snapshot's `audio.race` block (contracts/debug-api.md). */
+export interface RaceSoundView {
+  readonly on: boolean;
+  readonly tick: number;
+  readonly engine: Voice & { readonly pitch: number };
+  readonly wind: Voice;
+  readonly tyres: Voice & { readonly kind: TyreKind };
+  readonly scrape: Voice;
+  readonly ambience: { readonly inForce: DayPhase } & Readonly<Record<DayPhase, Voice>>;
+  readonly events: Readonly<Record<EventKind, number>>;
+  readonly played: Readonly<Record<CueKind, number>>;
+  readonly lastEvent: null | { readonly kind: EventKind; readonly tick: number };
+  readonly sources: Readonly<Record<RaceSoundKey, 'file' | 'generated'>>;
+}
+
+export interface RaceAudio {
+  /** A race starts from `state`: the counts are reset and a source per continuous sound starts. */
+  begin(state: RaceState): void;
+  /** Called after every tick of the race with the states before and after it. */
+  tick(before: RaceState, after: RaceState): void;
+  /** Once per frame while the race is shown: the gains follow the last tick; queued cues play once. */
+  frame(dayOffset: number): void;
+  /** The race's screen is left: the gains fade and the sources stop a second later. */
+  stop(): void;
+  /** Null before the first race. */
+  view(running: boolean, volume: number, muted: boolean): RaceSoundView | null;
+}
+
+export interface RaceAudioDeps {
+  readonly context: AudioContext;
+  /** Where every race sound goes (the master gain applies the volume and the mute). */
+  readonly bus: AudioNode;
+  readonly sounds: Readonly<Record<SoundKey, SoundSource>>;
+  /** Whether a cue would be heard now: the context runs and the master gain is above 0. */
+  readonly audible: () => boolean;
+  readonly decode: (url: string) => Promise<AudioBuffer>;
+  readonly warn: (topic: string, error: unknown) => void;
+}
+
+function zeroCounts<K extends string>(keys: readonly K[]): Record<K, number> {
+  return Object.fromEntries(keys.map((k) => [k, 0])) as Record<K, number>;
+}
+
+export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
+  const { context, bus, sounds } = deps;
+  const buffers = new Map<RaceSoundKey, AudioBuffer>();
+  const files = new Map<RaceSoundKey, AudioBuffer>();
+  const gains = new Map<RaceSoundKey, GainNode>();
+  const sources = new Map<RaceSoundKey, AudioBufferSourceNode>();
+  /** The value last written to each gain, and the engine's rate. */
+  const written = new Map<RaceSoundKey, number>();
+  let writtenRate = 1;
+  let built = false;
+
+  let latest: RaceState | null = null;
+  let on = false;
+  let dayOffset = 0;
+  const queued = new Set<CueKind>();
+  let events = zeroCounts<EventKind>(['crash', 'barrier', 'target', 'dayTurn']);
+  let played = zeroCounts<CueKind>(['crash', 'target', 'dayTurn']);
+  let lastEvent: RaceSoundView['lastEvent'] = null;
+
+  function build(): void {
+    if (built) return;
+    built = true;
+    for (const key of RACE_SOUND_KEYS) {
+      const samples = renderSound(key, SYNTH_RATE);
+      const buffer = context.createBuffer(1, samples.length, SYNTH_RATE);
+      buffer.getChannelData(0).set(samples);
+      buffers.set(key, buffer);
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      gain.connect(bus);
+      gains.set(key, gain);
+      const url = sounds[key].url;
+      if (url !== null) {
+        deps.decode(url).then(
+          (decoded) => files.set(key, decoded),
+          (error: unknown) => deps.warn(`the sound ${key} could not be loaded`, error),
+        );
+      }
+    }
+    for (const kind of Object.keys(CUE_KEYS) as CueKind[]) {
+      gains.get(CUE_KEYS[kind])!.gain.value = CUE_LEVELS[kind];
+    }
+  }
+
+  function bufferOf(key: RaceSoundKey): AudioBuffer {
+    return files.get(key) ?? buffers.get(key)!;
+  }
+
+  function release(at: number): void {
+    for (const source of sources.values()) {
+      source.onended = () => source.disconnect();
+      try {
+        source.stop(at);
+      } catch {
+        source.disconnect();
+      }
+    }
+    sources.clear();
+  }
+
+  function write(key: RaceSoundKey, level: number, follow: number): void {
+    if (Math.abs((written.get(key) ?? 0) - level) < 1e-4) return;
+    written.set(key, level);
+    const param = gains.get(key)!.gain;
+    param.cancelScheduledValues(context.currentTime);
+    param.setTargetAtTime(level, context.currentTime, follow);
+  }
+
+  function targets(mix: RaceMix): Map<RaceSoundKey, number> {
+    const out = new Map<RaceSoundKey, number>([
+      ['sound.engine', mix.engine.level],
+      ['sound.wind', mix.wind],
+      ['sound.barrier', mix.scrape],
+    ]);
+    for (const kind of Object.keys(TYRE_KEYS) as (keyof typeof TYRE_KEYS)[]) {
+      out.set(TYRE_KEYS[kind], mix.tyres.kind === kind ? mix.tyres.level : 0);
+    }
+    for (const phase of AMBIENCE_PHASES) out.set(AMBIENCE_KEYS[phase], mix.ambience.levels[phase]);
+    return out;
+  }
+
+  function playCue(kind: CueKind): void {
+    if (!deps.audible()) return;
+    const key = CUE_KEYS[kind];
+    const node = context.createBufferSource();
+    node.buffer = bufferOf(key);
+    node.connect(gains.get(key)!);
+    node.onended = () => node.disconnect();
+    node.start();
+    played[kind] += 1;
+  }
+
+  return {
+    begin(state) {
+      build();
+      release(context.currentTime);
+      const now = context.currentTime;
+      for (const key of LOOPS) {
+        const param = gains.get(key)!.gain;
+        param.cancelScheduledValues(now);
+        param.setValueAtTime(0, now);
+        written.set(key, 0);
+        const source = context.createBufferSource();
+        source.buffer = bufferOf(key);
+        source.loop = true;
+        source.connect(gains.get(key)!);
+        source.start();
+        sources.set(key, source);
+      }
+      writtenRate = 1;
+      latest = state;
+      on = true;
+      queued.clear();
+      events = zeroCounts<EventKind>(['crash', 'barrier', 'target', 'dayTurn']);
+      played = zeroCounts<CueKind>(['crash', 'target', 'dayTurn']);
+      lastEvent = null;
+    },
+
+    tick(before, after) {
+      latest = after;
+      const found = raceEvents(before, after);
+      for (const kind of ['crash', 'barrier', 'target', 'dayTurn'] as const) {
+        if (!found[kind]) continue;
+        events[kind] += 1;
+        lastEvent = { kind, tick: after.tick };
+        if (kind !== 'barrier') queued.add(kind);
+      }
+    },
+
+    frame(offset) {
+      dayOffset = offset;
+      if (!on || latest === null) return;
+      const mix = raceMix(latest, dayOffset);
+      const ended = latest.result !== null;
+      for (const [key, level] of targets(mix)) write(key, level, ended ? FADE_S : FOLLOW_S);
+      const rate = mix.engine.pitch;
+      const engine = sources.get('sound.engine');
+      if (engine && Math.abs(rate - writtenRate) > 1e-4) {
+        writtenRate = rate;
+        engine.playbackRate.cancelScheduledValues(context.currentTime);
+        engine.playbackRate.setTargetAtTime(rate, context.currentTime, FOLLOW_S);
+      }
+      for (const kind of queued) playCue(kind);
+      queued.clear();
+    },
+
+    stop() {
+      if (!on) return;
+      on = false;
+      queued.clear();
+      for (const key of LOOPS) write(key, 0, FADE_S);
+      release(context.currentTime + STOP_AFTER_S);
+    },
+
+    view(running, volume, muted) {
+      if (latest === null) return null;
+      const live = on && latest.result === null;
+      const mix = raceMix(latest, dayOffset);
+      const voice = (level: number): Voice => {
+        const heard = live ? reportedLevel(level, volume, muted) : 0;
+        return { playing: running && heard > 0, level: heard };
+      };
+      const ambience = Object.fromEntries(
+        AMBIENCE_PHASES.map((phase) => [phase, voice(mix.ambience.levels[phase])]),
+      ) as Record<DayPhase, Voice>;
+      return {
+        on: live,
+        tick: latest.tick,
+        engine: { ...voice(mix.engine.level), pitch: mix.engine.pitch },
+        wind: voice(mix.wind),
+        tyres: { ...voice(mix.tyres.level), kind: live ? mix.tyres.kind : 'none' },
+        scrape: voice(mix.scrape),
+        ambience: { inForce: mix.ambience.inForce, ...ambience },
+        events: { ...events },
+        played: { ...played },
+        lastEvent: lastEvent && { ...lastEvent },
+        sources: Object.fromEntries(
+          RACE_SOUND_KEYS.map((key) => [key, files.has(key) ? 'file' : 'generated']),
+        ) as Record<RaceSoundKey, 'file' | 'generated'>,
+      };
+    },
+  };
+}

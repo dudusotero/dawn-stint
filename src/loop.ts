@@ -25,13 +25,25 @@ export interface Drive {
   step(state: RaceState): RaceState;
 }
 
-/** The race steered by the keyboard: one `command()` per tick. */
+/**
+ * The race steered by the keyboard: one `command()` per tick. `onTick` sees every tick's states
+ * before and after it (the race's sounds, spec 012), also when many ticks run in one frame.
+ */
 export function raceDrive(
   state: RaceState,
   path: RoadPath,
   keyboard: { command(): InputCommand },
+  onTick?: (before: RaceState, after: RaceState) => void,
 ): Drive {
-  return { state, path, step: (current) => stepRace(current, keyboard.command(), path) };
+  return {
+    state,
+    path,
+    step: (current) => {
+      const next = stepRace(current, keyboard.command(), path);
+      onTick?.(current, next);
+      return next;
+    },
+  };
 }
 
 /** The title screen's drive: the autopilot on its own road, pruned behind the car (`stepTitleDrive`). */
