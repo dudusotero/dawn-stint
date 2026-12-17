@@ -53,14 +53,20 @@ export interface Loop {
   start(): void;
   /** Runs `drive` from its state on the next frame (no time caught up), or no drive. Keeps the pause. */
   setDrive(drive: Drive | undefined): void;
-  /** While held nothing ticks (Play's camera move); the time held is not caught up. */
+  /**
+   * While held nothing ticks (Play's camera move). On release the drive ticks from its state with no
+   * time caught up, also when released from `onFrame` on a frame that follows a hidden tab.
+   */
   hold(on: boolean): void;
   /**
    * Stops ticking and draws the current tick exactly. Sticky: it applies to every drive, also one
    * set later (research R3). Frames, `onFrame` and drawing go on. Does nothing when already paused.
    */
   pause(): void;
-  /** Continues from the same state with the clock restarted from now. Does nothing when running. */
+  /**
+   * Continues from the same state with no time caught up: the next frame only draws, ticks follow
+   * from the frame after. Does nothing when running.
+   */
   resume(): void;
   /** While paused, not held and with a drive: runs `ticks` ticks, then draws once. Else nothing. */
   step(ticks: number): void;
@@ -94,6 +100,10 @@ export function createLoop(options: LoopOptions): Loop {
   let last: number | undefined;
   // The menu clock: the sum of the frames' elapsed times.
   let elapsedMs = 0;
+  // Set when ticking (re)starts (a new drive, a release, a resume): the next frame that may tick
+  // starts from the drive's state with none of the time before it caught up, also when that frame
+  // comes after a hidden tab or the restart happens inside its `onFrame`.
+  let restart = true;
   const pose: CarPose = { distance: 0, offset: 0, heading: 0 };
 
   function setDrive(next: Drive | undefined): void {
@@ -101,6 +111,7 @@ export function createLoop(options: LoopOptions): Loop {
     previous = next?.state;
     current = next?.state;
     clock = createTickClock();
+    restart = true;
   }
   setDrive(options.drive);
 
@@ -131,7 +142,9 @@ export function createLoop(options: LoopOptions): Loop {
       drawAt(1);
       return;
     }
-    const advanced = advanceClock(clock, elapsed);
+    const counted = restart ? 0 : elapsed;
+    restart = false;
+    const advanced = advanceClock(clock, counted);
     clock = advanced.clock;
     tick(advanced.ticks);
     drawAt(Math.min(clock.carryMs / TICK_MS, 1));
@@ -148,6 +161,7 @@ export function createLoop(options: LoopOptions): Loop {
       held = on;
       previous = current;
       clock = createTickClock();
+      restart = true;
     },
     pause() {
       if (paused) return;
@@ -159,6 +173,7 @@ export function createLoop(options: LoopOptions): Loop {
       if (!paused) return;
       paused = false;
       clock = createTickClock();
+      restart = true;
     },
     step(ticks) {
       if (!paused || held || !drive) return;
