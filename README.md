@@ -44,9 +44,11 @@ For now only the keyboard drives the car; the touch controls arrive with step 6 
 
 **Next: the first public version, the complete single-player game**
 
+2b. The start screen: a living title screen with the car driving behind an animated menu, the title theme, and options for the language, the volume and the mute.
+
 3. The living horizon: the sun, the sky and the light through the day.
 4. Traffic, collisions and the count of overtakes.
-5. The day's quota, the end of a race, the result, the best result and the language selector.
+5. The day's quota, the end of a race, the result and the best result.
 6. Touch controls, in portrait and landscape.
 7. The night, with headlights and tail lights.
 8. Snow and fog.
