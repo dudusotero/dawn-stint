@@ -11,8 +11,8 @@ import type { Vec3 } from './framing';
 /** The sweep's longest reach in metres, for a sun close to the horizon. */
 export const MAX_SHADOW_SWEEP = 10;
 
-/** Opacity of a vehicle's shadow at full shadow visibility. */
-export const SHADOW_OPACITY = 0.75;
+/** Opacity of a vehicle's shadow at full shadow visibility: the player's car's shadow darkens the road by about 40% at midday. */
+export const SHADOW_OPACITY = 0.4;
 
 /**
  * The parallelogram on the ground (x, z): its centre and its two edge vectors. The unit square
