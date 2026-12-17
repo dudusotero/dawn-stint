@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { createRace } from '../../src/core/race';
 import {
+  MAX_AWAY_TICK,
   RATE_LIMIT,
   STATUS_LIMIT,
   admit,
   byteLength,
   encodeClient,
   encodeServer,
+  isAwayState,
   originAllowed,
   parseClient,
   parseServer,
@@ -52,10 +55,30 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect(parseClient('{"t":"back"}')).toEqual({ t: 'back' });
     expect(parseClient('{"t":"leave"}')).toEqual({ t: 'leave' });
     expect(parseClient('{"t":"ended","n":4}')).toEqual({ t: 'ended', n: 4 });
-    expect(parseClient('{"t":"away","state":{"tick":3}}')).toEqual({
-      t: 'away',
-      state: { tick: 3 },
-    });
+    const state = createRace(7);
+    expect(parseClient(JSON.stringify({ t: 'away', state }))).toEqual({ t: 'away', state });
+  });
+
+  it('refuses an away state the rules cannot step, or of another race', () => {
+    const good = JSON.parse(JSON.stringify(createRace(7))) as Record<string, unknown>;
+    expect(isAwayState(good, 7)).toBe(true);
+    const car = good.car as Record<string, unknown>;
+    for (const bad of [
+      { ...good, tick: -1_000_000_000 },
+      { ...good, tick: MAX_AWAY_TICK + 1 },
+      { ...good, tick: 1.5 },
+      { ...good, car: undefined },
+      { ...good, crash: undefined },
+      { ...good, traffic: undefined },
+      { ...good, overtakes: { count: 0 } },
+      { ...good, car: { ...car, speed: null } },
+      { ...good, car: { ...car, distance: '1' } },
+    ]) {
+      expect(isAwayState(bad)).toBe(false);
+      expect(parseClient(JSON.stringify({ t: 'away', state: bad }))).toBeNull();
+      expect(parseServer(JSON.stringify({ t: 'away', n: 2, state: bad }))).toBeNull();
+    }
+    expect(isAwayState(good, 8)).toBe(false);
   });
 
   it('refuses anything malformed or over its limit', () => {

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { createRace, type RaceState } from '../../src/core/race';
+import { createRoadPath } from '../../src/core/road-path';
 import {
+  AWAY_STEPS_PER_FRAME,
   BLEND_MS,
   NO_CORRECTION,
   corrected,
@@ -8,6 +11,7 @@ import {
   inDrawnStretch,
   isStale,
   newCorrection,
+  stepAwayCar,
 } from '../../src/net/ghost';
 import { layoutMarkers, markerText } from '../../src/net/markers';
 
@@ -87,5 +91,22 @@ describe('markers (spec 013 FR-005, SC-001)', () => {
         }
       }
     }
+  });
+});
+
+describe('away cars', () => {
+  it('steps an away car at most AWAY_STEPS_PER_FRAME ticks a frame', () => {
+    const path = createRoadPath(7);
+    const car = createRace(7);
+    const once = stepAwayCar(car, 1_000_000, path);
+    expect(once?.tick).toBe(AWAY_STEPS_PER_FRAME);
+    const twice = once && stepAwayCar(once, AWAY_STEPS_PER_FRAME + 10, path);
+    expect(twice?.tick).toBe(AWAY_STEPS_PER_FRAME + 10);
+  });
+
+  it('drops an away car the rules throw on', () => {
+    const path = createRoadPath(7);
+    const broken = { ...createRace(7), crash: undefined } as unknown as RaceState;
+    expect(stepAwayCar(broken, 10, path)).toBeNull();
   });
 });

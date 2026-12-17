@@ -3,6 +3,8 @@
  * encode of every message between a page and the relay. Anything that is not exactly one of the
  * shapes, or longer than its limit, parses to null and is dropped.
  */
+import { DAY_TICKS } from '../core/day-clock';
+import type { RaceState } from '../core/race';
 import { isValidNickname } from './nickname';
 import { isRoomCode, type Phase } from './room';
 
@@ -10,6 +12,8 @@ import { isRoomCode, type Phase } from './room';
 export const STATUS_LIMIT = 100;
 /** The longest away message (a race state as JSON). */
 export const AWAY_LIMIT = 8192;
+/** The highest tick an away state may hold: 100 race days, far past any race a player can drive. */
+export const MAX_AWAY_TICK = 100 * DAY_TICKS;
 /** Every other message. */
 export const MESSAGE_LIMIT = 200;
 /** A page sending more than this many messages in a second has the rest dropped. */
@@ -112,6 +116,88 @@ const keysAre = (value: Record<string, unknown>, keys: readonly string[]): boole
 const MAX_TICK = 0x7fffffff;
 const SEAT_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 
+const isTick = (value: unknown): value is number => isInt(value, -1, MAX_AWAY_TICK);
+const isCount = (value: unknown): value is number => isInt(value, 0, 0x7fffffff);
+
+function isCar(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  const { distance, offset, speed, heading, surface, slideTo } = value;
+  if (!isNumber(distance) || !isNumber(offset) || !isNumber(speed) || !isNumber(heading))
+    return false;
+  if (surface !== 'road' && surface !== 'shoulder' && surface !== 'barrier') return false;
+  return slideTo === null || isNumber(slideTo);
+}
+
+function isCrash(value: unknown): boolean {
+  if (!isRecord(value) || !isTick(value.controlUntil) || !isTick(value.protectedUntil))
+    return false;
+  const last = value.last;
+  if (last === null) return true;
+  if (!isRecord(last)) return false;
+  return (
+    isTick(last.tick) &&
+    isNumber(last.speedBefore) &&
+    isNumber(last.speedAfter) &&
+    isInt(last.vehicleId, -0x7fffffff, 0x7fffffff) &&
+    isTick(last.controlUntil) &&
+    isTick(last.protectedUntil)
+  );
+}
+
+const isTriple = (value: unknown): boolean =>
+  Array.isArray(value) && value.length === 3 && value.every(isNumber);
+
+function isOvertakes(value: unknown): boolean {
+  if (!isRecord(value) || !isCount(value.count) || !isCount(value.passes)) return false;
+  if (!isCount(value.passedBy) || !Array.isArray(value.sides) || value.sides.length > 256)
+    return false;
+  return value.sides.every(
+    (entry: unknown) =>
+      Array.isArray(entry) &&
+      entry.length === 2 &&
+      isInt(entry[0], -0x7fffffff, 0x7fffffff) &&
+      (entry[1] === 'ahead' || entry[1] === 'behind'),
+  );
+}
+
+function isDay(value: unknown): boolean {
+  if (value === null) return true;
+  if (!isRecord(value) || !isInt(value.number, 1, 1000) || typeof value.met !== 'boolean')
+    return false;
+  return (
+    isInt(value.target, 0, 1000) && isInt(value.left, 0, 1000) && isInt(value.firstTarget, 0, 1000)
+  );
+}
+
+function isResult(value: unknown): boolean {
+  if (value === null) return true;
+  if (!isRecord(value) || !isInt(value.days, 0, 1000) || !isNumber(value.distance)) return false;
+  return isCount(value.overtakes) && isTick(value.endTick);
+}
+
+/**
+ * Whether `value` is an away state a page may step (FR-007): every field `stepRace` reads, with
+ * finite numbers, an integer tick from 0 to `MAX_AWAY_TICK`, and the room's race seed when `seed`
+ * is given. Anything else is dropped, so a peer cannot make the others step forever or throw.
+ */
+export function isAwayState(value: unknown, seed: number | null = null): value is RaceState {
+  if (!isRecord(value)) return false;
+  const v = value;
+  if (!isInt(v.tick, 0, MAX_AWAY_TICK) || !isInt(v.seed, 0, 0xffffffff)) return false;
+  if (seed !== null && v.seed !== seed) return false;
+  if (!isCar(v.car) || !isCrash(v.crash) || !isOvertakes(v.overtakes)) return false;
+  if (!isRecord(v.lastCommand) || !isInt(v.lastCommand.steer, -1000, 1000)) return false;
+  if (typeof v.lastCommand.brake !== 'boolean') return false;
+  const traffic = v.traffic;
+  if (traffic !== null) {
+    if (!isRecord(traffic) || traffic.seed !== v.seed) return false;
+    if (!isTriple(traffic.laneSpeeds) || !isTriple(traffic.lanePhases)) return false;
+  }
+  const weather = v.weather;
+  if (weather !== null && (!isRecord(weather) || weather.seed !== v.seed)) return false;
+  return isDay(v.day) && isResult(v.result);
+}
+
 /** The status as its message's fields, rounded (≤ 100 bytes). */
 function statusFields(status: Status): (number | string)[] {
   return [
@@ -183,7 +269,7 @@ export function parseClient(text: string): ClientMessage | null {
       return params && { t: 'start', ...params };
     }
     case 'away':
-      if (!keysAre(data, ['t', 'state']) || !isRecord(data.state)) return null;
+      if (!keysAre(data, ['t', 'state']) || !isAwayState(data.state)) return null;
       return { t: 'away', state: data.state };
     case 'back':
     case 'leave':
@@ -254,7 +340,7 @@ export function parseServer(text: string): ServerMessage | null {
       return { t: 'start', in: data.in, ...params };
     }
     case 'away':
-      if (!isInt(data.n, 1, 8) || !isRecord(data.state)) return null;
+      if (!isInt(data.n, 1, 8) || !isAwayState(data.state)) return null;
       return { t: 'away', n: data.n, state: data.state };
     case 'back':
       return isInt(data.n, 1, 8) ? { t: 'back', n: data.n } : null;

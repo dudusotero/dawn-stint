@@ -7,7 +7,7 @@
  */
 import { DAY_TICKS } from '../core/day-clock';
 import { hasControl } from '../core/crash';
-import { stepRace, type InputCommand, type RaceState } from '../core/race';
+import type { InputCommand, RaceState } from '../core/race';
 import type { RoadPath } from '../core/road-path';
 import { CODE_LENGTH, CODE_LETTERS } from './room';
 import {
@@ -16,6 +16,7 @@ import {
   STATUS_PER_SECOND,
   byteLength,
   encodeClient,
+  isAwayState,
   parseServer,
   type ClientMessage,
   type JoinErrorCode,
@@ -31,6 +32,7 @@ import {
   ghostPlace,
   isStale,
   newCorrection,
+  stepAwayCar,
   type Correction,
   type Place,
 } from './ghost';
@@ -102,12 +104,6 @@ function seatKeyFor(code: string): string {
     // Without history the seat lasts for the connection only.
   }
   return key;
-}
-
-function isRaceState(value: unknown): value is RaceState {
-  if (typeof value !== 'object' || value === null) return false;
-  const v = value as Partial<RaceState>;
-  return typeof v.tick === 'number' && typeof v.seed === 'number' && typeof v.car === 'object';
 }
 
 export interface Session {
@@ -196,7 +192,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   }
 
   function setAwayCar(number: number, state: unknown): void {
-    if (number === you || !isRaceState(state) || race === null || state.seed !== race.seed) return;
+    if (number === you || race === null || !isAwayState(state, race.seed)) return;
     const ghost = ghostOf(number);
     ghost.away = state;
     ghost.endSent = false;
@@ -221,7 +217,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
           for (const [n, state] of Object.entries(message.away)) setAwayCar(Number(n), state);
           if (mine?.racing && fresh) {
             const own = message.away[String(message.you)];
-            const state = isRaceState(own) && own.seed === message.race.seed ? own : null;
+            const state = isAwayState(own, message.race.seed) ? own : null;
             // Back on the car the others have been stepping: catch up with no input, then drive.
             away = state !== null;
             comingBack = away;
@@ -428,9 +424,13 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       // The others' away cars, stepped with no input to the room's tick (research R5, R6).
       if (path === null) return;
       for (const ghost of ghosts.values()) {
-        let car = ghost.away;
-        if (car === null) continue;
-        while (car.tick < tick && car.result === null) car = stepRace(car, NEUTRAL, path);
+        if (ghost.away === null) continue;
+        // Capped per frame, and dropped if the rules throw on it (FR-007).
+        const car = stepAwayCar(ghost.away, tick, path);
+        if (car === null) {
+          ghosts.delete(ghost.number);
+          continue;
+        }
         ghost.away = car;
         if (car.result !== null && !ghost.endSent) {
           ghost.endSent = true;

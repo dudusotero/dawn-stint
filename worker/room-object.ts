@@ -11,6 +11,7 @@ import {
   CLOSE_REPLACED,
   admit,
   encodeServer,
+  isAwayState,
   parseClient,
   type ClientMessage,
   type RoomView,
@@ -35,7 +36,14 @@ interface Session {
   readonly socket: WorkerWebSocket;
   number: number | null;
   times: number[];
+  /** Closes the socket if no valid hello arrives in time; cleared at the hello. */
+  helloTimer: ReturnType<typeof setTimeout> | null;
 }
+
+/** A socket that sends no valid hello within this long is closed. */
+export const HELLO_TIMEOUT_MS = 10_000;
+/** Open sockets a room accepts (8 seats plus pages reconnecting or being replaced). */
+export const MAX_SOCKETS = 16;
 
 export class Room {
   private room: RoomState | null = null;
@@ -45,10 +53,15 @@ export class Room {
   async fetch(request: Request): Promise<Response> {
     const code = new URL(request.url).pathname.split('/').pop() ?? '';
     this.room ??= createRoom(code);
+    if (this.sessions.size >= MAX_SOCKETS) return new Response('Room busy', { status: 503 });
     const pair = new WebSocketPair();
     const socket = pair[1];
     socket.accept();
-    const session: Session = { socket, number: null, times: [] };
+    const session: Session = { socket, number: null, times: [], helloTimer: null };
+    session.helloTimer = setTimeout(() => {
+      session.helloTimer = null;
+      if (session.number === null) this.close(session, CLOSE_PROTOCOL);
+    }, HELLO_TIMEOUT_MS);
     this.sessions.add(session);
     socket.addEventListener('message', (event) => this.onMessage(session, event.data));
     socket.addEventListener('close', () => this.onClose(session));
@@ -118,7 +131,13 @@ export class Room {
     }
   }
 
+  private clearHello(session: Session): void {
+    if (session.helloTimer !== null) clearTimeout(session.helloTimer);
+    session.helloTimer = null;
+  }
+
   private close(session: Session, code: number): void {
+    this.clearHello(session);
     this.sessions.delete(session);
     session.number = null;
     try {
@@ -166,6 +185,7 @@ export class Room {
       }
     }
     session.number = joined.number;
+    this.clearHello(session);
     const now = Date.now();
     const next = advance(expire(joined.room, now), now);
     this.room = next;
@@ -218,7 +238,9 @@ export class Room {
         return;
       }
       case 'away':
-        if (!seat.racing) return;
+        // Only a state of this room's race goes on to the others (FR-007).
+        if (!seat.racing || room.race === null) return;
+        if (!isAwayState(message.state, room.race.seed)) return;
         this.broadcast({ t: 'away', n: number, state: message.state }, session);
         this.set(setAway(room, number, JSON.stringify(message.state)));
         return;
@@ -243,6 +265,7 @@ export class Room {
   }
 
   private onClose(session: Session): void {
+    this.clearHello(session);
     if (!this.sessions.has(session)) return;
     this.sessions.delete(session);
     const number = session.number;

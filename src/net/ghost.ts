@@ -4,6 +4,8 @@
  * that shrinks to 0 over 200 ms when a new status disagrees with the place drawn. Presentation
  * only: no rule reads a ghost.
  */
+import { stepRace, type InputCommand, type RaceState } from '../core/race';
+import type { RoadPath } from '../core/road-path';
 import type { Status } from './protocol';
 
 export const TICKS_PER_SECOND = 60;
@@ -80,4 +82,25 @@ export function gapOf(ghostDistance: number, viewerDistance: number): number {
 
 export function inDrawnStretch(gap: number): boolean {
   return gap >= -DRAWN_STRETCH.behind && gap <= DRAWN_STRETCH.ahead;
+}
+
+/** An away car is stepped at most this many ticks a frame (10 s of race), so catching up spreads over frames. */
+export const AWAY_STEPS_PER_FRAME = 600;
+
+const NO_INPUT: InputCommand = Object.freeze({ steer: 0, brake: false });
+
+/**
+ * `car` stepped with no input toward `tick`, at most `AWAY_STEPS_PER_FRAME` ticks, or null when the
+ * rules throw on it (a malformed state that got through): the caller drops that away car.
+ */
+export function stepAwayCar(car: RaceState, tick: number, path: RoadPath): RaceState | null {
+  let state = car;
+  try {
+    for (let i = 0; i < AWAY_STEPS_PER_FRAME && state.tick < tick && state.result === null; i++) {
+      state = stepRace(state, NO_INPUT, path);
+    }
+  } catch {
+    return null;
+  }
+  return state;
 }
