@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import {
+  defaultSettings,
+  parseSettings,
+  serializeSettings,
+  stepVolume,
+} from '../../src/ui/settings';
+
+describe('defaultSettings', () => {
+  it('follows the browser language, with volume 80 and the sound on', () => {
+    expect(defaultSettings(['pt-BR', 'en-US'])).toEqual({
+      language: 'pt',
+      volume: 80,
+      muted: false,
+    });
+    expect(defaultSettings(['en-US'])).toEqual({ language: 'en', volume: 80, muted: false });
+  });
+});
+
+describe('parseSettings', () => {
+  const browser = ['en-US'];
+
+  it('reads valid saved settings', () => {
+    const saved = { language: 'pt', volume: 30, muted: true } as const;
+    expect(parseSettings(serializeSettings(saved), browser)).toEqual(saved);
+    expect(parseSettings('{"language":"en","volume":0,"muted":false}', ['pt-BR'])).toEqual({
+      language: 'en',
+      volume: 0,
+      muted: false,
+    });
+  });
+
+  it('gives the defaults for nothing saved and for broken text', () => {
+    const defaults = defaultSettings(browser);
+    for (const raw of [null, '', '{', 'not json', '[1,2]', '42', 'null', '"pt"']) {
+      expect(parseSettings(raw, browser), String(raw)).toEqual(defaults);
+    }
+  });
+
+  it('falls back field by field', () => {
+    const good = { language: 'pt', volume: 30, muted: true };
+    const bad: Record<string, unknown[]> = {
+      language: ['es', 'PT', 1, null],
+      volume: [-10, 110, 35, 50.5, '50', null],
+      muted: ['true', 1, null],
+    };
+    const defaults = defaultSettings(browser);
+    for (const [field, values] of Object.entries(bad)) {
+      for (const value of values) {
+        const parsed = parseSettings(JSON.stringify({ ...good, [field]: value }), browser);
+        expect(parsed, `${field}=${JSON.stringify(value)}`).toEqual({
+          ...good,
+          [field]: defaults[field as keyof typeof defaults],
+        });
+      }
+    }
+    expect(parseSettings('{"volume":40}', browser)).toEqual({ ...defaults, volume: 40 });
+  });
+});
+
+describe('stepVolume', () => {
+  it('moves in steps of 10 and clamps at 0 and 100', () => {
+    expect(stepVolume(80, 1)).toBe(90);
+    expect(stepVolume(80, -1)).toBe(70);
+    expect(stepVolume(100, 1)).toBe(100);
+    expect(stepVolume(0, -1)).toBe(0);
+    expect(stepVolume(10, -1)).toBe(0);
+    expect(stepVolume(90, 1)).toBe(100);
+  });
+});

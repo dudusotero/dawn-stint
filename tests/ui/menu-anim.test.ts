@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { buttonPose, type ButtonTimes } from '../../src/ui/menu-anim';
+import { buttonsOf } from '../../src/ui/screens';
+
+const base: ButtonTimes = {
+  index: 0,
+  sinceOpenMs: 5000,
+  sinceHighlightMs: null,
+  sincePressMs: null,
+  leavingMs: null,
+  reducedMotion: false,
+};
+
+describe('buttonPose', () => {
+  it('settles every button of both menu screens within 1000 ms of the open', () => {
+    for (const screen of ['title', 'options'] as const) {
+      buttonsOf(screen).forEach((_, index) => {
+        const early = buttonPose({ ...base, index, sinceOpenMs: 0 });
+        expect(early.settled).toBe(false);
+        expect(early.opacity).toBe(0);
+        const pose = buttonPose({ ...base, index, sinceOpenMs: 1000 });
+        expect(pose, `${screen} ${index}`).toEqual({
+          opacity: 1,
+          liftPx: 0,
+          tiltDeg: 0,
+          scale: 1,
+          brightness: 1,
+          settled: true,
+        });
+      });
+    }
+  });
+
+  it('reaches the highlight and the press end poses within 300 ms', () => {
+    const highlighted = buttonPose({ ...base, sinceHighlightMs: 300 });
+    expect(highlighted.settled).toBe(true);
+    expect(highlighted.liftPx).toBeGreaterThan(0);
+    expect(highlighted.tiltDeg).toBeLessThan(0);
+    expect(highlighted.brightness).toBeGreaterThan(1);
+    expect(buttonPose({ ...base, sinceHighlightMs: 10_000 })).toEqual(highlighted);
+    expect(buttonPose({ ...base, sinceHighlightMs: 50 }).settled).toBe(false);
+
+    const midPress = buttonPose({ ...base, sincePressMs: 60 });
+    expect(midPress.settled).toBe(false);
+    expect(midPress.scale).toBeLessThan(1);
+    const pressed = buttonPose({ ...base, sincePressMs: 300 });
+    expect(pressed.settled).toBe(true);
+    expect(pressed).toEqual(buttonPose({ ...base, sincePressMs: 10_000 }));
+    expect(pressed.scale).toBe(1);
+  });
+
+  it('keeps lift 0, tilt 0 and scale 1 at every time with reduced motion', () => {
+    for (let ms = 0; ms <= 1500; ms += 10) {
+      for (const pose of [
+        buttonPose({ ...base, index: 2, sinceOpenMs: ms, reducedMotion: true }),
+        buttonPose({ ...base, sinceHighlightMs: ms, reducedMotion: true }),
+        buttonPose({ ...base, sincePressMs: ms, reducedMotion: true }),
+        buttonPose({ ...base, leavingMs: ms, reducedMotion: true }),
+      ]) {
+        expect(pose.liftPx).toBe(0);
+        expect(pose.tiltDeg).toBe(0);
+        expect(pose.scale).toBe(1);
+      }
+    }
+  });
+});

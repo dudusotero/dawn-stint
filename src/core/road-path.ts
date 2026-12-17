@@ -248,3 +248,20 @@ export function sampleCentreLine(
   }
   return out;
 }
+
+/**
+ * Removes the leading segments that end before `s`, keeping at least the segment holding `s` and
+ * the last segment. The RNG and `recentSides` are untouched, so queries at or after `s` and every
+ * segment generated later are the same as on the unpruned path. Queries before the first remaining
+ * segment are not supported.
+ */
+export function dropRoadBefore(path: RoadPath, s: number): void {
+  const { segments } = path;
+  let drop = 0;
+  while (drop < segments.length - 1) {
+    const seg = segments[drop] as RoadSegment;
+    if (seg.start + seg.length >= s) break;
+    drop += 1;
+  }
+  if (drop > 0) segments.splice(0, drop);
+}

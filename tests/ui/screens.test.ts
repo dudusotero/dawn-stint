@@ -1,0 +1,295 @@
+import { describe, expect, it } from 'vitest';
+import {
+  PRESS_ACTION_MS,
+  buttonsOf,
+  createScreenState,
+  reduceScreen,
+  type ButtonId,
+  type MenuAction,
+  type MenuInput,
+  type ScreenId,
+  type ScreenState,
+  type ScreenStep,
+} from '../../src/ui/screens';
+
+const keyDown = (code: string, repeat = false): MenuInput => ({
+  kind: 'key',
+  phase: 'down',
+  code,
+  repeat,
+});
+const keyUp = (code: string): MenuInput => ({ kind: 'key', phase: 'up', code, repeat: false });
+const pointer = (
+  phase: 'down' | 'move' | 'up' | 'cancel',
+  button: ButtonId | null,
+  pointerType: 'mouse' | 'touch' | 'pen' = 'mouse',
+  pointerId = 1,
+): MenuInput => ({ kind: 'pointer', phase, pointerId, pointerType, button });
+const time = (ms: number): MenuInput => ({ kind: 'time', ms });
+
+/** Feeds inputs in order; returns the last step and every action given on the way. */
+function run(state: ScreenState, inputs: readonly MenuInput[]) {
+  let step: ScreenStep = { state, action: null, cue: null };
+  const actions: MenuAction[] = [];
+  for (const input of inputs) {
+    step = reduceScreen(step.state, input);
+    if (step.action !== null) actions.push(step.action);
+  }
+  return { step, state: step.state, actions };
+}
+
+/** The title screen opened by Enter, with Enter released and the open animation time passed. */
+function titleScreen(): ScreenState {
+  return run(createScreenState(), [keyDown('Enter'), keyUp('Enter'), time(1000)]).state;
+}
+
+function optionsScreen(): ScreenState {
+  const title = titleScreen();
+  return run(title, [
+    keyDown('ArrowDown'),
+    keyUp('ArrowDown'),
+    keyDown('Enter'),
+    keyUp('Enter'),
+    time(2000),
+  ]).state;
+}
+
+describe('the first screen (SC-001)', () => {
+  it('never changes on time alone', () => {
+    const { state, actions } = run(
+      createScreenState(),
+      Array.from({ length: 50 }, (_, i) => time(i * 100)),
+    );
+    expect(state.screen).toBe('first');
+    expect(actions).toEqual([]);
+  });
+
+  it('opens the title on a key, with Play highlighted', () => {
+    const step = reduceScreen(createScreenState(), keyDown('KeyA'));
+    expect(step.action).toBe('openTitle');
+    expect(step.state.screen).toBe('title');
+    expect(step.state.highlighted).toBe('play');
+  });
+
+  it('ignores Escape and a lone modifier', () => {
+    for (const code of ['Escape', 'ShiftLeft', 'ControlRight', 'AltLeft', 'MetaLeft', 'OSRight']) {
+      const step = reduceScreen(createScreenState(), keyDown(code));
+      expect(step.action, code).toBeNull();
+      expect(step.state.screen, code).toBe('first');
+    }
+  });
+
+  it('opens the title on a pointer lift after a down, not on the down', () => {
+    const down = reduceScreen(createScreenState(), pointer('down', 'start'));
+    expect(down.state.screen).toBe('first');
+    const up = reduceScreen(down.state, pointer('up', 'start'));
+    expect(up.action).toBe('openTitle');
+    expect(up.state.screen).toBe('title');
+  });
+
+  it('does not open on a lift with no down before it', () => {
+    const step = reduceScreen(createScreenState(), pointer('up', 'start'));
+    expect(step.state.screen).toBe('first');
+  });
+});
+
+describe('leak (a): the Enter that opened the title', () => {
+  it('its repeats and its keyup never press Play; a fresh Enter does', () => {
+    const opened = run(createScreenState(), [keyDown('Enter')]);
+    expect(opened.state.screen).toBe('title');
+    const held = run(opened.state, [
+      keyDown('Enter', true),
+      keyDown('Enter', false),
+      keyDown('Enter', true),
+      time(500),
+      keyUp('Enter'),
+      time(1000),
+    ]);
+    expect(held.actions).toEqual([]);
+    expect(held.state.pressed).toBeNull();
+    expect(held.state.screen).toBe('title');
+
+    const fresh = run(held.state, [keyDown('Enter')]);
+    expect(fresh.step.cue).toBe('press');
+    expect(fresh.state.pressed?.button).toBe('play');
+    const acted = run(fresh.state, [time(1000 + PRESS_ACTION_MS)]);
+    expect(acted.actions).toEqual(['play']);
+  });
+
+  it('ignores a repeat without the flag of a key held at open', () => {
+    // Some browsers and remote desktops send repeats without the flag, with no keyup in between.
+    const opened = run(createScreenState(), [keyDown('Space')]);
+    const held = run(opened.state, [keyDown('Space'), time(500)]);
+    expect(held.state.pressed).toBeNull();
+    expect(held.actions).toEqual([]);
+  });
+});
+
+describe('leak (b): the tap that opened the title', () => {
+  it('a pointerup at Play with no arm does nothing', () => {
+    const tapped = run(createScreenState(), [
+      pointer('down', 'start', 'touch', 7),
+      pointer('up', 'start', 'touch', 7),
+    ]);
+    expect(tapped.state.screen).toBe('title');
+    // What a late click or a second lift could bring: a lift over Play that no down armed.
+    const late = run(tapped.state, [pointer('up', 'play', 'touch', 7), time(1000)]);
+    expect(late.actions).toEqual([]);
+    expect(late.state.pressed).toBeNull();
+    expect(late.state.screen).toBe('title');
+  });
+});
+
+describe('leak (c): a mouse down on the first screen and up over Play', () => {
+  it('opens the title only; Play needs its own down and up', () => {
+    const opened = run(createScreenState(), [
+      pointer('down', null),
+      pointer('up', 'play'),
+      time(1000),
+    ]);
+    expect(opened.actions).toEqual(['openTitle']);
+    expect(opened.state.screen).toBe('title');
+    expect(opened.state.pressed).toBeNull();
+
+    const pressed = run(opened.state, [pointer('down', 'play'), pointer('up', 'play'), time(2000)]);
+    expect(pressed.actions).toEqual(['play']);
+  });
+});
+
+describe('pointer presses on the menu', () => {
+  it('slide off cancels', () => {
+    const { state, actions } = run(titleScreen(), [
+      pointer('down', 'play'),
+      pointer('move', null),
+      pointer('move', 'play'),
+      pointer('up', 'play'),
+      time(5000),
+    ]);
+    expect(actions).toEqual([]);
+    expect(state.pressed).toBeNull();
+  });
+
+  it('a lift over another button presses nothing', () => {
+    const { actions } = run(titleScreen(), [
+      pointer('down', 'play'),
+      pointer('up', 'options'),
+      time(5000),
+    ]);
+    expect(actions).toEqual([]);
+  });
+
+  it('a cancelled pointer presses nothing', () => {
+    const { actions } = run(titleScreen(), [
+      pointer('down', 'play', 'touch'),
+      pointer('cancel', 'play', 'touch'),
+      pointer('up', 'play', 'touch'),
+      time(5000),
+    ]);
+    expect(actions).toEqual([]);
+  });
+
+  it('a mouse over a button highlights it; a touch move does not', () => {
+    const over = reduceScreen(titleScreen(), pointer('move', 'options'));
+    expect(over.state.highlighted).toBe('options');
+    expect(over.cue).toBe('highlight');
+    expect(reduceScreen(over.state, pointer('move', 'options')).cue).toBeNull();
+    const touch = reduceScreen(titleScreen(), pointer('move', 'options', 'touch'));
+    expect(touch.state.highlighted).toBe('play');
+  });
+});
+
+describe('the highlight on the menu screens', () => {
+  const cases: [ScreenId, () => ScreenState][] = [
+    ['title', titleScreen],
+    ['options', optionsScreen],
+  ];
+  for (const [screen, make] of cases) {
+    it(`moves and wraps with the arrows, Tab and Shift+Tab on ${screen}`, () => {
+      const buttons = buttonsOf(screen);
+      const start = make();
+      expect(start.screen).toBe(screen);
+      expect(start.highlighted).toBe(buttons[0]);
+      const last = buttons[buttons.length - 1];
+
+      for (const code of ['ArrowDown', 'ArrowRight', 'Tab']) {
+        let state = start;
+        for (let i = 1; i <= buttons.length; i += 1) {
+          const step = reduceScreen(state, keyDown(code));
+          expect(step.cue, code).toBe('highlight');
+          expect(step.state.highlighted, code).toBe(buttons[i % buttons.length]);
+          state = reduceScreen(step.state, keyUp(code)).state;
+        }
+      }
+      for (const code of ['ArrowUp', 'ArrowLeft']) {
+        const step = reduceScreen(start, keyDown(code));
+        expect(step.cue, code).toBe('highlight');
+        expect(step.state.highlighted, code).toBe(last);
+      }
+      const shiftTab = run(start, [keyDown('ShiftLeft'), keyDown('Tab')]);
+      expect(shiftTab.step.cue).toBe('highlight');
+      expect(shiftTab.state.highlighted).toBe(last);
+    });
+
+    it(`gives every button's action ${PRESS_ACTION_MS} ms after its press on ${screen}`, () => {
+      const buttons = buttonsOf(screen);
+      for (let i = 0; i < buttons.length; i += 1) {
+        let state = make();
+        for (let j = 0; j < i; j += 1) {
+          state = run(state, [keyDown('ArrowDown'), keyUp('ArrowDown')]).state;
+        }
+        const button = buttons[i] as ButtonId;
+        const pressed = reduceScreen(state, keyDown('Enter'));
+        expect(pressed.cue).toBe('press');
+        expect(pressed.action).toBeNull();
+        const early = reduceScreen(pressed.state, time(state.now + PRESS_ACTION_MS - 1));
+        expect(early.action).toBeNull();
+        const due = reduceScreen(early.state, time(state.now + PRESS_ACTION_MS));
+        const expected: Record<ButtonId, MenuAction> = {
+          start: 'openTitle',
+          play: 'play',
+          options: 'openOptions',
+          language: 'toggleLanguage',
+          volumeDown: 'volumeDown',
+          volumeUp: 'volumeUp',
+          mute: 'toggleMute',
+          back: 'back',
+        };
+        expect(due.action, button).toBe(expected[button]);
+        expect(reduceScreen(due.state, time(state.now + 1000)).action, button).toBeNull();
+      }
+    });
+  }
+
+  it('opens and leaves the options screen', () => {
+    const options = optionsScreen();
+    expect(options.screen).toBe('options');
+    const back = run(options, [keyDown('Escape')]);
+    expect(back.actions).toEqual(['back']);
+    expect(back.state.screen).toBe('title');
+  });
+
+  it('Escape does nothing on the title screen', () => {
+    const step = reduceScreen(titleScreen(), keyDown('Escape'));
+    expect(step.action).toBeNull();
+    expect(step.state.screen).toBe('title');
+  });
+});
+
+describe('the race screen', () => {
+  it('ignores every input', () => {
+    const race = run(titleScreen(), [keyDown('Enter'), keyUp('Enter'), time(5000)]).state;
+    expect(race.screen).toBe('race');
+    const { state, actions } = run(race, [
+      keyDown('Escape'),
+      keyDown('Enter'),
+      keyDown('ArrowDown'),
+      pointer('down', 'play'),
+      pointer('up', 'play'),
+      time(9000),
+    ]);
+    expect(actions).toEqual([]);
+    expect(state.screen).toBe('race');
+    expect(state.highlighted).toBeNull();
+    expect(state.pressed).toBeNull();
+  });
+});
