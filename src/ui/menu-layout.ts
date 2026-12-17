@@ -46,6 +46,12 @@ export const MAX_FONT_PX = 24;
 export const MAX_STEP_WIDTH_PX = 60;
 /** Room kept free on each side of a label, in ems. */
 export const LABEL_PAD_EM = 0.5;
+/**
+ * The width the volume's value needs, in ems: "Volume 100%" (11 characters, the same in both
+ * languages) at 0.68 em per character, the heavy system sans-serif shown while Barlow Condensed
+ * loads (research R7), plus `LABEL_PAD_EM` on each side.
+ */
+export const VOLUME_LABEL_EM = 11 * 0.68 + 2 * LABEL_PAD_EM;
 
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
@@ -66,9 +72,18 @@ export function menuLayout(screen: MenuScreen, width: number, height: number): M
   const margin = clamp(Math.min(width, height) * 0.04, 12, 32);
   const buttonHeight = Math.round(clamp(height * (landscape ? 0.1 : 0.07), MIN_BUTTON_PX, 72));
   const fontPx = Math.min(MAX_FONT_PX, Math.round(buttonHeight * FONT_SHARE));
+  const square = Math.min(MAX_STEP_WIDTH_PX, buttonHeight);
+  // Options in landscape: the column widens past 40% when a narrow screen leaves the volume's value
+  // too little room between − and + (a 667 × 375 or 568 × 320 phone); the title screen keeps 40%,
+  // so the car stays clear of its buttons (FR-002).
+  const volumeColumn = Math.ceil(VOLUME_LABEL_EM * fontPx) + 2 * (square + GAP_PX);
+  const landscapeColumn = Math.max(
+    Math.floor(width * 0.4) - margin,
+    screen === 'options' ? Math.min(volumeColumn, width - 2 * margin) : 0,
+  );
   const columnWidth = Math.min(
     MAX_BUTTON_WIDTH_PX,
-    landscape ? Math.floor(width * 0.4) - margin : width - 2 * margin,
+    landscape ? landscapeColumn : width - 2 * margin,
   );
   const logoHeight = Math.round(clamp(height * (landscape ? 0.16 : 0.1), MIN_BUTTON_PX, 120));
   const centredX = (width - columnWidth) / 2;
@@ -101,7 +116,6 @@ export function menuLayout(screen: MenuScreen, width: number, height: number): M
   }
 
   // Options: the language, then − with the value and + on one row, the mute, Back.
-  const square = Math.min(MAX_STEP_WIDTH_PX, buttonHeight);
   const volume = rect(
     x + square + GAP_PX,
     rowY(1),

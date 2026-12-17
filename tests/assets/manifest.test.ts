@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSETS, type VisualKey } from '../../src/assets/manifest';
+import { ASSETS, FONTS, SOUNDS, type VisualKey } from '../../src/assets/manifest';
 import { ROAD_LAYOUT, startCarPlace } from '../../src/core/road';
 
 // Vite lists the files that exist, with their exact names and case.
@@ -28,5 +28,24 @@ describe('asset manifest', () => {
     if (car.kind !== 'gltf') throw new Error('car.player must be a gltf model');
     expect(SEDAN_SPORTS_WIDTH * car.scale).toBeCloseTo(startCarPlace(ROAD_LAYOUT).width, 10);
     expect(startCarPlace(ROAD_LAYOUT).width).toBe(1.95);
+  });
+
+  it('loops the title theme between 7.555 s and 60.4526 s', () => {
+    const theme = SOUNDS['sound.theme'];
+    expect(theme.url).toEqual(expect.stringContaining('title-theme'));
+    expect(theme.loopStart).toBe(7.555);
+    expect(theme.loopEnd).toBe(60.4526);
+  });
+
+  it('keeps the highlight and press cues without a file', () => {
+    expect(SOUNDS['sound.highlight'].url).toBeNull();
+    expect(SOUNDS['sound.press'].url).toBeNull();
+  });
+
+  it('points the fonts to the two Barlow Condensed files', () => {
+    expect(FONTS['font.display']).toMatchObject({ weight: 800, style: 'italic' });
+    expect(FONTS['font.display'].url).toContain('barlow-condensed-800-italic');
+    expect(FONTS['font.text']).toMatchObject({ weight: 600, style: 'normal' });
+    expect(FONTS['font.text'].url).toContain('barlow-condensed-600');
   });
 });

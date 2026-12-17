@@ -44,3 +44,93 @@ body {
 #message[hidden] {
   display: none;
 }
+
+/* Play's cross-fade: a copy of the last title frame over the race's first one (research R4). */
+#handover {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+#handover[hidden] {
+  display: none;
+}
+
+/*
+ * The menu layer over the scene (research R8). Its elements are created once by src/ui/menu-dom.ts
+ * and placed at the rectangles of src/ui/menu-layout.ts; the animations only write transform,
+ * opacity and filter. Presses are read on window and hit-tested on the layout, so the layer itself
+ * lets every pointer through.
+ */
+#menu {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  touch-action: none;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+}
+
+#menu[hidden],
+#menu [hidden] {
+  display: none;
+}
+
+.menu-item {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transform-origin: 50% 50%;
+}
+
+/* The game's name on a slanted plate of two flat facets: sunrise amber over the sky's rose. */
+.menu-logo {
+  font-size: var(--logo-font, 32px);
+  color: #1d2550;
+  clip-path: polygon(6% 0, 100% 0, 94% 100%, 0 100%);
+  background:
+    linear-gradient(to top, #b8618a 0 18%, transparent 18%),
+    linear-gradient(168deg, #ffc98f 0 52%, #ffb067 52% 100%);
+}
+
+/* A faceted button: cut corners, two flat facets of the sky's indigo and an amber sill. */
+.menu-button {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  font-size: var(--menu-font, 20px);
+  color: #f2f3f5;
+  clip-path: polygon(
+    14px 0,
+    100% 0,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    0 100%,
+    0 14px
+  );
+  background:
+    linear-gradient(to top, #ffb067 0 4px, transparent 4px),
+    linear-gradient(162deg, #34418a 0 46%, #26306a 46% 100%);
+}
+
+/* The highlighted button turns to the sunrise's facets. */
+.menu-button.is-highlighted {
+  color: #1d2550;
+  background:
+    linear-gradient(to top, #b8618a 0 4px, transparent 4px),
+    linear-gradient(162deg, #ffd4a3 0 46%, #ffb067 46% 100%);
+}
+
+/* The volume's value between − and +: text on a pale road-grey sill, not a button. */
+.menu-value {
+  font-size: var(--menu-font, 20px);
+  color: #f2f3f5;
+  background: linear-gradient(to top, #b9bec4 0 2px, transparent 2px);
+}

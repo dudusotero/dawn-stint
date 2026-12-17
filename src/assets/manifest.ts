@@ -1,7 +1,14 @@
 /**
- * Asset manifest: every visual reaches the game through one of these keys, so a finished model can
- * replace a code-built shape later without touching the scene builders (constitution II).
+ * Asset manifest: every visual, sound and typeface reaches the game through one of these keys, so a
+ * finished model or sound can replace a placeholder later without touching game code (constitution II).
  */
+
+// Vite's `?url` imports give the built file's hashed address without fetching anything at import:
+// the theme is fetched only after the first press, the fonts when `src/ui/fonts.ts` registers them.
+import titleThemeUrl from './audio/title-theme.mp3?url';
+import displayFontUrl from './fonts/barlow-condensed/barlow-condensed-800-italic.woff2?url';
+import textFontUrl from './fonts/barlow-condensed/barlow-condensed-600.woff2?url';
+
 export type VisualKey = 'car.player' | 'scenery.tree' | 'scenery.rock' | 'road.barrier';
 
 export type AssetSource =
@@ -24,4 +31,58 @@ export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
   'scenery.tree': Object.freeze({ kind: 'code', builder: 'tree' }),
   'scenery.rock': Object.freeze({ kind: 'code', builder: 'rock' }),
   'road.barrier': Object.freeze({ kind: 'code', builder: 'barrier' }),
+});
+
+/** Every sound reaches the game through one of these keys (constitution II). */
+export type SoundKey = 'sound.theme' | 'sound.highlight' | 'sound.press';
+
+export interface SoundSource {
+  readonly kind: 'audio';
+  /** The file's address, or `null` for a cue that has no file yet (it is asked for and stays silent). */
+  readonly url: string | null;
+  /** Seconds where the loop starts and ends; an intro plays from 0 before `loopStart`. */
+  readonly loopStart?: number;
+  readonly loopEnd?: number;
+}
+
+export const SOUNDS: Readonly<Record<SoundKey, SoundSource>> = Object.freeze({
+  // The title theme: an intro and a loop in one file (CLAUDE.md, Assets).
+  'sound.theme': Object.freeze({
+    kind: 'audio',
+    url: titleThemeUrl,
+    loopStart: 7.555,
+    loopEnd: 60.4526,
+  }),
+  'sound.highlight': Object.freeze({ kind: 'audio', url: null }),
+  'sound.press': Object.freeze({ kind: 'audio', url: null }),
+});
+
+/** Every typeface reaches the game through one of these keys. */
+export type FontKey = 'font.display' | 'font.text';
+
+export interface FontSource {
+  readonly kind: 'font';
+  readonly url: string;
+  readonly family: 'Barlow Condensed';
+  readonly weight: 600 | 800;
+  readonly style: 'normal' | 'italic';
+}
+
+export const FONTS: Readonly<Record<FontKey, FontSource>> = Object.freeze({
+  // Barlow Condensed (SIL Open Font License 1.1); the license is published at
+  // `fonts/barlow-condensed/OFL.txt` beside the game.
+  'font.display': Object.freeze({
+    kind: 'font',
+    url: displayFontUrl,
+    family: 'Barlow Condensed',
+    weight: 800,
+    style: 'italic',
+  }),
+  'font.text': Object.freeze({
+    kind: 'font',
+    url: textFontUrl,
+    family: 'Barlow Condensed',
+    weight: 600,
+    style: 'normal',
+  }),
 });

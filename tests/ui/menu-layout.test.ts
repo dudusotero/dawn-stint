@@ -16,6 +16,9 @@ const SIZES: [number, number][] = [
   [390, 844],
   [844, 390],
   [320, 568],
+  // Narrow phones in landscape, where the volume's value is tightest (PR #31 review).
+  [667, 375],
+  [568, 320],
 ];
 const SCREENS: MenuScreen[] = ['first', 'title', 'options'];
 /** Width of a heavy system sans-serif, wider than Barlow Condensed (research R7). */

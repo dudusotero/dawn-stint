@@ -1,0 +1,278 @@
+/**
+ * The menu's DOM adapter (research R8, plan.md "Adapters"): it creates the `#menu` layer's elements
+ * once at load (the logo, every button of every screen and the volume's value), places them at the
+ * rectangles of `menuLayout`, and on each frame writes `transform`, `opacity` and `filter` from
+ * `buttonPose`, only when a value changed, so a settled menu costs no style write. It holds no rule:
+ * the screen machine (`screens.ts`) decides what is on top, highlighted and pressed, and presses are
+ * read on `window` and hit-tested on the layout (`src/input/menu-input.ts`), never on these elements.
+ */
+import { buttonPose, LEAVE_MS, type ButtonPose } from './menu-anim';
+import { menuLayout, type MenuLayout, type MenuScreen, type Rect } from './menu-layout';
+import { buttonsOf, type ButtonId, type ScreenState } from './screens';
+import type { Settings } from './settings';
+import { TEXT, type Language } from './text';
+
+const MENU_SCREENS: readonly MenuScreen[] = ['first', 'title', 'options'];
+
+/** The logo's font size as a share of its plate's height, and at most its width over this. */
+const LOGO_FONT_SHARE = 0.55;
+const LOGO_WIDTH_EMS = 7.8;
+
+/** A button as the debug snapshot reports it (contracts/debug-api.md, `menu.buttons`). */
+export interface MenuButtonView {
+  readonly id: ButtonId;
+  /** As drawn, in the current language. */
+  readonly label: string;
+  /** `getBoundingClientRect()`, transforms included. */
+  readonly rect: Rect;
+  readonly highlighted: boolean;
+  readonly settled: boolean;
+}
+
+export interface MenuRects {
+  /** The buttons drawn now, in their order; [] when no menu is drawn. */
+  readonly buttons: readonly MenuButtonView[];
+  /** The logo's rectangle, or null when it is not drawn. */
+  readonly logo: Rect | null;
+}
+
+export interface MenuDom {
+  /** Places the elements of `screen` for a viewport of `width` × `height` CSS px (and on resize). */
+  layout(screen: MenuScreen, width: number, height: number): void;
+  /**
+   * Shows the screen on top and writes the poses at menu clock `nowMs`. On the race screen (after
+   * Play) the last menu leaves over `LEAVE_MS`, then the layer hides.
+   */
+  update(state: ScreenState, nowMs: number, reducedMotion: boolean): void;
+  /**
+   * Writes every label in the settings' language: the language button names the other language,
+   * the volume's value shows the volume, the mute button the sound's state.
+   */
+  setLabels(settings: Settings): void;
+  rects(): MenuRects;
+  /** Every element drawn now has reached its end pose. */
+  settled(): boolean;
+}
+
+interface Item {
+  readonly element: HTMLElement;
+  /** The style last written, so an unchanged pose writes nothing. */
+  transform: string;
+  opacity: string;
+  filter: string;
+  settled: boolean;
+}
+
+const OTHER: Readonly<Record<Language, Language>> = { en: 'pt', pt: 'en' };
+
+function item(root: HTMLElement, className: string): Item {
+  const element = document.createElement('div');
+  element.className = `menu-item ${className}`;
+  element.hidden = true;
+  root.append(element);
+  return { element, transform: '', opacity: '', filter: '', settled: true };
+}
+
+function place(element: HTMLElement, rect: Rect): void {
+  const style = element.style;
+  style.left = `${rect.x}px`;
+  style.top = `${rect.y}px`;
+  style.width = `${rect.width}px`;
+  style.height = `${rect.height}px`;
+}
+
+function write(target: Item, pose: ButtonPose): void {
+  const transform = `translateY(${-pose.liftPx}px) rotate(${pose.tiltDeg}deg) scale(${pose.scale})`;
+  const opacity = String(pose.opacity);
+  const filter = pose.brightness === 1 ? 'none' : `brightness(${pose.brightness})`;
+  const style = target.element.style;
+  if (transform !== target.transform) style.transform = target.transform = transform;
+  if (opacity !== target.opacity) style.opacity = target.opacity = opacity;
+  if (filter !== target.filter) style.filter = target.filter = filter;
+  target.settled = pose.settled;
+}
+
+function rectOf(element: HTMLElement): Rect {
+  const box = element.getBoundingClientRect();
+  return { x: box.x, y: box.y, width: box.width, height: box.height };
+}
+
+/** Creates the menu's elements inside `root` (the page's `#menu`), all hidden until `update`. */
+export function createMenuDom(root: HTMLElement): MenuDom {
+  const logo = item(root, 'menu-logo');
+  const buttons = new Map<MenuScreen, Map<ButtonId, Item>>();
+  for (const screen of MENU_SCREENS) {
+    const ofScreen = new Map<ButtonId, Item>();
+    for (const id of buttonsOf(screen)) {
+      const button = item(root, 'menu-button');
+      button.element.setAttribute('role', 'button');
+      button.element.dataset['screen'] = screen;
+      button.element.dataset['button'] = id;
+      ofScreen.set(id, button);
+    }
+    buttons.set(screen, ofScreen);
+  }
+  const volume = item(root, 'menu-value');
+  volume.element.setAttribute('aria-live', 'polite');
+
+  let size = { width: 0, height: 0 };
+  let placed: MenuScreen | null = null;
+  /** The menu screen drawn now; it stays while it leaves after Play, then null. */
+  let shown: MenuScreen | null = null;
+  let highlighted: Item | null = null;
+
+  function buttonsOfShown(): Map<ButtonId, Item> {
+    return shown === null ? new Map() : (buttons.get(shown) ?? new Map());
+  }
+
+  function layout(screen: MenuScreen, width: number, height: number): void {
+    size = { width, height };
+    placed = screen;
+    const rects: MenuLayout = menuLayout(screen, width, height);
+    root.style.setProperty('--menu-font', `${rects.fontPx}px`);
+    if (rects.logo) {
+      place(logo.element, rects.logo);
+      const logoFont = Math.min(
+        rects.logo.height * LOGO_FONT_SHARE,
+        rects.logo.width / LOGO_WIDTH_EMS,
+      );
+      root.style.setProperty('--logo-font', `${Math.round(logoFont)}px`);
+    }
+    for (const [id, button] of buttons.get(screen) ?? []) {
+      const rect = rects.buttons[id];
+      if (rect) place(button.element, rect);
+    }
+    if (rects.volume) place(volume.element, rects.volume);
+  }
+
+  function show(screen: MenuScreen | null): void {
+    shown = screen;
+    root.hidden = screen === null;
+    logo.element.hidden = screen === null;
+    for (const [owner, ofScreen] of buttons)
+      for (const button of ofScreen.values()) button.element.hidden = owner !== screen;
+    volume.element.hidden = screen !== 'options';
+  }
+
+  function setHighlighted(next: Item | null): void {
+    if (next === highlighted) return;
+    highlighted?.element.classList.remove('is-highlighted');
+    next?.element.classList.add('is-highlighted');
+    highlighted = next;
+  }
+
+  function update(state: ScreenState, nowMs: number, reducedMotion: boolean): void {
+    const sinceOpen = nowMs - state.openedAt;
+    let leavingMs: number | null = null;
+    if (state.screen === 'race') {
+      if (shown === null) return;
+      if (sinceOpen >= LEAVE_MS) {
+        setHighlighted(null);
+        show(null);
+        return;
+      }
+      leavingMs = Math.max(0, sinceOpen);
+    } else {
+      if (state.screen !== placed) layout(state.screen, size.width, size.height);
+      if (state.screen !== shown) show(state.screen);
+    }
+
+    const ofScreen = buttonsOfShown();
+    const onTop = state.screen !== 'race';
+    setHighlighted(onTop && state.highlighted ? (ofScreen.get(state.highlighted) ?? null) : null);
+    // The first screen is still (FR-001) and the logo stays put between the menu screens: neither
+    // enters; both leave with the menu at Play.
+    const still = shown === 'first' || leavingMs !== null;
+    const entranceMs = still ? Number.POSITIVE_INFINITY : sinceOpen;
+    const at = (since: number) => Math.max(0, nowMs - since);
+
+    write(
+      logo,
+      buttonPose({
+        index: 0,
+        sinceOpenMs: Number.POSITIVE_INFINITY,
+        sinceHighlightMs: null,
+        sincePressMs: null,
+        leavingMs,
+        reducedMotion,
+      }),
+    );
+    let index = 0;
+    for (const [id, button] of ofScreen) {
+      write(
+        button,
+        buttonPose({
+          index,
+          sinceOpenMs: entranceMs,
+          sinceHighlightMs: onTop && state.highlighted === id ? at(state.highlightedAt) : null,
+          sincePressMs: onTop && state.pressed?.button === id ? at(state.pressed.at) : null,
+          leavingMs,
+          reducedMotion,
+        }),
+      );
+      // The volume's value enters with the − button beside it.
+      if (id === 'volumeDown' && shown === 'options') {
+        write(
+          volume,
+          buttonPose({
+            index,
+            sinceOpenMs: entranceMs,
+            sinceHighlightMs: null,
+            sincePressMs: null,
+            leavingMs,
+            reducedMotion,
+          }),
+        );
+      }
+      index += 1;
+    }
+  }
+
+  function setLabels(settings: Settings): void {
+    const text = TEXT[settings.language];
+    const labels: Readonly<Record<ButtonId, string>> = {
+      start: text.start,
+      play: text.play,
+      options: text.options,
+      language: TEXT[OTHER[settings.language]].languageName,
+      volumeDown: '−',
+      volumeUp: '+',
+      mute: settings.muted ? text.soundOff : text.soundOn,
+      back: text.back,
+    };
+    for (const ofScreen of buttons.values())
+      for (const [id, button] of ofScreen) {
+        if (button.element.textContent !== labels[id]) button.element.textContent = labels[id];
+      }
+    for (const ofScreen of buttons.values()) {
+      ofScreen.get('volumeDown')?.element.setAttribute('aria-label', text.volumeDown);
+      ofScreen.get('volumeUp')?.element.setAttribute('aria-label', text.volumeUp);
+    }
+    logo.element.textContent = text.gameName;
+    volume.element.textContent = text.volume.replace('{value}', String(settings.volume));
+  }
+
+  function rects(): MenuRects {
+    if (shown === null) return { buttons: [], logo: null };
+    const views: MenuButtonView[] = [];
+    for (const [id, button] of buttonsOfShown()) {
+      views.push({
+        id,
+        label: button.element.textContent ?? '',
+        rect: rectOf(button.element),
+        highlighted: button === highlighted,
+        settled: button.settled,
+      });
+    }
+    return { buttons: views, logo: rectOf(logo.element) };
+  }
+
+  function settled(): boolean {
+    if (shown === null) return true;
+    if (!logo.settled || (shown === 'options' && !volume.settled)) return false;
+    for (const button of buttonsOfShown().values()) if (!button.settled) return false;
+    return true;
+  }
+
+  return { layout, update, setLabels, rects, settled };
+}

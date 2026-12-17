@@ -12,6 +12,8 @@ Open `http://localhost:4173/?debug=1&seed=1` and, in the console, `__dawn.snapsh
 
 ## Web QA scenarios (Playwright, Chromium, production build)
 
+Since the start screen (spec 003), the page opens on the first screen; add `race=1` to every URL of this file (for example `?race=1&debug=1&seed=1`) to open on the race as these scenarios expect.
+
 Wait for `__dawn.snapshot().ready === true` before reading the view values.
 
 1. **US1, SC-001 and SC-002**: at 1280 × 720 (keyboard profile), 390 × 844 (touch, device scale factor 3) and 844 × 390, read the snapshot and check the SC-001 and SC-002 conditions listed in the contract; take one screenshot per size and confirm the road on a diagonal, the car on the middle lane, a level horizon with sky, sun and mountains above it, and the road and the ground going down behind the horizon line with nothing of them at the top edge (the tops of trees, rocks and barriers near the horizon distance may show above the line, as in the concept images).

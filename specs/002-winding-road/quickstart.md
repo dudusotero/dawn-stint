@@ -12,6 +12,8 @@ Open `http://localhost:4173/?debug=1&seed=1`, drive with the arrows (or A, D and
 
 ## Web QA scenarios (Playwright, Chromium, production build)
 
+Since the start screen (spec 003), the page opens on the first screen; add `race=1` to every URL of this file (for example `?race=1&debug=1&seed=1`) to open on the race as these scenarios expect.
+
 Each scenario is played once (constitution VI). Wait for `snapshot().ready === true`, then call `pause()` and drive with `step()`: hold keys with `page.keyboard.down`/`up` between steps (each stepped tick reads the keyboard as it is then). Unless a scenario says otherwise: 1280 × 720, keyboard profile, `?debug=1&seed=1`.
 
 **Keep-on-road helper** (used where a scenario needs the car to stay on the road): every 6 ticks read `race.car.offset`, `race.car.angleToRoadDeg` and `race.car.speed`, predict `p = offset + sin(angleToRoadDeg) × speed × 0.5`, and hold right while `p > 0.8`, left while `p < −0.8`, nothing otherwise (the plan's prototype kept |offset| under 0.9 m over 30 s on 20 seeds with this rule).
