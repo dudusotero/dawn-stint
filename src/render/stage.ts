@@ -231,9 +231,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   }
 
   resize();
-  loadCar(scene, options.car, uniforms).then(
+  loadCar(scene, uniforms).then(
     (loaded) => {
       car = loaded;
+      // Until the stage draws poses (T018), the car stands at the core's start place.
+      car.position.set(options.car.x, 0, options.car.z);
       render();
       ready = car !== undefined;
     },
