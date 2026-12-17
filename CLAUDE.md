@@ -74,6 +74,8 @@ The vehicle models are in `public/models/kenney-car-kit/` (Kenney Car Kit 3.1, C
 
 The display typeface the owner chose is Barlow Condensed (SIL Open Font License 1.1), in `src/assets/fonts/barlow-condensed/`: `barlow-condensed-800-italic.woff2` (weight 800, italic: the game's name and the buttons) and `barlow-condensed-600.woff2` (weight 600, upright: smaller texts), both the Latin subset, which covers English and Portuguese, with the typeface's `OFL.txt` beside them (it stays with the files). Nothing loads them yet: the start screen (#22) declares the `@font-face` rules and reaches them through the asset manifest, with the system's sans-serif as the fallback while a font loads. Never load a font from another site at run time.
 
+The title theme the owner chose is `src/assets/audio/title-theme.mp3` (original music, see `CREDITS.md`): 60.70 s, stereo, 48 kHz, 128 kbps, 127 BPM (a bar is 1.889 s), at -16 LUFS with peaks under -3 dBTP, so the game's music gain decides how loud it is next to the sounds. It is an intro and a loop in one file: play it from 0 and loop from 7.555 s to 60.4526 s (`AudioBufferSourceNode.loop` with `loopStart` and `loopEnd`). The loop is 28 bars, its last beat leads into its first as the intro does, and the 0.25 s after the loop end repeat the loop's beginning, so the loop stays seamless when a browser's decoder shifts the audio by some milliseconds. Nothing loads it yet: the start screen (#22) reaches it through the asset manifest, with the two loop times as data beside the file's address, and fetches it only after the first press.
+
 ## Deploy
 
 The game is served by Cloudflare Workers as static assets (`wrangler.jsonc`, Worker `dawn-stint`), deployed only from GitHub Actions:
