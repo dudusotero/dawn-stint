@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ease,
   frameBetween,
   frameFor,
   projectShare,
@@ -8,6 +7,7 @@ import {
   titleAimSide,
   type Frame,
 } from '../../src/render/framing';
+import { ease } from '../../src/ui/handover';
 import { menuLayout, type Rect } from '../../src/ui/menu-layout';
 
 // The car's box as the render scales it (1.95 × 3.83 × 1.65 m: the GLB at scale 1.5) and the barriers' inner faces
@@ -213,9 +213,7 @@ describe.each(TITLE_SIZES)('the title camera at %d × %d', (width, height) => {
   });
 
   // 100 ms samples of the 1 s move: the handover eases its time, frameBetween takes it eased.
-  const steps = Array.from({ length: 11 }, (_, i) =>
-    frameBetween(title, race, ease(i / 10), aspect),
-  );
+  const steps = Array.from({ length: 11 }, (_, i) => frameBetween(title, race, ease(i / 10)));
 
   it.each(['tiltDeg', 'distance', 'fovDeg'] as const)(
     'moves %s in one direction with no step above a third of the change',
@@ -228,6 +226,11 @@ describe.each(TITLE_SIZES)('the title camera at %d × %d', (width, height) => {
       }
     },
   );
+
+  // PR #31 review: the unused aspect parameter is gone.
+  it('takes the two frames and the eased time only', () => {
+    expect(frameBetween.length).toBe(3);
+  });
 
   it("starts at the title's frame and ends exactly at the race's", () => {
     expect(steps[0]).toStrictEqual(title);

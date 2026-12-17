@@ -25,7 +25,7 @@ import {
 } from './debug/api';
 import { readUrlFlags } from './debug/flags';
 import { createKeyboard } from './input/keyboard';
-import { createLoop, type Loop } from './loop';
+import { createLoop, raceDrive, type Loop } from './loop';
 import { hasWebGL2 } from './render/probe';
 import { createStage, type Stage } from './render/stage';
 import { TEXT, pickLanguage } from './ui/text';
@@ -89,11 +89,15 @@ let stage: Stage | undefined;
 let loop: Loop | undefined;
 if (hasWebGL2()) {
   try {
-    stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!, { seed, path });
+    stage = createStage(document.querySelector<HTMLCanvasElement>('#stage')!, {
+      seed,
+      path,
+      frame: 'race',
+    });
     const { distance, offset, heading } = race.car;
     stage.draw({ distance, offset, heading });
     // The loop steps the race on the same road object the stage draws.
-    loop = createLoop({ race, path, keyboard: createKeyboard(window), stage });
+    loop = createLoop({ stage, drive: raceDrive(race, path, createKeyboard(window)) });
     loop.start();
   } catch (error) {
     console.warn('3D is not available in this browser.', error);
@@ -120,7 +124,7 @@ if (flags.debug) {
     if (!stage || !loop) return { scene: 'no-webgl', seed, language, ready: false };
     // Fresh objects on every call: the debug API freezes what it is given.
     const { viewport, renderer } = stage.info();
-    const state = loop.state();
+    const state = loop.state() ?? race;
     return {
       scene: 'race',
       seed,

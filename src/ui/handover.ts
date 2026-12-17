@@ -26,7 +26,12 @@ export const CROSSFADE_MS = 250;
 export const CAMERA_MOVE_MS = 1000;
 
 const clamp01 = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x);
-const smoothstep = (t: number): number => t * t * (3 - 2 * t);
+
+/** Smoothstep easing of `t`, clamped to [0, 1]; monotone, 0 at 0 and exactly 1 at 1: the camera move's curve, the only one. */
+export function ease(t: number): number {
+  const x = clamp01(t);
+  return x * x * (3 - 2 * x);
+}
 
 export function transitionAt(sinceActionMs: number, reducedMotion: boolean): TransitionFrame {
   const overlayOpacity = 1 - clamp01(sinceActionMs / CROSSFADE_MS);
@@ -39,7 +44,7 @@ export function transitionAt(sinceActionMs: number, reducedMotion: boolean): Tra
     };
   }
   if (!reducedMotion && sinceActionMs < CROSSFADE_MS + CAMERA_MOVE_MS) {
-    const cameraT = smoothstep(clamp01((sinceActionMs - CROSSFADE_MS) / CAMERA_MOVE_MS));
+    const cameraT = ease((sinceActionMs - CROSSFADE_MS) / CAMERA_MOVE_MS);
     return { phase: 'camera', overlayOpacity: 0, cameraT, raceMayTick: false };
   }
   return { phase: 'none', overlayOpacity: 0, cameraT: 1, raceMayTick: true };
