@@ -180,8 +180,8 @@ export interface ViewSnapshot {
   /** The road visible ahead of the car (FR-006); seconds = metres / top speed. */
   readonly visibleAhead: { readonly metres: number; readonly seconds: number };
   /**
-   * CSS px: the union of the car's on-screen boxes with the car at the left and at the right
-   * barrier contact, at the last pose's distance (spec 005).
+   * CSS px: the union of the car's on-screen boxes from the left to the right barrier contact, at
+   * every road heading (±7°) and steering angle (±8°), so it holds on every curve (spec 005).
    */
   readonly carSweep: CssRect;
   /**

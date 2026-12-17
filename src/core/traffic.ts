@@ -104,6 +104,9 @@ export function vehicleAt(
   tick: number,
 ): Vehicle | null {
   const nominal = slot * SLOT_SPACING + plan.lanePhases[lane];
+  // Slot 1 of the middle lane, 72 m ahead in the car's own lane, is always filled, so every seed
+  // has a vehicle between 50 and 120 m ahead at the start and in view within 10 s (research R4).
+  // A car with no key held drifts off the middle lane on the first curve and need not reach it.
   const always = lane === MIDDLE_LANE && slot === 1;
   if (!always) {
     if (nominal > -START_CLEAR.behind && nominal < START_CLEAR.ahead) return null;

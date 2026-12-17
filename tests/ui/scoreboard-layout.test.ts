@@ -10,12 +10,13 @@ import {
 } from '../../src/ui/scoreboard-layout';
 import { TEXT } from '../../src/ui/text';
 
-// The car's sweep (`view().carSweep`, CSS px) measured on a production build of this branch with
-// `?race=1&debug=1&seed=1` at tick 0, in headless Chromium (spec 005 task T014).
+// The car's sweep (`view().carSweep`, CSS px: from barrier to barrier at every road heading and
+// steering angle) measured on a production build of this branch with `?race=1&debug=1&seed=1`, in
+// headless Chromium (spec 005 task T014).
 const SIZES: readonly { width: number; height: number; sweep: Box }[] = [
-  { width: 1280, height: 720, sweep: { left: 503.15, top: 382.08, right: 826.67, bottom: 519.38 } },
-  { width: 390, height: 844, sweep: { left: 57.65, top: 444.4, right: 382.1, bottom: 581.5 } },
-  { width: 844, height: 390, sweep: { left: 347.87, top: 206.96, right: 523.11, bottom: 281.33 } },
+  { width: 1280, height: 720, sweep: { left: 498.0, top: 368.31, right: 831.48, bottom: 536.82 } },
+  { width: 390, height: 844, sweep: { left: 52.83, top: 430.46, right: 386.58, bottom: 598.5 } },
+  { width: 844, height: 390, sweep: { left: 345.08, top: 199.5, right: 525.72, bottom: 290.78 } },
 ];
 
 /**

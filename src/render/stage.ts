@@ -9,11 +9,12 @@ import {
   WebGLRenderer,
   type Object3D,
 } from 'three';
-import { BARRIER_CONTACT, TICKS_PER_SECOND, TOP_SPEED } from '../core/car';
+import { BARRIER_CONTACT, STEER_ANGLE_MAX, TICKS_PER_SECOND, TOP_SPEED } from '../core/car';
 import { DAY_TICKS } from '../core/day-clock';
 import { ROAD_LAYOUT, startCarPlace } from '../core/road';
 import {
   headingAt,
+  MAX_HEADING_DEG,
   sampleCentreLine,
   type CentreLineSamples,
   type RoadPath,
@@ -71,6 +72,9 @@ const GROUND_TINT = 0x4a4038;
 /** The road ahead walked for `view()`: samples every metre from the car to 120 m ahead. */
 const VIEW_STEP = 1;
 const VIEW_SAMPLES = 121;
+
+/** Road headings sampled each side of straight for the car's sweep. */
+const SWEEP_HEADINGS = 4;
 
 /** The car's footprint, from the core (the same for the whole race). */
 const CAR_SIZE = startCarPlace(ROAD_LAYOUT);
@@ -360,21 +364,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
     // The car's box, turned by its heading at its offset along the road's normal.
     const box = carBoxAt(carAt.x, carAt.z, pose.heading);
-    // The car's sweep from barrier to barrier, parallel to the road, in CSS px.
-    const roadHeading = headingAt(path, pose.distance);
-    const across = anchorNormal(pose.distance);
-    const sweepLeft = carBoxAt(BARRIER_CONTACT * across.x, BARRIER_CONTACT * across.z, roadHeading);
-    const sweepRight = carBoxAt(
-      -BARRIER_CONTACT * across.x,
-      -BARRIER_CONTACT * across.z,
-      roadHeading,
-    );
-    const carSweep: CssRect = {
-      left: Math.min(sweepLeft.left, sweepRight.left) * width,
-      top: Math.min(sweepLeft.top, sweepRight.top) * height,
-      right: Math.max(sweepLeft.right, sweepRight.right) * width,
-      bottom: Math.max(sweepLeft.bottom, sweepRight.bottom) * height,
-    };
+    const carSweep = sweep();
     // The nose of a vehicle at the traffic draw window's near end.
     const nearEnd = -TRAFFIC_DRAW_WINDOW.behind + VEHICLE_SIZE.truck.length / 2;
     const near = sampleCentreLine(path, pose.distance, pose.distance + nearEnd, 1, 1);
@@ -412,6 +402,34 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       carSweep,
       trafficNearY,
     };
+  }
+
+  /**
+   * The car's sweep in CSS px: the union of its on-screen boxes from barrier to barrier, at every
+   * road heading the road can take (±`MAX_HEADING_DEG`) and every angle steering can build against
+   * it (±`STEER_ANGLE_MAX`), so one layout of the scoreboard holds on every curve. The camera never
+   * turns, so it depends on the viewport and the frame only.
+   */
+  function sweep(): CssRect {
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    const maxRoad = MAX_HEADING_DEG * DEG;
+    for (let i = -SWEEP_HEADINGS; i <= SWEEP_HEADINGS; i++) {
+      const road = (maxRoad * i) / SWEEP_HEADINGS;
+      const across = { x: Math.cos(road), z: -Math.sin(road) };
+      for (const offset of [-BARRIER_CONTACT, 0, BARRIER_CONTACT]) {
+        for (const angle of [-STEER_ANGLE_MAX, 0, STEER_ANGLE_MAX]) {
+          const box = carBoxAt(offset * across.x, offset * across.z, road + angle);
+          left = Math.min(left, box.left);
+          top = Math.min(top, box.top);
+          right = Math.max(right, box.right);
+          bottom = Math.max(bottom, box.bottom);
+        }
+      }
+    }
+    return { left: left * width, top: top * height, right: right * width, bottom: bottom * height };
   }
 
   /** The car's on-screen box (shares) standing at (x, z) around the anchor, turned by `heading`. */
