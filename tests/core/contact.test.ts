@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest';
+import { BARRIER_CONTACT, STEER_MAX } from '../../src/core/car';
+import { SIDE_BUMP, footprintsOverlap, resolveContact } from '../../src/core/contact';
+import { relationOf } from '../../src/core/overtakes';
+import { stepRace, type RaceState } from '../../src/core/race';
+import { createRoadPath } from '../../src/core/road-path';
+import { trafficBetween, trafficPlan, vehicleOffset, type Vehicle } from '../../src/core/traffic';
+import { findVehicle, near, overlapsAny, placedRace, planOf } from './race-helpers';
+
+const CAR_LENGTH = 3.83;
+const CAR_WIDTH = 1.95;
+const SEED = 5;
+const TICK = 2400;
+
+function vehicleNow(race: RaceState, id: number): Vehicle {
+  const found = near(race, 60).find((v) => v.id === id);
+  if (found === undefined) throw new Error('vehicle gone');
+  return found;
+}
+
+describe('footprints', () => {
+  const v: Vehicle = { id: 4, kind: 'car', lane: 1, place: 10, speed: 23, length: 4.2, width: 2.1 };
+  it('overlap strictly, touching is not overlapping', () => {
+    const reach = (4.2 + CAR_LENGTH) / 2;
+    expect(footprintsOverlap({ distance: 10 - reach + 0.01, offset: 0 }, v)).toBe(true);
+    expect(footprintsOverlap({ distance: 10 - reach, offset: 0 }, v)).toBe(false);
+    expect(footprintsOverlap({ distance: 10, offset: (2.1 + CAR_WIDTH) / 2 }, v)).toBe(false);
+    expect(footprintsOverlap({ distance: 10, offset: 2 }, v)).toBe(true);
+  });
+
+  it('leaves the vehicles unchanged', () => {
+    const path = createRoadPath(1);
+    const before = [{ ...v, place: 9.6 }];
+    const now = [v];
+    const frozen = JSON.stringify([before, now]);
+    const prev = { distance: 3, offset: 0, speed: 40, heading: 0, surface: 'road' as const };
+    const car = { ...prev, distance: 7 };
+    const result = resolveContact(prev, car, before, now, path);
+    expect(result.kind).toBe('behind');
+    expect(result.touched).toEqual(v);
+    expect(result.car.distance).toBeCloseTo(10 - (4.2 + CAR_LENGTH) / 2, 9);
+    expect(JSON.stringify([before, now])).toBe(frozen);
+  });
+});
+
+describe('a slow car reached from behind (US2 scenario 3)', () => {
+  it('is carried just ahead at the vehicle speed with no overlap and the count unchanged', () => {
+    const plan = trafficPlan(SEED);
+    const vehicle = findVehicle(plan, TICK, 1, 1500);
+    const reach = (vehicle.length + CAR_LENGTH) / 2;
+    const placed = placedRace(SEED, TICK, {
+      distance: vehicle.place + reach + 0.3,
+      offset: vehicleOffset(vehicle),
+      speed: 4,
+    });
+    const { path } = placed;
+    let { race } = placed;
+    const count = race.overtakes.count;
+    // Carried at the crash tick; the car then pulls away without control, and braking once
+    // control is back lets the vehicle reach it and carry it again (and crash it again once protection is over).
+    const carriedAt: number[] = [];
+    for (let i = 0; i < 150; i++) {
+      race = stepRace(race, { steer: 0, brake: true }, path);
+      const now = vehicleNow(race, vehicle.id);
+      expect(footprintsOverlap(race.car, now)).toBe(false);
+      expect(relationOf(now, race.car)).not.toBe('ahead');
+      if (Math.abs(race.car.distance - (now.place + reach)) < 1e-6) {
+        carriedAt.push(race.tick);
+        expect(race.car.speed).toBeGreaterThanOrEqual(now.speed - 1e-9);
+      }
+    }
+    expect(carriedAt[0]).toBe(TICK + 1);
+    expect(carriedAt.some((t) => t > TICK + 31)).toBe(true);
+    expect(race.crash.last?.vehicleId).toBe(vehicle.id);
+    expect(race.crash.last?.speedAfter).toBe(vehicle.speed);
+    expect(race.overtakes.count).toBe(count);
+    expect(trafficBetween(planOf(race), race.tick, 0, 4000)).toEqual(
+      trafficBetween(plan, race.tick, 0, 4000),
+    );
+  });
+});
+
+describe('swerving into a vehicle alongside (owner decision, side push)', () => {
+  it('pushes the car back to the side it came from, its distance unchanged', () => {
+    const plan = trafficPlan(SEED);
+    const vehicle = findVehicle(plan, TICK, 0, 1500);
+    const placed = placedRace(SEED, TICK, {
+      distance: vehicle.place,
+      offset: 0,
+      speed: vehicle.speed,
+    });
+    const { path } = placed;
+    let { race } = placed;
+    let pushed = false;
+    for (let i = 0; i < 90 && !pushed; i++) {
+      const free = stepRace({ ...race, traffic: null }, { steer: -STEER_MAX, brake: false }, path);
+      const next = stepRace(race, { steer: -STEER_MAX, brake: false }, path);
+      expect(overlapsAny(next)).toBe(false);
+      if (next.car.offset !== free.car.offset) {
+        pushed = true;
+        expect(next.car.distance).toBe(free.car.distance);
+        const reach = (vehicle.width + CAR_WIDTH) / 2;
+        expect(next.car.offset).toBeCloseTo(vehicleOffset(vehicle) - reach - SIDE_BUMP, 9);
+        expect(next.crash.last?.vehicleId).toBe(vehicle.id);
+      }
+      race = next;
+    }
+    expect(pushed).toBe(true);
+  });
+
+  it('keeps the car inside the barrier next to a truck in the right lane', () => {
+    const plan = trafficPlan(SEED);
+    const truck = findVehicle(plan, TICK, 2, 1500, 'truck');
+    const placed = placedRace(SEED, TICK, {
+      distance: truck.place,
+      offset: -6.9,
+      speed: truck.speed,
+    });
+    const { path } = placed;
+    let { race } = placed;
+    let pushed = false;
+    for (let i = 0; i < 120 && !pushed; i++) {
+      const free = stepRace({ ...race, traffic: null }, { steer: -STEER_MAX, brake: false }, path);
+      const next = stepRace(race, { steer: -STEER_MAX, brake: false }, path);
+      expect(overlapsAny(next)).toBe(false);
+      expect(Math.abs(next.car.offset)).toBeLessThanOrEqual(BARRIER_CONTACT);
+      if (next.car.offset !== free.car.offset) {
+        pushed = true;
+        expect(next.car.distance).toBe(free.car.distance);
+        expect(next.car.offset).toBeLessThan(vehicleOffset(truck));
+      }
+      race = next;
+    }
+    expect(pushed).toBe(true);
+  });
+});

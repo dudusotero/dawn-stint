@@ -8,6 +8,8 @@ import {
   type RaceState,
 } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
+import { autopilotCommand } from '../../src/core/autopilot';
+import { trafficBetween, trafficPlan, type TrafficPlan } from '../../src/core/traffic';
 
 const SEED = 7;
 const TICKS = 10000;
@@ -75,5 +77,63 @@ describe('race', () => {
     const half = stepRace(start, { steer: 2.5, brake: false }, path).lastCommand.steer;
     expect(Number.isInteger(half)).toBe(true);
     expect(Math.abs(half)).toBeLessThanOrEqual(STEER_MAX);
+  });
+});
+
+describe('race with traffic (SC-001)', () => {
+  /** Full speed holding the middle lane, crashing into what is ahead. */
+  function fullSpeed(state: RaceState, path: ReturnType<typeof createRoadPath>): InputCommand {
+    return autopilotCommand(state.car, path);
+  }
+
+  /** Braking and steering from barrier to barrier. */
+  function weaving(state: RaceState): InputCommand {
+    const phase = Math.floor(state.tick / 240) % 4;
+    return { steer: phase < 2 ? STEER_MAX : -STEER_MAX, brake: phase % 2 === 1 };
+  }
+
+  function run(seed: number, script: 'full' | 'weave', ticks: number): RaceState[] {
+    const path = createRoadPath(seed);
+    let state = createRace(seed);
+    const kept: RaceState[] = [];
+    for (let i = 0; i < ticks; i++) {
+      const command = script === 'full' ? fullSpeed(state, path) : weaving(state);
+      state = stepRace(state, command, path);
+      if (CHECKS.includes(state.tick)) kept.push(state);
+    }
+    return kept;
+  }
+
+  const CHECKS = [600, 3600, 10800];
+
+  it('has the same traffic at ticks 600, 3 600 and 10 800 whatever the player did', () => {
+    const full = run(3, 'full', 10800);
+    const weave = run(3, 'weave', 10800);
+    const again = run(3, 'full', 10800);
+    expect(again).toEqual(full);
+    expect(full.some((s) => s.crash.last !== null)).toBe(true);
+    for (let i = 0; i < CHECKS.length; i++) {
+      const a = full[i] as RaceState;
+      const b = weave[i] as RaceState;
+      expect(a.tick).toBe(b.tick);
+      expect(a.car).not.toEqual(b.car);
+      const window = (s: RaceState) => trafficBetween(s.traffic as TrafficPlan, s.tick, 0, 8000);
+      expect(window(a)).toEqual(window(b));
+      expect(window(a).length).toBeGreaterThan(200);
+    }
+  });
+
+  it('starts with the traffic plan, no crash and a count of 0; the title drive has no traffic', () => {
+    const race = createRace(SEED);
+    expect(race.traffic).toEqual(trafficPlan(SEED));
+    expect(race.crash).toEqual({ controlUntil: -1, protectedUntil: 0, last: null });
+    expect(race.overtakes.count).toBe(0);
+    const empty = createRace(SEED, { traffic: false });
+    expect(empty.traffic).toBeNull();
+    const path = createRoadPath(SEED);
+    let state = empty;
+    for (let i = 0; i < 2000; i++) state = stepRace(state, { steer: 0, brake: false }, path);
+    expect(state.crash.last).toBeNull();
+    expect(state.overtakes).toEqual(empty.overtakes);
   });
 });
