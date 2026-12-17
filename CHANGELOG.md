@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.9.0
+
+Dawn Stint now gets harder day by day, and a long race earns a trophy. From day 2 the traffic grows denser and the curves shorter and sharper, up to day 5, and finishing 5 days shows a trophy.
+
+### What you can do
+
+- Meet denser traffic as the days pass: each day brings 10% of day 1's traffic more, up to 40% more on day 5 (about 54 vehicles per km instead of 38), through a second stream of vehicles in the middle lane. Day 1 is exactly the game of v0.8.0 (#10; PR #59).
+- Drive harder roads: from day 2 the straights and the curves get shorter (down to 0.6 of day 1's lengths on day 5) and the sharpest curve goes from 250 m to 200 m. The difficulty stops growing at day 5, and it lies along the road at the pace of a car at top speed, so it grows where you drive and not only when the clock turns.
+- Win a trophy: when a race ends with 5 or more days completed, the result screen shows an amber cup and "Trophy! 5 days completed" ("Troféu! 5 dias completos" in Portuguese), and the title screen's best line shows the cup while your saved best has 5 days or more.
+- Expect day 5 to be hard: its target is 120 overtakes and about 150 vehicles are met on it. A crude test bot that never brakes passes only 58 to 87 there with many crashes and never reaches 120, so the trophy needs real driving.
+- Keep the same rules: the target still grows by 15 a day up to 150, and the same seed and keys still give the same race.
+
+### Not there yet
+
+Pausing or leaving a race (#46), sounds in the race and of each hour (#11; the menu button sounds still have no files), and online play (#12, #13).
+
+### Under the hood
+
+- Harder days and the trophy are built in one slice (#10; PR #59) and the feature spec is PR #58. The day's numbers are one table in `src/core/difficulty.ts`; a road segment takes the day of its start place and a vehicle slot the day the pace point reaches it, so day 1 is bit-identical to v0.8.0 (tested against fingerprints in `tests/core/fixtures/day-one-main.json`).
+- The trophy is derived from the saved best, so the save format does not change.
+- With `?debug=1` the snapshot reports `race.difficulty`, `race.roadDay`, `race.curvesAhead`, `result.trophy` and `titleBest.trophy`, and `?day=<n>` starts a race at day n (#10).
+
 ## v0.8.0
 
 Dawn Stint now has a varied landscape and cars that look alive. The roadside has trees, rocks, signs, poles, fences and far-off houses, the cars roll on their wheels, and the snow keeps tracks.
