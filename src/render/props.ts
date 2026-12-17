@@ -17,7 +17,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS, type VisualKey } from '../assets/manifest';
 import { ROAD_LAYOUT, type RoadLayout } from '../core/road';
-import type { SceneryItem } from '../core/scenery';
+import type { PlacedSceneryItem as SceneryItem } from '../core/scenery';
 import { applyBend, type BendUniforms } from './bend';
 import { ROAD_END_Z, ROAD_START_Z } from './road-mesh';
 

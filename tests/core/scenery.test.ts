@@ -1,39 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import { ROAD_LAYOUT } from '../../src/core/road';
-import { SCENERY_COUNT, placeScenery } from '../../src/core/scenery';
+import { SCENERY_WINDOW, sceneryBetween } from '../../src/core/scenery';
 
 const SEEDS = [0, 1, 42, 123456789, 4294967295];
+const { behind, ahead } = SCENERY_WINDOW;
 
-describe('scenery placement', () => {
-  it('gives the same items for the same seed', () => {
-    expect(placeScenery(42, ROAD_LAYOUT)).toEqual(placeScenery(42, ROAD_LAYOUT));
+describe('scenery along the road', () => {
+  it('gives the same items for the same seed and window', () => {
+    expect(sceneryBetween(42, ROAD_LAYOUT, -behind, ahead)).toEqual(
+      sceneryBetween(42, ROAD_LAYOUT, -behind, ahead),
+    );
+  });
+
+  it('agrees on the shared slots of two overlapping windows', () => {
+    for (const seed of SEEDS) {
+      const a = sceneryBetween(seed, ROAD_LAYOUT, 0, 100);
+      const b = sceneryBetween(seed, ROAD_LAYOUT, 50, 150);
+      const shared = (item: { s: number }) => item.s >= 50 && item.s < 100;
+      expect(a.filter(shared).length).toBeGreaterThan(0);
+      expect(b.filter(shared)).toEqual(a.filter(shared));
+    }
   });
 
   it('gives different items for a different seed', () => {
-    expect(placeScenery(1, ROAD_LAYOUT)).not.toEqual(placeScenery(2, ROAD_LAYOUT));
+    expect(sceneryBetween(1, ROAD_LAYOUT, -behind, ahead)).not.toEqual(
+      sceneryBetween(2, ROAD_LAYOUT, -behind, ahead),
+    );
   });
 
-  it('puts every item beyond a barrier, 16 on each side', () => {
+  it('puts every item beyond a barrier, 16 per side in every 100 m', () => {
     for (const seed of SEEDS) {
-      const items = placeScenery(seed, ROAD_LAYOUT);
-      expect(items).toHaveLength(SCENERY_COUNT);
-      for (const item of items) {
-        expect(Math.abs(item.x)).toBeGreaterThan(ROAD_LAYOUT.barrierOffset);
+      for (const from of [-behind, 0, 3.1, 1234.5, 99999]) {
+        const items = sceneryBetween(seed, ROAD_LAYOUT, from, from + 100);
+        for (const item of items) {
+          expect(Math.abs(item.offset)).toBeGreaterThanOrEqual(ROAD_LAYOUT.barrierOffset + 2);
+        }
+        expect(items.filter((item) => item.offset > 0)).toHaveLength(16);
+        expect(items.filter((item) => item.offset < 0)).toHaveLength(16);
       }
-      expect(items.filter((item) => item.x > 0)).toHaveLength(16);
-      expect(items.filter((item) => item.x < 0)).toHaveLength(16);
     }
-  });
-
-  it('reaches beyond 60 m, past every horizon distance', () => {
-    for (const seed of SEEDS) {
-      const items = placeScenery(seed, ROAD_LAYOUT);
-      expect(items[items.length - 1]!.z).toBeGreaterThan(60);
-    }
-  });
-
-  it('is plain data that survives JSON', () => {
-    const items = placeScenery(7, ROAD_LAYOUT);
-    expect(JSON.parse(JSON.stringify(items))).toEqual(items);
   });
 });
