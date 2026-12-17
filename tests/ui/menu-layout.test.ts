@@ -20,7 +20,7 @@ const SIZES: [number, number][] = [
   [667, 375],
   [568, 320],
 ];
-const SCREENS: MenuScreen[] = ['first', 'title', 'options'];
+const SCREENS: MenuScreen[] = ['first', 'title', 'options', 'result'];
 /** The sizes spec 006 checks with the touch controls on (the options' fifth row). */
 const TOUCH_SIZES = new Set(['1280x720', '390x844', '844x390']);
 /** Width of a heavy system sans-serif, wider than Barlow Condensed (research R7). */
@@ -37,6 +37,8 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   mute: ['soundOn', 'soundOff'],
   sides: ['brakeLeft', 'brakeRight'],
   back: ['back'],
+  raceAgain: ['raceAgain'],
+  menu: ['menu'],
 };
 const EXPECTED: Record<ButtonId, string[]> = {
   start: ['Start', 'Começar'],
@@ -48,6 +50,8 @@ const EXPECTED: Record<ButtonId, string[]> = {
   mute: ['Sound on', 'Sound off', 'Som ligado', 'Som desligado'],
   sides: ['Brake: left', 'Brake: right', 'Freio: esquerda', 'Freio: direita'],
   back: ['Back', 'Voltar'],
+  raceAgain: ['Race again', 'Correr de novo'],
+  menu: ['Menu'],
 };
 const VOLUME_LABELS = ['Volume 100%'];
 
@@ -78,10 +82,15 @@ describe.each(SIZES)('menuLayout at %d × %d', (width, height) => {
   describe.each(cases)('on the %s screen', (_name, screen, touch) => {
     const layout = menuLayout(screen, width, height, touch);
     const buttons = Object.entries(layout.buttons) as [ButtonId, Rect][];
-    const rects: Rect[] = [
+    const sized: Rect[] = [
       ...buttons.map(([, rect]) => rect),
       ...(layout.logo ? [layout.logo] : []),
       ...(layout.volume ? [layout.volume] : []),
+    ];
+    const rects: Rect[] = [
+      ...sized,
+      ...(layout.best ? [layout.best] : []),
+      ...(layout.panel ? [layout.panel] : []),
     ];
 
     it('keeps every rectangle inside the viewport', () => {
@@ -93,8 +102,8 @@ describe.each(SIZES)('menuLayout at %d × %d', (width, height) => {
       }
     });
 
-    it('makes every rectangle at least 48 × 48', () => {
-      for (const rect of rects) {
+    it('makes every button and plate at least 48 × 48', () => {
+      for (const rect of sized) {
         expect(rect.width).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
         expect(rect.height).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
       }
@@ -153,5 +162,39 @@ describe('the options screen with touch (spec 006)', () => {
       expect(menuLayout('options', width, height)).not.toHaveProperty('buttons.sides');
       expect(menuLayout('title', width, height, true)).toEqual(menuLayout('title', width, height));
     }
+  });
+});
+
+describe('the best line and the result screen (spec 007 FR-005 to FR-007)', () => {
+  /** The text typeface (Barlow Condensed 600) is narrower than the buttons' heavy fallback. */
+  const TEXT_EM = 0.6;
+  const LONGEST_BEST = 'Recorde: 12 dias · 104,3 km';
+  const LONGEST_ROW = 'Recorde   12 dias · 104,3 km';
+  const QA_SIZES: [number, number][] = [
+    [1280, 720],
+    [390, 844],
+    [844, 390],
+  ];
+
+  it.each(QA_SIZES)('fits the best line under the logo, above the buttons, at %d × %d', (w, h) => {
+    const layout = menuLayout('title', w, h);
+    const best = layout.best!;
+    expect(best.y).toBeGreaterThanOrEqual(layout.logo!.y + layout.logo!.height);
+    expect(best.x + best.width).toBeLessThanOrEqual(w);
+    expect(layout.textPx).toBeGreaterThanOrEqual(16);
+    expect(LONGEST_BEST.length * TEXT_EM * layout.textPx).toBeLessThanOrEqual(best.width);
+    for (const rect of Object.values(layout.buttons))
+      expect(best.y + best.height).toBeLessThan(rect!.y);
+  });
+
+  it.each(QA_SIZES)('puts the result texts above Race again and Menu at %d × %d', (w, h) => {
+    const layout = menuLayout('result', w, h);
+    const panel = layout.panel!;
+    const { raceAgain, menu } = layout.buttons;
+    expect(panel.y + panel.height).toBeLessThanOrEqual(raceAgain!.y);
+    expect(menu!.y).toBeGreaterThan(raceAgain!.y);
+    expect(layout.textPx).toBeGreaterThanOrEqual(16);
+    expect(layout.textPx * 9.1 + 24).toBeLessThanOrEqual(panel.height);
+    expect(LONGEST_ROW.length * TEXT_EM * layout.textPx + 24).toBeLessThanOrEqual(panel.width);
   });
 });

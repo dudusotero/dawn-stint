@@ -8,6 +8,7 @@ describe('url flags', () => {
       seed: undefined,
       race: false,
       tod: undefined,
+      target: undefined,
     });
   });
 
@@ -17,6 +18,7 @@ describe('url flags', () => {
       seed: 42,
       race: false,
       tod: undefined,
+      target: undefined,
     });
   });
 
@@ -26,6 +28,7 @@ describe('url flags', () => {
       seed: 4294967295,
       race: false,
       tod: undefined,
+      target: undefined,
     });
   });
 
@@ -56,5 +59,14 @@ describe('url flags', () => {
     }
     expect(readUrlFlags('?tod=0.6').tod).toBeUndefined();
     expect(readUrlFlags('?debug=0&tod=0.6').tod).toBeUndefined();
+  });
+
+  it("read day 1's target from 1 to 150 with debug mode only (spec 007 FR-008)", () => {
+    expect(readUrlFlags('?debug=1&target=1').target).toBe(1);
+    expect(readUrlFlags('?debug=1&target=150').target).toBe(150);
+    for (const bad of ['0', '151', '1.5', '-1', 'abc', '', '0010']) {
+      expect(readUrlFlags(`?debug=1&target=${bad}`).target).toBeUndefined();
+    }
+    expect(readUrlFlags('?target=5').target).toBeUndefined();
   });
 });

@@ -7,6 +7,7 @@ import {
   scoreboardLayout,
   type Box,
   type Measure,
+  valuePx,
 } from '../../src/ui/scoreboard-layout';
 import { TEXT } from '../../src/ui/text';
 import { brakeRect, plainArea } from '../../src/ui/touch-layout';
@@ -21,14 +22,25 @@ const SIZES: readonly { width: number; height: number; sweep: Box }[] = [
 ];
 
 /**
- * The board's size as the stylesheet draws it: 14 px of padding each side, 4 above and 6 below; the
- * label's width per character close to Barlow Condensed 600's measured 0.435 em (with a margin).
+ * The board's size as the stylesheet draws it (spec 007): 14 px of padding each side, 4 above and 6
+ * below; the day, the progress bar (4 px and 4 px of gap), the label, the number or "Meta cumprida"
+ * and the speed with the distance, at `valuePx`; text widths per character close to Barlow
+ * Condensed's measured 0.435 em (600) and 0.45 em (800 italic), with a margin.
  */
 function measureFor(label: string): Measure {
-  return (numberPx, labelPx) => ({
-    width: Math.max(label.length * 0.48 * labelPx, 3 * 0.5 * numberPx) + 28,
-    height: numberPx + labelPx + 10,
-  });
+  const longest = TEXT.pt.targetMet.length;
+  return (numberPx, labelPx) => {
+    const value = valuePx(labelPx);
+    return {
+      width:
+        Math.max(
+          label.length * 0.48 * labelPx,
+          longest * 0.5 * numberPx,
+          '200 km/h · 99,9 km'.length * 0.48 * value,
+        ) + 28,
+      height: numberPx + labelPx + 2 * value + 8 + 10,
+    };
+  };
 }
 
 describe('the scoreboard layout (FR-007, SC-006)', () => {
@@ -38,7 +50,7 @@ describe('the scoreboard layout (FR-007, SC-006)', () => {
         const layout = scoreboardLayout(
           { width, height },
           sweep,
-          measureFor(TEXT[language].overtakes),
+          measureFor(TEXT[language].overtakesLeft),
         );
         const right = layout.left + layout.width;
         const bottom = layout.top + layout.height;
@@ -55,6 +67,7 @@ describe('the scoreboard layout (FR-007, SC-006)', () => {
         expect(apart).toBe(true);
         expect(layout.numberPx).toBeGreaterThanOrEqual(MIN_NUMBER_PX);
         expect(layout.labelPx).toBeGreaterThanOrEqual(MIN_LABEL_PX);
+        expect(layout.valuePx).toBeGreaterThanOrEqual(18);
       });
     }
   }
@@ -87,7 +100,7 @@ describe('the scoreboard layout (FR-007, SC-006)', () => {
   it('puts the board in a corner at the landscape Web QA sizes and under the car in portrait', () => {
     const places = SIZES.map(
       ({ width, height, sweep }) =>
-        scoreboardLayout({ width, height }, sweep, measureFor(TEXT.pt.overtakes)).place,
+        scoreboardLayout({ width, height }, sweep, measureFor(TEXT.pt.overtakesLeft)).place,
     );
     expect(places).toEqual(['left', 'under', 'left']);
   });
@@ -109,7 +122,7 @@ describe('the scoreboard layout (FR-007, SC-006)', () => {
 });
 
 describe('scoreboardLayout with the touch brake button (spec 006 FR-005)', () => {
-  const measure = measureFor(TEXT.pt.overtakes);
+  const measure = measureFor(TEXT.pt.overtakesLeft);
   const overlaps = (a: Box, b: Box) =>
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 

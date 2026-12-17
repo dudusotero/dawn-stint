@@ -97,8 +97,6 @@ export interface CarPose {
 export type StageFrame = Frame | 'race' | 'title';
 
 export interface StageOptions {
-  /** The race's seed, for the scenery (the title drive shares it). */
-  readonly seed: number;
   /** The road drawn first; the stage only samples it (the core extends it lazily). */
   readonly path: RoadPath;
   /** The camera at load: `'title'` unless the page opens on the race (`?race=1`). */
@@ -168,7 +166,6 @@ const DEG = Math.PI / 180;
  * (constitution III).
  */
 export function createStage(canvas: HTMLCanvasElement, options: StageOptions): Stage {
-  const { seed } = options;
   let path = options.path;
   let frameChoice: StageFrame = options.frame ?? 'title';
   const renderer = new WebGLRenderer({ canvas, antialias: true });
@@ -273,7 +270,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       ROAD_ROWS,
     );
     road.update(samples);
-    props.update(samples, sceneryWindow(seed, pose.distance));
+    props.update(samples, sceneryWindow(path.seed, pose.distance));
     vehicles.update(traffic, pose.tick, pose.distance, samples);
 
     // The anchor is the origin; the car stands at its offset along the road's normal there.

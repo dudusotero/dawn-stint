@@ -1,0 +1,103 @@
+/**
+ * The numbers the player reads, as text in the player's language (spec 007 FR-003, FR-005, FR-006):
+ * the speedometer, the distance in km, the days, the scoreboard's lines, the result's rows and the
+ * title screen's best result. Pure: the DOM adapters only write what these give.
+ */
+import { timeOfDay } from '../core/day-clock';
+import type { DayState } from '../core/days';
+import { TEXT, type Language } from './text';
+
+/** The speedometer reads the car's speed in metres per second times this: 200 km/h at 40 m/s. */
+export const SPEEDOMETER_FACTOR = 5;
+/** Metres of road per km on screen: the distance the speedometer's reading gives over time. */
+export const METRES_PER_KM = 720;
+
+/** The speedometer's whole number. */
+export function speedKmh(speed: number): number {
+  return Math.round(speed * SPEEDOMETER_FACTOR);
+}
+
+/** The km on screen, rounded down to a tenth, with a decimal point (en) or comma (pt), and "km". */
+export function distanceText(distance: number, language: Language): string {
+  const tenths = Math.floor(Math.max(0, distance) / (METRES_PER_KM / 10));
+  const mark = language === 'pt' ? ',' : '.';
+  const value = `${Math.floor(tenths / 10)}${mark}${tenths % 10}`;
+  return TEXT[language].km.replace('{value}', value);
+}
+
+/** "1 day", "2 days" / "1 dia", "2 dias". */
+export function daysText(days: number, language: Language): string {
+  const text = TEXT[language];
+  return days === 1 ? text.oneDay : text.manyDays.replace('{n}', String(days));
+}
+
+/** What a best result shows: its days and its distance. */
+export function bestValue(best: { days: number; distance: number }, language: Language): string {
+  return `${daysText(best.days, language)} · ${distanceText(best.distance, language)}`;
+}
+
+/** The title screen's line: "Best: 2 days · 18.4 km". */
+export function bestLine(best: { days: number; distance: number }, language: Language): string {
+  return TEXT[language].bestLine
+    .replace('{days}', daysText(best.days, language))
+    .replace('{km}', distanceText(best.distance, language));
+}
+
+export interface ScoreboardTexts {
+  /** "Day 2". */
+  readonly day: string;
+  /** "Overtakes left", or '' once the target is met. */
+  readonly label: string;
+  /** The overtakes left, or "Target met". */
+  readonly text: string;
+  readonly met: boolean;
+  /** "200 km/h". */
+  readonly speed: string;
+  /** "12.3 km". */
+  readonly distance: string;
+  /** The share of the day passed, from the race's tick (the rules' day, as the sky's). */
+  readonly progress: number;
+}
+
+/** The scoreboard's lines for a race state. */
+export function scoreboardTexts(
+  race: {
+    readonly tick: number;
+    readonly car: { readonly speed: number; readonly distance: number };
+    readonly day: DayState | null;
+  },
+  language: Language,
+): ScoreboardTexts {
+  const text = TEXT[language];
+  const day = race.day;
+  const met = day?.met ?? false;
+  return {
+    day: text.day.replace('{n}', String(day?.number ?? 1)),
+    label: met ? '' : text.overtakesLeft,
+    text: met ? text.targetMet : String(day?.left ?? 0),
+    met,
+    speed: text.kmh.replace('{value}', String(speedKmh(race.car.speed))),
+    distance: distanceText(race.car.distance, language),
+    progress: timeOfDay(race.tick).share,
+  };
+}
+
+export interface ResultRow {
+  readonly label: string;
+  readonly value: string;
+}
+
+/** The result screen's rows: days completed, distance, overtakes and the best result. */
+export function resultRows(
+  result: { days: number; distance: number; overtakes: number },
+  best: { days: number; distance: number },
+  language: Language,
+): ResultRow[] {
+  const text = TEXT[language];
+  return [
+    { label: text.daysCompleted, value: String(result.days) },
+    { label: text.distance, value: distanceText(result.distance, language) },
+    { label: text.overtakes, value: String(result.overtakes) },
+    { label: text.best, value: bestValue(best, language) },
+  ];
+}

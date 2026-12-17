@@ -254,6 +254,8 @@ describe('the highlight on the menu screens', () => {
           mute: 'toggleMute',
           sides: 'toggleSides',
           back: 'back',
+          raceAgain: 'raceAgain',
+          menu: 'menu',
         };
         expect(due.action, button).toBe(expected[button]);
         expect(reduceScreen(due.state, time(state.now + 1000)).action, button).toBeNull();
@@ -370,5 +372,68 @@ describe('the sides button (spec 006 FR-004)', () => {
     const options = run(optionsScreen(), [{ kind: 'touch' }]).state;
     const { state } = run(options, [keyDown('ArrowUp'), keyUp('ArrowUp'), keyDown('ArrowUp')]);
     expect(state.highlighted).toBe('sides');
+  });
+});
+
+describe('the result screen (spec 007 FR-005)', () => {
+  /** The race on top after Play from the title screen, Enter released. */
+  function raceScreen(): ScreenState {
+    return run(titleScreen(), [keyDown('Enter'), keyUp('Enter'), time(3000)]).state;
+  }
+
+  function resultScreen(): ScreenState {
+    return run(raceScreen(), [{ kind: 'raceEnded' }, time(4000)]).state;
+  }
+
+  it('opens when the race ends, with Race again highlighted, and only from the race', () => {
+    const race = raceScreen();
+    expect(race.screen).toBe('race');
+    const step = reduceScreen(race, { kind: 'raceEnded' });
+    expect(step.state.screen).toBe('result');
+    expect(step.state.highlighted).toBe('raceAgain');
+    expect(buttonsOf('result')).toEqual(['raceAgain', 'menu']);
+    expect(reduceScreen(titleScreen(), { kind: 'raceEnded' }).state.screen).toBe('title');
+  });
+
+  it('starts a new race with Race again and opens the title with Menu', () => {
+    const again = run(resultScreen(), [keyDown('Enter'), keyUp('Enter'), time(5000)]);
+    expect(again.actions).toEqual(['raceAgain']);
+    expect(again.state.screen).toBe('race');
+    const menu = run(resultScreen(), [
+      keyDown('ArrowDown'),
+      keyUp('ArrowDown'),
+      keyDown('Space'),
+      time(5000),
+    ]);
+    expect(menu.actions).toEqual(['menu']);
+    expect(menu.state.screen).toBe('title');
+    expect(menu.state.highlighted).toBe('play');
+  });
+
+  it('presses Menu with Esc', () => {
+    const { actions, state } = run(resultScreen(), [keyDown('Escape'), time(5000)]);
+    expect(actions).toEqual(['menu']);
+    expect(state.screen).toBe('title');
+  });
+
+  it('ignores a key held when it opens until it is released', () => {
+    const held = run(raceScreen(), [keyDown('Enter'), { kind: 'raceEnded' }, time(4000)]).state;
+    expect(held.screen).toBe('result');
+    expect(run(held, [keyDown('Enter'), time(5000)]).actions).toEqual([]);
+    expect(run(held, [keyUp('Enter'), keyDown('Enter'), time(5000)]).actions).toEqual([
+      'raceAgain',
+    ]);
+  });
+
+  it('presses nothing when a finger that went down during the race lifts, and works by touch', () => {
+    const down = reduceScreen(raceScreen(), pointer('down', null, 'touch', 7)).state;
+    const result = run(down, [{ kind: 'raceEnded' }, time(4000)]).state;
+    expect(run(result, [pointer('up', 'raceAgain', 'touch', 7), time(5000)]).actions).toEqual([]);
+    const tap = run(result, [
+      pointer('down', 'menu', 'touch', 8),
+      pointer('up', 'menu', 'touch', 8),
+      time(5000),
+    ]);
+    expect(tap.actions).toEqual(['menu']);
   });
 });

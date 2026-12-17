@@ -10,7 +10,8 @@ import {
 import { DAY_TICKS, offsetForShare, timeOfDay } from './core/day-clock';
 import { hasControl, isProtected } from './core/crash';
 import { relationOf } from './core/overtakes';
-import { createRace, type RaceState } from './core/race';
+import { isBetterResult } from './core/days';
+import { createRace, type RaceOptions, type RaceState } from './core/race';
 import { trafficBetween } from './core/traffic';
 import { ROAD_LAYOUT, startCarPlace } from './core/road';
 import {
@@ -51,6 +52,11 @@ import {
   type ScreenState,
 } from './ui/screens';
 import { loadSettings, saveSettings, type SettingsStorage } from './save/settings-store';
+import { loadBest, saveBest, type BestResult } from './save/best-store';
+import { bestLine, resultRows, scoreboardTexts } from './ui/format';
+import { createResultDom, type ResultDom } from './ui/result-dom';
+import { tipAt, tipLayout, tipText } from './ui/tips';
+import { createTipsDom, type TipsDom } from './ui/tips-dom';
 import { stepVolume, type Settings } from './ui/settings';
 import { TEXT } from './ui/text';
 import { createTouchDom, type TouchDom } from './ui/touch-dom';
@@ -58,7 +64,16 @@ import { brakeRect, type TouchArea } from './ui/touch-layout';
 
 const flags = readUrlFlags(window.location.search);
 // Randomness is picked here, in the adapter; the game rules only ever receive the seed.
-const seed = flags.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+const randomSeed = (): number => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
+const seed = flags.seed ?? randomSeed();
+/**
+ * The seed of the race on top, or of the last one: the load's seed for the first race of the page,
+ * a new one for every later race unless `?seed` fixes them all (spec 007 FR-005, research R8).
+ */
+let raceSeed = seed;
+let racesCreated = 0;
+/** Day 1's target with `?target` (debug only), else the rules' default. */
+const raceOptions: RaceOptions = flags.target === undefined ? {} : { target: flags.target };
 /** The browser's storage, or undefined where touching `localStorage` itself throws (research R10). */
 function deviceStorage(): SettingsStorage | undefined {
   try {
@@ -71,9 +86,23 @@ const storage = deviceStorage();
 // The settings kept on the device, read before the first screen is drawn; a first visit takes the browser's language.
 let settings: Settings = loadSettings(storage, navigator.languages);
 document.documentElement.lang = settings.language;
+/** The best result kept on the device, or for the visit where storage is blocked (spec 007 FR-006). */
+let best: BestResult | null = loadBest(storage);
+/** The tips are due on the race on top: no race had ended on the device when it started (FR-004). */
+let tipsDue = false;
+
+/** A new race at sunrise: its seed, its tips; never decides a rule. */
+function newRace(): RaceState {
+  raceSeed = racesCreated === 0 || flags.seed !== undefined ? seed : randomSeed();
+  racesCreated += 1;
+  tipsDue = best === null;
+  return createRace(raceSeed, raceOptions);
+}
 
 const path = createRoadPath(seed);
-const race = createRace(seed);
+// With `?race=1` this is the first race; otherwise only the first screen's picture, so Play's race
+// is still the first of the page, on the load's seed.
+const race = flags.race ? newRace() : createRace(seed, raceOptions);
 const carSize = startCarPlace(ROAD_LAYOUT);
 
 /** The car as the snapshot's `core.car` gives it: the lane its centre is in, x across, z along. */
@@ -153,6 +182,9 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
       passedBy: overtakes.passedBy,
     },
     crash: crash.last && { ...crash.last },
+    day: state.day && { ...state.day },
+    status: state.result === null ? 'running' : 'ended',
+    result: state.result && { ...state.result },
   };
 }
 
@@ -160,6 +192,12 @@ let stage: Stage | undefined;
 let loop: Loop | undefined;
 let menuDom: MenuDom | undefined;
 let scoreboard: ScoreboardDom | undefined;
+let resultDom: ResultDom | undefined;
+let tipsDom: TipsDom | undefined;
+/** Set on resize and when a race starts: the tip is laid out again in the next frame. */
+let tipStale = true;
+/** Whether the race on top set a new best, for the result screen's mark. */
+let newBest = false;
 /** Set on resize and when the race starts: the scoreboard is laid out in the next race frame. */
 let scoreboardStale = true;
 let screen: ScreenState = createScreenState();
@@ -193,8 +231,9 @@ const handoverCanvas = document.querySelector<HTMLCanvasElement>('#handover')!;
 const menuRoot = document.querySelector<HTMLDivElement>('#menu')!;
 const keyboard = createKeyboard(window);
 
-/** The menu screen drawn last; the race keeps the title's layout while the menu leaves. */
-const menuScreen = (): MenuScreen => (screen.screen === 'race' ? 'title' : screen.screen);
+/** The menu screen drawn last; the race keeps its layout while that menu leaves. */
+let lastMenu: MenuScreen = 'first';
+const menuScreen = (): MenuScreen => (screen.screen === 'race' ? lastMenu : screen.screen);
 const aspect = (): number => Math.max(window.innerWidth, 1) / Math.max(window.innerHeight, 1);
 
 /** The page has had its first finger touch (spec 006 FR-001); on until a reload. */
@@ -284,15 +323,76 @@ function startHandover(): void {
     handoverCanvas.style.opacity = '1';
     handoverCanvas.hidden = false;
   }
-  racePath = createRoadPath(seed);
-  const next = createRace(seed);
-  loop.setDrive(raceDrive(next, racePath, controls));
-  startDay();
+  startRace();
   loop.hold(true);
-  stage.setPath(racePath);
-  stage.setTraffic(next.traffic);
   handoverFrame = transitionAt(0, reducedMotion);
   stage.setFrame(reducedMotion ? 'race' : titleFrame());
+}
+
+/** A new race on a fresh road, at sunrise, drawn from the next frame (Play and Race again). */
+function startRace(): void {
+  if (!stage || !loop) return;
+  const next = newRace();
+  racePath = createRoadPath(raceSeed);
+  loop.setDrive(raceDrive(next, racePath, controls));
+  startDay();
+  stage.setPath(racePath);
+  stage.setTraffic(next.traffic);
+  scoreboardStale = true;
+  touchStale = true;
+  tipStale = true;
+}
+
+/** The title screen's drive, camera and theme (the first screen's Start, and Menu after a race). */
+function openTitle(): void {
+  if (!stage || !loop) return;
+  const drive = titleDriveOf(createTitleDrive(seed));
+  stage.setPath(drive.path);
+  stage.setTraffic(null);
+  stage.setFrame('title');
+  loop.setDrive(drive);
+  startDay();
+  loop.start();
+  audio?.startTheme();
+}
+
+/** The title screen's best line in the current language, or none. */
+function showBest(): void {
+  menuDom?.setBest(best && bestLine(best, settings.language));
+}
+
+/** The result screen's texts for the race that ended. */
+function showResult(): void {
+  const ended = loop?.state()?.result;
+  if (!resultDom || !ended || !best) return;
+  const text = TEXT[settings.language];
+  resultDom.set({
+    heading: text.raceOver,
+    rows: resultRows(ended, best, settings.language),
+    newBest: newBest ? text.newBest : '',
+  });
+  const { panel, textPx } = menuLayout('result', window.innerWidth, window.innerHeight);
+  if (panel) resultDom.layout(panel, textPx);
+}
+
+/**
+ * The race on top has ended (spec 007 FR-005, FR-006): its result is compared with the best and
+ * saved when better, and the result screen opens over the race's last picture. With `?race=1`
+ * (no menu) the ended race just stays on screen.
+ */
+function checkRaceEnd(): void {
+  if (flags.race || screen.screen !== 'race' || !raceShown()) return;
+  const ended = loop?.state()?.result;
+  if (!ended) return;
+  newBest = isBetterResult(ended, best);
+  if (newBest) {
+    best = { days: ended.days, distance: ended.distance, overtakes: ended.overtakes };
+    saveBest(storage, best);
+    showBest();
+  }
+  feed({ kind: 'raceEnded' });
+  showResult();
+  resultDom?.show(true);
 }
 
 /** Runs the handover's frame at the menu clock now; ends it once the race may tick. */
@@ -312,17 +412,18 @@ function stepHandover(): void {
 
 function act(action: MenuAction): void {
   switch (action) {
-    case 'openTitle': {
-      if (!stage || !loop) return;
-      const drive = titleDriveOf(createTitleDrive(seed));
-      stage.setPath(drive.path);
-      stage.setTraffic(null);
-      loop.setDrive(drive);
-      startDay();
-      loop.start();
-      audio?.startTheme();
+    case 'openTitle':
+      openTitle();
       return;
-    }
+    case 'raceAgain':
+      // Straight onto the race camera, which is already on screen: no handover (FR-005).
+      resultDom?.show(false);
+      startRace();
+      return;
+    case 'menu':
+      resultDom?.show(false);
+      openTitle();
+      return;
     case 'play':
       audio?.fadeOutTheme();
       startHandover();
@@ -355,6 +456,7 @@ function act(action: MenuAction): void {
   audio?.setMuted(settings.muted);
   saveSettings(storage, settings);
   menuDom?.setLabels(settings);
+  showBest();
   touchStale = true;
 }
 
@@ -366,6 +468,7 @@ function feed(input: MenuInput): void {
   const fromFirst = screen.screen === 'first';
   const step = reduceScreen(screen, input);
   screen = step.state;
+  if (screen.screen !== 'race') lastMenu = screen.screen;
   if (step.cue) cue(step.cue);
   if (step.action) act(step.action);
   // The first screen has no loop: draw the menu's change at once, also the title screen's first frame.
@@ -384,12 +487,31 @@ function updateScoreboard(): void {
     scoreboardStale = true;
   }
   if (!onRace) return;
+  const state = loop.state();
+  if (state) scoreboard.update(scoreboardTexts(state, settings.language));
   if (scoreboardStale) {
-    scoreboard.setLanguage(settings.language);
     scoreboard.layout(window.innerWidth, window.innerHeight, stage.view().carSweep, brakeBox());
     scoreboardStale = false;
   }
-  scoreboard.setCount(loop.state()?.overtakes.count ?? 0);
+}
+
+/** The tip of a first race on each frame, from the race's tick (spec 007 FR-004). */
+function updateTip(): void {
+  if (!tipsDom || !loop) return;
+  const state = loop.state();
+  const id = raceShown() && state ? tipAt(state.tick, tipsDue) : null;
+  if (id === null || !state) {
+    tipsDom.set(null, '');
+    return;
+  }
+  if (tipStale) {
+    tipsDom.layout(
+      tipLayout({ width: window.innerWidth, height: window.innerHeight }, touchArea.horizonY),
+    );
+    tipStale = false;
+  }
+  const target = state.day?.target ?? 0;
+  tipsDom.set(id, tipText(id, settings.language, touchOn, settings.brakeSide, target));
 }
 
 function fitHandover(): void {
@@ -399,13 +521,14 @@ function fitHandover(): void {
 
 if (hasWebGL2()) {
   try {
-    stage = createStage(stageCanvas, { seed, path, frame: flags.race ? 'race' : 'title' });
+    stage = createStage(stageCanvas, { path, frame: flags.race ? 'race' : 'title' });
     const { distance, offset, heading } = race.car;
     startDay();
     // On the first screen this is the only picture until the press: it is drawn again once the car
     // has loaded and on resize, with no loop and no timer (FR-001), at the start of its day.
     stage.draw({ tick: race.tick, distance, offset, heading, shake: -1 });
     scoreboard = createScoreboard(document.body);
+    tipsDom = createTipsDom(document.body);
     touchDom = createTouchDom(document.body);
     touchArea = measureTouchArea();
     if (flags.race) {
@@ -417,6 +540,7 @@ if (hasWebGL2()) {
         drive: raceDrive(race, path, controls),
         onFrame: () => {
           updateScoreboard();
+          updateTip();
           updateTouch();
         },
       });
@@ -428,8 +552,10 @@ if (hasWebGL2()) {
           menuNow = elapsedMs;
           feed({ kind: 'time', ms: elapsedMs });
           stepHandover();
+          checkRaceEnd();
           menuDom?.update(screen, menuNow, reducedMotion);
           updateScoreboard();
+          updateTip();
           updateTouch();
         },
       });
@@ -447,7 +573,9 @@ if (stage && !flags.race) {
   });
   void registerFonts();
   menuDom = createMenuDom(menuRoot);
+  resultDom = createResultDom(document.body);
   menuDom.setLabels(settings);
+  showBest();
   menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
   menuDom.update(screen, menuNow, reducedMotion);
   fitHandover();
@@ -486,7 +614,9 @@ if (stage) {
     touchArea = measureTouchArea();
     touch.relayout(turned);
     touchStale = true;
+    tipStale = true;
     if (!menuDom) return;
+    if (screen.screen === 'result') showResult();
     // Resizing the overlay clears it: keep the title's copied frame through the cross-fade.
     if (handoverFrame.phase !== 'crossfade') fitHandover();
     menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
@@ -544,18 +674,20 @@ if (flags.debug) {
   };
   const read = (): DebugSnapshot => {
     const { language } = settings;
-    if (!stage || !loop) return { scene: 'no-webgl', seed, language, ready: false };
+    if (!stage || !loop) return { scene: 'no-webgl', seed: raceSeed, language, ready: false };
     // Fresh objects on every call: the debug API freezes what it is given.
     const { viewport, renderer } = stage.info();
     const scene = flags.race ? 'race' : screen.screen;
-    const rects = menuDom?.rects() ?? { buttons: [], logo: null };
+    const rects = menuDom?.rects() ?? { buttons: [], logo: null, best: null };
     const state = loop.state() ?? race;
     const onRace = scene === 'race';
+    const onResult = scene === 'result';
     const titleOn = scene === 'title' || scene === 'options';
     return {
       scene,
-      seed,
+      seed: raceSeed,
       language,
+      best: best && { ...best },
       ready: stage.isReady(),
       settings: { ...settings },
       touch: {
@@ -590,14 +722,33 @@ if (flags.debug) {
         overlayOpacity: handoverFrame.overlayOpacity,
         cameraT: handoverFrame.cameraT,
       },
-      ...(onRace && {
+      ...((onRace || onResult) && {
         core: {
           road: { ...ROAD_LAYOUT },
           car: carSnapshot(state.car),
           sceneryCount: stage.drawnScenery().length,
         },
         race: raceSnapshot(state, loop.isPaused(), racePath),
+      }),
+      ...(onRace && {
         ...(scoreboard && { scoreboard: scoreboard.view() }),
+        tip: tipsDom?.view() ?? null,
+      }),
+      ...(onResult &&
+        resultDom && {
+          result: (() => {
+            const view = resultDom.view();
+            return {
+              heading: view.heading,
+              rows: view.rows,
+              newBest,
+              newBestText: view.newBest,
+              rect: view.rect,
+            };
+          })(),
+        }),
+      ...(scene === 'title' && {
+        titleBest: rects.best && { text: rects.best.text, rect: { ...rects.best.rect } },
       }),
       // On every screen that draws the scene: [] on the title drive's empty road.
       drawnVehicles: stage.drawnVehicles(),

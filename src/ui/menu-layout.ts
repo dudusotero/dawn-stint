@@ -7,7 +7,9 @@
  * Landscape (width ≥ height): the logo in the sky at the top left, the buttons in a column over
  * the left 40% of the width, below it; the title camera puts the car right of centre. Portrait:
  * the logo in the sky under the top edge, the buttons stacked at the bottom, the car in the middle
- * band. The first screen centres its logo and its one Start button.
+ * band. The first screen centres its logo and its one Start button. The title screen keeps a line
+ * under the logo for the best result; the result screen (spec 007) puts its two buttons where the
+ * title's column ends and its texts in a panel above them.
  */
 
 import type { ButtonId, ScreenId } from './screens';
@@ -30,6 +32,12 @@ export interface MenuLayout {
   readonly volume: Rect | null;
   /** The labels' font size, in CSS px. */
   readonly fontPx: number;
+  /** The title screen's best-result line under the logo; null elsewhere (spec 007 FR-006). */
+  readonly best: Rect | null;
+  /** The result screen's texts, above its buttons; null elsewhere (spec 007 FR-005). */
+  readonly panel: Rect | null;
+  /** The font size of the best line and of the result's rows, in CSS px (the heading is 1.5×). */
+  readonly textPx: number;
 }
 
 /** The smallest a button gets, either way (FR-003). */
@@ -69,6 +77,25 @@ function rect(x: number, y: number, width: number, height: number): Rect {
 /** The smallest the logo gets when the options' five rows need its room (spec 006 research R7). */
 export const MIN_LOGO_PX = 32;
 
+/** The smallest and largest text of the best line and the result's rows (spec 007). */
+export const MIN_TEXT_PX = 16;
+export const MAX_TEXT_PX = 22;
+/** A line of text's height as a multiple of its font size. */
+export const LINE_SHARE = 1.4;
+/**
+ * The result panel's lines in text sizes: the heading (1.5), four rows and the new-best mark, each
+ * `LINE_SHARE` high, plus `PANEL_PAD_PX` above and below.
+ */
+export const PANEL_LINES = 6.5 * LINE_SHARE;
+export const PANEL_PAD_PX = 12;
+/**
+ * The widest result row in ems of the text typeface: "Recorde   12 dias · 104,3 km", 29 characters
+ * at 0.6 em, so the rows' size also follows the panel's width.
+ */
+export const ROW_EMS = 29 * 0.6;
+/** The best line and the result panel may be wider than the landscape column, up to this. */
+export const WIDE_TEXT_PX = 420;
+
 /**
  * The settled layout of a screen's menu for a viewport of `width` × `height` CSS px; with `touch`
  * the options screen has a fifth row, the sides button before Back (spec 006 FR-004).
@@ -99,25 +126,66 @@ export function menuLayout(
   let logoHeight = Math.round(clamp(height * (landscape ? 0.16 : 0.1), MIN_BUTTON_PX, 120));
   const centredX = (width - columnWidth) / 2;
 
+  const none = { best: null, panel: null, textPx: MIN_TEXT_PX };
+
   if (screen === 'first') {
     // The logo in the sky, the Start button centred in the lower half.
     const logo = rect(centredX, margin, columnWidth, logoHeight);
     const start = rect(centredX, height * 0.75 - buttonHeight / 2, columnWidth, buttonHeight);
-    return { logo, buttons: { start }, volume: null, fontPx };
+    return { logo, buttons: { start }, volume: null, fontPx, ...none };
   }
 
   const x = landscape ? margin : centredX;
+  const bottom = height - margin;
+  // The best line and the result's texts may run wider than the landscape column: nothing is
+  // beside them, the buttons are below.
+  const wideWidth = Math.min(width - 2 * margin, Math.max(columnWidth, WIDE_TEXT_PX));
+  const wideX = landscape ? margin : (width - wideWidth) / 2;
+
+  if (screen === 'result') {
+    // Race again and Menu at the bottom of the column; the texts in the room above them.
+    const stack = 2 * buttonHeight + GAP_PX;
+    const top = bottom - stack;
+    const panelHeight = top - GAP_PX - margin;
+    const panelWidth = wideWidth;
+    const textPx = clamp(
+      Math.floor(
+        Math.min(
+          (panelHeight - 2 * PANEL_PAD_PX) / PANEL_LINES,
+          (panelWidth - 2 * PANEL_PAD_PX) / ROW_EMS,
+        ),
+      ),
+      MIN_TEXT_PX,
+      MAX_TEXT_PX,
+    );
+    return {
+      logo: null,
+      buttons: {
+        raceAgain: rect(x, top, columnWidth, buttonHeight),
+        menu: rect(x, top + buttonHeight + GAP_PX, columnWidth, buttonHeight),
+      },
+      volume: null,
+      fontPx,
+      best: null,
+      panel: rect(wideX, margin, panelWidth, panelHeight),
+      textPx,
+    };
+  }
+
   const sides = screen === 'options' && touch;
   const rows = screen === 'title' ? 3 : sides ? 5 : 4;
   const stackHeight = rows * buttonHeight + (rows - 1) * GAP_PX;
-  const bottom = height - margin;
+  // The title's best line under the logo, kept free whether or not there is a best yet.
+  const textPx = Math.max(MIN_TEXT_PX, Math.round(fontPx * 0.8));
+  const bestHeight = Math.ceil(textPx * LINE_SHARE);
+  const extra = screen === 'title' ? bestHeight + GAP_PX : 0;
   // Portrait: at the bottom. Landscape: centred in the room under the logo; when it does not fit
   // there (five rows on a phone held sideways), on the bottom margin with the logo shrunk above it.
-  const roomTop = margin + logoHeight + 2 * GAP_PX;
+  const roomTop = margin + logoHeight + 2 * GAP_PX + extra;
   let top = landscape ? roomTop + (bottom - roomTop - stackHeight) / 2 : bottom - stackHeight;
   if (landscape && top < roomTop) {
     top = bottom - stackHeight;
-    logoHeight = Math.max(MIN_LOGO_PX, Math.floor(top - GAP_PX - margin));
+    logoHeight = Math.max(MIN_LOGO_PX, Math.floor(top - GAP_PX - extra - margin));
   }
   const logo = rect(x, margin, columnWidth, logoHeight);
   const rowY = (row: number) => top + row * (buttonHeight + GAP_PX);
@@ -129,6 +197,9 @@ export function menuLayout(
       buttons: { play: full(0), options: full(1), language: full(2) },
       volume: null,
       fontPx,
+      best: rect(wideX, margin + logoHeight + GAP_PX, wideWidth, bestHeight),
+      panel: null,
+      textPx,
     };
   }
 
@@ -151,6 +222,7 @@ export function menuLayout(
     },
     volume,
     fontPx,
+    ...none,
   };
 }
 

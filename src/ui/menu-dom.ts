@@ -12,7 +12,7 @@ import { buttonsOf, type ButtonId, type ScreenState } from './screens';
 import type { Settings } from './settings';
 import { TEXT, type Language } from './text';
 
-const MENU_SCREENS: readonly MenuScreen[] = ['first', 'title', 'options'];
+const MENU_SCREENS: readonly MenuScreen[] = ['first', 'title', 'options', 'result'];
 
 /** The logo's font size as a share of its plate's height, and at most its width over this. */
 const LOGO_FONT_SHARE = 0.55;
@@ -34,6 +34,8 @@ export interface MenuRects {
   readonly buttons: readonly MenuButtonView[];
   /** The logo's rectangle, or null when it is not drawn. */
   readonly logo: Rect | null;
+  /** The title screen's best line as drawn, or null when it is not (spec 007). */
+  readonly best: { readonly text: string; readonly rect: Rect } | null;
 }
 
 export interface MenuDom {
@@ -52,6 +54,8 @@ export interface MenuDom {
    */
   setLabels(settings: Settings): void;
   rects(): MenuRects;
+  /** The title screen's best-result line, or null for none (spec 007 FR-006). */
+  setBest(text: string | null): void;
   /** Every element drawn now has reached its end pose. */
   settled(): boolean;
 }
@@ -117,6 +121,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   }
   const volume = item(root, 'menu-value');
   volume.element.setAttribute('aria-live', 'polite');
+  const best = item(root, 'menu-best');
+  let bestText: string | null = null;
 
   let size = { width: 0, height: 0 };
   let placed: MenuScreen | null = null;
@@ -142,6 +148,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     placed = screen;
     const rects: MenuLayout = menuLayout(screen, width, height, touch);
     root.style.setProperty('--menu-font', `${rects.fontPx}px`);
+    root.style.setProperty('--text-px', `${rects.textPx}px`);
+    if (rects.best) place(best.element, rects.best);
     if (rects.logo) {
       place(logo.element, rects.logo);
       const logoFont = Math.min(
@@ -160,7 +168,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function show(screen: MenuScreen | null): void {
     shown = screen;
     root.hidden = screen === null;
-    logo.element.hidden = screen === null;
+    logo.element.hidden = screen === null || screen === 'result';
+    best.element.hidden = screen !== 'title' || bestText === null;
     const visible = new Set(buttonsOfShown().values());
     for (const ofScreen of buttons.values())
       for (const button of ofScreen.values()) button.element.hidden = !visible.has(button);
@@ -199,17 +208,16 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     const entranceMs = still ? Number.POSITIVE_INFINITY : sinceOpen;
     const at = (since: number) => Math.max(0, nowMs - since);
 
-    write(
-      logo,
-      buttonPose({
-        index: 0,
-        sinceOpenMs: Number.POSITIVE_INFINITY,
-        sinceHighlightMs: null,
-        sincePressMs: null,
-        leavingMs,
-        reducedMotion,
-      }),
-    );
+    const plate = buttonPose({
+      index: 0,
+      sinceOpenMs: Number.POSITIVE_INFINITY,
+      sinceHighlightMs: null,
+      sincePressMs: null,
+      leavingMs,
+      reducedMotion,
+    });
+    write(logo, plate);
+    write(best, plate);
     let index = 0;
     for (const [id, button] of ofScreen) {
       write(
@@ -253,6 +261,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       mute: settings.muted ? text.soundOff : text.soundOn,
       sides: settings.brakeSide === 'left' ? text.brakeLeft : text.brakeRight,
       back: text.back,
+      raceAgain: text.raceAgain,
+      menu: text.menu,
     };
     for (const ofScreen of buttons.values())
       for (const [id, button] of ofScreen) {
@@ -267,7 +277,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   }
 
   function rects(): MenuRects {
-    if (shown === null) return { buttons: [], logo: null };
+    if (shown === null) return { buttons: [], logo: null, best: null };
     const views: MenuButtonView[] = [];
     for (const [id, button] of buttonsOfShown()) {
       views.push({
@@ -278,7 +288,14 @@ export function createMenuDom(root: HTMLElement): MenuDom {
         settled: button.settled,
       });
     }
-    return { buttons: views, logo: rectOf(logo.element) };
+    return {
+      buttons: views,
+      logo: shown === 'result' ? null : rectOf(logo.element),
+      best:
+        shown === 'title' && bestText !== null
+          ? { text: bestText, rect: rectOf(best.element) }
+          : null,
+    };
   }
 
   function settled(): boolean {
@@ -295,5 +312,11 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     if (shown !== null) show(shown);
   }
 
-  return { layout, setTouch, update, setLabels, rects, settled };
+  function setBest(text: string | null): void {
+    bestText = text;
+    if (best.element.textContent !== (text ?? '')) best.element.textContent = text ?? '';
+    best.element.hidden = shown !== 'title' || text === null;
+  }
+
+  return { layout, setTouch, update, setLabels, rects, settled, setBest };
 }

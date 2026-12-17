@@ -1,5 +1,6 @@
 /**
- * Where the scoreboard goes (research R11): on a landscape viewport (wider than high) in the
+ * Where the scoreboard goes (spec 005 research R11; spec 007 research R4 gives it its rows: the day
+ * and its progress, the label, the big number, the speed and the distance): on a landscape viewport (wider than high) in the
  * bottom-left corner, else the bottom-right one, else centred under the car's sweep (the car's
  * on-screen box from barrier to barrier), so it keeps clear of the road behind the car where the
  * corners lie off it; on a portrait one under the sweep first, then the corners. Always 12 px from
@@ -17,6 +18,8 @@ export interface ScoreboardLayout {
   readonly height: number;
   readonly numberPx: number;
   readonly labelPx: number;
+  /** The day, the speed and the distance: `valuePx(labelPx)`. */
+  readonly valuePx: number;
   readonly place: 'under' | 'left' | 'right';
 }
 
@@ -33,7 +36,10 @@ export interface Box {
   readonly bottom: number;
 }
 
-/** The scoreboard's size for a number and a label of these font sizes, CSS px. */
+/**
+ * The scoreboard's size for a number and a label of these font sizes, CSS px (the values drawn at
+ * `valuePx(labelPx)`).
+ */
 export type Measure = (numberPx: number, labelPx: number) => { width: number; height: number };
 
 export const EDGE = 12;
@@ -43,6 +49,12 @@ export const LABEL_PX = 16;
 export const MIN_NUMBER_PX = 28;
 export const MIN_LABEL_PX = 14;
 const STEPS = 4;
+/** The day, the speed and the distance are this much larger than the label: 20 px, at least 18. */
+export const VALUE_OVER_LABEL_PX = 4;
+
+export function valuePx(labelPx: number): number {
+  return labelPx + VALUE_OVER_LABEL_PX;
+}
 
 function overlaps(a: Box, b: Box): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -93,7 +105,16 @@ export function scoreboardLayout(
     const candidates = viewport.width > viewport.height ? [...corners, under] : [under, ...corners];
     for (const { place, left, top } of candidates) {
       const box = { left, top, right: left + width, bottom: top + height };
-      const layout = { left, top, width, height, numberPx, labelPx, place };
+      const layout = {
+        left,
+        top,
+        width,
+        height,
+        numberPx,
+        labelPx,
+        valuePx: valuePx(labelPx),
+        place,
+      };
       if (fits(box, viewport, sweep, avoid)) return layout;
       last = layout;
     }

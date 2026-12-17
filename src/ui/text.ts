@@ -28,6 +28,38 @@ export interface Text {
   /** The sides button's two labels: the brake on the left, the brake on the right. */
   readonly brakeLeft: string;
   readonly brakeRight: string;
+  /** The scoreboard's day; `{n}` is the day's number (spec 007). */
+  readonly day: string;
+  /** The scoreboard's label over the overtakes left. */
+  readonly overtakesLeft: string;
+  /** Shown instead of the overtakes left once the day's target is met. */
+  readonly targetMet: string;
+  /** The speedometer; `{value}` is the speed. */
+  readonly kmh: string;
+  /** A distance; `{value}` is the km with the language's decimal mark. */
+  readonly km: string;
+  /** The first tip with the keyboard. */
+  readonly tipKeys: string;
+  /** The first tip with the touch controls; `{side}` is `tipSideLeft` or `tipSideRight`. */
+  readonly tipTouch: string;
+  /** Where the joystick is, as the touch tip names it. */
+  readonly tipSideLeft: string;
+  readonly tipSideRight: string;
+  /** The second tip; `{n}` is the day's target. */
+  readonly tipTarget: string;
+  /** The result screen's heading. */
+  readonly raceOver: string;
+  readonly daysCompleted: string;
+  readonly distance: string;
+  readonly best: string;
+  readonly newBest: string;
+  readonly raceAgain: string;
+  readonly menu: string;
+  /** The title screen's best result; `{days}` and `{km}` are `oneDay`/`manyDays` and `km`. */
+  readonly bestLine: string;
+  readonly oneDay: string;
+  /** `{n}` is the number of days. */
+  readonly manyDays: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -49,6 +81,26 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     brake: 'Brake',
     brakeLeft: 'Brake: left',
     brakeRight: 'Brake: right',
+    day: 'Day {n}',
+    overtakesLeft: 'Overtakes left',
+    targetMet: 'Target met',
+    kmh: '{value} km/h',
+    km: '{value} km',
+    tipKeys: 'Steer between the vehicles with ← → or A D, brake with ↓ or S',
+    tipTouch: 'Drag on the {side} to steer, hold Brake to slow down',
+    tipSideLeft: 'left',
+    tipSideRight: 'right',
+    tipTarget: 'Overtake {n} vehicles before the next sunrise',
+    raceOver: 'Race over',
+    daysCompleted: 'Days completed',
+    distance: 'Distance',
+    best: 'Best',
+    newBest: 'New best!',
+    raceAgain: 'Race again',
+    menu: 'Menu',
+    bestLine: 'Best: {days} · {km}',
+    oneDay: '1 day',
+    manyDays: '{n} days',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -68,6 +120,26 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     brake: 'Freio',
     brakeLeft: 'Freio: esquerda',
     brakeRight: 'Freio: direita',
+    day: 'Dia {n}',
+    overtakesLeft: 'Faltam',
+    targetMet: 'Meta cumprida',
+    kmh: '{value} km/h',
+    km: '{value} km',
+    tipKeys: 'Desvie dos veículos com ← → ou A D, freie com ↓ ou S',
+    tipTouch: 'Arraste {side} para virar, segure Freio para frear',
+    tipSideLeft: 'à esquerda',
+    tipSideRight: 'à direita',
+    tipTarget: 'Ultrapasse {n} veículos antes do próximo nascer do sol',
+    raceOver: 'Fim da corrida',
+    daysCompleted: 'Dias completos',
+    distance: 'Distância',
+    best: 'Recorde',
+    newBest: 'Novo recorde!',
+    raceAgain: 'Correr de novo',
+    menu: 'Menu',
+    bestLine: 'Recorde: {days} · {km}',
+    oneDay: '1 dia',
+    manyDays: '{n} dias',
   },
 };
 

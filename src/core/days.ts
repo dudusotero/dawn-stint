@@ -1,0 +1,78 @@
+/**
+ * The race days (spec 007, research R1 to R3): each day has a target of overtakes to reach before
+ * the next sunrise. The overtakes left start at the target, go down by one for each pass and up by
+ * one for each vehicle passing the player, never above the target; at 0 the target is met and stays
+ * met until the next sunrise. The result of a race is its days completed, its distance and its total
+ * overtakes, compared by days, then distance. Plain data and pure functions only.
+ */
+
+/** Day 1's target (design section 8). */
+export const DAY_ONE_TARGET = 60;
+/** How much the target grows from one day to the next. */
+export const TARGET_STEP = 15;
+/** The highest target a day can have. */
+export const TARGET_CAP = 150;
+
+/**
+ * The target of day `day` (1 for the first) of a race whose day 1 has the target `first`. The only
+ * place the growth rule lives: 60, 75, 90, …, up to 150.
+ */
+export function dayTarget(day: number, first = DAY_ONE_TARGET): number {
+  return Math.min(TARGET_CAP, first + TARGET_STEP * (day - 1));
+}
+
+export interface DayState {
+  /** 1 for the first day. */
+  readonly number: number;
+  readonly target: number;
+  /** Overtakes still needed this day, 0 ≤ left ≤ target. */
+  readonly left: number;
+  /** The target was met this day; nothing changes it until the next sunrise. */
+  readonly met: boolean;
+  /** Day 1's target of this race (60, or a debug value), from which every day's target follows. */
+  readonly firstTarget: number;
+}
+
+/** Day `number` at its sunrise, with its full target left. */
+export function startDay(number: number, firstTarget: number): DayState {
+  const target = dayTarget(number, firstTarget);
+  return { number, target, left: target, met: false, firstTarget };
+}
+
+/**
+ * The day after a tick with `passes` vehicles passed by the player and `passedBy` vehicles passing
+ * the player: the passes first (never below 0, the target met at 0), then the vehicles that passed
+ * (never above the target). A met day does not change.
+ */
+export function countDay(day: DayState, passes: number, passedBy: number): DayState {
+  if (day.met || (passes === 0 && passedBy === 0)) return day;
+  const afterPasses = Math.max(0, day.left - passes);
+  if (afterPasses === 0) return { ...day, left: 0, met: true };
+  const left = Math.min(day.target, afterPasses + passedBy);
+  return left === day.left ? day : { ...day, left };
+}
+
+/** A race's result, fixed on the tick it ends. */
+export interface RaceResult {
+  /** The days whose target was met: the ended day's number minus 1. */
+  readonly days: number;
+  /** Metres along the road. */
+  readonly distance: number;
+  /** The race's total overtakes (spec 005's count). */
+  readonly overtakes: number;
+  /** The tick the race ended on. */
+  readonly endTick: number;
+}
+
+/** What two results are compared by. */
+export interface ResultScore {
+  readonly days: number;
+  readonly distance: number;
+}
+
+/** True when `result` beats `best`: more days, or as many days and more distance; any beats none. */
+export function isBetterResult(result: ResultScore, best: ResultScore | null): boolean {
+  if (best === null) return true;
+  if (result.days !== best.days) return result.days > best.days;
+  return result.distance > best.distance;
+}

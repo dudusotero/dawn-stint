@@ -90,6 +90,24 @@ export interface RaceSnapshot {
     readonly controlUntil: number;
     readonly protectedUntil: number;
   };
+  /** The day and its target (spec 007); null for a race with no target. */
+  readonly day: null | {
+    readonly number: number;
+    readonly target: number;
+    readonly left: number;
+    readonly met: boolean;
+    /** Day 1's target in use: 60, or `?target`'s n. */
+    readonly firstTarget: number;
+  };
+  readonly status: 'running' | 'ended';
+  /** Null while running. */
+  readonly result: null | {
+    readonly days: number;
+    /** Metres. */
+    readonly distance: number;
+    readonly overtakes: number;
+    readonly endTick: number;
+  };
 }
 
 export interface VehicleSnapshot {
@@ -107,13 +125,21 @@ export interface VehicleSnapshot {
   readonly relation: 'ahead' | 'alongside' | 'behind';
 }
 
-/** The scoreboard as last laid out (spec 005). */
+/** The scoreboard as last laid out (spec 005, spec 007). */
 export interface ScoreboardSnapshot {
   readonly rect: CssRect;
+  /** 'Overtakes left', or '' once the target is met. */
   readonly label: string;
+  /** The overtakes left, or 'Target met'. */
   readonly text: string;
+  readonly day: string;
+  readonly speed: string;
+  readonly distance: string;
+  /** The bar's filled share of the day. */
+  readonly progress: number;
   readonly numberPx: number;
   readonly labelPx: number;
+  readonly valuePx: number;
   /** Where the layout put it: under the car's sweep or in the bottom-left or bottom-right corner. */
   readonly place: 'under' | 'left' | 'right' | null;
 }
@@ -279,7 +305,17 @@ export interface RectSnapshot {
 }
 
 export type ButtonIdSnapshot =
-  'start' | 'play' | 'options' | 'language' | 'volumeDown' | 'volumeUp' | 'mute' | 'sides' | 'back';
+  | 'start'
+  | 'play'
+  | 'options'
+  | 'language'
+  | 'volumeDown'
+  | 'volumeUp'
+  | 'mute'
+  | 'sides'
+  | 'back'
+  | 'raceAgain'
+  | 'menu';
 
 /** The menu as drawn (`specs/003-start-screen/contracts/debug-api.md`). */
 export interface MenuSnapshot {
@@ -371,9 +407,35 @@ export interface TransitionSnapshot {
  */
 export interface DebugSnapshot {
   /** The screen on top; during Play's cross-fade and camera move it is already 'race'. */
-  readonly scene: 'first' | 'title' | 'options' | 'race' | 'no-webgl';
-  /** Seed of the game rules (`?seed=<n>`, or picked at load). */
+  readonly scene: 'first' | 'title' | 'options' | 'race' | 'result' | 'no-webgl';
+  /**
+   * Seed of the race on top or of the last race (`?seed=<n>`, else picked at load for the first
+   * race and anew for every later one).
+   */
   readonly seed: number;
+  /** The best result kept on the device or for the visit (spec 007). */
+  readonly best?: null | {
+    readonly days: number;
+    readonly distance: number;
+    readonly overtakes: number;
+  };
+  /** On 'race': the first race's tip on screen, or null (spec 007). */
+  readonly tip?: null | {
+    readonly id: 'controls' | 'target';
+    readonly text: string;
+    readonly rect: CssRect;
+    readonly fontPx: number;
+  };
+  /** On 'result': the texts as shown; its buttons are in `menu.buttons` (spec 007). */
+  readonly result?: {
+    readonly heading: string;
+    readonly rows: readonly { readonly label: string; readonly value: string }[];
+    readonly newBest: boolean;
+    readonly newBestText: string;
+    readonly rect: CssRect;
+  };
+  /** On 'title': the best line, or null with no best (spec 007). */
+  readonly titleBest?: null | { readonly text: string; readonly rect: RectSnapshot };
   /** Language the texts are shown in. */
   readonly language: Language;
   /** Car model loaded and drawn; false on `no-webgl`. */
@@ -386,7 +448,7 @@ export interface DebugSnapshot {
   /** On the title and options screens. */
   readonly titleDrive?: TitleDriveSnapshot;
   readonly transition?: TransitionSnapshot;
-  /** Present when `scene` is `race`. */
+  /** Present when `scene` is `race` or `result`. */
   readonly core?: CoreSnapshot;
   readonly race?: RaceSnapshot;
   /** Present when `scene` is `race` (spec 005). */
