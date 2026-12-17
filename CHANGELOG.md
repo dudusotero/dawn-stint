@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.5.0
+
+Dawn Stint can now be played from start to end, with the keyboard or by touch. Every day has a target of overtakes, the race ends when you miss it, and a result screen lets you race again.
+
+### What you can do
+
+- Race against the day's target: day 1 asks for 60 overtakes before the next sunrise, and each following day asks for 15 more, up to 150 (#5; PR #47). The scoreboard shows the day, how many overtakes are left, your speed, the distance and how much of the day has passed.
+- Keep the target: each vehicle you pass takes one from the overtakes left, and each vehicle that passes you puts one back, never above the target. Once they reach 0 the scoreboard says "Target met" and being passed no longer undoes it.
+- Go on to the next day: when the sun rises with the target met, the next day begins at once with a higher target, and the car keeps its speed and place.
+- Lose at dawn: when the sun rises and the target is not met, the race ends there.
+- See your result: the result screen shows the days completed, the distance and the total overtakes, next to your best result, and marks a new best when you beat it (more days, or the same days and more distance). The best is kept on your device and shown on the title screen.
+- Race again at once, on another road, or go back to the menu, with the buttons, the keyboard (Esc for the menu) or touch.
+- Learn the controls on your first race: two short tips tell you how to steer and brake (with the keys or with the touch controls) and what the day's target is, and they go away after your first race.
+- Read everything in English or Portuguese, in portrait and in landscape.
+
+### Not there yet
+
+Headlights and tail lights on the vehicles at night, weather (snow and fog), sounds in the race (and files for the menu button sounds), a trophy for completing days and online play.
+
+### Under the hood
+
+- The day's target, the turn of the day and the end of the race are built in one slice (#5; PR #47) and the feature spec is PR #45. They are plain, unit-tested rules in the core (`days.ts`, `race.ts`); the traffic, the overtake count and the fixed-tick loop are unchanged.
+- The best result is saved under its own key, `dawn-stint.best`; the settings are untouched and bad or missing data reads as no best.
+- Races after the first of a page get a new seed, so each new race is another road.
+- With `?debug=1` the snapshot reports the day, the status, the result, the scoreboard, the tips and the best, and `?target=<n>` sets day 1's target for automated checks (#5).
+
 ## v0.4.0
 
 You can now drive Dawn Stint by touch, on a phone or a tablet, held upright or on its side. There is still no goal for the day, but the whole game now plays with a keyboard or with your thumbs.
