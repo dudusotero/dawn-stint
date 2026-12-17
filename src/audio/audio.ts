@@ -6,6 +6,9 @@
  * game silent, with one warning and nothing thrown.
  */
 import { SOUNDS, type SoundKey, type SoundSource } from '../assets/manifest';
+import type { RaceState } from '../core/race';
+import { createRaceAudio, type RaceAudio, type RaceSoundView } from './race-audio';
+import { masterGainFor } from './race-mix';
 
 /** The music's fade at Play's action, in seconds. */
 export const MUSIC_FADE_S = 0.8;
@@ -13,6 +16,9 @@ export const MUSIC_FADE_S = 0.8;
 export const MUSIC_STOP_S = 0.85;
 
 export type ContextStatus = 'none' | 'suspended' | 'running';
+/** The sounds of the menus, which `cue()` and `lastCue` deal with. */
+export type MenuSoundKey = 'sound.theme' | 'sound.highlight' | 'sound.press';
+
 export type MusicStatus = 'off' | 'playing' | 'fading';
 export type ThemeStatus = 'not-fetched' | 'loading' | 'ready' | 'missing' | 'failed';
 
@@ -20,9 +26,13 @@ export interface AudioState {
   readonly context: ContextStatus;
   readonly music: MusicStatus;
   readonly theme: ThemeStatus;
-  readonly lastCue: { readonly key: SoundKey; readonly hasFile: boolean } | null;
+  readonly lastCue: { readonly key: MenuSoundKey; readonly hasFile: boolean } | null;
   /** Cues asked for since load; a repeated cue raises it even when `lastCue` is unchanged. */
   readonly cueCount: number;
+  /** The master output measured now (spec 012 research R6); null with no context. */
+  readonly output: { readonly rms: number } | null;
+  /** The race's sounds (spec 012); null before the page's first race. */
+  readonly race: RaceSoundView | null;
 }
 
 export interface Audio {
@@ -37,9 +47,17 @@ export interface Audio {
   /** Mute stops the theme; unmute on a menu screen starts it again at its loop start. */
   setMuted(muted: boolean): void;
   /** Records the cue for the snapshot and plays it when its key has a decoded file. */
-  cue(key: SoundKey): void;
+  cue(key: MenuSoundKey): void;
   /** The page was hidden: the context is suspended until the next `unlock()`. */
   suspendForHidden(): void;
+  /** A race starts (Play, Race again): its sounds start from `state` (spec 012). */
+  raceBegin(state: RaceState): void;
+  /** After every race tick, with the states before and after it: its events count. */
+  raceTick(before: RaceState, after: RaceState): void;
+  /** Once per frame while the race is shown, with the sky's debug day offset. */
+  raceFrame(dayOffset: number): void;
+  /** No race is shown (result, title): the race's sounds fade and stop. */
+  raceStop(): void;
   state(): AudioState;
 }
 
@@ -50,12 +68,7 @@ export interface AudioOptions {
   readonly sounds?: Readonly<Record<SoundKey, SoundSource>>;
 }
 
-/** The master gain for a volume of 0 to 100: squared, so 50 sounds about half as loud; 0 when muted. */
-export function masterGainFor(volume: number, muted: boolean): number {
-  if (muted) return 0;
-  const share = Math.min(Math.max(volume, 0), 100) / 100;
-  return share * share;
-}
+export { masterGainFor };
 
 /** The snapshot's music state: always `off` while the context is not running. */
 export function musicStatusFor(
@@ -105,6 +118,9 @@ export function createAudio(options: AudioOptions): Audio {
   let musicGain: GainNode | null = null;
   let cueGain: GainNode | null = null;
   let masterGain: GainNode | null = null;
+  let analyser: AnalyserNode | null = null;
+  let samples: Float32Array<ArrayBuffer> | null = null;
+  let race: RaceAudio | null = null;
 
   let themeStatus: ThemeStatus = 'not-fetched';
   let themeBuffer: AudioBuffer | null = null;
@@ -114,7 +130,7 @@ export function createAudio(options: AudioOptions): Audio {
   /** True while the title or options screen is on top (from `startTheme` to `fadeOutTheme`). */
   let onMenu = false;
 
-  const cueBuffers = new Map<SoundKey, AudioBuffer>();
+  const cueBuffers = new Map<MenuSoundKey, AudioBuffer>();
   let lastCue: AudioState['lastCue'] = null;
   let cueCount = 0;
   const warned = new Set<string>();
@@ -134,6 +150,16 @@ export function createAudio(options: AudioOptions): Audio {
     if (context === null || masterGain === null) return;
     masterGain.gain.cancelScheduledValues(context.currentTime);
     masterGain.gain.setValueAtTime(masterGainFor(volume, muted), context.currentTime);
+  }
+
+  /** The RMS of the last output samples; 0 while the context does not run. */
+  function outputLevel(): AudioState['output'] {
+    if (context === null || analyser === null || samples === null) return null;
+    if (context.state !== 'running') return { rms: 0 };
+    analyser.getFloatTimeDomainData(samples);
+    let sum = 0;
+    for (const v of samples) sum += v * v;
+    return { rms: Math.sqrt(sum / samples.length) };
   }
 
   function clearFade(): void {
@@ -222,8 +248,22 @@ export function createAudio(options: AudioOptions): Audio {
     cueGain = context.createGain();
     musicGain.connect(masterGain);
     cueGain.connect(masterGain);
-    masterGain.connect(context.destination);
+    // The analyser passes the output through and measures it for the snapshot.
+    analyser = context.createAnalyser();
+    analyser.fftSize = 2048;
+    samples = new Float32Array(analyser.fftSize);
+    masterGain.connect(analyser);
+    analyser.connect(context.destination);
     applyMasterGain();
+    const ctx = context;
+    race = createRaceAudio({
+      context: ctx,
+      bus: masterGain,
+      sounds,
+      audible: () => ctx.state === 'running' && masterGainFor(volume, muted) > 0,
+      decode: (url) => fetchAndDecode(ctx, url),
+      warn: warnOnce,
+    });
     return true;
   }
 
@@ -292,6 +332,22 @@ export function createAudio(options: AudioOptions): Audio {
       context.suspend().catch((error: unknown) => warnOnce('audio could not be suspended', error));
     },
 
+    raceBegin(state) {
+      race?.begin(state);
+    },
+
+    raceTick(before, after) {
+      race?.tick(before, after);
+    },
+
+    raceFrame(dayOffset) {
+      race?.frame(dayOffset);
+    },
+
+    raceStop() {
+      race?.stop();
+    },
+
     state() {
       const ctx = contextStatus();
       return {
@@ -300,6 +356,8 @@ export function createAudio(options: AudioOptions): Audio {
         theme: themeStatus,
         lastCue,
         cueCount,
+        output: outputLevel(),
+        race: race?.view(ctx === 'running', volume, muted) ?? null,
       };
     },
   };

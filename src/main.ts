@@ -407,7 +407,7 @@ function startRace(): void {
   if (!stage || !loop) return;
   const { race: next, path: nextPath } = newRace();
   racePath = nextPath;
-  loop.setDrive(raceDrive(next, racePath, controls));
+  loop.setDrive(raceDrive(next, racePath, controls, raceTick));
   startDay();
   stage.setPath(racePath);
   stage.setTraffic(next.traffic);
@@ -415,6 +415,32 @@ function startRace(): void {
   scoreboardStale = true;
   touchStale = true;
   tipStale = true;
+}
+
+/** The race's sounds were started for the race on top. */
+let raceSoundOn = false;
+
+/** Every race tick's events reach the race's sounds (spec 012 FR-004). */
+function raceTick(before: RaceState, after: RaceState): void {
+  audio?.raceTick(before, after);
+}
+
+/**
+ * The race's sounds on each frame (spec 012 FR-001): they follow the race while it is shown after
+ * Play's handover, and stop on every other screen.
+ */
+function updateRaceSound(): void {
+  if (!audio || !loop) return;
+  const state = loop.state();
+  if (screen.screen === 'race' && raceShown() && state) {
+    // The race's first frame after the handover (or Race again), before its first tick.
+    if (!raceSoundOn) audio.raceBegin(state);
+    raceSoundOn = true;
+    audio.raceFrame(dayOffset);
+  } else {
+    raceSoundOn = false;
+    audio.raceStop();
+  }
 }
 
 /** The title screen's drive, camera and theme (the first screen's Start, and Menu after a race). */
@@ -636,6 +662,7 @@ if (hasWebGL2()) {
           feed({ kind: 'time', ms: elapsedMs });
           stepHandover();
           checkRaceEnd();
+          updateRaceSound();
           menuDom?.update(screen, menuNow, reducedMotion);
           updateScoreboard();
           updateTip();
@@ -727,13 +754,19 @@ const NO_AUDIO = {
   theme: 'not-fetched',
   lastCue: null,
   cueCount: 0,
+  output: null,
+  race: null,
 } as const;
 
 /** A fresh copy of the audio state: the debug API freezes what it is given. */
 function audioSnapshot() {
   if (!audio) return { ...NO_AUDIO };
   const state = audio.state();
-  return { ...state, lastCue: state.lastCue && { ...state.lastCue } };
+  return {
+    ...state,
+    lastCue: state.lastCue && { ...state.lastCue },
+    output: state.output && { ...state.output },
+  };
 }
 
 if (flags.debug) {
