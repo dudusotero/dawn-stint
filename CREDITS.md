@@ -14,6 +14,18 @@ The game's look starts from Kenney's asset kits (kenney.nl), which are released 
 
 `public/models/kenney-car-kit/`: nine vehicle models (`sedan-sports`, `sedan`, `hatchback-sports`, `suv`, `taxi`, `van`, `truck`, `delivery` and `delivery-flat`), the texture they share (`Textures/colormap.png`) and the kit's `License.txt`. Made by Kenney and downloaded from https://kenney.nl/assets/car-kit on 2026-12-16; that day the page gave the license as CC0 (Creative Commons Zero, https://creativecommons.org/publicdomain/zero/1.0/), and the kit's `License.txt` says the same. The models and the texture are the files of the kit's `Models/GLB format` folder, unchanged; `License.txt` differs only in its line endings. The other pieces of the kit are not in the repository. CC0 asks for no credit; Kenney is credited here anyway.
 
+### Kenney Nature Kit 2.1
+
+`public/models/kenney-nature-kit/`: seven landscape models (`tree_default`, `tree_oak`, `tree_cone`, `rock_largeB`, `rock_tallA`, `fence_simple` and `sign`) and the kit's `License.txt`. Made by Kenney and downloaded from https://kenney.nl/assets/nature-kit on 2026-12-17; that day the page gave the license as CC0 (Creative Commons Zero, https://creativecommons.org/publicdomain/zero/1.0/), and the kit's `License.txt` says the same. The models are the files of the kit's `Models/GLTF format` folder, unchanged; `License.txt` differs only in its line endings. The other pieces of the kit are not in the repository. CC0 asks for no credit; Kenney is credited here anyway.
+
+### Kenney City Kit (Roads) 2.2
+
+`public/models/kenney-city-kit-roads/`: two roadside models (`electricity-pole-single` and `road-sign-empty`), the texture they share (`Textures/colormap.png`) and the kit's `License.txt`. Made by Kenney and downloaded from https://kenney.nl/assets/city-kit-roads on 2026-12-17; that day the page gave the license as CC0, and the kit's `License.txt` says the same. The models and the texture are the files of the kit's `Models/GLB format` folder, unchanged; `License.txt` differs only in its line endings. The other pieces of the kit are not in the repository. CC0 asks for no credit; Kenney is credited here anyway.
+
+### Kenney City Kit (Suburban) 2.0
+
+`public/models/kenney-city-kit-suburban/`: three house models (`building-type-a`, `building-type-h` and `building-type-i`), the texture they share (`Textures/colormap.png`) and the kit's `License.txt`. Made by Kenney and downloaded from https://kenney.nl/assets/city-kit-suburban on 2026-12-17; that day the page gave the license as CC0, and the kit's `License.txt` says the same. The models and the texture are the files of the kit's `Models/GLB format` folder, unchanged; `License.txt` differs only in its line endings. The other pieces of the kit are not in the repository. CC0 asks for no credit; Kenney is credited here anyway.
+
 ## Title theme
 
 `src/assets/audio/title-theme.mp3`: the instrumental theme of the start screen, 61 s at 127 BPM in E major: an intro of four bars, then 28 bars that loop.
