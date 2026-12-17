@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.8.0
+
+Dawn Stint now has a varied landscape and cars that look alive. The roadside has trees, rocks, signs, poles, fences and far-off houses, the cars roll on their wheels, and the snow keeps tracks.
+
+### What you can do
+
+- See a landscape that changes as you drive: stands of trees, rocks, fences, electricity poles, blank signs near the road and low houses far off to the sides. It is drawn from the race's seed, so the same road shows the same landscape on every try, and it never covers the road ahead, the traffic or the upper sky (#9; PR #56).
+- Find the landscape lit like the rest of the world: it takes the sun's and the moon's light, long shadows at sunrise and dusk and none at night, the white of the snow and the fog.
+- Watch the cars roll: the wheels of every car turn at its speed, and stop when it stops.
+- Feel the car lean a little out of lane changes and curves, and see every car lean the same way.
+- Leave dust behind when the car runs on the shoulder, and tyre tracks in the snow once it has reached the car.
+- Keep the same road, traffic, overtakes and handling: none of this changes a rule, and the same seed and keys give the same race. The game now uses one colour palette for the ground, the road, the barriers, the mountains and the menus, so some colours moved a little.
+- Use Reduce effects for slower devices: it now also drops the dust, the tyre tracks and the landscape's shadows.
+
+### Not there yet
+
+Pausing or leaving a race (#46), sounds in the race and of each hour (#11; the menu button sounds still have no files), harder days and the trophy (#10), and online play (#12, #13).
+
+### Under the hood
+
+- The scenery is built in one slice (#9; PR #56) and the feature spec is PR #55. The placement is a pure function of the seed in `src/core/scenery.ts` that no rule reads; the wheels, the lean and the dust come from a presentation-only stepper (`lively.ts`) that the loop runs beside the race, never inside it.
+- New CC0 packs by Kenney, credited in `CREDITS.md`: Nature Kit 2.1, City Kit Roads 2.2 and City Kit Suburban 2.0 (12 models, 17 files with their licenses). The City Kit colour maps are baked into vertex colours at load, so no new texture is drawn.
+- The landscape is drawn as one `InstancedMesh` per model through one shared material, and nothing is created during a race.
+- With `?debug=1` the snapshot reports `palette`, `landscape`, `lively.car`, each drawn vehicle's wheels and lean, `dust`, `trail` and the new `effects` fields (#9).
+
 ## v0.7.0
 
 Dawn Stint now has weather. Every day of the race brings a stretch of snow in the daylight and a stretch of fog at night, and the snow changes how the car steers.
