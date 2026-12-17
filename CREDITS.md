@@ -8,11 +8,17 @@ Dawn Stint is an original game (constitution II). This file records where its mo
 
 ## Models and sounds
 
-The game's look starts from Kenney's asset kits (kenney.nl), which are released under CC0; each kit is listed here when its files enter the repository. There are no sounds yet.
+The game's look starts from Kenney's asset kits (kenney.nl), which are released under CC0; each kit is listed here when its files enter the repository. There are no sound effects yet; the title theme has its own section below.
 
 ### Kenney Car Kit 3.1
 
 `public/models/kenney-car-kit/`: nine vehicle models (`sedan-sports`, `sedan`, `hatchback-sports`, `suv`, `taxi`, `van`, `truck`, `delivery` and `delivery-flat`), the texture they share (`Textures/colormap.png`) and the kit's `License.txt`. Made by Kenney and downloaded from https://kenney.nl/assets/car-kit on 2026-12-16; that day the page gave the license as CC0 (Creative Commons Zero, https://creativecommons.org/publicdomain/zero/1.0/), and the kit's `License.txt` says the same. The models and the texture are the files of the kit's `Models/GLB format` folder, unchanged; `License.txt` differs only in its line endings. The other pieces of the kit are not in the repository. CC0 asks for no credit; Kenney is credited here anyway.
+
+## Title theme
+
+`src/assets/audio/title-theme.mp3`: the instrumental theme of the start screen, 61 s at 127 BPM in E major: an intro of four bars, then 28 bars that loop.
+
+Original music made for this game in December 2026 with ACE-Step 1.5 (github.com/ACE-Music/ACE-Step-1.5), an AI music generation model whose code and weights are released under the MIT license, run locally from this description written for this project, with no lyrics: "Uplifting instrumental title theme for an arcade racing game at sunrise. A bright, catchy lead synth melody over a driving four-on-the-floor beat, punchy synth bass, shimmering arpeggios, warm analog pads and energetic drum fills. Optimistic, fast and adventurous, like the first light on an open road. Clean mix, steady groove from start to end." The owner picked it out of four takes on 2026-12-16; it was then cut on its bars so that it loops, and its loudness was set.
 
 ## Typefaces
 
