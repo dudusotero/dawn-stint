@@ -111,7 +111,7 @@ export interface SkyKey {
  * must keep `gap ≥ 15 × |Δ|` seconds to its neighbour (FR-006, checked by a unit test).
  */
 export const SKY_KEYS: readonly SkyKey[] = [
-  skyKey(0, 0x2a3474, 0xffb067, 0x5a3f6e, 0xb9c2f0, 0.9),
+  skyKey(0, 0x2a3474, 0xffb067, 0x5a3f6e, 0xc8bce0, 0.9),
   skyKey(22, 0x4a78c4, 0xf2c8a0, 0x5e5878, 0xc4d4f4, 1),
   skyKey(45, 0x3f80d8, 0xa8d0f0, 0x5a6c88, 0xcfe0ff, 1),
   skyKey(90, 0x3b76cc, 0xb4cce6, 0x5a6a86, 0xc8d8f6, 1),

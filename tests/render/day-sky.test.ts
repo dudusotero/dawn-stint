@@ -10,7 +10,8 @@ import {
   type SkyKey,
   type SkyState,
 } from '../../src/render/day-sky';
-import { frameFor, projectShare } from '../../src/render/framing';
+import { backdropLayout } from '../../src/render/backdrop-layout';
+import { TITLE_CAMERA, frameFor, projectShare, titleAimSide } from '../../src/render/framing';
 import { lightDirection, shadowTip } from '../../src/render/light-geometry';
 
 /** Every tick of two days, in seconds. */
@@ -193,6 +194,34 @@ describe('skyAt', () => {
         if (t >= 18 && t <= 90) dayMin = Math.min(dayMin, level);
       }
       expect(nightMax).toBeLessThan(dayMin);
+    });
+
+    it('casts the shadows away from the sun as drawn on the backdrop', () => {
+      // The key light's side angle and the backdrop's sun place must agree (research R4): with the
+      // sun drawn left of the middle the car's shadow points right on screen, and the reverse.
+      for (const aspect of [1280 / 720, 390 / 844]) {
+        const frames = [
+          frameFor(aspect),
+          frameFor(aspect, { ...TITLE_CAMERA, aimSide: titleAimSide(aspect) }),
+        ];
+        for (const frame of frames) {
+          const foot = projectShare({ x: 0, y: 0, z: 0 }, frame, aspect);
+          let checked = 0;
+          for (let k = 0; k < DAY_TICKS; k += 6) {
+            const sky = skyAt(k / TICKS_PER_SECOND);
+            if (sky.shadows.visibility <= 0) continue;
+            const { elevationDeg, sideDeg } = sky.light.key;
+            const d = lightDirection(frame.heading, elevationDeg, sideDeg);
+            const ground = Math.hypot(d.x, d.z);
+            const along = projectShare({ x: -d.x / ground, y: 0, z: -d.z / ground }, frame, aspect);
+            const sunX = backdropLayout(frame.horizonShare, aspect, sky).sun.x;
+            if (sunX < 0.45) expect(along.x - foot.x).toBeGreaterThan(0);
+            if (sunX > 0.55) expect(along.x - foot.x).toBeLessThan(0);
+            checked++;
+          }
+          expect(checked).toBeGreaterThan(1000);
+        }
+      }
     });
 
     it('hands the key light from the sun to the moon at strength 0', () => {

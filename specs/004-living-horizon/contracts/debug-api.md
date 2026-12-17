@@ -56,15 +56,17 @@ interface DebugSnapshot {
       key: { source: 'sun' | 'moon'; color: Rgb; /** 0..1 of the sun's highest */ strength: number };
       /** The sky's (hemisphere) light. */
       sky: { color: Rgb; /** 0..1 of its daylight value */ strength: number };
-      /** FR-005's light level: 1 with the sun at its highest. */
+      /** FR-005's light level: about 1 with the sun at its highest (within 0.001). */
       level: number;
     };
     shadows: {
       /** 0..1; 0 at night. */
       visibility: number;
       /**
-       * On-screen direction of the car's shadow, from its foot to its tip: degrees from straight
-       * down, positive toward the right (0 = down, 90 = right, −90 = left). 0 when not visible.
+       * On-screen direction of the car's shadow, from its foot to the point 1 m along the shadow
+       * on the ground: degrees from straight down, positive toward the right (0 = down, 90 = right,
+       * −90 = left). 0 when not visible. (Not to the far tip: with the sun a sliver the tip lies
+       * kilometres away behind the camera and its projection flips.)
        */
       directionDeg: number;
       /** Length as a multiple of an upright object's height (cot of the sun's elevation); 0 when not visible. */
@@ -87,6 +89,8 @@ interface Rgb { r: number; g: number; b: number }
 ```
 
 `view.sunCentre` (spec 001) stays and equals `sky.sun.centre`.
+
+`sky` (and `view.sunCentre`) is what the last frame drew, while `camera` and `day` are read when the snapshot is taken: for one animation frame after a camera change or Play's new race they disagree. A reader that acts right after a press or a `setFrame`-driven move waits one animation frame (or reads while paused, after `setTimeOfDay` or `step`, which redraw at once).
 
 ## Field to criterion map
 
