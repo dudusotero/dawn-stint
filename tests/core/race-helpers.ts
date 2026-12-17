@@ -50,7 +50,12 @@ export function placedRace(
 ): { race: RaceState; path: RoadPath } {
   const path = createRoadPath(seed);
   const start = createRace(seed);
-  const placed = { ...car, heading: headingAt(path, car.distance), surface: 'road' as const };
+  const placed = {
+    ...car,
+    heading: headingAt(path, car.distance),
+    surface: 'road' as const,
+    slideTo: null,
+  };
   const around = trafficBetween(
     planOf(start),
     tick,

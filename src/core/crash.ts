@@ -66,6 +66,6 @@ export function applyCrash(
         protectedUntil,
       },
     },
-    car: { ...car, speed, heading: headingAt(path, car.distance) },
+    car: { ...car, speed, heading: headingAt(path, car.distance), slideTo: null },
   };
 }

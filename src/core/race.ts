@@ -19,6 +19,7 @@ import { DAY_ONE_TARGET, countDay, startDay, type DayState, type RaceResult } fr
 import { COUNT_WINDOW, createOvertakes, updateOvertakes, type OvertakeState } from './overtakes';
 import type { RoadPath } from './road-path';
 import { trafficBetween, trafficPlan, type TrafficPlan } from './traffic';
+import { weatherAt, weatherPlan, type WeatherPlan } from './weather';
 
 export { STEER_MAX };
 
@@ -37,6 +38,8 @@ export interface RaceState {
   lastCommand: InputCommand;
   /** Null for a drive with no traffic (the title screen's). */
   traffic: TrafficPlan | null;
+  /** The snow and fog stretches' plan (spec 009); null for a drive with no weather (the title's). */
+  weather: WeatherPlan | null;
   crash: CrashState;
   overtakes: OvertakeState;
   /** The day and its target; null for a race with no target that never ends (the title drive's). */
@@ -63,6 +66,8 @@ export interface RaceOptions {
   traffic?: boolean;
   /** Day 1's target (`DAY_ONE_TARGET` by default); false for a race with no target that never ends. */
   target?: number | false;
+  /** False for a drive with no snow or fog (the title drive's). */
+  weather?: boolean;
 }
 
 export function createRace(seed: number, options: RaceOptions = {}): RaceState {
@@ -78,6 +83,7 @@ export function createRace(seed: number, options: RaceOptions = {}): RaceState {
     car,
     lastCommand: { steer: 0, brake: false },
     traffic,
+    weather: options.weather === false ? null : weatherPlan(seed),
     crash: createCrashState(),
     overtakes: createOvertakes(near, car),
     day: options.target === false ? null : startDay(1, options.target ?? DAY_ONE_TARGET),
@@ -98,7 +104,9 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
   // the previous tick's is 0 for a tick that had no control.
   const effective = hasControl(state.crash, tick) ? next : NEUTRAL;
   const previousSteer = hasControl(state.crash, state.tick) ? state.lastCommand.steer : 0;
-  const stepped = stepCar(state.car, effective, previousSteer, path);
+  // The snow of the tick being stepped changes the steering (spec 009 FR-002).
+  const snow = weatherAt(state.weather, tick) === 'snow';
+  const stepped = stepCar(state.car, effective, previousSteer, path, snow);
   let car = stepped;
   let { crash, overtakes } = state;
 
@@ -162,6 +170,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
     car,
     lastCommand: next,
     traffic: plan,
+    weather: state.weather,
     crash,
     overtakes,
     day,
