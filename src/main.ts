@@ -24,7 +24,7 @@ import {
   type RaceSnapshot,
 } from './debug/api';
 import { readUrlFlags } from './debug/flags';
-import { SOUNDS, type SoundKey } from './assets/manifest';
+import { createAudio, type Audio } from './audio/audio';
 import { createTitleDrive } from './core/title-drive';
 import { createKeyboard } from './input/keyboard';
 import { createMenuInput } from './input/menu-input';
@@ -44,14 +44,24 @@ import {
   type MenuInput,
   type ScreenState,
 } from './ui/screens';
-import { defaultSettings, stepVolume, type Settings } from './ui/settings';
+import { loadSettings, saveSettings, type SettingsStorage } from './save/settings-store';
+import { stepVolume, type Settings } from './ui/settings';
 import { TEXT } from './ui/text';
 
 const flags = readUrlFlags(window.location.search);
 // Randomness is picked here, in the adapter; the game rules only ever receive the seed.
 const seed = flags.seed ?? crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
-// Settings for the visit (saved on the device from slice 3 on); the language starts from the browser's.
-let settings: Settings = defaultSettings(navigator.languages);
+/** The browser's storage, or undefined where touching `localStorage` itself throws (research R10). */
+function deviceStorage(): SettingsStorage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+const storage = deviceStorage();
+// The settings kept on the device, read before the first screen is drawn; a first visit takes the browser's language.
+let settings: Settings = loadSettings(storage, navigator.languages);
 document.documentElement.lang = settings.language;
 
 const path = createRoadPath(seed);
@@ -112,9 +122,8 @@ let reducedMotion = false;
 /** Menu-clock ms of Play's action, or null before Play. */
 let playAt: number | null = null;
 let handoverFrame: TransitionFrame = transitionAt(Number.POSITIVE_INFINITY, false);
-/** The cues asked for (the audio adapter plays them from slice 3 on). */
-let lastCue: { key: SoundKey; hasFile: boolean } | null = null;
-let cueCount = 0;
+/** The sound adapter; never created with `?race=1` nor without WebGL (nothing to listen to). */
+let audio: Audio | undefined;
 /** The road the race runs on: the one created at load with `?race=1`, a fresh one at Play. */
 let racePath = path;
 
@@ -173,9 +182,11 @@ function act(action: MenuAction): void {
       stage.setPath(drive.path);
       loop.setDrive(drive);
       loop.start();
+      audio?.startTheme();
       return;
     }
     case 'play':
+      audio?.fadeOutTheme();
       startHandover();
       return;
     case 'openOptions':
@@ -196,13 +207,14 @@ function act(action: MenuAction): void {
       settings = { ...settings, muted: !settings.muted };
       break;
   }
+  audio?.setVolume(settings.volume);
+  audio?.setMuted(settings.muted);
+  saveSettings(storage, settings);
   menuDom?.setLabels(settings);
 }
 
 function cue(kind: MenuCue): void {
-  const key: SoundKey = kind === 'highlight' ? 'sound.highlight' : 'sound.press';
-  lastCue = { key, hasFile: SOUNDS[key].url !== null };
-  cueCount += 1;
+  audio?.cue(kind === 'highlight' ? 'sound.highlight' : 'sound.press');
 }
 
 function feed(input: MenuInput): void {
@@ -259,6 +271,13 @@ if (stage && !flags.race) {
   menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
   menuDom.update(screen, menuNow, reducedMotion);
   fitHandover();
+  // Created now but silent: nothing is fetched or started before the first press's unlock().
+  const sound = createAudio({ volume: settings.volume, muted: settings.muted });
+  audio = sound;
+  document.addEventListener('visibilitychange', () => {
+    // Back from hidden, the next press resumes it (FR-005).
+    if (document.visibilityState === 'hidden') sound.suspendForHidden();
+  });
   createMenuInput(window, {
     onInput: feed,
     buttonAt: (x, y) =>
@@ -266,8 +285,8 @@ if (stage && !flags.race) {
         ? null
         : hitTest(menuLayout(screen.screen, window.innerWidth, window.innerHeight), x, y),
     menuOnTop: () => screen.screen !== 'race',
-    // The audio unlock comes with slice 3.
-    onActivate: () => undefined,
+    // Synchronously inside the gesture, before the input that may open the title screen.
+    onActivate: () => sound.unlock(),
   });
 }
 
@@ -289,6 +308,22 @@ if (stage) {
   const message = document.querySelector<HTMLParagraphElement>('#message')!;
   message.textContent = TEXT[settings.language].noWebGL;
   message.hidden = false;
+}
+
+/** The snapshot's audio block where no audio is created (`?race=1`). */
+const NO_AUDIO = {
+  context: 'none',
+  music: 'off',
+  theme: 'not-fetched',
+  lastCue: null,
+  cueCount: 0,
+} as const;
+
+/** A fresh copy of the audio state: the debug API freezes what it is given. */
+function audioSnapshot() {
+  if (!audio) return { ...NO_AUDIO };
+  const state = audio.state();
+  return { ...state, lastCue: state.lastCue && { ...state.lastCue } };
 }
 
 if (flags.debug) {
@@ -328,7 +363,7 @@ if (flags.debug) {
         reducedMotion,
         sinceOpenMs: menuNow - screen.openedAt,
       },
-      audio: { context: 'none', music: 'off', theme: 'not-fetched', lastCue, cueCount },
+      audio: audioSnapshot(),
       ...(titleOn && {
         titleDrive: {
           tick: state.tick,

@@ -161,3 +161,12 @@ tests/
 ## Complexity Tracking
 
 No deviation from the constitution. The one core change outside the spec's list (pruning the title drive's road) is justified in research R2 by FR-007 and the PR #30 review.
+
+## Deviations found while building
+
+- `tests/audio/audio.test.ts` covers the audio adapter's pure helpers (`masterGainFor`, `musicStatusFor`, `themeStatusForHttp`); Web Audio itself is still never loaded in tests.
+- The audio is created only with WebGL and without `?race=1`; on the no-WebGL screen and with `?race=1` the snapshot's `audio` block is the fixed `context: 'none'`, `theme: 'not-fetched'` one.
+- `createAudio` is created at load with the loaded settings but fetches the theme and the cue files only on the first `unlock()`; a browser without `AudioContext` warns once and keeps `context: 'none'`.
+- The fade's stop is a `setTimeout` of 0.85 s after the 0.8 s ramp starts (`MUSIC_STOP_S`), not a scheduled `stop()`.
+- `loadSettings` and `saveSettings` accept an `undefined` storage; `main.ts` reads `localStorage` itself inside `try`/`catch` and passes `undefined` when that access throws.
+- `src/loop.ts` does not catch up the time spent without ticking after `setDrive`, `hold(false)` or `resume()`, so the race starts at tick 0 after Play's handover (PR #32 review).

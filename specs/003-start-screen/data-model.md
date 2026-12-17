@@ -87,7 +87,7 @@ interface MenuLayout { logo: Rect | null; buttons: Partial<Record<ButtonId, Rect
 | `volume` | integer 0 to 100, multiple of 10 | default 80; `stepVolume` clamps |
 | `muted` | boolean | default false |
 
-`defaultSettings(languages)`, `parseSettings(raw: string \| null, languages)` (field-by-field fallback), `serializeSettings(settings)`, `stepVolume(volume, direction)`. Storage key `dawn-stint.settings` (adapter `src/save/settings-store.ts`: `loadSettings(storage, languages)` and `saveSettings(storage, settings)`, both never throw).
+`defaultSettings(languages)`, `parseSettings(raw: string \| null, languages)` (field-by-field fallback), `serializeSettings(settings)`, `stepVolume(volume, direction)`. Storage key `dawn-stint.settings` (adapter `src/save/settings-store.ts`: `loadSettings(storage, languages)` and `saveSettings(storage, settings)`, both never throw; both accept an `undefined` storage, which `main.ts` passes when reading `localStorage` itself throws).
 
 ### Text (`text.ts`, changed)
 
@@ -124,7 +124,7 @@ interface Transition { phase: TransitionPhase; sinceActionMs: number; reducedMot
 | `AudioState.lastCue` | `{ key: SoundKey; hasFile: boolean } \| null` |
 | `AudioState.cueCount` | number of cues asked for since load |
 
-API: `unlock()`, `startTheme()`, `fadeOutTheme()`, `setVolume(v)`, `setMuted(m)`, `cue(key)`, `state()`. Gain: `(volume / 100)²`, 0 when muted. Constants: `MUSIC_FADE_S = 0.8`, loop times from the manifest.
+API: `createAudio({ volume, muted })` with `unlock()`, `startTheme()`, `fadeOutTheme()`, `setVolume(v)`, `setMuted(m)`, `cue(key)`, `suspendForHidden()`, `state()`. Gain: `(volume / 100)²`, 0 when muted. Constants: `MUSIC_FADE_S = 0.8`, `MUSIC_STOP_S = 0.85` (the source's stop, by timer), loop times from the manifest. Unmute restarts the theme at `loopStart` only between `startTheme()` and `fadeOutTheme()`.
 
 ### Asset manifest (`src/assets/manifest.ts`, changed)
 
@@ -143,7 +143,7 @@ interface FontSource { kind: 'font'; url: string; family: 'Barlow Condensed'; we
 interface Drive { state: RaceState; path: RoadPath; step(state: RaceState): RaceState }  // raceDrive(race, path, keyboard), titleDriveOf(createTitleDrive(seed))
 ```
 
-`createLoop({ stage, onFrame })` with `start()`, `setDrive(drive | undefined)`, `hold(on)`, `pause()`, `resume()`, `step(ticks)`, `state()`, `isPaused()`; `pause` is sticky across `setDrive` (research R3, R12). Interpolated pose as today.
+`createLoop({ stage, onFrame })` with `start()`, `setDrive(drive | undefined)`, `hold(on)`, `pause()`, `resume()`, `step(ticks)`, `state()`, `isPaused()`; `pause` is sticky across `setDrive` (research R3, R12). No catch-up of the time spent without ticking after `setDrive`, `hold(false)` or `resume()`. Interpolated pose as today.
 
 ### URL flags (`src/debug/flags.ts`, changed)
 
