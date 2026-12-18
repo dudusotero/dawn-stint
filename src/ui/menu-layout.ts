@@ -9,7 +9,8 @@
  * the logo in the sky under the top edge, the buttons stacked at the bottom, the car in the middle
  * band. The first screen centres its logo and its one Start button. The title screen keeps a line
  * under the logo for the best result; the result screen (spec 007) puts its two buttons where the
- * title's column ends and its texts in a panel above them.
+ * title's column ends and its texts in a panel above them. The car screen (spec 022) has the car's
+ * name between its two arrows, over Back, there too.
  */
 
 import { achievementsLayout } from './achievements-layout';
@@ -39,7 +40,7 @@ export interface MenuLayout {
   readonly best: Rect | null;
   /**
    * The result screen's texts, above its buttons (spec 007 FR-005), or the pause's heading or
-   * question above its own (spec 017 FR-004); null elsewhere.
+   * question above its own (spec 017 FR-004), or the car's name (spec 022 FR-002); null elsewhere.
    */
   readonly panel: Rect | null;
   /** The font size of the best line and of the result's rows, in CSS px (the heading is 1.5×). */
@@ -80,6 +81,11 @@ export const SECOND_COLUMN_EM = 18 * 0.68 + 2 * LABEL_PAD_EM;
  */
 export const TITLE_PAIR_EM = 13 * 0.68 + 2 * LABEL_PAD_EM;
 export const LAST_ROW_EM = 9 * 0.68 + 2 * LABEL_PAD_EM;
+/** The same for the longest car's name, "Early Riser" or "Hora Violeta" (12 characters). */
+export const CAR_NAME_EM = 12 * 0.68 + 2 * LABEL_PAD_EM;
+/** The smallest and largest text of the car's name (spec 022 FR-002). */
+export const MIN_NAME_PX = 20;
+export const MAX_NAME_PX = 28;
 /** The title's two columns end at this share of a landscape screen, left of the car (spec 021). */
 export const TITLE_PAIR_SHARE = 0.56;
 
@@ -226,9 +232,14 @@ export function menuLayout(
   // too little room between − and + (a 667 × 375 or 568 × 320 phone); the title screen keeps 40%,
   // so the car stays clear of its buttons (FR-002).
   const volumeColumn = Math.ceil(VOLUME_LABEL_EM * fontPx) + 2 * (square + GAP_PX);
+  // The car screen does too, for the car's name between its arrows.
+  const wanted = {
+    options: volumeColumn,
+    car: Math.ceil(CAR_NAME_EM * MIN_NAME_PX) + 2 * (square + GAP_PX),
+  };
   const landscapeColumn = Math.max(
     Math.floor(width * 0.4) - margin,
-    screen === 'options' ? Math.min(volumeColumn, width - 2 * margin) : 0,
+    screen === 'options' || screen === 'car' ? Math.min(wanted[screen], width - 2 * margin) : 0,
   );
   const columnWidth = Math.min(
     MAX_BUTTON_WIDTH_PX,
@@ -298,6 +309,25 @@ export function menuLayout(
     };
   }
 
+  if (screen === 'car') {
+    const nameY = bottom - 2 * buttonHeight - GAP_PX;
+    const nameX = x + square + GAP_PX;
+    const nameWidth = columnWidth - 2 * (square + GAP_PX);
+    return {
+      logo: null,
+      buttons: {
+        previousCar: rect(x, nameY, square, buttonHeight),
+        nextCar: rect(x + columnWidth - square, nameY, square, buttonHeight),
+        back: rect(x, bottom - buttonHeight, columnWidth, buttonHeight),
+      },
+      volume: null,
+      fontPx,
+      best: null,
+      panel: rect(nameX, nameY, nameWidth, buttonHeight),
+      textPx: clamp(Math.floor(nameWidth / CAR_NAME_EM), MIN_NAME_PX, MAX_NAME_PX),
+    };
+  }
+
   const sides = screen === 'options' && touch;
   const optionRows = sides ? 6 : 5;
   // Two columns of half the rows when one column leaves the logo less than a button's height.
@@ -307,9 +337,9 @@ export function menuLayout(
   const textPx = Math.max(MIN_TEXT_PX, Math.round(fontPx * 0.8));
   const bestHeight = Math.ceil(textPx * LINE_SHARE);
   const extra = screen === 'title' ? bestHeight + GAP_PX : 0;
-  // The title's five buttons (spec 021) go in two columns when one column leaves the logo less than a
-  // button's height (a phone held sideways); on a portrait screen Options and the language share the
-  // last of four rows, so the car above them stays clear.
+  // The title's six buttons (specs 021 and 022): Play and Car share the first of five rows. They go in
+  // two columns when that leaves the logo less than a button's height (a phone held sideways); on a
+  // portrait screen Options and the language share the last of four, so the car above stays clear.
   const titleTop = height - margin - (5 * buttonHeight + 4 * GAP_PX);
   const titleSplit =
     screen === 'title' && landscape && titleTop - GAP_PX - extra - margin < MIN_BUTTON_PX;
@@ -337,12 +367,11 @@ export function menuLayout(
   const full = (row: number) => rect(x, rowY(row), columnWidth, buttonHeight);
 
   if (screen === 'title') {
-    const pairWidth = landscape ? width * TITLE_PAIR_SHARE - margin : columnWidth;
-    const labelEm = landscape ? TITLE_PAIR_EM : LAST_ROW_EM;
-    const halfWidth = Math.max(
-      Math.floor((pairWidth - GAP_PX) / 2),
-      Math.ceil(MIN_TEXT_PX * labelEm),
-    );
+    const pairWidth = titleSplit ? width * TITLE_PAIR_SHARE - margin : columnWidth;
+    const labelEm = titleSplit ? TITLE_PAIR_EM : LAST_ROW_EM;
+    const half = Math.floor((pairWidth - GAP_PX) / 2);
+    const halfWidth =
+      titleSplit || !landscape ? Math.max(half, Math.ceil(MIN_TEXT_PX * labelEm)) : half;
     if (titleSplit || !landscape) fontPx = Math.min(fontPx, Math.floor(halfWidth / labelEm));
     const cell = (row: number, column: number) =>
       rect(x + column * (halfWidth + GAP_PX), rowY(row), halfWidth, buttonHeight);
@@ -351,13 +380,15 @@ export function menuLayout(
       buttons: titleSplit
         ? {
             play: cell(0, 0),
-            together: cell(0, 1),
-            achievements: cell(1, 0),
-            options: cell(1, 1),
-            language: cell(2, 0),
+            car: cell(0, 1),
+            together: cell(1, 0),
+            achievements: cell(1, 1),
+            options: cell(2, 0),
+            language: cell(2, 1),
           }
         : {
-            play: full(0),
+            play: cell(0, 0),
+            car: cell(0, 1),
             together: full(1),
             achievements: full(2),
             options: landscape ? full(3) : cell(3, 0),

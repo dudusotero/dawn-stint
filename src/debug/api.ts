@@ -1,3 +1,5 @@
+import type { CarId } from '../assets/cars';
+import type { EngineKey } from '../assets/manifest';
 import type { Language } from '../ui/text';
 
 /** The road, the car and the scenery as the game rules hold them. */
@@ -484,6 +486,7 @@ export interface RectSnapshot {
 export type ButtonIdSnapshot =
   | 'start'
   | 'play'
+  | 'car'
   | 'together'
   | 'achievements'
   | 'options'
@@ -493,6 +496,8 @@ export type ButtonIdSnapshot =
   | 'mute'
   | 'effects'
   | 'sides'
+  | 'previousCar'
+  | 'nextCar'
   | 'back'
   | 'raceAgain'
   | 'rematch'
@@ -528,6 +533,35 @@ export interface SettingsSnapshot {
   readonly reduceEffects: boolean;
   /** The nickname for online rooms, '' until typed (spec 013). */
   readonly nickname: string;
+  /** The saved car (spec 022). */
+  readonly car: CarId;
+}
+
+/** The player's car (`specs/022-choose-car/contracts/debug-api.md`). */
+export interface CarChoiceSnapshot {
+  /** The car this page plays with: the saved one, or in a room the one its list gives it. */
+  readonly chosen: CarId;
+  /** The car on the road as drawn last, or null before the first model has arrived. */
+  readonly drawn: null | {
+    readonly id: CarId;
+    readonly model: string;
+    /** How far each side of the drawn box lies from the car's centre, in metres. */
+    readonly box: {
+      readonly left: number;
+      readonly right: number;
+      readonly front: number;
+      readonly rear: number;
+    };
+    readonly height: number;
+  };
+  readonly engine: EngineKey;
+  readonly loaded: readonly CarId[];
+  /** The name as drawn on 'car'; null elsewhere. */
+  readonly screen: null | {
+    readonly name: string;
+    readonly rect: RectSnapshot;
+    readonly fontPx: number;
+  };
 }
 
 /** Online rooms and ghosts (`specs/013-online-rooms-ghosts/contracts/debug-api.md`). */
@@ -552,6 +586,7 @@ export interface OnlineSnapshot {
       readonly connected: boolean;
       readonly away: boolean;
       readonly racing: boolean;
+      readonly car: CarId;
     }[];
   };
   /** The host's switch in the lobby or on the standings; null when it is not offered. */
@@ -578,6 +613,9 @@ export interface OnlineSnapshot {
     readonly number: number;
     readonly nickname: string;
     readonly color: string;
+    readonly car: CarId;
+    /** The car it is drawn with now; null when it is not drawn. */
+    readonly drawnCar: CarId | null;
     readonly statusTick: number | null;
     readonly statusAgeMs: number | null;
     readonly distance: number;
@@ -784,6 +822,17 @@ export interface AudioSnapshot {
   readonly output: { readonly rms: number } | null;
   /** The race's sounds; null before the page's first race (`specs/012-race-sounds/contracts/debug-api.md`). */
   readonly race: RaceSoundSnapshot | null;
+  /** The engine heard on the car screen, its level after the volume and the mute; else null (spec 022). */
+  readonly preview: null | {
+    readonly engine: EngineKey;
+    readonly seconds: number;
+    readonly revs: number;
+    readonly gear: number;
+    readonly playing: boolean;
+    readonly level: number;
+  };
+  /** The music's share of its own level as last set. */
+  readonly musicLevel: number;
 }
 
 /** A race sound as set by the game: its level after the volume and the mute, 0 to 1. */
@@ -882,6 +931,7 @@ export interface DebugSnapshot {
     | 'pause'
     | 'giveUp'
     | 'achievements'
+    | 'car'
     | 'no-webgl';
   /** On every screen except no-webgl (`specs/021-achievements/contracts/debug-api.md`). */
   readonly achievements?: AchievementsSnapshot;
@@ -927,6 +977,8 @@ export interface DebugSnapshot {
   /** Car model loaded and drawn; false on `no-webgl`. */
   readonly ready: boolean;
   readonly settings?: SettingsSnapshot;
+  /** On every screen except no-webgl (spec 022). */
+  readonly car?: CarChoiceSnapshot;
   /** On every screen except no-webgl (spec 006). */
   readonly touch?: TouchSnapshot;
   readonly menu?: MenuSnapshot;

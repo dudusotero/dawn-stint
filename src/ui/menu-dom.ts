@@ -16,7 +16,7 @@ import {
 } from './menu-layout';
 import { buttonsOf, type ButtonId, type ScreenState } from './screens';
 import type { Settings } from './settings';
-import { TEXT, type Language } from './text';
+import { CAR_NAME, TEXT, type Language } from './text';
 import { createTrophyMark } from './trophy';
 
 const MENU_SCREENS: readonly MenuScreen[] = [
@@ -27,6 +27,7 @@ const MENU_SCREENS: readonly MenuScreen[] = [
   'pause',
   'giveUp',
   'achievements',
+  'car',
 ];
 /** The screens with no logo: their texts are in its place, or below the horizon. */
 const NO_LOGO: ReadonlySet<MenuScreen | null> = new Set([
@@ -35,6 +36,7 @@ const NO_LOGO: ReadonlySet<MenuScreen | null> = new Set([
   'pause',
   'giveUp',
   'achievements',
+  'car',
 ]);
 
 /** The logo's font size as a share of its plate's height, and at most its width over this. */
@@ -64,8 +66,8 @@ export interface MenuRects {
     /** The trophy mark after the line, or null (spec 011 FR-006). */
     readonly trophy: { readonly rect: Rect } | null;
   } | null;
-  /** The pause's heading or question as drawn, or null when neither is (spec 017 FR-008). */
-  readonly pauseText: {
+  /** The pause's heading or question (spec 017) or the car's name (spec 022) as drawn, or null. */
+  readonly plate: {
     readonly text: string;
     readonly rect: Rect;
     readonly fontPx: number;
@@ -87,7 +89,7 @@ export interface MenuDom {
   update(state: ScreenState, nowMs: number, reducedMotion: boolean): void;
   /**
    * Writes every label in the settings' language: the language button names the other language,
-   * the volume's value shows the volume, the mute button the sound's state.
+   * the volume's value shows the volume, the mute button the sound's state, the car's name its car.
    */
   setLabels(settings: Settings): void;
   /** The state the standings' switch shows: the room is open to everyone (spec 015). */
@@ -172,9 +174,11 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   const bestTrophy = createTrophyMark('trophy-mark');
   bestTrophy.style.display = 'none';
   best.element.append(bestLabel, bestTrophy);
-  const pauseText = item(root, 'menu-pause');
-  let pauseTexts = { pause: '', giveUp: '' };
-  let pausePx = 0;
+  /** The text over a screen's own buttons: the pause's heading and question, and the car's name. */
+  const plate = item(root, 'menu-plate');
+  plate.element.setAttribute('aria-live', 'polite');
+  let plateTexts: Partial<Record<MenuScreen, string>> = {};
+  let platePx = 0;
   let raceArea: RaceArea | undefined;
   let bestText: string | null = null;
   let bestHasTrophy = false;
@@ -209,9 +213,9 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     root.style.setProperty('--menu-font', `${rects.fontPx}px`);
     root.style.setProperty('--text-px', `${rects.textPx}px`);
     if (rects.best) place(best.element, rects.best);
-    if (rects.panel && (screen === 'pause' || screen === 'giveUp')) {
-      pausePx = rects.textPx;
-      place(pauseText.element, rects.panel);
+    if (rects.panel && screen in plateTexts) {
+      platePx = rects.textPx;
+      place(plate.element, rects.panel);
     }
     if (rects.logo) {
       place(logo.element, rects.logo);
@@ -232,8 +236,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     shown = screen;
     root.hidden = screen === null;
     logo.element.hidden = NO_LOGO.has(screen);
-    pauseText.element.hidden = screen !== 'pause' && screen !== 'giveUp';
-    writePauseText();
+    plate.element.hidden = screen === null || !(screen in plateTexts);
+    writePlate();
     best.element.hidden = screen !== 'title' || bestText === null;
     const visible = new Set(buttonsOfShown().values());
     for (const ofScreen of buttons.values())
@@ -241,10 +245,9 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     volume.element.hidden = screen !== 'options';
   }
 
-  function writePauseText(): void {
-    if (shown !== 'pause' && shown !== 'giveUp') return;
-    const text = pauseTexts[shown];
-    if (pauseText.element.textContent !== text) pauseText.element.textContent = text;
+  function writePlate(): void {
+    const text = shown && plateTexts[shown];
+    if (text && plate.element.textContent !== text) plate.element.textContent = text;
   }
 
   function setHighlighted(next: Item | null): void {
@@ -290,7 +293,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     const entranceMs = still ? Number.POSITIVE_INFINITY : sinceOpen;
     const at = (since: number) => Math.max(0, nowMs - since);
 
-    const plate = buttonPose({
+    const atRest = buttonPose({
       index: 0,
       sinceOpenMs: Number.POSITIVE_INFINITY,
       sinceHighlightMs: null,
@@ -298,9 +301,9 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       leavingMs,
       reducedMotion,
     });
-    write(logo, plate);
-    write(best, plate);
-    write(pauseText, plate);
+    write(logo, atRest);
+    write(best, atRest);
+    write(plate, atRest);
     let index = 0;
     for (const [id, button] of ofScreen) {
       write(
@@ -337,6 +340,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     const labels: Readonly<Record<ButtonId, string>> = {
       start: text.start,
       play: text.play,
+      car: text.car,
       together: text.together,
       achievements: text.achievements,
       options: text.options,
@@ -346,6 +350,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       mute: settings.muted ? text.soundOff : text.soundOn,
       effects: settings.reduceEffects ? text.effectsReduced : text.effectsFull,
       sides: settings.brakeSide === 'left' ? text.brakeLeft : text.brakeRight,
+      previousCar: '‹',
+      nextCar: '›',
       back: text.back,
       raceAgain: text.raceAgain,
       rematch: text.rematch,
@@ -354,8 +360,12 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       resume: text.resume,
       giveUp: text.giveUp,
     };
-    pauseTexts = { pause: text.paused, giveUp: text.askGiveUp };
-    writePauseText();
+    plateTexts = {
+      pause: text.paused,
+      giveUp: text.askGiveUp,
+      car: CAR_NAME[settings.language][settings.car],
+    };
+    writePlate();
     for (const ofScreen of buttons.values())
       for (const [id, button] of ofScreen) {
         if (button.element.textContent !== labels[id]) button.element.textContent = labels[id];
@@ -363,13 +373,15 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     for (const ofScreen of buttons.values()) {
       ofScreen.get('volumeDown')?.element.setAttribute('aria-label', text.volumeDown);
       ofScreen.get('volumeUp')?.element.setAttribute('aria-label', text.volumeUp);
+      ofScreen.get('previousCar')?.element.setAttribute('aria-label', text.previousCar);
+      ofScreen.get('nextCar')?.element.setAttribute('aria-label', text.nextCar);
     }
     logo.element.textContent = text.gameName;
     volume.element.textContent = text.volume.replace('{value}', String(settings.volume));
   }
 
   function rects(): MenuRects {
-    if (shown === null) return { buttons: [], logo: null, best: null, pauseText: null };
+    if (shown === null) return { buttons: [], logo: null, best: null, plate: null };
     const views: MenuButtonView[] = [];
     for (const [id, button] of buttonsOfShown()) {
       views.push({
@@ -383,14 +395,13 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     return {
       buttons: views,
       logo: NO_LOGO.has(shown) ? null : rectOf(logo.element),
-      pauseText:
-        shown === 'pause' || shown === 'giveUp'
-          ? {
-              text: pauseText.element.textContent ?? '',
-              rect: rectOf(pauseText.element),
-              fontPx: pausePx,
-            }
-          : null,
+      plate: plate.element.hidden
+        ? null
+        : {
+            text: plate.element.textContent ?? '',
+            rect: rectOf(plate.element),
+            fontPx: platePx,
+          },
       best:
         shown === 'title' && bestText !== null
           ? {

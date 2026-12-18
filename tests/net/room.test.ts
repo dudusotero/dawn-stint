@@ -21,6 +21,7 @@ import {
   startTickOf,
   type Room,
 } from '../../src/net/room';
+import type { CarId } from '../../src/assets/cars';
 import { DAY_TICKS } from '../../src/core/day-clock';
 import type { Report } from '../../src/net/standings';
 
@@ -289,6 +290,26 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
     ]);
     expect(again.seats.map((s) => s.raced)).toEqual([true, true, false, true]);
     expect(elapsedOf(again, SUNRISE)).toBe(-3000);
+  });
+});
+
+describe('the car of a seat (spec 022 FR-007)', () => {
+  it('is the one its player joined with, also after a return with another and a rematch (US3-3)', () => {
+    const joined = (room: Room, i: number, car: CarId) => {
+      const result = join(room, { seat: key(i), nickname: `P${i}`, car, create: i === 1 });
+      if (!result.ok) throw new Error(result.error);
+      return result.room;
+    };
+    const cars = (room: Room) => room.seats.map((s) => s.car);
+    const two = joined(joined(createRoom('ABCD'), 1, 'heavyweight'), 2, 'violetHour');
+    expect(cars(two)).toEqual(['heavyweight', 'violetHour']);
+    let room = advance(start(two, 1, PARAMS, 0)!, 3000);
+    room = joined(lose(room, 2, 10_000), 2, 'earlyRiser');
+    expect(cars(room)).toEqual(['heavyweight', 'violetHour']);
+    room = reportEnd(reportEnd(room, 1, 1, OUT, SUNRISE), 2, 2, OUT, SUNRISE);
+    const again = start(advance(room, SUNRISE), 1, PARAMS, SUNRISE)!;
+    expect(again.race?.id).toBe(2);
+    expect(cars(again)).toEqual(['heavyweight', 'violetHour']);
   });
 });
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CAR_IDS } from '../../src/assets/cars';
 import { createRace } from '../../src/core/race';
 import {
   MAX_AWAY_TICK,
@@ -132,6 +133,38 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     });
     const forwarded = encodeServer({ t: 's', n: 3, status: STATUS });
     expect(parseServer(forwarded)).toMatchObject({ t: 's', n: 3 });
+  });
+
+  it('a hello says the car: each one, none or an unknown one as the first (spec 022 US3-4)', () => {
+    const hello = { t: 'hello', create: false, nick: 'Ana', seat: 'abcdefghijklmnop' } as const;
+    for (const car of CAR_IDS)
+      expect(parseClient(encodeClient({ ...hello, car }))).toEqual({ ...hello, car });
+    for (const car of [null, 'spaceship', 7, { id: 'heavyweight' }])
+      expect(parseClient(JSON.stringify({ ...hello, car }))).toEqual({
+        ...hello,
+        car: 'earlyRiser',
+      });
+    expect(parseClient(JSON.stringify({ ...hello, car: 'heavyweight', color: 1 }))).toBeNull();
+    expect(parseClient(JSON.stringify({ ...hello, color: 1 }))).toBeNull();
+  });
+
+  it('the room’s list gives each player’s car, the first one from an older relay', () => {
+    const player = { n: 1, nick: 'Ana', connected: true, away: false, racing: false, raced: false };
+    const carOf = (extra: object) => {
+      const players = [{ ...player, ...extra }];
+      const room = { code: 'ABCD', phase: 'lobby', host: 1, seed: null, race: null, open: false };
+      const text = JSON.stringify({ t: 'room', room: { ...room, players }, elapsed: null });
+      const message = parseServer(text);
+      return message?.t === 'room' ? message.room.players[0]?.car : undefined;
+    };
+    for (const car of CAR_IDS) expect(carOf({ car })).toBe(car);
+    expect([carOf({}), carOf({ car: 'spaceship' })]).toEqual(['earlyRiser', 'earlyRiser']);
+  });
+
+  it('a status is the text it was before the cars', () => {
+    expect(encodeClient({ t: 's', status: STATUS })).toBe(
+      '["s",123456,80765.43,-3.46,40,-0.1235,150,1]',
+    );
   });
 
   it('parses every page message exactly', () => {

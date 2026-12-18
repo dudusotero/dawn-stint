@@ -47,12 +47,19 @@ function titleScreen(): ScreenState {
 /** The screen of the title's button `downs` places after Play, opened by Enter. */
 function fromTitle(downs: number): ScreenState {
   const moves = Array.from({ length: downs }, () => [keyDown('ArrowDown'), keyUp('ArrowDown')]);
-  return run(titleScreen(), [...moves.flat(), keyDown('Enter'), keyUp('Enter'), time(2000)]).state;
+  return run(titleScreen(), [
+    ...moves.flat(),
+    keyDown('Enter'),
+    keyUp('Enter'),
+    time(2000),
+    time(2500),
+  ]).state;
 }
 
-// Play, Play together, Achievements, Options (specs 013 and 021 added the two in the middle).
-const achievementsScreen = (): ScreenState => fromTitle(2);
-const optionsScreen = (): ScreenState => fromTitle(3);
+// Play, Car, Play together, Achievements, Options (specs 013, 021 and 022 added the three in the middle).
+const carScreen = (): ScreenState => fromTitle(1);
+const achievementsScreen = (): ScreenState => fromTitle(3);
+const optionsScreen = (): ScreenState => fromTitle(4);
 
 describe('the first screen (SC-001)', () => {
   it('never changes on time alone', () => {
@@ -247,6 +254,7 @@ describe('the highlight on the menu screens', () => {
         const expected: Record<ButtonId, MenuAction> = {
           start: 'openTitle',
           play: 'play',
+          car: 'openCar',
           together: 'together',
           achievements: 'openAchievements',
           options: 'openOptions',
@@ -256,6 +264,8 @@ describe('the highlight on the menu screens', () => {
           mute: 'toggleMute',
           effects: 'toggleEffects',
           sides: 'toggleSides',
+          previousCar: 'previousCar',
+          nextCar: 'nextCar',
           back: 'back',
           raceAgain: 'raceAgain',
           rematch: 'rematch',
@@ -450,6 +460,8 @@ describe('Play together (spec 013)', () => {
   it('opens the online screen from the title, which ignores menu input, and Leave goes back', () => {
     const title = titleScreen();
     const opened = run(title, [
+      keyDown('ArrowDown'),
+      keyUp('ArrowDown'),
       keyDown('ArrowDown'),
       keyUp('ArrowDown'),
       keyDown('Enter'),
@@ -693,8 +705,15 @@ describe('the pause (spec 017)', () => {
 });
 
 describe('the achievements screen (spec 021 US2, plan D15)', () => {
-  it('opens from the title, third, with Back alone, and Back or Escape returns (US2-1, US2-2)', () => {
-    expect(buttonsOf('title')).toEqual(['play', 'together', 'achievements', 'options', 'language']);
+  it('opens from the title, fourth, with Back alone, and Back or Escape returns (US2-1, US2-2)', () => {
+    expect(buttonsOf('title')).toEqual([
+      'play',
+      'car',
+      'together',
+      'achievements',
+      'options',
+      'language',
+    ]);
     const list = achievementsScreen();
     expect(list).toMatchObject({ screen: 'achievements', highlighted: 'back', paused: false });
     const escaped = run(list, [keyDown('Escape')]);
@@ -728,5 +747,56 @@ describe('the achievements screen (spec 021 US2, plan D15)', () => {
     const onTitle = run(back, [time(t + 300), ...tap('options'), time(t + 1500)]);
     expect([onTitle.state.screen, onTitle.actions]).toEqual(['title', []]);
     expect(run(onTitle.state, [...tap('play'), time(t + 2000)]).actions).toEqual(['play']);
+  });
+});
+
+describe('the car screen (spec 022 FR-002, plan D14 and D16)', () => {
+  it('opens from the title, second, with Next highlighted, and Back or Escape returns (US1-1, US1-3)', () => {
+    expect(buttonsOf('car')).toEqual(['previousCar', 'nextCar', 'back']);
+    const car = carScreen();
+    expect(car).toMatchObject({ screen: 'car', highlighted: 'nextCar', paused: false });
+    const escaped = run(car, [keyDown('Escape')]);
+    expect([escaped.state.screen, escaped.actions]).toEqual(['title', ['back']]);
+    const down = run(car, [keyDown('ArrowDown'), keyUp('ArrowDown')]).state;
+    expect(down.highlighted).toBe('back');
+    const pressed = run(down, [keyDown('Enter'), time(car.now + 200)]);
+    expect([pressed.state.screen, pressed.actions]).toEqual(['title', ['back']]);
+  });
+
+  it('steps with the left and right arrows, which move no highlight, and with Enter (US1-2)', () => {
+    const car = carScreen();
+    const onBack = run(car, [keyDown('Tab'), keyUp('Tab')]).state;
+    for (const state of [car, onBack])
+      for (const [code, action] of [
+        ['ArrowLeft', 'previousCar'],
+        ['ArrowRight', 'nextCar'],
+      ] as const) {
+        const stepped = run(state, [keyDown(code), time(state.now + PRESS_ACTION_MS)]);
+        expect(stepped.actions).toEqual([action]);
+        expect(stepped.state).toMatchObject({ screen: 'car', highlighted: state.highlighted });
+      }
+    expect(run(car, [keyDown('Enter'), time(car.now + 200)]).actions).toEqual(['nextCar']);
+    // Quick steps are all given, the first at the second's press.
+    const quick = [keyDown('ArrowRight'), keyUp('ArrowRight'), keyDown('ArrowRight')];
+    expect(run(car, [...quick, time(car.now + 200)]).actions).toEqual(['nextCar', 'nextCar']);
+  });
+
+  it.each([
+    ['car', 'back'],
+    ['options', 'back'],
+  ] as const)('a second tap does nothing on %s nor on the title after it', (screen, under) => {
+    const tap = (button: ButtonId) => [
+      pointer('down', button, 'touch'),
+      pointer('up', button, 'touch'),
+    ];
+    const title = titleScreen();
+    const opened = run(title, [...tap(screen), time(title.now + PRESS_ACTION_MS)]).state;
+    expect(opened.screen).toBe(screen);
+    const twice = run(opened, [time(opened.now + 300), ...tap(under), time(opened.now + 900)]);
+    expect([twice.state.screen, twice.actions]).toEqual([screen, []]);
+    const t = twice.state.now;
+    const back = run(twice.state, [...tap('back'), time(t + PRESS_ACTION_MS)]).state;
+    expect(back.screen).toBe('title');
+    expect(run(back, [time(t + 300), ...tap('language'), time(t + 1500)]).actions).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { CARS } from './assets/cars';
+import { CARS, CAR_IDS, steppedCar, type CarId } from './assets/cars';
 import { PALETTE, playerColor } from './assets/palette';
 import './style.css';
 import {
@@ -59,14 +59,7 @@ import { createKeyboard } from './input/keyboard';
 import { createMenuInput } from './input/menu-input';
 import { createTouch, mergeCommands } from './input/touch';
 import { createLoop, raceDrive, titleDriveOf, type Drive, type Loop } from './loop';
-import {
-  gapOf,
-  ghostPlace,
-  inDrawnStretch,
-  GHOST_OPACITY,
-  STALE_OPACITY,
-  type Place,
-} from './net/ghost';
+import { ghostPlace, ghostsToShow, GHOST_OPACITY, STALE_OPACITY, type Place } from './net/ghost';
 import { createListSession } from './net/list-session';
 import { MARKER_TALL, layoutMarkers, markerText, type Box } from './net/markers';
 import { SHOW_MS, quickKey, type QuickId } from './net/quick';
@@ -99,7 +92,7 @@ import {
   type WatchAction,
   type WatchedCar,
 } from './net/watch';
-import type { GhostDraw } from './render/ghosts';
+import { MAX_GHOSTS, type GhostDraw } from './render/ghosts';
 import { createOnlineDom, type Label, type Marker, type OnlineDom } from './ui/online-dom';
 import { frameBetween, frameFor, TITLE_CAMERA, titleAimSide } from './render/framing';
 import { hasWebGL2 } from './render/probe';
@@ -681,6 +674,18 @@ function giveUpRace(): void {
   openTitle();
 }
 
+/** The car this page plays with: in a room the one its list gives it, else the saved one (FR-004). */
+const chosenCar = (): CarId =>
+  session.room()?.players.find((p) => p.n === session.you())?.car ?? settings.car;
+
+/** Puts the page's car on the road with its engine, and asks for the models the room's list names. */
+function applyCar(): void {
+  const car = chosenCar();
+  stage?.setCar(car);
+  audio?.setEngine(CARS[car].engine);
+  stage?.loadCars(session.room()?.players.map((p) => p.car) ?? []);
+}
+
 /** The title screen's drive, camera and theme (the first screen's Start, and Menu after a race). */
 function openTitle(): void {
   if (!stage || !loop) return;
@@ -795,6 +800,7 @@ function act(action: MenuAction): void {
       return;
     case 'play':
       audio?.fadeOutTheme();
+      audio?.racePrepare();
       startHandover();
       return;
     case 'pause':
@@ -809,8 +815,20 @@ function act(action: MenuAction): void {
     case 'askGiveUp':
     case 'openOptions':
     case 'openAchievements':
-    case 'back':
       return;
+    case 'openCar':
+      stage?.loadCars(CAR_IDS);
+      audio?.previewEngine(CARS[settings.car].engine);
+      return;
+    case 'back':
+      audio?.stopPreview();
+      return;
+    case 'previousCar':
+    case 'nextCar':
+      settings = { ...settings, car: steppedCar(settings.car, action === 'nextCar' ? 1 : -1) };
+      applyCar();
+      audio?.previewEngine(CARS[settings.car].engine);
+      break;
     case 'toggleLanguage':
       settings = { ...settings, language: settings.language === 'en' ? 'pt' : 'en' };
       document.documentElement.lang = settings.language;
@@ -994,6 +1012,7 @@ function showList(on: boolean): void {
 const session = createSession({
   changed: () => {
     if (listOn && session.room() !== null) showList(false);
+    applyCar();
     earnOnline();
     renderStandings();
   },
@@ -1133,6 +1152,8 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   // A hidden page draws no frame between two races, so the last one's sounds, a watcher's ambience
   // alone included, end here and not only in `updateRaceSound` (spec 019).
   audio?.raceStop();
+  applyCar();
+  audio?.racePrepare();
   feed({ kind: 'online', on: true });
   feed({ kind: 'onlineRace' });
   scoreboardStale = true;
@@ -1473,6 +1494,7 @@ interface GhostFrame {
   readonly number: number;
   readonly nickname: string;
   readonly color: number;
+  readonly car: CarId;
   readonly statusTick: number | null;
   readonly statusAgeMs: number | null;
   readonly distance: number;
@@ -1667,17 +1689,16 @@ function updateOnline(): void {
   const frames: GhostFrame[] = [];
   const draws: GhostDraw[] = [];
   const labelPoints = stage?.ghostLabels() ?? [];
-  for (const ghost of [...session.ghosts().values()].sort((a, b) => a.number - b.number)) {
-    const player = room.players.find((p) => p.n === ghost.number);
-    if (!player?.racing || ghost.number === session.you()) continue;
-    if (ghost.kept !== null && ghost.kept.latest.result !== null) continue;
-    const place = cars.get(ghost.number)?.place;
-    if (!place) continue;
+  for (const { ghost, player, place, color, gap, drawn } of ghostsToShow(
+    session.ghosts().values(),
+    room.players,
+    cars,
+    session.you(),
+    viewerDistance,
+    MAX_GHOSTS,
+  )) {
     const stale = ghostStale(ghost, now);
-    const gap = gapOf(place.distance, viewerDistance);
-    const drawn = inDrawnStretch(gap) && draws.length < 7;
     const opacity = stale ? STALE_OPACITY : GHOST_OPACITY;
-    const color = playerColor(ghost.number);
     const name = nameOf(room, ghost.number);
     const slot = draws.length;
     if (drawn) draws.push({ ...place, color, car: player.car, opacity });
@@ -1685,6 +1706,7 @@ function updateOnline(): void {
       number: ghost.number,
       nickname: name,
       color,
+      car: player.car,
       statusTick: ghost.status?.tick ?? null,
       statusAgeMs: ghost.status ? now - ghost.arrivedAt : null,
       distance: place.distance,
@@ -1841,6 +1863,12 @@ function quickSnapshot(
   };
 }
 
+/** The car ghost `f` is drawn with now, by its slot among those drawn, or null. */
+function drawnAs(f: GhostFrame): CarId | null {
+  const slot = ghostFrames.filter((ghost) => ghost.drawn).indexOf(f);
+  return stage?.ghostCars()[slot] ?? null;
+}
+
 /** The snapshot's `online` block (contracts/debug-api.md). */
 function onlineSnapshot(): DebugSnapshot['online'] {
   if (!onlineOpened) return null;
@@ -1869,6 +1897,7 @@ function onlineSnapshot(): DebugSnapshot['online'] {
         connected: p.connected,
         away: p.away,
         racing: p.racing,
+        car: p.car,
       })),
     },
     ...openRoomsSnapshot(),
@@ -1878,6 +1907,8 @@ function onlineSnapshot(): DebugSnapshot['online'] {
     pageTick: onlineRace ? (loop?.state()?.tick ?? null) : null,
     away: session.isAway(),
     ghosts: ghostFrames.map((f) => ({
+      car: f.car,
+      drawnCar: drawnAs(f),
       number: f.number,
       nickname: f.nickname,
       color: hexOf(f.color),
@@ -2036,6 +2067,7 @@ if (hasWebGL2()) {
           checkRaceEnd();
           updateOnline();
           updateRaceSound();
+          audio?.previewFrame();
           menuDom?.update(screen, menuNow, reducedMotion);
           updateScoreboard();
           updateTip();
@@ -2199,6 +2231,8 @@ const NO_AUDIO = {
   cueCount: 0,
   output: null,
   race: null,
+  preview: null,
+  musicLevel: 1,
 } as const;
 
 /** A fresh copy of the audio state: the debug API freezes what it is given. */
@@ -2209,6 +2243,7 @@ function audioSnapshot() {
     ...state,
     lastCue: state.lastCue && { ...state.lastCue },
     output: state.output && { ...state.output },
+    preview: state.preview && { ...state.preview },
   };
 }
 
@@ -2241,12 +2276,13 @@ if (flags.debug) {
     // Fresh objects on every call: the debug API freezes what it is given.
     const { viewport, renderer } = stage.info();
     const scene = flags.race ? 'race' : screen.screen;
-    const rects = menuDom?.rects() ?? { buttons: [], logo: null, best: null, pauseText: null };
+    const rects = menuDom?.rects() ?? { buttons: [], logo: null, best: null, plate: null };
     const state = loop.state() ?? race;
     const onRace = scene === 'race';
     const onResult = scene === 'result';
     const titleOn =
-      (scene === 'title' || scene === 'options' || scene === 'achievements') && !screen.paused;
+      (scene === 'title' || scene === 'options' || scene === 'achievements' || scene === 'car') &&
+      !screen.paused;
     return {
       scene,
       seed: raceSeed,
@@ -2272,7 +2308,17 @@ if (flags.debug) {
         reducedMotion,
         sinceOpenMs: menuNow - screen.openedAt,
       },
-      pauseText: scene === 'pause' || scene === 'giveUp' ? rects.pauseText : null,
+      pauseText: scene === 'pause' || scene === 'giveUp' ? rects.plate : null,
+      car: {
+        chosen: chosenCar(),
+        drawn: stage.drawnCar(),
+        engine: CARS[chosenCar()].engine,
+        loaded: stage.loadedCars(),
+        screen:
+          scene === 'car' && rects.plate
+            ? { name: rects.plate.text, rect: rects.plate.rect, fontPx: rects.plate.fontPx }
+            : null,
+      },
       audio: audioSnapshot(),
       ...(titleOn && {
         titleDrive: {

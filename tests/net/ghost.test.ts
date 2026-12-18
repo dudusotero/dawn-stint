@@ -10,6 +10,7 @@ import {
   corrected,
   gapOf,
   ghostPlace,
+  ghostsToShow,
   inDrawnStretch,
   isStale,
   newCorrection,
@@ -17,7 +18,9 @@ import {
 } from '../../src/net/ghost';
 import { keep } from '../../src/net/standings';
 import { layoutMarkers, markerText } from '../../src/net/markers';
-import { AWAY_LIMIT, MAX_AWAY_TICK, byteLength } from '../../src/net/protocol';
+import type { CarId } from '../../src/assets/cars';
+import { playerColor } from '../../src/assets/palette';
+import { AWAY_LIMIT, MAX_AWAY_TICK, byteLength, type RoomPlayer } from '../../src/net/protocol';
 
 const status = {
   tick: 600,
@@ -54,6 +57,55 @@ describe('the ghost (spec 013 FR-004, SC-001)', () => {
     expect(inDrawnStretch(gapOf(1117, 1000))).toBe(false);
     expect(inDrawnStretch(-26)).toBe(true);
     expect(inDrawnStretch(-27)).toBe(false);
+  });
+});
+
+describe('the ghosts to show (spec 022 FR-007, SC-001)', () => {
+  const player = (n: number, car: CarId, racing = true): RoomPlayer => ({
+    n,
+    nick: `P${n}`,
+    car,
+    racing,
+    connected: true,
+    away: false,
+    raced: true,
+  });
+  const players = [
+    player(1, 'earlyRiser'),
+    player(2, 'heavyweight'),
+    player(3, 'violetHour'),
+    player(4, 'violetHour', false),
+  ];
+  const at = (distance: number) => ({ place: { distance, offset: 0, heading: 0 } });
+  const cars = new Map([
+    [1, at(1000)],
+    [2, at(1010)],
+    [3, at(1500)],
+    [4, at(1000)],
+  ]);
+  const ghosts = [3, 4, 2, 1].map((number) => ({ number, kept: null }));
+  const shown = (you: number, viewer: number, max = 7) =>
+    ghostsToShow(ghosts, players, cars, you, viewer, max).map((ghost) => [
+      ghost.player.n,
+      ghost.player.car,
+      ghost.color,
+      ghost.drawn,
+    ]);
+
+  it('gives everyone else who races in their own car and colour, drawn when near (US3-1)', () => {
+    expect(shown(1, 1000)).toEqual([
+      [2, 'heavyweight', playerColor(2), true],
+      [3, 'violetHour', playerColor(3), false],
+    ]);
+    expect(shown(4, 1005, 1).map(([, , , drawn]) => drawn)).toEqual([true, false, false]);
+  });
+
+  it('gives a player who watches the followed player’s car too (US3-2)', () => {
+    expect(shown(4, 1500)).toEqual([
+      [1, 'earlyRiser', playerColor(1), false],
+      [2, 'heavyweight', playerColor(2), false],
+      [3, 'violetHour', playerColor(3), true],
+    ]);
   });
 });
 

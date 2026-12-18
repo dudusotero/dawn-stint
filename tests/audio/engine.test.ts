@@ -1,12 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   ENGINE_A,
+  ENGINE_B,
   ENGINE_C,
+  characterOf,
   settledEngine,
   stepEngine,
   type EngineState,
 } from '../../src/audio/engine-drive';
 import { renderEngine } from '../../src/audio/engine-sound';
+import type { EngineKey } from '../../src/assets/manifest';
 import type { RaceState } from '../../src/core/race';
 import {
   bands,
@@ -22,10 +25,10 @@ import {
 } from './recording';
 
 /** The engine after each tick of `speeds`, from a settled start at the first. */
-function drive(speeds: readonly number[]): EngineState[] {
-  const out = [settledEngine(ENGINE_A, speeds[0]!)];
+function drive(speeds: readonly number[], engine = ENGINE_A): EngineState[] {
+  const out = [settledEngine(engine, speeds[0]!)];
   for (let k = 1; k < speeds.length; k++) {
-    out.push(stepEngine(ENGINE_A, out[k - 1]!, speeds[k - 1]!, speeds[k]!));
+    out.push(stepEngine(engine, out[k - 1]!, speeds[k - 1]!, speeds[k]!));
   }
   return out;
 }
@@ -144,11 +147,52 @@ const TABLE: readonly {
   { from: 19.2, to: 21, level: -4.7, wanted: [-7.7, -4.8, -17.3, -29.7, -47.6] },
 ];
 
-function expectBands(x: Float32Array, from: number, to: number, wanted: readonly number[]): void {
+function expectBands(
+  x: Float32Array,
+  from: number,
+  to: number,
+  wanted: readonly number[],
+  above = 4,
+): void {
   const found = bands(x, from, to);
   for (const i of [0, 1, 2]) expect(Math.abs(found[i]! - wanted[i]!)).toBeLessThanOrEqual(3);
   expect(Math.abs(found[3]! - wanted[3]!)).toBeLessThanOrEqual(4);
-  expect(found[4]!).toBeLessThanOrEqual(wanted[4]! + 4);
+  expect(found[4]!).toBeLessThanOrEqual(wanted[4]! + above);
+}
+
+/** No sample over `most` times `unit`, and no two neighbours more than `apart` times it apart. */
+function expectSmooth(x: Float32Array, unit: number, most: number, apart: number): void {
+  let peak = 0;
+  let step = 0;
+  for (let i = 1; i < x.length; i++) {
+    peak = Math.max(peak, Math.abs(x[i]!));
+    step = Math.max(step, Math.abs(x[i]! - x[i - 1]!));
+  }
+  expect(peak / unit).toBeLessThanOrEqual(most);
+  expect(step / unit).toBeLessThanOrEqual(apart);
+}
+
+/** The race's whole sound at night, with the target met, the turn of the day and a crash. */
+function expectNoClip(engine: EngineKey): void {
+  const before: RaceState['day'] = {
+    number: 1,
+    target: 60,
+    left: 1,
+    met: false,
+    firstTarget: 60,
+  };
+  const loud = PROFILE.map((state) => ({
+    ...state,
+    day: state.tick < 480 ? before : { ...before, number: 2 },
+    crash: {
+      ...state.crash,
+      last: state.tick < 600 ? null : ({ tick: 600 } as RaceState['crash']['last']),
+    },
+  }));
+  const { all } = record(loud, { engine, dayOffset: 132 * 60 });
+  // The cues at 8 s are in it.
+  expect(rms(all, 8, 8.3)).toBeGreaterThan(1.1 * rms(all, 7, 7.3));
+  expect(all.every((v) => Math.abs(v) < 1)).toBe(true);
 }
 
 describe('SC-002: close to sample A over the script’s drive', () => {
@@ -181,36 +225,11 @@ describe('SC-002: close to sample A over the script’s drive', () => {
 
   it('is as loud as the old engine at top speed and never clicks', () => {
     expect(Math.abs(dB(unit / 0.16))).toBeLessThanOrEqual(2);
-    let peak = 0;
-    let step = 0;
-    for (let i = 1; i < made.engine.length; i++) {
-      peak = Math.max(peak, Math.abs(made.engine[i]!));
-      step = Math.max(step, Math.abs(made.engine[i]! - made.engine[i - 1]!));
-    }
-    expect(peak / unit).toBeLessThanOrEqual(4);
-    expect(step / unit).toBeLessThanOrEqual(0.5);
+    expectSmooth(made.engine, unit, 4, 0.5);
   });
 
   it('never clips with the race’s other sounds at night, the cues and a crash', () => {
-    const before: RaceState['day'] = {
-      number: 1,
-      target: 60,
-      left: 1,
-      met: false,
-      firstTarget: 60,
-    };
-    const loud = PROFILE.map((state) => ({
-      ...state,
-      day: state.tick < 480 ? before : { ...before, number: 2 },
-      crash: {
-        ...state.crash,
-        last: state.tick < 600 ? null : ({ tick: 600 } as RaceState['crash']['last']),
-      },
-    }));
-    const { all } = record(loud, { dayOffset: 132 * 60 });
-    // The cues at 8 s are in it.
-    expect(rms(all, 8, 8.3)).toBeGreaterThan(1.1 * rms(all, 7, 7.3));
-    expect(all.every((v) => Math.abs(v) < 1)).toBe(true);
+    expectNoClip('engine.four');
   });
 });
 
@@ -222,16 +241,8 @@ describe('SC-003: no part of it repeats', () => {
 });
 
 describe('SC-004: the character is data, and the engine is light', () => {
-  it('gives engine C from its block alone', () => {
-    expect(settledEngine(ENGINE_C, 40).revs).toBe(4960);
-    const { engine } = record(PROFILE, { engine: 'engine.six' });
-    expectBands(engine, 7, 10, [-22.0, -4.8, -6.3, -15.9, -30.6]);
-    // Six firings in two turns: 4960 revs are 248 Hz.
-    expect(Math.abs(noteAt(engine, 8, 248) / 248 - 1)).toBeLessThanOrEqual(0.02);
-  });
-
-  it('takes 3 MB at most', () => {
-    const { loops, flutter } = renderEngine(ENGINE_A);
+  it.each([ENGINE_A, ENGINE_B, ENGINE_C])('takes 3 MB at most', (character) => {
+    const { loops, flutter } = renderEngine(character);
     const bytes = loops.reduce((sum, loop) => sum + loop.samples.byteLength, flutter.byteLength);
     expect(bytes).toBeLessThanOrEqual(3e6);
   });
@@ -256,5 +267,83 @@ describe('SC-004: the character is data, and the engine is light', () => {
     expect(on()).toBe(started);
     expect(context.sources).toHaveLength(2 * started);
     expect(context.buffers).toHaveLength(prepared);
+  });
+});
+
+/** Spec 022's SC-002: engines B and C against their samples of issue #83. */
+const OTHERS: readonly {
+  key: EngineKey;
+  topRevs: number;
+  /** Firings a turn. */
+  pulses: number;
+  /** Each window, its loudness against 7 to 10 s and, where the spec has them, its bands. */
+  windows: readonly { from: number; to: number; level: number; wanted?: readonly number[] }[];
+}[] = [
+  {
+    key: 'engine.eight',
+    topRevs: 3360,
+    pulses: 4,
+    windows: [
+      { from: 0.3, to: 1.4, level: -4.5, wanted: [-4.4, -6.8, -22.9, -39.0, -58.6] },
+      { from: 2.0, to: 2.8, level: 2.6, wanted: [-10.8, -3.0, -15.9, -27.5, -40.8] },
+      { from: 3.2, to: 3.9, level: 2.9 },
+      { from: 4.4, to: 5.1, level: 3.0 },
+      { from: 7, to: 10, level: 0, wanted: [-13.8, -2.4, -15.3, -28.6, -44.3] },
+      { from: 11.15, to: 11.5, level: -5.4 },
+      { from: 19.2, to: 21, level: -4.0 },
+    ],
+  },
+  {
+    key: 'engine.six',
+    topRevs: 4960,
+    pulses: 3,
+    windows: [
+      { from: 0.3, to: 1.4, level: -3.8, wanted: [-4.3, -5.9, -15.5, -29.2, -49.1] },
+      { from: 2.0, to: 2.8, level: 4.5, wanted: [-16.9, -2.9, -10.9, -20.3, -32.9] },
+      { from: 3.2, to: 3.9, level: 4.6 },
+      { from: 4.4, to: 5.1, level: 4.5 },
+      { from: 7, to: 10, level: 0, wanted: [-22.0, -4.8, -6.3, -15.9, -30.6] },
+      { from: 11.15, to: 11.5, level: -1.6 },
+      { from: 19.2, to: 21, level: -1.7 },
+    ],
+  },
+];
+
+describe.each(OTHERS)('spec 022 SC-002: $key', ({ key, topRevs, pulses, windows }) => {
+  let made: Recording;
+  let unit: number;
+  beforeAll(() => {
+    made = record(PROFILE, { engine: key });
+    unit = rms(made.engine, 7, 10);
+  });
+
+  it.each(windows)('sounds like its sample from $from to $to s', ({ from, to, level, wanted }) => {
+    expect(Math.abs(dB(rms(made.engine, from, to) / unit) - level)).toBeLessThanOrEqual(3);
+    if (wanted) expectBands(made.engine, from, to, wanted, 6);
+  });
+
+  it('plays its firing note within 3%, at its own revs', () => {
+    const character = characterOf(key);
+    expect(settledEngine(character, 40).revs).toBe(topRevs);
+    const driven = PROFILE.map((s) => s.car.speed);
+    const states = drive(driven, character);
+    for (const time of [2.6, 3.3, 4.2, 6, 8, 10, 14.2, 17]) {
+      const note = (states[Math.round(time * 60)]!.revs / 60) * pulses;
+      expect(Math.abs(noteAt(made.engine, time, note) / note - 1)).toBeLessThanOrEqual(0.03);
+    }
+  });
+
+  it('is as loud as the others at top speed, and never clicks', () => {
+    expect(Math.abs(dB(unit / 0.16))).toBeLessThanOrEqual(2);
+    expectSmooth(made.engine, unit, 5, 0.8);
+  });
+
+  it('never clips with the race’s other sounds', () => {
+    expectNoClip(key);
+  });
+
+  it.each([40, 14, 8])('does not repeat at a steady %i m/s', (speed) => {
+    const steady = Array.from({ length: 14 * 60 + 1 }, (_, k) => raceAt(k, speed));
+    expect(repetition(record(steady, { engine: key }).engine)).toBeLessThanOrEqual(0.9);
   });
 });

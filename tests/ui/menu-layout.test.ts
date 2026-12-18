@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { standingsLayout } from '../../src/ui/online-layout';
 import { achievementsLayout } from '../../src/ui/achievements-layout';
-import { TEXT, LANGUAGES, type Text } from '../../src/ui/text';
+import { CAR_NAME, TEXT, LANGUAGES, type Text } from '../../src/ui/text';
 import type { ButtonId } from '../../src/ui/screens';
 import {
   GAP_PX,
@@ -30,6 +30,7 @@ const SCREENS: MenuScreen[] = [
   'pause',
   'giveUp',
   'achievements',
+  'car',
 ];
 /** The sizes spec 006 checks with the touch controls on (the options' fifth row). */
 const TOUCH_SIZES = new Set(['1280x720', '390x844', '844x390']);
@@ -40,6 +41,7 @@ const EM_PER_CHAR = 0.68;
 const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   start: ['start'],
   play: ['play'],
+  car: ['car'],
   together: ['together'],
   achievements: ['achievements'],
   options: ['options'],
@@ -49,6 +51,8 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   mute: ['soundOn', 'soundOff'],
   effects: ['effectsFull', 'effectsReduced'],
   sides: ['brakeLeft', 'brakeRight'],
+  previousCar: [],
+  nextCar: [],
   back: ['back'],
   raceAgain: ['raceAgain'],
   rematch: ['rematch'],
@@ -60,6 +64,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
 const EXPECTED: Record<ButtonId, string[]> = {
   start: ['Start', 'Começar'],
   play: ['Play', 'Jogar'],
+  car: ['Car', 'Carro'],
   together: ['Play together', 'Jogar juntos'],
   achievements: ['Achievements', 'Conquistas'],
   options: ['Options', 'Opções'],
@@ -69,6 +74,8 @@ const EXPECTED: Record<ButtonId, string[]> = {
   mute: ['Sound on', 'Sound off', 'Som ligado', 'Som desligado'],
   effects: ['Effects: full', 'Effects: reduced', 'Efeitos: completos', 'Efeitos: reduzidos'],
   sides: ['Brake: left', 'Brake: right', 'Freio: esquerda', 'Freio: direita'],
+  previousCar: ['‹'],
+  nextCar: ['›'],
   back: ['Back', 'Voltar'],
   raceAgain: ['Race again', 'Correr de novo'],
   rematch: ['Rematch', 'Revanche'],
@@ -176,11 +183,14 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
   const rowsOf = (width: number, height: number) =>
     new Set(Object.values(menuLayout('title', width, height).buttons).map((rect) => rect!.y)).size;
 
-  it('takes at most four rows at 390 × 844 and three at 844 × 390, with room to pair one more', () => {
+  it('takes five rows at 1280 × 720, four at 390 × 844 and three at 844 × 390, Play beside Car', () => {
+    expect(rowsOf(1280, 720)).toBe(5);
     expect(rowsOf(390, 844)).toBe(4);
     expect(rowsOf(844, 390)).toBe(3);
-    // The sixth cell of the two columns is free.
-    expect(Object.keys(menuLayout('title', 844, 390).buttons)).toHaveLength(5);
+    for (const [width, height] of SIZES) {
+      const { play, car } = menuLayout('title', width, height).buttons;
+      expect([car!.y, car!.x > play!.x]).toEqual([play!.y, true]);
+    }
   });
 
   it.each([
@@ -216,6 +226,21 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
 
 /** How far the highlighted Back, 6 px up and tilted by 3°, reaches over its place. */
 const litRise = (back: Rect): number => 6 + (back.width / 2) * Math.sin(Math.PI / 60);
+
+describe('the car screen (spec 022 FR-002)', () => {
+  it.each(SIZES)(
+    'has the name between the arrows, at least 20 px and not cut, at %d × %d',
+    (w, h) => {
+      const { buttons, panel, textPx } = menuLayout('car', w, h);
+      expect(textPx).toBeGreaterThanOrEqual(20);
+      expect(textPx).toBeLessThanOrEqual(28);
+      expect(panel!.x).toBeGreaterThan(buttons.previousCar!.x);
+      expect(panel!.x).toBeLessThan(buttons.nextCar!.x);
+      for (const name of LANGUAGES.flatMap((language) => Object.values(CAR_NAME[language])))
+        expect(name.length * EM_PER_CHAR * textPx, name).toBeLessThanOrEqual(panel!.width);
+    },
+  );
+});
 
 describe('the options screen with touch (spec 006)', () => {
   it('adds the sides button before Back and keeps the other screens as they were', () => {

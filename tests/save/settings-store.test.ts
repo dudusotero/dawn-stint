@@ -29,7 +29,7 @@ describe('settings store', () => {
       brakeSide: 'right',
       reduceEffects: true,
       nickname: '',
-      car: 'earlyRiser',
+      car: 'heavyweight',
     };
     saveSettings(storage, saved);
     expect([...storage.items.keys()]).toEqual([SETTINGS_KEY]);
