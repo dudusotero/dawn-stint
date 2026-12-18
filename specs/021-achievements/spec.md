@@ -20,7 +20,7 @@ Decided by the Spec Analyst with the task, checked against the design, the merge
 - Q: Which races count? → A: Those the player drives, online races for all eleven. Not the title screen's drive, not an online race watched after going out, and not a race with no menu (`?race=1`), which saves no best either (FR-002).
 - Q: What happens to today's trophy? → A: It becomes the achievement of 5 days, with one name and one mark, announced once (FR-006).
 - Q: What is saved? → A: Only which achievements are earned, under a key of their own, with no date and no counter (FR-003).
-- Q: Does this spec change the constitution? → A: No. The owner merges that amendment in a PR of its own, and the plan waits for it (Assumptions).
+- Q: Does this spec change the constitution? → A: No. The owner merged that amendment in a PR of its own, before the plan (Assumptions).
 
 Answered while clarifying the spec:
 
@@ -140,7 +140,7 @@ Two friends race online. One goes out at a sunrise and earns "In good company"; 
 
 ## Assumptions
 
-- **The constitution comes first.** Its sentence on saved data does not name achievements, so the plan waits until the owner merges the amendment; its Constitution Check cannot pass before. The proposed sentence, with one word added and nothing else: "Saved data (best result, achievements, language, settings, nickname) stays in the browser's local storage and nothing personal is sent anywhere". This PR does not touch that file.
+- **The constitution came first.** Its sentence on saved data names achievements since version 1.1.0, merged by the owner in PR #96 before the plan: "Saved data (best result, achievements, language, settings, nickname) stays in the browser's local storage and nothing personal is sent anywhere".
 - The build's PR carries the matching changes of `docs/game-design.md`, which follow from the owner's decision in issue #86: FR-034 names the achievements among what is saved; in FR-037 and in User Story 8 scenario 4 completing 5 days earns the trophy as an achievement, announced when it happens, in place of "a trophy on the result screen".
 - Principle I asks every screen to justify itself: the list is the only place where the missing achievements say what they ask for, and it adds one button and one screen.
 - The target before sunset is possible and hard. A car that nothing slows down, going from rest to top speed, leaves behind by tick 7019 of day 1 between 57 and 73 vehicles, half the time 64 or more (seeds 1 to 100); over seeds 1 to 200 it reaches day 1's 60 on 91%, day 2's 75 on 64% and day 3's 90 on 9%, and no seed allows it on day 4 or 5. By the start of dusk it has passed 56 at most. These come from running the game's rules outside the repository, without contacts.
