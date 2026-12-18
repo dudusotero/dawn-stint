@@ -44,7 +44,7 @@
 
 ## Phase 5: Slice 1 polish
 
-- [ ] T013 The snapshot's `online.room.open`, `online.switch` and `online.list` in `src/main.ts` and `src/debug/api.ts` (contracts/debug-api.md); `CLAUDE.md` (the relay's second object, `open-rooms.ts`, `list-session.ts`, the beat, the caps, the snapshot; "Deploy": the `v2` migration); `README.md`: open rooms under "Playing online" and in "Online"
+- [x] T013 The snapshot's `online.room.open`, `online.switch` and `online.list` in `src/main.ts` and `src/debug/api.ts` (contracts/debug-api.md); `CLAUDE.md` (the relay's second object, `open-rooms.ts`, `list-session.ts`, the beat, the caps, the snapshot; "Deploy": the `v2` migration); `README.md`: open rooms under "Playing online" and in "Online"
 - [ ] T014 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 1 to 4 once with `pnpm preview:online`; after CI, that the PR's Preview serves `/relay/list` (R3)
 
 ---
