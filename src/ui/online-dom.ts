@@ -139,15 +139,33 @@ function rectOf(node: HTMLElement): Box {
 }
 
 /**
+ * The lobby's other buttons ignore a press that starts sooner than this after the choice of quick
+ * messages opened or closed: they moved, and a double tap would start the race, leave the room or
+ * open it to everyone. As long as the standings' own guard.
+ */
+const LOBBY_GUARD_MS = 700;
+
+/**
  * A press counts only on the button it started on, and Enter held down presses once. Views and the
  * list change under a finger or a held key, and a phone's browser gives the `click` of a tap to
- * whatever is there when the finger lifts.
+ * whatever is there when the finger lifts. A press on a button that `ignored` names when it starts
+ * does not count either.
  */
-function guardPresses(root: HTMLElement): void {
+function guardPresses(
+  root: HTMLElement,
+  ignored: (button: Element, startedAt: number) => boolean,
+): void {
   const buttonOf = (event: Event): Element | null =>
     event.target instanceof Element ? event.target.closest('button') : null;
   let pressed: Element | null = null;
-  document.addEventListener('pointerdown', (event) => (pressed = buttonOf(event)), true);
+  document.addEventListener(
+    'pointerdown',
+    (event) => {
+      const button = buttonOf(event);
+      pressed = button !== null && ignored(button, event.timeStamp) ? null : button;
+    },
+    true,
+  );
   root.addEventListener(
     'click',
     (event) => {
@@ -167,7 +185,17 @@ function guardPresses(root: HTMLElement): void {
 export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): OnlineDom {
   const root = element('div', 'online', parent);
   root.hidden = true;
-  guardPresses(root);
+  /** `performance.now()` of the last time the lobby's choice opened or closed. */
+  let quickMovedAt = Number.NEGATIVE_INFINITY;
+  // Not the messages, so a quick pick counts, nor their button, so they close and open at once.
+  guardPresses(
+    root,
+    (button, startedAt) =>
+      startedAt - quickMovedAt < LOBBY_GUARD_MS &&
+      lobby.contains(button) &&
+      button !== quickButton &&
+      !quick.root.contains(button),
+  );
   const panel = element('div', 'online-panel', root);
 
   // The nickname form.
@@ -311,6 +339,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   function openQuick(open: boolean): void {
     // A pick by keyboard leaves the focus on the button, not on a message gone.
     if (!open && quick.root.contains(document.activeElement)) quickButton.focus();
+    if (quick.root.hidden === open) quickMovedAt = performance.now();
     quick.root.hidden = !open;
     quickButton.setAttribute('aria-expanded', String(open));
   }

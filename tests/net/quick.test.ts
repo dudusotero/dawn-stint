@@ -74,6 +74,11 @@ describe('a page that was frozen (spec 015 research R9)', () => {
     expect(isAwake(frames(after, 61_000, 61_000), 61_050)).toBe(true);
   });
 
+  it('is awake again 1 s after the clock is set back', () => {
+    const back = frames(frames(NEVER_AWAKE, 3_600_000, 3_602_000), 2000, 3000);
+    expect(isAwake(back, 3050)).toBe(true);
+  });
+
   it('shows nothing before its first frames', () => {
     expect(isAwake(NEVER_AWAKE, 0)).toBe(false);
   });

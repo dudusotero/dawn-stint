@@ -677,7 +677,8 @@ function updateScoreboard(): void {
   }
   if (!onRace) return;
   const state = loop.state();
-  if (state) scoreboard.update(scoreboardTexts(state, settings.language));
+  // A wider board may reach the messages button (spec 015 FR-007).
+  if (state && scoreboard.update(scoreboardTexts(state, settings.language))) quickStale = true;
   if (scoreboardStale) {
     scoreboard.layout(window.innerWidth, window.innerHeight, stage.view().carSweep, brakeBox());
     scoreboardStale = false;
@@ -759,7 +760,7 @@ let shownWatch: {
 let rowsStale = true;
 /** The messages button and the open choice over an online race (spec 015 FR-007). */
 let raceQuick: RaceQuickDom | undefined;
-/** Set with `scoreboardStale`: both are placed again once the scoreboard is. */
+/** Set with `scoreboardStale` and when the scoreboard's width changes: both are placed again after. */
 let quickStale = true;
 /** The form's message (a refused join), or null. */
 let onlineFormMessage: string | null = null;
@@ -1723,8 +1724,9 @@ function createOnline(): OnlineDom {
       onlineFormMessage = null;
       listMessage = null;
       createTries = 0;
-      // A pick from the list still under way would leave a held seat in that room.
-      if (session.connection() === 'connecting') session.leave();
+      // A pick from the list still under way would leave a held seat in that room, and an address
+      // with another room's code would keep it.
+      session.leave();
       session.connect(randomCode(), true, nickname);
     },
     join: (raw, rawCode) => {

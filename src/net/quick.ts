@@ -74,7 +74,9 @@ export function keepPresent(said: SaidByNumber, numbers: readonly number[]): Sai
 }
 
 export function noteFrame(awake: Awake, now: number): Awake {
-  return { lastFrame: now, since: now - awake.lastFrame > WAKE_MS ? now : awake.since };
+  // A clock set back counts as a gap too, or `since` would lie ahead until the clock catches up.
+  const gap = Math.abs(now - awake.lastFrame);
+  return { lastFrame: now, since: gap > WAKE_MS ? now : awake.since };
 }
 
 /**
