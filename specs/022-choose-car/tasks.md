@@ -43,9 +43,9 @@
 ## Phase 5: Polish
 
 - [x] T019 The snapshot of the contract in `src/debug/api.ts`, `src/main.ts` and `src/render/stage.ts` (FR-008)
-- [ ] T020 [P] `docs/game-design.md` (FR-008, FR-034, sections 7, 9 and 11), `README.md`, `CLAUDE.md`, `CREDITS.md`, and a note at each replaced line of specs 003, 010, 013 and 020
-- [ ] T021 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`
-- [ ] T022 SC-003 to SC-006 once each on the production build with the local relay, with the draw calls, programs, lights and textures of `main` beside them, and the screenshots looked at
+- [x] T020 [P] `docs/game-design.md` (FR-008, FR-034, sections 7, 9 and 11), `README.md`, `CLAUDE.md`, `CREDITS.md`, and a note at each replaced line of specs 003, 010, 013 and 020
+- [x] T021 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`
+- [x] T022 SC-003 to SC-006 once each on the production build with the local relay, with the draw calls, programs, lights and textures of `main` beside them, and the screenshots looked at
 
 ## Dependencies
 
