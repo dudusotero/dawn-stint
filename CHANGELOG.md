@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.12.0
+
+Dawn Stint's online rooms can now be open to everyone, and players can talk with eight quick messages. The host can open a room, a list under Play together shows the open rooms to join, and a message shows beside the sender's nickname in the lobby, the race and while watching. This is the last slice of the 13-slice roadmap.
+
+### What you can do
+
+- Open your room to everyone: the host has a switch in the lobby and on the standings, every room starts private, and the choice stays through races and when the host passes to another player (#13; PR #72, spec PR #71).
+- Join an open room from the list under Play together: it shows up to 20 rooms that have not started, the latest first, each with its code and its number of players and no names, full rooms are marked and cannot be picked, and the list says when it is connecting, empty or offline. Picking a room joins it as typing its code does.
+- Send one of eight quick messages with the keys 1 to 8 or with a messages button, in the lobby, during the race and while watching (PR #73). The button is always in the lobby and over a race only with the touch controls on. There is no free chat: only the message's number travels, and each reader sees it in their own language, the last one being "Good luck!".
+- Read a message for 4 s on the sender's line in the lobby, on their scoreboard row and on their ghost's label or marker; a newer message replaces the older one. A player can send one a second, and a page that was frozen drops the messages that waited for it instead of showing them as new.
+- Keep everything else: the offline game is unchanged, the same seed and keys still give the same race, and the game has the same sounds and look as v0.11.0. On a landscape screen the out notice now starts right of the scoreboard, and pressing Create room while a join is under way leaves the picked room first.
+
+### Not there yet
+
+Pausing or leaving a race (#46), the sound after a page reload during an online race (#69), and sounds for the menu buttons. Known and accepted: right after this release is deployed, a page with the new code can stay on "Connecting…" if it meets a room that still runs v0.11.0, until that room's players leave; reloading the page does not help while the room still runs the old code. With many players, a ghost's label and its message can be partly covered by a marker or a row.
+
+### Under the hood
+
+- Spec 015 is built in two slices: open rooms and the list (#13, slice 1; PR #72) and quick messages (slice 2; PR #73). The spec is PR #71.
+- The relay gets a second Durable Object, `RoomList` (binding `LIST`), with its `v2` migration, which runs in production for the first time with this release. It lives in memory only: an open room reports each change and repeats every 15 s, and an entry not refreshed for 40 s leaves the list. The relay asks the pages of an open room for a sign of life every 15 s, so a room that vanished leaves the list in about 45 s.
+- The relay counts each kind of message apart, so periodic ones cannot push out single ones; the open switch, the sign of life and the quick message are read only in their exact text. The relay keeps no message.
+- Known cost: an open room forgotten on a screen uses the free plan's daily duration allowance in about 14 hours by the plan's estimate, and online play would then fail until 00:00 UTC. Nothing is charged.
+- `src/core` is unchanged: the road, traffic, weather and day clock remain functions of the seed and the race time.
+- With `?debug=1` the snapshot's `online` block reports `room.open`, `switch`, `list`, `said`, `quickButton` and `quickChoice`.
+
 ## v0.11.0
 
 Dawn Stint now has online play. You can open a private room for 2 to 8 players, share its code or link, and race everyone on your own copy of the same road, seeing the others as ghosts. Whoever misses the day's target is out and watches the rest, the last one racing wins, and the host can start a rematch.
