@@ -10,9 +10,10 @@ import { brakeLightsOn } from './render/lamps';
 import { stepRace, type InputCommand, type RaceState } from './core/race';
 import type { RoadPath } from './core/road-path';
 import { stepTitleDrive, type TitleDrive } from './core/title-drive';
+import { snowCover } from './core/weather';
 import { createLively, stepLively, type LivelyState } from './render/lively';
 import type { CarPose, Stage } from './render/stage';
-import { weatherLookAt } from './render/weather-look';
+import { whiteAt } from './render/weather-look';
 
 /**
  * What the loop steps: a race state on its road and the rule for one tick. The stage must draw the
@@ -197,7 +198,7 @@ export function createLoop(options: LoopOptions): Loop {
       previous = current;
       current = drive.step(current);
       if (lively) {
-        const white = weatherLookAt(current.weather, current.tick).snow.whiteAtCar;
+        const white = whiteAt(snowCover(current.weather, current.tick));
         stepLively(lively, current.car, current.tick, white);
       }
     }

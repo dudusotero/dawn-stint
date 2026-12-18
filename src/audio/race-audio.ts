@@ -19,6 +19,7 @@ import {
   raceEvents,
   raceMix,
   reportedLevel,
+  type DryTyreKind,
   type RaceMix,
   type TyreKind,
 } from './race-mix';
@@ -44,10 +45,9 @@ const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
   target: 'sound.target',
   dayTurn: 'sound.dayTurn',
 };
-const TYRE_KEYS: Readonly<Record<Exclude<TyreKind, 'none'>, RaceSoundKey>> = {
+const DRY_TYRE_KEYS: Readonly<Record<Exclude<DryTyreKind, 'none'>, RaceSoundKey>> = {
   asphalt: 'sound.tyres.asphalt',
   shoulder: 'sound.tyres.shoulder',
-  snow: 'sound.tyres.snow',
 };
 const AMBIENCE_KEYS: Readonly<Record<DayPhase, RaceSoundKey>> = {
   sunrise: 'sound.ambience.sunrise',
@@ -75,7 +75,11 @@ export interface RaceSoundView {
   readonly tick: number;
   readonly engine: Voice & { readonly pitch: number };
   readonly wind: Voice;
-  readonly tyres: Voice & { readonly kind: TyreKind };
+  readonly tyres: Voice & {
+    readonly kind: TyreKind;
+    readonly snow: Voice;
+    readonly dry: Voice & { readonly kind: DryTyreKind };
+  };
   readonly scrape: Voice;
   readonly ambience: { readonly inForce: DayPhase } & Readonly<Record<DayPhase, Voice>>;
   readonly events: Readonly<Record<EventKind, number>>;
@@ -230,9 +234,11 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       ['sound.engine', mix.engine.level],
       ['sound.wind', mix.wind],
       ['sound.barrier', mix.scrape],
+      ['sound.tyres.snow', mix.tyres.snow],
     ]);
-    for (const kind of Object.keys(TYRE_KEYS) as (keyof typeof TYRE_KEYS)[]) {
-      out.set(TYRE_KEYS[kind], mix.tyres.kind === kind ? mix.tyres.level : 0);
+    const { dry } = mix.tyres;
+    for (const kind of Object.keys(DRY_TYRE_KEYS) as (keyof typeof DRY_TYRE_KEYS)[]) {
+      out.set(DRY_TYRE_KEYS[kind], dry.kind === kind ? dry.level : 0);
     }
     for (const phase of AMBIENCE_PHASES) out.set(AMBIENCE_KEYS[phase], mix.ambience.levels[phase]);
     return out;
@@ -361,7 +367,12 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
         tick: latest.tick,
         engine: { ...voice(mix.engine.level), pitch: mix.engine.pitch },
         wind: voice(mix.wind),
-        tyres: { ...voice(mix.tyres.level), kind: live ? mix.tyres.kind : 'none' },
+        tyres: {
+          ...voice(mix.tyres.level),
+          kind: live ? mix.tyres.kind : 'none',
+          snow: voice(mix.tyres.snow),
+          dry: { ...voice(mix.tyres.dry.level), kind: live ? mix.tyres.dry.kind : 'none' },
+        },
         scrape: voice(mix.scrape),
         ambience: { inForce: mix.ambience.inForce, ...ambience },
         events: { ...events },

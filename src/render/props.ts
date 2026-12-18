@@ -40,6 +40,14 @@ const POSTS_PER_SIDE = perWindow(POST_STEP);
 
 /** The barrier's colour (the palette's steel). */
 export const BARRIER_COLOUR = swatch('steel');
+/**
+ * The snow's tint on the rails' sides, the inner half of their tops and the posts; the tops' outer
+ * half keeps its steel. The white ground passes the steel's lightness halfway through the snow's
+ * ramp, so the dark tone comes before that, fully from cover 1 ÷ `mix` on, and one of the two stands
+ * out from the ground and the shoulder at every cover (spec 018 FR-003, plan D6). Both show on both
+ * barriers: the camera sees the left one mostly from above and the right one from the side.
+ */
+export const BARRIER_SNOW = Object.freeze({ tint: swatch('tracks'), mix: 4 });
 
 export interface Props {
   readonly group: Group;
@@ -74,10 +82,12 @@ interface RailFace {
   readonly o1: number;
   readonly y1: number;
   readonly normal: 'up' | 1 | -1;
+  /** Keeps its steel in the snow (`BARRIER_SNOW`). */
+  readonly steel?: boolean;
 }
 
 /**
- * The faces of both rails: inner, top and outer for each side (`side` 1 is the left, −1 the
+ * The faces of both rails: inner, the top's two halves and outer for each side (`side` 1 is the left, −1 the
  * right). With the road heading along +Z, a face from line 0 to line 1 faces forward × (line 1 −
  * line 0): rising lines face −normal, lines going toward +normal face up; the order below makes
  * every face look away from the rail.
@@ -89,17 +99,30 @@ function railFaces(layout: RoadLayout): RailFace[] {
   for (const side of [1, -1] as const) {
     const inner = side * layout.barrierOffset;
     const outer = side * (layout.barrierOffset + BARRIER_THICKNESS);
+    const middle = (inner + outer) / 2;
+    const half = (a: number, b: number, steel: boolean): RailFace => ({
+      o0: Math.min(a, b),
+      y0: top,
+      o1: Math.max(a, b),
+      y1: top,
+      normal: 'up',
+      steel,
+    });
     const [low, high] = side === 1 ? [bottom, top] : [top, bottom];
     faces.push(
       { o0: inner, y0: low, o1: inner, y1: high, normal: -side as 1 | -1 },
-      { o0: Math.min(inner, outer), y0: top, o1: Math.max(inner, outer), y1: top, normal: 'up' },
+      half(inner, middle, false),
+      half(middle, outer, true),
       { o0: outer, y0: high, o1: outer, y1: low, normal: side },
     );
   }
   return faces;
 }
 
-/** The rail ribbons: `ROAD_ROWS` rows per face line, indices fixed, positions rewritten per frame. */
+/**
+ * The rail ribbons: `ROAD_ROWS` rows per face line, indices fixed, positions rewritten per frame;
+ * one group for the faces the snow darkens (material 0) and one for the steel ones (material 1).
+ */
 function railGeometry(faces: readonly RailFace[]): BufferGeometry {
   const geometry = new BufferGeometry();
   const vertices = faces.length * 2 * ROAD_ROWS;
@@ -110,7 +133,7 @@ function railGeometry(faces: readonly RailFace[]): BufferGeometry {
   geometry.setAttribute('position', position);
   geometry.setAttribute('normal', normal);
   const indices: number[] = [];
-  faces.forEach((_, f) => {
+  const write = (f: number): void => {
     const line0 = f * 2 * ROAD_ROWS;
     const line1 = line0 + ROAD_ROWS;
     for (let row = 0; row < ROAD_ROWS - 1; row++) {
@@ -120,7 +143,12 @@ function railGeometry(faces: readonly RailFace[]): BufferGeometry {
       const d = line1 + row;
       indices.push(a, b, c, a, c, d);
     }
-  });
+  };
+  faces.forEach((face, f) => !face.steel && write(f));
+  const darkened = indices.length;
+  faces.forEach((face, f) => face.steel && write(f));
+  geometry.addGroup(0, darkened, 0);
+  geometry.addGroup(darkened, indices.length - darkened, 1);
   geometry.setIndex(indices);
   return geometry;
 }
@@ -166,16 +194,17 @@ export function pointAt(samples: CentreLineSamples, s: number, out: RoadPoint): 
 export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LAYOUT): Props {
   requireCodeBuilder('road.barrier', 'barrier');
 
-  const barrierMaterial = new MeshLambertMaterial({ color: BARRIER_COLOUR });
-  const materials = [barrierMaterial];
-  // The barrier keeps its grey against the snow's white (spec 009 research R4).
-  applyBend(barrierMaterial, uniforms);
+  const darkenedMaterial = new MeshLambertMaterial({ color: BARRIER_COLOUR });
+  const steelMaterial = new MeshLambertMaterial({ color: BARRIER_COLOUR });
+  const materials = [darkenedMaterial, steelMaterial];
+  applyBend(darkenedMaterial, uniforms, { snow: BARRIER_SNOW });
+  applyBend(steelMaterial, uniforms);
 
   const group = new Group();
   group.name = 'props';
 
   const faces = railFaces(layout);
-  const rails = new Mesh(railGeometry(faces), barrierMaterial);
+  const rails = new Mesh(railGeometry(faces), materials);
   rails.name = 'barrier-rails';
   rails.frustumCulled = false;
   rails.receiveShadow = true;
@@ -193,7 +222,7 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
     mesh.frustumCulled = false;
     return mesh;
   }
-  const posts = pool(postGeometry(), barrierMaterial, POSTS_PER_SIDE * 2, 'barrier-posts');
+  const posts = pool(postGeometry(), darkenedMaterial, POSTS_PER_SIDE * 2, 'barrier-posts');
   posts.receiveShadow = true;
   group.add(rails, posts);
 

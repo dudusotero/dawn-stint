@@ -8,9 +8,11 @@ import { TOP_SPEED } from '../core/car';
 import { hasControl } from '../core/crash';
 import { DAY_TICKS, PHASE_STARTS, timeOfDay, type DayPhase } from '../core/day-clock';
 import type { RaceState } from '../core/race';
-import { weatherAt } from '../core/weather';
+import { snowCover } from '../core/weather';
 
-export type TyreKind = 'asphalt' | 'shoulder' | 'snow' | 'none';
+/** The tyres' sound on a clear road, and with the snow's. */
+export type DryTyreKind = 'asphalt' | 'shoulder' | 'none';
+export type TyreKind = DryTyreKind | 'snow';
 
 /** The four ambiences, in the day's order. */
 export const AMBIENCE_PHASES: readonly DayPhase[] = ['sunrise', 'daylight', 'dusk', 'night'];
@@ -38,7 +40,16 @@ export const CUE_LEVELS = { crash: 0.7, target: 0.5, dayTurn: 0.5 } as const;
 export interface RaceMix {
   readonly engine: { readonly pitch: number; readonly level: number };
   readonly wind: number;
-  readonly tyres: { readonly kind: TyreKind; readonly level: number };
+  /**
+   * The snow's level and the clear road's sound, which trade places with the snow's cover (spec 018
+   * FR-005); `kind` and `level` are those of the louder one, the snow's when equal.
+   */
+  readonly tyres: {
+    readonly kind: TyreKind;
+    readonly level: number;
+    readonly snow: number;
+    readonly dry: { readonly kind: DryTyreKind; readonly level: number };
+  };
   readonly scrape: number;
   readonly ambience: {
     readonly inForce: DayPhase;
@@ -75,19 +86,32 @@ function clampSpeed(speed: number): number {
   return Math.min(Math.max(speed, 0), TOP_SPEED);
 }
 
-/** The tyres' kind (FR-003): snow, then the shoulder, then the asphalt under a hard brake. */
-export function tyreKind(
+/** The tyres' kind on a clear road (FR-003): the shoulder, else the asphalt under a hard brake. */
+export function dryTyreKind(
   speed: number,
   surface: RaceState['car']['surface'],
-  snow: boolean,
   brakeWithControl: boolean,
-): TyreKind {
+): DryTyreKind {
   if (speed <= 0) return 'none';
-  if (snow) return 'snow';
   if (surface === 'shoulder') return 'shoulder';
   if (brakeWithControl && speed > SQUEAL_SPEED) return 'asphalt';
   return 'none';
 }
+
+/** The tyres' two sounds at a snow `cover` of 0 to 1 (spec 018 FR-005), `dryKind` from `dryTyreKind`. */
+export function tyreMix(dryKind: DryTyreKind, share: number, cover: number): RaceMix['tyres'] {
+  const snow = TYRES_FULL.snow * share * cover;
+  const dry = dryKind === 'none' ? 0 : TYRES_FULL[dryKind] * share * (1 - cover);
+  const snowLouder = snow > 0 && snow >= dry;
+  return {
+    kind: snowLouder ? 'snow' : dry > 0 ? dryKind : 'none',
+    level: Math.max(snow, dry),
+    snow,
+    dry: { kind: dryKind, level: dry },
+  };
+}
+
+const NO_TYRES = tyreMix('none', 0, 0);
 
 /**
  * The four ambiences' levels at day tick `dayTick` (FR-005): the phase's own at full level, except in
@@ -135,19 +159,18 @@ export function raceMix(state: RaceState, dayOffset: number, watched = false): R
     return {
       engine: { pitch, level: 0 },
       wind: 0,
-      tyres: { kind: 'none', level: 0 },
+      tyres: NO_TYRES,
       scrape: 0,
       ambience: { inForce: phase, levels: watched ? ambienceLevels(dayTick) : SILENT_AMBIENCE },
     };
   }
   const brake = state.lastCommand.brake && hasControl(state.crash, state.tick);
-  const snow = weatherAt(state.weather, state.tick) === 'snow';
-  const kind = tyreKind(speed, state.car.surface, snow, brake);
+  const dryKind = dryTyreKind(speed, state.car.surface, brake);
   const windShare = speed <= WIND_DEAD_ZONE ? 0 : (speed - WIND_DEAD_ZONE) / (TOP_SPEED - 1);
   return {
     engine: { pitch, level: ENGINE_IDLE + (ENGINE_FULL - ENGINE_IDLE) * share },
     wind: WIND_FULL * windShare * windShare,
-    tyres: { kind, level: kind === 'none' ? 0 : TYRES_FULL[kind] * share },
+    tyres: tyreMix(dryKind, share, snowCover(state.weather, state.tick)),
     scrape: state.car.surface === 'barrier' && speed > 0 ? SCRAPE_FULL * (0.4 + 0.6 * share) : 0,
     ambience: { inForce: phase, levels: ambienceLevels(dayTick) },
   };

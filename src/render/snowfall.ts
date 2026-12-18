@@ -13,11 +13,12 @@ import { applyBend, type BendUniforms } from './bend';
 
 /**
  * The snowflakes (spec 009 FR-003, FR-006, FR-008, research R8): one `Points` object of
- * `FLAKE_COUNT` flakes, created once and in the scene from the first frame, faded by opacity only
- * (0 outside the snow), so nothing is created or compiled when the snow comes. Each draw rewrites
- * the flakes' places in place around the car: fixed seeded shares along, across and up, wrapped
- * with the car's distance and the drawn time. Reduce effects draws the first half. Presentation
- * only (constitution III).
+ * `FLAKE_COUNT` flakes, created once and in the scene from the first frame, of which the snow's
+ * share is drawn (none outside the snow, spec 018 FR-003), so nothing is created or compiled when
+ * the snow comes. Each draw rewrites the drawn flakes' places in place around the car: fixed seeded
+ * shares along, across and up, wrapped with the car's distance and the drawn time, so the first
+ * flakes are spread as evenly as all of them. Reduce effects draws half. Presentation only
+ * (constitution III).
  */
 export const FLAKE_COUNT = 400;
 const FLAKE_SEED = 0x5a0f_1a4e;
@@ -36,7 +37,7 @@ export interface Snowfall {
   /**
    * Places the flakes around the car at road distance `distance`, standing at (`carX`, `carZ`)
    * around the floating origin, the road heading along (`axisX`, `axisZ`), at `seconds` of drawn
-   * time, with `opacity` 0..1.
+   * time, and draws `share` (0..1) of them.
    */
   update(
     distance: number,
@@ -45,9 +46,9 @@ export interface Snowfall {
     axisX: number,
     axisZ: number,
     seconds: number,
-    opacity: number,
+    share: number,
   ): void;
-  /** Draws `FLAKE_COUNT` flakes, or half with Reduce effects. */
+  /** Draws at most `FLAKE_COUNT` flakes, or half with Reduce effects. */
   setReduced(on: boolean): void;
   /** The flakes drawn now: 0 while none fall. */
   drawn(): number;
@@ -88,15 +89,20 @@ export function createSnowfall(uniforms: BendUniforms): Snowfall {
     sizeAttenuation: true,
     map: flakeTexture(),
     transparent: true,
-    opacity: 0,
     depthWrite: false,
   });
   applyBend(material, uniforms, { fog: 'fade' });
   const points = new Points(geometry, material);
   points.name = 'snowflakes';
   points.frustumCulled = false;
-  let count = FLAKE_COUNT;
-  geometry.setDrawRange(0, count);
+  let most = FLAKE_COUNT;
+  let shareNow = 0;
+  let count = 0;
+  function recount(): void {
+    count = Math.round(shareNow * most);
+    geometry.setDrawRange(0, count);
+  }
+  recount();
 
   const length = BOX.behind + BOX.ahead;
   function wrap(value: number, size: number): number {
@@ -106,14 +112,15 @@ export function createSnowfall(uniforms: BendUniforms): Snowfall {
 
   return {
     points,
-    update(distance, carX, carZ, axisX, axisZ, seconds, opacity) {
-      material.opacity = opacity;
-      if (opacity <= 0) return;
+    update(distance, carX, carZ, axisX, axisZ, seconds, share) {
+      shareNow = share;
+      recount();
+      if (count === 0) return;
       // The road's left normal is (axisZ, −axisX) for a heading along (axisX, axisZ).
       const leftX = axisZ;
       const leftZ = -axisX;
       const array = positions.array as Float32Array;
-      for (let i = 0; i < FLAKE_COUNT; i++) {
+      for (let i = 0; i < count; i++) {
         const a = shares[i * 4] as number;
         const b = shares[i * 4 + 1] as number;
         const c = shares[i * 4 + 2] as number;
@@ -129,9 +136,9 @@ export function createSnowfall(uniforms: BendUniforms): Snowfall {
       positions.needsUpdate = true;
     },
     setReduced(on) {
-      count = on ? FLAKE_COUNT / 2 : FLAKE_COUNT;
-      geometry.setDrawRange(0, count);
+      most = on ? FLAKE_COUNT / 2 : FLAKE_COUNT;
+      recount();
     },
-    drawn: () => (material.opacity > 0 ? count : 0),
+    drawn: () => count,
   };
 }

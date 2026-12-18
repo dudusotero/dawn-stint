@@ -91,6 +91,12 @@ describe('applyBend', () => {
     expect(g.fragmentShader).toContain('diffuseColor.rgb = mix( diffuseColor.rgb, uSnowTint');
     expect(g.fragmentShader).toContain('gl_FragColor.rgb = mix( gl_FragColor.rgb, uFogColor');
     expect(sh.fragmentShader).toContain('gl_FragColor.a *= 1.0 - weatherFog;');
+    // The cover ahead is the rules' ramps moved on with the distance, with no front (spec 018).
+    expect(g.fragmentShader).toContain('0.0, 120.00000000 ) * 0.00250000;');
+    expect(g.fragmentShader).toContain(
+      'min( uSnowArriving + snowLead, uSnowLeaving - snowLead ), 0.0, 1.0 )',
+    );
+    expect(g.fragmentShader).toContain('uWeatherCar ) - 15.00000000 ) / 10.00000000');
     expect((g.uniforms.uSnowMix as { value: number }).value).toBe(0.9);
     expect((sh.uniforms.uSnowMix as { value: number }).value).toBe(0);
     // The weather's uniforms are the shared objects, rewritten by the stage on every draw.

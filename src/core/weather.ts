@@ -3,11 +3,12 @@
  * fog stretch at night, their starts and lengths drawn in whole seconds from the seed and the day's
  * number alone, with the weather's own hash, so the road and the traffic of every seed stay as they
  * are. Which weather is in force at a tick follows from the tick alone (never the debug day offset).
+ * The snow builds up and melts around its stretch: `snowCover` is the one number the handling, the
+ * picture and the tyres' sound follow (spec 018).
  * Plain data and pure functions only (constitution III).
  */
 import { TICKS_PER_SECOND } from './car';
 
-export { SLIDE_RATE, SNOW_STEER_SHARE } from './car';
 import { DAY_TICKS } from './day-clock';
 import { createRng, nextInt } from './rng';
 
@@ -37,6 +38,17 @@ export const FOG_WINDOW = Object.freeze({ from: 117, to: 180 });
 /** A stretch's length in whole seconds (design section 8). */
 export const STRETCH_MIN = 15;
 export const STRETCH_MAX = 25;
+
+/**
+ * How gradual the weather is (spec 018), the three numbers the owner tunes by playing; everything
+ * else about the ramps is derived from them. The snow's cover rises over `SNOW_RAMP_SECONDS`
+ * centred on its stretch's start and falls the same way around its end; the fog thickens over the
+ * `FOG_RAMP_SECONDS` that end at its stretch's start and lifts over its stretch's last ones; the far
+ * places and the sky show the snow up to `LOOK_AHEAD_SECONDS` before the car meets it.
+ */
+export const SNOW_RAMP_SECONDS = 10;
+export const FOG_RAMP_SECONDS = 8;
+export const LOOK_AHEAD_SECONDS = 3;
 
 const SALT_WEATHER = 0x3c6ef372;
 
@@ -96,6 +108,29 @@ export function weatherAt(plan: WeatherPlan | null, tick: number): Weather {
     if (dayTick >= from && dayTick < to) return stretch.kind;
   }
   return 'none';
+}
+
+/**
+ * The two lines the snow's cover follows on the stretch's way in and out, `dayTick` into the day:
+ * the cover is the smaller one kept within 0 and 1. 0.5 at the stretch's start and at its end.
+ */
+export function snowRamps(snow: Stretch, dayTick: number): { arriving: number; leaving: number } {
+  const ramp = SNOW_RAMP_SECONDS * TICKS_PER_SECOND;
+  return {
+    arriving: (dayTick - snow.start * TICKS_PER_SECOND) / ramp + 0.5,
+    leaving: (snow.end * TICKS_PER_SECOND - dayTick) / ramp + 0.5,
+  };
+}
+
+/**
+ * The snow's cover at the car at a race tick, from 0 (clear) to 1 (full snow), spec 018 FR-001: a
+ * closed form of the seed and the tick, the same for every player. 0 for a race with no weather.
+ */
+export function snowCover(plan: WeatherPlan | null, tick: number): number {
+  if (plan === null) return 0;
+  const { day, dayTick } = dayOf(tick);
+  const { arriving, leaving } = snowRamps(dayStretches(plan.seed, day).snow, dayTick);
+  return Math.max(0, Math.min(1, arriving, leaving));
 }
 
 /** The next stretch to start after `tick`: this day's, else the next day's snow. */

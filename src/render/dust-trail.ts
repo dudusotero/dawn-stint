@@ -14,7 +14,7 @@ import { applyBend, type BendUniforms } from './bend';
 import { puffAge, PUFF_POOL, PATH_POINTS, TRACK_LENGTH, type LivelyState } from './lively';
 import type { RoadPoint } from './props';
 import { pointAt } from './props';
-import { snowCover, type SnowLook } from './weather-look';
+import { coverAhead, type SnowLook } from './weather-look';
 
 /** The dust's and the tracks' colours: palette swatches (spec 010 FR-001). */
 export const DUST_COLOUR = swatch('dust');
@@ -169,7 +169,7 @@ export function createDustTrail(uniforms: BendUniforms, puffTexture: Texture | n
     cos: [],
   } as unknown as CentreLineSamples;
 
-  /** Writes track `t` from `lineX/Z/D` (`count` points), faded and cut to the white; its drawn length. */
+  /** Writes track `t` from `lineX/Z/D` (`count` points), faded by its length and the snow's cover; its drawn length. */
   function writeTrack(
     t: number,
     count: number,
@@ -195,7 +195,7 @@ export function createDustTrail(uniforms: BendUniforms, puffTexture: Texture | n
       dz /= length;
       const d = lineD[k] ?? TRACK_LENGTH;
       const along = (x - carX) * ax + (z - carZ) * az;
-      const cover = Math.max(0, Math.min(1, snowCover(look, along)));
+      const cover = coverAhead(look, along);
       const alpha =
         count < 2 || i >= count ? 0 : TRACK_ALPHA * Math.max(0, 1 - d / TRACK_LENGTH) * cover;
       if (alpha > 0.01) longest = Math.max(longest, d);

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PALETTE, isSwatch } from '../../src/assets/palette';
-import { BARRIER_COLOUR } from '../../src/render/props';
+import { BARRIER_COLOUR, BARRIER_SNOW } from '../../src/render/props';
 import { COLOURS, SNOW } from '../../src/render/road-mesh';
 import { SKY_KEYS } from '../../src/render/day-sky';
 import { DUST_COLOUR, TRACK_COLOUR } from '../../src/render/dust-trail';
@@ -10,6 +10,42 @@ import { LANDSCAPE_SNOW } from '../../src/render/landscape-fit';
 function hexOf(r: number, g: number, b: number): number {
   return (r << 16) | (g << 8) | b;
 }
+
+/** A colour's linear channels, `share` of the way to the snow's tint, as the shader mixes them. */
+function under(colour: number, snow: { tint: number; mix: number } | undefined, cover: number) {
+  const linear = (hex: number) =>
+    [16, 8, 0].map((shift) => {
+      const c = ((hex >> shift) & 255) / 255;
+      return c < 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+  const tint = linear(snow?.tint ?? 0);
+  const share = Math.min(1, cover * (snow?.mix ?? 0));
+  return linear(colour).map((c, i) => c + (tint[i]! - c) * share);
+}
+
+function contrast(a: number[], b: number[]): number {
+  const light = ([r, g, bl]: number[]) => 0.2126 * r! + 0.7152 * g! + 0.0722 * bl! + 0.05;
+  return Math.max(light(a), light(b)) / Math.min(light(a), light(b));
+}
+
+describe('the road is readable at every snow cover (spec 018 FR-003, US1-4)', () => {
+  it('keeps the lines off the asphalt and one tone of the barriers off the ground', () => {
+    for (let percent = 0; percent <= 100; percent++) {
+      const cover = percent / 100;
+      const asphalt = under(COLOURS.asphalt, SNOW.asphalt, cover);
+      expect(contrast(under(COLOURS.line, undefined, cover), asphalt)).toBeGreaterThan(2.8);
+      const side = under(BARRIER_COLOUR, BARRIER_SNOW, cover);
+      const steel = under(BARRIER_COLOUR, undefined, cover);
+      for (const ground of [
+        under(COLOURS.ground, SNOW.ground, cover),
+        under(COLOURS.shoulder, SNOW.shoulders, cover),
+      ]) {
+        const best = Math.max(contrast(side, ground), contrast(steel, ground));
+        expect(best, `cover ${cover}`).toBeGreaterThan(1.55);
+      }
+    }
+  });
+});
 
 describe('the palette (spec 010 FR-001, SC-001)', () => {
   it('has at most 32 named colours', () => {
@@ -35,6 +71,7 @@ describe('the palette (spec 010 FR-001, SC-001)', () => {
       ...Object.values(COLOURS),
       ...Object.values(SNOW).map((s) => s.tint),
       BARRIER_COLOUR,
+      BARRIER_SNOW.tint,
       DUST_COLOUR,
       TRACK_COLOUR,
       LANDSCAPE_SNOW.tint,

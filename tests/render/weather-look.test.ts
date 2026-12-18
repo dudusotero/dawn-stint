@@ -1,95 +1,129 @@
 import { describe, expect, it } from 'vitest';
-import type { Stretch } from '../../src/core/weather';
-import { dayStretches, weatherPlan } from '../../src/core/weather';
+import { DAY_TICKS } from '../../src/core/day-clock';
+import { dayStretches, snowCover, stretchTicks, weatherPlan } from '../../src/core/weather';
 import {
   NO_FOG,
   NO_SNOW,
+  coverAhead,
+  coversAhead,
+  farCover,
   fogFactor,
-  fogLook,
-  snowCover,
-  snowLook,
+  veilsAhead,
   weatherLookAt,
 } from '../../src/render/weather-look';
 
-const SNOW: Stretch = { kind: 'snow', start: 40, end: 60 };
-const FOG: Stretch = { kind: 'fog', start: 130, end: 150 };
+const SEED = 7;
+const plan = weatherPlan(SEED);
+const snow = stretchTicks(dayStretches(SEED, 1).snow, 1);
+const fog = stretchTicks(dayStretches(SEED, 1).fog, 1);
+const snowAt = (tick: number) => weatherLookAt(plan, tick).snow;
+const fogAt = (tick: number) => weatherLookAt(plan, tick).fog;
 
-describe('the snow as drawn (spec 009 FR-003, research R3)', () => {
-  it('brings the white front from 60 m to the car over the 3 s before the start', () => {
-    expect(snowLook(SNOW, 36.9)).toBe(NO_SNOW);
-    expect(snowLook(SNOW, 37).front).toEqual({ kind: 'white', ahead: 60 });
-    let last = Infinity;
-    for (let s = 37; s < 40; s += 0.5) {
-      const look = snowLook(SNOW, s);
-      expect(look.front?.kind).toBe('white');
-      expect(look.front!.ahead).toBeLessThan(last);
-      last = look.front!.ahead;
-      if (s >= 38) expect(look.front!.ahead).toBeLessThanOrEqual(40);
-      expect(look.whiteAtCar).toBe(false);
-      expect(look.flakes).toBeGreaterThan(0);
-      // Beyond the front the ground is white, before it clear.
-      expect(snowCover(look, look.front!.ahead + 2)).toBe(1);
-      expect(snowCover(look, look.front!.ahead - 2)).toBe(0);
+describe('the snow as drawn (spec 018 FR-003)', () => {
+  it('US1-1: flakes and the far places first, then the road at the car, evenly over 10 s', () => {
+    expect(farCover(snowAt(snow.startTick - 480))).toBe(0);
+    // Between 8 and 5 s before the stretch only the flakes, the mountains and the far road change.
+    const early = snowAt(snow.startTick - 330);
+    expect(farCover(early)).toBeGreaterThan(0.2);
+    expect(coverAhead(early, 0)).toBe(0);
+    for (let s = -5; s <= 5; s++) {
+      expect(coverAhead(snowAt(snow.startTick + s * 60), 0)).toBeCloseTo((s + 5) / 10, 12);
     }
-    const start = snowLook(SNOW, 40);
-    expect(start.front).toEqual({ kind: 'white', ahead: 0 });
-    expect(snowLook(SNOW, 40.1).front).toBeNull();
-    expect(start.whiteAtCar).toBe(true);
   });
 
-  it('turns the picture behind the car white within 1 s, and keeps it white in the stretch', () => {
-    expect(snowCover(snowLook(SNOW, 40.5), -20)).toBe(1);
-    const full = snowLook(SNOW, 45);
-    expect(full.base).toBe(1);
-    expect(full.sign).toBe(0);
-    expect(full.mountains).toBe(1);
-    expect(full.flakes).toBe(1);
-    expect(snowCover(full, -59)).toBe(1);
+  it('shows at each place the cover the car will have there at top speed, the car its own', () => {
+    for (let tick = snow.startTick - 600; tick <= snow.endTick + 600; tick += 37) {
+      const look = snowAt(tick);
+      for (const d of [0, 10, 60, 120]) {
+        expect(coverAhead(look, d)).toBeCloseTo(snowCover(plan, tick + (d / 40) * 60), 12);
+      }
+      expect(coverAhead(look, -50)).toBe(coverAhead(look, 0));
+      expect(coverAhead(look, 400)).toBe(coverAhead(look, 120));
+    }
   });
 
-  it('brings the clear front the same way in the last 3 s, clear behind within 1 s of the end', () => {
-    const exit = snowLook(SNOW, 58);
-    expect(exit.front).toEqual({ kind: 'clear', ahead: 40 });
-    expect(snowCover(exit, 45)).toBe(0);
-    expect(snowCover(exit, 10)).toBe(1);
-    expect(exit.whiteAtCar).toBe(true);
-    const end = snowLook(SNOW, 60);
-    expect(end.whiteAtCar).toBe(false);
-    expect(end.flakes).toBe(0);
-    expect(snowCover(snowLook(SNOW, 60.99), -50)).toBe(0);
-    expect(snowLook(SNOW, 61)).toBe(NO_SNOW);
+  it('US1-2: draws no line across the road: at most 0.025 in 10 m and 0.1 in a second', () => {
+    for (let tick = snow.startTick - 540; tick <= snow.endTick + 360; tick += 10) {
+      const covers = [coverAhead(snowAt(tick), 0), ...coversAhead(snowAt(tick))];
+      const later = [coverAhead(snowAt(tick + 60), 0), ...coversAhead(snowAt(tick + 60))];
+      covers.forEach((cover, i) => {
+        if (i > 0) expect(Math.abs(cover - covers[i - 1]!)).toBeLessThanOrEqual(0.025 + 1e-9);
+        expect(Math.abs(later[i]! - cover)).toBeLessThanOrEqual(0.1 + 1e-9);
+      });
+    }
+  });
+
+  it('US1-3: melts over 10 s, the far places before the near ones, the flakes gone first', () => {
+    let last = 1;
+    for (let tick = snow.endTick - 300; tick <= snow.endTick + 300; tick += 30) {
+      const look = snowAt(tick);
+      expect(coverAhead(look, 0)).toBeLessThanOrEqual(last);
+      expect(coverAhead(look, 60)).toBeLessThanOrEqual(coverAhead(look, 0));
+      expect(farCover(look)).toBeLessThanOrEqual(coverAhead(look, 60));
+      last = coverAhead(look, 0);
+    }
+    expect(last).toBe(0);
+    expect(farCover(snowAt(snow.endTick + 120))).toBe(0);
+    expect(coverAhead(snowAt(snow.endTick + 119), 0)).toBeGreaterThan(0.3);
   });
 });
 
-describe('the fog as drawn (spec 009 FR-004, research R5)', () => {
-  it('rises over 3 s, stays 1 and falls to 0 at the end, its distances with it', () => {
-    expect(fogLook(FOG, 129.99)).toBe(NO_FOG);
-    expect(fogLook(FOG, 130).amount).toBe(0);
-    expect(fogLook(FOG, 131.5).amount).toBeCloseTo(0.5, 12);
-    const full = fogLook(FOG, 140);
-    expect(full).toEqual({ amount: 1, clear: 15, hidden: 25 });
-    expect(fogLook(FOG, 148.5).amount).toBeCloseTo(0.5, 12);
-    expect(fogLook(FOG, 150)).toBe(NO_FOG);
-    const half = fogLook(FOG, 131.5);
-    expect(half.clear).toBeCloseTo(37.5, 12);
-    expect(half.hidden).toBeCloseTo(42.5, 12);
+describe('the fog as drawn (spec 018 FR-004)', () => {
+  it('US3-1: thickens evenly over the 8 s before its stretch and lifts over its last 8 s', () => {
+    for (let s = 0; s <= 8; s++) {
+      expect(fogAt(fog.startTick - 480 + s * 60).amount).toBeCloseTo(s / 8, 12);
+      expect(fogAt(fog.endTick - 480 + s * 60).amount).toBeCloseTo(1 - s / 8, 12);
+    }
+    const half = veilsAhead(fogAt(fog.startTick - 240));
+    expect(half[0]).toBe(0);
+    expect(half.slice(2)).toEqual(Array.from({ length: 10 }, () => 0.5));
   });
 
-  it('hides nothing within 15 m and everything from 25 m at amount 1, evenly between', () => {
-    const full = fogLook(FOG, 140);
-    expect(fogFactor(0, full)).toBe(0);
-    expect(fogFactor(15, full)).toBe(0);
-    expect(fogFactor(20, full)).toBeCloseTo(0.5, 12);
-    expect(fogFactor(25, full)).toBe(1);
-    expect(fogFactor(200, full)).toBe(1);
+  it('US3-2: full fog is the view of spec 009: clear to 15 m, hidden from 25 m, evenly between', () => {
+    const full = fogAt(fog.startTick);
+    expect(full.amount).toBe(1);
+    for (const [distance, veil] of [
+      [0, 0],
+      [15, 0],
+      [20, 0.5],
+      [25, 1],
+      [200, 1],
+    ] as const) {
+      expect(fogFactor(distance, full)).toBeCloseTo(veil, 12);
+    }
     expect(fogFactor(200, NO_FOG)).toBe(0);
   });
 
-  it('draws the rules stretches at the race tick and no weather without a plan', () => {
-    const plan = weatherPlan(3);
-    const { fog } = dayStretches(3, 1);
-    const tick = (fog.start + 10) * 60;
-    expect(weatherLookAt(plan, tick).fog.amount).toBe(1);
-    expect(weatherLookAt(null, tick)).toEqual({ snow: NO_SNOW, fog: NO_FOG });
+  it('US3-3: full at least 7 s at night, gone at the sunrise and never with the snow', () => {
+    for (let seed = 0; seed < 1000; seed++) {
+      const race = weatherPlan(seed);
+      for (let day = 1; day <= 20; day++) {
+        const stretch = stretchTicks(dayStretches(seed, day).fog, day);
+        const first = (day - 1) * DAY_TICKS;
+        const amount = (tick: number) => weatherLookAt(race, tick).fog.amount;
+        expect(amount(stretch.startTick)).toBe(1);
+        expect(amount(stretch.endTick - 480)).toBe(1);
+        expect(stretch.endTick - 480 - stretch.startTick).toBeGreaterThanOrEqual(420);
+        expect(stretch.startTick - first).toBeGreaterThanOrEqual(117 * 60);
+        expect(amount(first + DAY_TICKS)).toBe(0);
+        const clear = stretchTicks(dayStretches(seed, day).snow, day).endTick + 300;
+        expect(snowCover(race, clear)).toBe(0);
+        expect(stretch.startTick - 480).toBeGreaterThan(clear);
+        expect(amount(stretch.startTick - 480)).toBe(0);
+      }
+    }
+  });
+
+  it('changes by at most 1/480 from any tick to the next', () => {
+    let last = 0;
+    for (let tick = 0; tick <= 2 * DAY_TICKS; tick++) {
+      const { amount } = fogAt(tick);
+      if (Math.abs(amount - last) > 1 / 480 + 1e-6) expect.fail(`tick ${tick}`);
+      last = amount;
+    }
+  });
+
+  it('draws no weather without a plan', () => {
+    expect(weatherLookAt(null, fog.startTick)).toEqual({ snow: NO_SNOW, fog: NO_FOG });
   });
 });

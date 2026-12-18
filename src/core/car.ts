@@ -27,9 +27,9 @@ export const OFFROAD_DECELERATION = ((1 - SHOULDER_SPEED_SHARE) * TOP_SPEED) / 3
 export const YAW_RATE_MAX = 30 * DEG;
 /** The largest angle to the road that steering alone can build, radians. */
 export const STEER_ANGLE_MAX = 8 * DEG;
-/** The share of the steering rate in the snow (spec 009 FR-002). */
+/** The share of the steering rate in full snow (spec 009 FR-002). */
 export const SNOW_STEER_SHARE = 0.5;
-/** Radians per second the car turns to the road's direction after a release in the snow (16°/s). */
+/** Radians per second the car turns to the road's direction after a release in full snow (16°/s). */
 export const SLIDE_RATE = 16 * DEG;
 /** Full steering in an input command. */
 export const STEER_MAX = 15;
@@ -50,7 +50,7 @@ export interface CarState {
   surface: Surface;
   /**
    * The world heading a release in the snow turns the car to at `SLIDE_RATE` (spec 009 FR-002), or
-   * null when no such turn is under way. The turn goes on after the stretch ends until it is done.
+   * null when no such turn is under way. The less snow, the quicker the turn (spec 018 FR-002).
    */
   slideTo: number | null;
 }
@@ -65,48 +65,54 @@ function speedCap(surface: Surface): number {
   return TOP_SPEED;
 }
 
-/** `heading` turned one tick of `SLIDE_RATE` toward `target`, reaching it exactly. */
-function turnToward(heading: number, target: number): number {
-  const step = SLIDE_RATE * DT;
+/** The share of the dry steering rate under a snow cover of 0 to 1 (spec 018 FR-002). */
+export function steerShare(cover: number): number {
+  return 1 - (1 - SNOW_STEER_SHARE) * cover;
+}
+
+/** `heading` turned by at most `step` toward `target`, reaching it exactly. */
+function turnToward(heading: number, target: number, step: number): number {
   const diff = target - heading;
   if (diff <= step && diff >= -step) return target;
   return heading + (diff > 0 ? step : -step);
 }
 
 /**
- * One tick of the car. `previousSteer` is the steering of the previous tick's command; `snow` is
- * true on a tick in a snow stretch (spec 009 FR-002): the steering turns at half the rate, and a
- * release turns the car to the road's direction at `SLIDE_RATE` instead of at once.
+ * One tick of the car. `previousSteer` is the steering of the previous tick's command; `cover` is
+ * the snow's cover at the tick, 0 to 1 (spec 018 FR-002): the steering turns at `steerShare(cover)`
+ * of the dry rate, and a release turns the car to the road's direction at `SLIDE_RATE / cover`, at
+ * once on a clear road.
  */
 export function stepCar(
   car: CarState,
   command: InputCommand,
   previousSteer: number,
   path: RoadPath,
-  snow = false,
+  cover = 0,
 ): CarState {
   const roadHeading = headingAt(path, car.distance);
 
   // Steering: a yaw rate scaled by speed while steering is held; on release the car takes the
-  // road's direction at that point and keeps it (in the snow it turns to it, see `slideTo`).
+  // road's direction at that point and keeps it, turning to it in the snow (see `slideTo`).
   let heading = car.heading;
   let slideTo: number | null = car.slideTo;
   if (command.steer !== 0) {
-    const share = snow ? SNOW_STEER_SHARE : 1;
-    const yaw = -(command.steer / STEER_MAX) * YAW_RATE_MAX * share * (car.speed / TOP_SPEED) * DT;
+    const yaw =
+      -(command.steer / STEER_MAX) *
+      YAW_RATE_MAX *
+      steerShare(cover) *
+      (car.speed / TOP_SPEED) *
+      DT;
     const angle = car.heading - roadHeading;
     const limit = Math.max(STEER_ANGLE_MAX, Math.abs(angle));
     const next = Math.min(limit, Math.max(-limit, angle + yaw));
     heading = roadHeading + next;
     slideTo = null;
-  } else if (previousSteer !== 0 && !snow) {
-    heading = roadHeading;
-    slideTo = null;
   } else if (previousSteer !== 0) {
     slideTo = roadHeading;
   }
   if (command.steer === 0 && slideTo !== null) {
-    heading = turnToward(heading, slideTo);
+    heading = cover > 0 ? turnToward(heading, slideTo, (SLIDE_RATE * DT) / cover) : slideTo;
     if (heading === slideTo) slideTo = null;
   }
 

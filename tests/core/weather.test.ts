@@ -7,11 +7,13 @@ import { createTitleDrive } from '../../src/core/title-drive';
 import { trafficPlan } from '../../src/core/traffic';
 import {
   FOG_WINDOW,
+  SNOW_RAMP_SECONDS,
   SNOW_WINDOW,
   STRETCH_MAX,
   STRETCH_MIN,
   dayStretches,
   nextStretch,
+  snowCover,
   stretchTicks,
   weatherAt,
   weatherPlan,
@@ -101,8 +103,57 @@ describe('the weather stretches (spec 009 FR-001, SC-001)', () => {
     expect(a.traffic).toEqual(trafficPlan(seed));
   });
 
+  it('keeps the stretches of spec 009 for every seed (spec 018 FR-001)', () => {
+    const of = (seed: number, day: number) => {
+      const { snow, fog } = dayStretches(seed, day);
+      return [snow.start, snow.end, fog.start, fog.end];
+    };
+    expect(of(0, 1)).toEqual([21, 43, 147, 168]);
+    expect(of(7, 1)).toEqual([20, 43, 153, 175]);
+    expect(of(42, 3)).toEqual([56, 72, 131, 154]);
+    expect(of(123456, 20)).toEqual([50, 68, 153, 168]);
+  });
+
   it('gives the title drive no weather', () => {
     expect(createTitleDrive(4).race.weather).toBeNull();
     expect(createRace(4).weather).toEqual(weatherPlan(4));
+  });
+});
+
+describe("the snow's cover (spec 018 FR-001, SC-001)", () => {
+  const HALF = (SNOW_RAMP_SECONDS / 2) * TICKS_PER_SECOND;
+
+  it('is 0, 0.5 and 1 around the start and the end of every stretch, full inside the daylight', () => {
+    for (let seed = 0; seed < 1000; seed++) {
+      const plan = weatherPlan(seed);
+      for (let day = 1; day <= 20; day++) {
+        const { startTick, endTick } = stretchTicks(dayStretches(seed, day).snow, day);
+        const at = [startTick - HALF, startTick, startTick + HALF];
+        const out = [endTick - HALF, endTick, endTick + HALF];
+        expect(at.map((tick) => snowCover(plan, tick))).toEqual([0, 0.5, 1]);
+        expect(out.map((tick) => snowCover(plan, tick))).toEqual([1, 0.5, 0]);
+        // Full snow: at least 300 ticks, within 18 s to 90 s of the day.
+        expect(endTick - startTick - 2 * HALF).toBeGreaterThanOrEqual(300);
+        const first = (day - 1) * DAY_TICKS;
+        expect(startTick + HALF - first).toBeGreaterThanOrEqual(SNOW_WINDOW.from * 60);
+        expect(endTick - HALF - first).toBeLessThanOrEqual(SNOW_WINDOW.to * 60);
+      }
+    }
+  });
+
+  it('changes by at most 1/600 from any tick to the next, across the turn of the day', () => {
+    for (let seed = 0; seed < 20; seed++) {
+      const plan = weatherPlan(seed);
+      let last = snowCover(plan, 0);
+      for (let tick = 1; tick <= 2 * DAY_TICKS; tick++) {
+        const cover = snowCover(plan, tick);
+        if (Math.abs(cover - last) > 1 / 600 + 1e-6) expect.fail(`seed ${seed}, tick ${tick}`);
+        last = cover;
+      }
+    }
+  });
+
+  it('is 0 for a race with no weather', () => {
+    expect(snowCover(null, stretchTicks(dayStretches(5, 1).snow, 1).startTick)).toBe(0);
   });
 });
