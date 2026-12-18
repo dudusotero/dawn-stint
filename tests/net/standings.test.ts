@@ -13,6 +13,7 @@ import {
   keep,
   ownMove,
   raceOutcome,
+  rematchView,
   rowOrder,
   stateAt,
   type End,
@@ -221,5 +222,16 @@ describe('what a page does about its own car (research R3)', () => {
   it('its own or a release’s end: stops', () => {
     expect(ownMove(table(out(1), null, null), 1, ended, false)).toMatchObject({ do: 'stop' });
     expect(ownMove(table(released(9), null, null), 1, racing, false)).toMatchObject({ do: 'stop' });
+  });
+});
+
+describe('who may start the next race (FR-007, US4-2)', () => {
+  it('the host, with another player connected; a held seat does not count', () => {
+    const players = (...connected: boolean[]) =>
+      connected.map((on, i) => ({ n: i + 1, connected: on }));
+    expect(rematchView(players(true, true), 1, 1)).toBe('offered');
+    expect(rematchView(players(true, true), 1, 2)).toBe('wait');
+    expect(rematchView(players(true, false), 1, 1)).toBe('alone');
+    expect(rematchView(players(true), 1, 1)).toBe('alone');
   });
 });

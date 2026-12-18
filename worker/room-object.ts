@@ -225,10 +225,7 @@ export class Room {
       if (entry.last === null || entry.n === joined.number || !seat?.racing || seat.away) continue;
       this.send(session, { t: 's', n: entry.n, status: entry.last });
     }
-    this.broadcast(
-      { t: 'room', room: this.view(next), elapsed: elapsedOf(next, now) },
-      session,
-    );
+    this.broadcast({ t: 'room', room: this.view(next), elapsed: elapsedOf(next, now) }, session);
     this.schedule();
   }
 

@@ -7,7 +7,10 @@ import {
   resultRows,
   scoreboardTexts,
   speedKmh,
+  standingsTexts,
 } from '../../src/ui/format';
+import { DAY_TICKS } from '../../src/core/day-clock';
+import type { Entry } from '../../src/net/standings';
 
 describe('the numbers on screen (spec 007 FR-003)', () => {
   it('reads the speed as 5 × m/s, rounded: 200 km/h at top speed', () => {
@@ -80,4 +83,62 @@ describe('resultRows (FR-005)', () => {
       { label: 'Best', value: '2 days · 2.0 km' },
     ]);
   });
+});
+
+describe('the standings (spec 014 FR-006)', () => {
+  const out = (day: number, distance: number) =>
+    ({ kind: 'out', tick: day * DAY_TICKS, distance, overtakes: 0, own: true }) as const;
+  const entries: Entry[] = [
+    { n: 1, nick: 'Ana', end: out(1, 720) },
+    { n: 2, nick: 'Bia', end: { ...out(6, 14_400), kind: 'won' } },
+    { n: 3, nick: 'Caio', end: out(6, 7200) },
+  ];
+  const best = { days: 6, distance: 14_400 };
+
+  it('has the same rows for every viewer, the winner first (US3-3)', () => {
+    const bia = standingsTexts(entries, 2, best, true, 'en');
+    expect(bia?.heading).toBe('Bia wins!');
+    expect(bia?.rows).toEqual([
+      row(1, 2, 'Bia', '6 days', '20.0 km', 'Winner', true),
+      row(2, 3, 'Caio', '5 days', '10.0 km'),
+      row(3, 1, 'Ana', '0 days', '1.0 km'),
+    ]);
+    const ana = standingsTexts(entries, 1, null, false, 'en');
+    expect(ana?.rows.map((r) => [r.place, r.number, r.days, r.distance, r.winner])).toEqual(
+      bia?.rows.map((r) => [r.place, r.number, r.days, r.distance, r.winner]),
+    );
+    expect(ana?.rows.map((r) => r.own)).toEqual([false, false, true]);
+  });
+
+  it('shows the viewer’s own best, new best and trophy (US3-5)', () => {
+    expect(standingsTexts(entries, 3, best, true, 'pt')).toMatchObject({
+      heading: 'Bia venceu!',
+      best: 'Recorde: 6 dias · 20,0 km',
+      newBest: 'Novo recorde!',
+      trophy: 'Troféu! 5 dias completos',
+    });
+    expect(standingsTexts(entries, 1, null, false, 'pt')).toMatchObject({
+      best: '',
+      newBest: '',
+      trophy: '',
+    });
+  });
+
+  it('is not there while a player still races', () => {
+    expect(
+      standingsTexts([...entries, { n: 4, nick: 'Davi', end: null }], 1, null, false, 'en'),
+    ).toBeNull();
+  });
+
+  function row(
+    place: number,
+    number: number,
+    nickname: string,
+    days: string,
+    distance: string,
+    winner = '',
+    own = false,
+  ) {
+    return { place, number, nickname, days, distance, winner, own };
+  }
 });

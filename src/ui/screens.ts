@@ -20,7 +20,7 @@ export type ButtonId =
   | 'sides'
   | 'back'
   | 'raceAgain'
-  | 'room'
+  | 'rematch'
   | 'menu';
 
 export type MenuInput =
@@ -44,8 +44,10 @@ export type MenuInput =
   | { kind: 'leaveOnline' }
   /** The room's countdown starts: the race comes on top (from the online or the result screen). */
   | { kind: 'onlineRace' }
-  /** The race on top belongs to a room: its result offers Back to the room. */
-  | { kind: 'online'; on: boolean };
+  /** The race on top belongs to a room: its result has the standings' buttons. */
+  | { kind: 'online'; on: boolean }
+  /** The standings' Rematch is offered to this player, or no longer (spec 014 FR-007). */
+  | { kind: 'rematch'; offered: boolean };
 
 export interface ScreenState {
   readonly screen: ScreenId;
@@ -72,8 +74,10 @@ export interface ScreenState {
   readonly now: number;
   /** The touch controls are on (spec 006 FR-001). */
   readonly touch: boolean;
-  /** The page is in an online room (spec 013): the result screen offers Back to the room. */
+  /** The page is in an online room (spec 013): the result screen is the standings'. */
   readonly online: boolean;
+  /** The standings offer Rematch (spec 014). */
+  readonly rematch: boolean;
 }
 
 export type MenuAction =
@@ -89,7 +93,7 @@ export type MenuAction =
   | 'toggleSides'
   | 'back'
   | 'raceAgain'
-  | 'room'
+  | 'rematch'
   | 'menu';
 
 export type MenuCue = 'highlight' | 'press';
@@ -112,8 +116,9 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   online: [],
 };
 
-/** An online race's result screen: Back to the room instead of Race again (spec 013 FR-007). */
-const RESULT_ONLINE: readonly ButtonId[] = ['room', 'menu'];
+/** An online race's result screen, with Rematch while it is offered (spec 014 FR-006). */
+const RESULT_ONLINE: readonly ButtonId[] = ['menu'];
+const RESULT_REMATCH: readonly ButtonId[] = ['rematch', 'menu'];
 
 /** The options screen with the touch controls on: the sides button before Back. */
 const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
@@ -139,11 +144,11 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   sides: 'toggleSides',
   back: 'back',
   raceAgain: 'raceAgain',
-  room: 'room',
+  rematch: 'rematch',
   menu: 'menu',
 };
 
-/** The screen each screen-changing action opens. */
+/** The screen each screen-changing action opens (Rematch opens none: the countdown does). */
 const OPENS: Partial<Record<MenuAction, ScreenId>> = {
   openTitle: 'title',
   play: 'race',
@@ -152,7 +157,6 @@ const OPENS: Partial<Record<MenuAction, ScreenId>> = {
   raceAgain: 'race',
   menu: 'title',
   together: 'online',
-  room: 'online',
 };
 
 const PRESS_KEYS = new Set(['Enter', 'Space', 'NumpadEnter']);
@@ -164,8 +168,13 @@ const MODIFIER = /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/;
  * The buttons of a screen in highlight order; the first screen's whole area is the Start button.
  * The options screen has the sides button only with the touch controls on.
  */
-export function buttonsOf(screen: ScreenId, touch = false, online = false): readonly ButtonId[] {
-  if (online && screen === 'result') return RESULT_ONLINE;
+export function buttonsOf(
+  screen: ScreenId,
+  touch = false,
+  online = false,
+  rematch = false,
+): readonly ButtonId[] {
+  if (online && screen === 'result') return rematch ? RESULT_REMATCH : RESULT_ONLINE;
   return touch && screen === 'options' ? OPTIONS_WITH_TOUCH : BUTTONS[screen];
 }
 
@@ -183,8 +192,12 @@ export function createScreenState(now = 0): ScreenState {
     now,
     touch: false,
     online: false,
+    rematch: false,
   };
 }
+
+const shownButtons = (state: ScreenState): readonly ButtonId[] =>
+  buttonsOf(state.screen, state.touch, state.online, state.rematch);
 
 const NOTHING = (state: ScreenState): ScreenStep => ({ state, action: null, cue: null });
 
@@ -194,8 +207,11 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
   if (input.kind === 'touch') return NOTHING(state.touch ? state : { ...state, touch: true });
   if (input.kind === 'raceEnded') {
     // Keys held now are ignored on the result screen until released, as on every screen that opens.
-    return NOTHING(state.screen === 'race' ? open(state, 'result') : state);
+    // A room's race also ends for a page that waits on its result or in the lobby (spec 014).
+    const waiting = state.online && (state.screen === 'result' || state.screen === 'online');
+    return NOTHING(state.screen === 'race' || waiting ? open(state, 'result') : state);
   }
+  if (input.kind === 'rematch') return NOTHING(offerRematch(state, input.offered));
   if (input.kind === 'online') return NOTHING({ ...state, online: input.on });
   if (input.kind === 'openOnline') {
     return NOTHING(open({ ...state, online: true }, 'online'));
@@ -208,7 +224,22 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
       state.screen === 'online' || state.screen === 'result' ? open(state, 'race') : state,
     );
   }
-  return onPointer(state, input);
+  // The layout keeps Rematch's place while it is not offered: nothing is there then.
+  const gone = input.button === 'rematch' && !shownButtons(state).includes('rematch');
+  return onPointer(state, gone ? { ...input, button: null } : input);
+}
+
+/** Rematch comes or goes: a highlight, a press or a finger on it does not outlive it. */
+function offerRematch(state: ScreenState, offered: boolean): ScreenState {
+  if (state.rematch === offered) return state;
+  const next = { ...state, rematch: offered };
+  if (offered || state.screen !== 'result') return next;
+  return {
+    ...next,
+    highlighted: state.highlighted === 'rematch' ? 'menu' : state.highlighted,
+    pressed: state.pressed?.button === 'rematch' ? null : state.pressed,
+    armed: state.armed?.button === 'rematch' ? null : state.armed,
+  };
 }
 
 /** Opens `screen` with its first button highlighted, remembering the keys held now. */
@@ -217,7 +248,7 @@ function open(state: ScreenState, screen: ScreenId): ScreenState {
     ...state,
     screen,
     openedAt: state.now,
-    highlighted: buttonsOf(screen, state.touch, state.online)[0] ?? null,
+    highlighted: shownButtons({ ...state, screen })[0] ?? null,
     highlightedAt: state.now,
     pressed: null,
     armed: null,
@@ -311,7 +342,7 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
       const previous = PREVIOUS_KEYS.has(code) || (code === 'Tab' && shift);
       const next = NEXT_KEYS.has(code) || (code === 'Tab' && !shift);
       if (!previous && !next) return NOTHING(tracked);
-      const buttons = buttonsOf(tracked.screen, tracked.touch, tracked.online);
+      const buttons = shownButtons(tracked);
       const at = tracked.highlighted === null ? -1 : buttons.indexOf(tracked.highlighted);
       const index =
         at < 0

@@ -69,7 +69,10 @@ export function raceOutcome(entries: readonly Entry[]): Outcome {
   if (racing.length > 1) return { phase: 'open' };
   const last = racing[0];
   if (last) {
-    const tick = entries.reduce((latest, { end }) => (end ? Math.max(latest, end.tick) : latest), 0);
+    const tick = entries.reduce(
+      (latest, { end }) => (end ? Math.max(latest, end.tick) : latest),
+      0,
+    );
     return { phase: 'closing', last: last.n, tick };
   }
   const won = (entry: Entry): number => (entry.end?.kind === 'won' ? 0 : 1);
@@ -140,9 +143,7 @@ export function endFor(entries: readonly Entry[], n: number, kept: Kept): Report
   const outcome = raceOutcome(entries);
   if (outcome.phase === 'closing' && kept.latest.tick >= outcome.tick) {
     const state = stateAt(kept, outcome.tick);
-    return (
-      outOf(state) ?? report('won', state.tick, state.car.distance, state.overtakes.count)
-    );
+    return outOf(state) ?? report('won', state.tick, state.car.distance, state.overtakes.count);
   }
   return outOf(kept.latest);
 }
@@ -157,12 +158,7 @@ export type OwnMove =
  * while two or more race; once the race is decided, the table is final. `away` while the page is
  * hidden or still catching up.
  */
-export function ownMove(
-  entries: readonly Entry[],
-  n: number,
-  kept: Kept,
-  away: boolean,
-): OwnMove {
+export function ownMove(entries: readonly Entry[], n: number, kept: Kept, away: boolean): OwnMove {
   const out = outOf(kept.latest);
   const end = entries.find((e) => e.n === n)?.end ?? null;
   if (end === null) {
@@ -188,4 +184,17 @@ export function rowOrder(
   const ended = entries.filter((e) => e.end !== null);
   racing.sort((a, b) => distance(b) - distance(a) || a.n - b.n);
   return [...racing, ...ended.sort(compareEnds)].map((entry) => entry.n);
+}
+
+/** Who may start the room's next race: the host, with 2 or more players connected (FR-007). */
+export type RematchView = 'offered' | 'alone' | 'wait';
+
+/** What Start and Rematch show to player `you`: the button, or what they wait for. */
+export function rematchView(
+  players: readonly { readonly n: number; readonly connected: boolean }[],
+  host: number | null,
+  you: number | null,
+): RematchView {
+  if (host === null || host !== you) return 'wait';
+  return players.filter((player) => player.connected).length >= 2 ? 'offered' : 'alone';
 }

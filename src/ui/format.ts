@@ -5,7 +5,10 @@
  */
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
+import { shownNickname } from '../net/nickname';
+import { daysOf, raceOutcome, type Entry } from '../net/standings';
 import { TEXT, type Language } from './text';
+import { hasTrophy } from './trophy';
 
 /** The speedometer reads the car's speed in metres per second times this: 200 km/h at 40 m/s. */
 export const SPEEDOMETER_FACTOR = 5;
@@ -100,4 +103,66 @@ export function resultRows(
     { label: text.overtakes, value: String(result.overtakes) },
     { label: text.best, value: bestValue(best, language) },
   ];
+}
+
+/** A row of an online race's standings (spec 014 FR-006). */
+export interface StandingsRow {
+  readonly place: number;
+  readonly number: number;
+  readonly nickname: string;
+  readonly days: string;
+  readonly distance: string;
+  /** "Winner" on the first row, else ''. */
+  readonly winner: string;
+  /** The viewer's own row. */
+  readonly own: boolean;
+}
+
+export interface StandingsTexts {
+  /** "Ana wins!". */
+  readonly heading: string;
+  readonly rows: readonly StandingsRow[];
+  /** The viewer's best line, or '' with no best. */
+  readonly best: string;
+  /** "New best!" when this race set it, else ''. */
+  readonly newBest: string;
+  /** The trophy line for the viewer's own 5 days or more, else ''. */
+  readonly trophy: string;
+}
+
+/**
+ * The standings' texts from the race's table, seen by player `you`: the same rows in the same order
+ * on every page (`raceOutcome`). Null while a player still races.
+ */
+export function standingsTexts(
+  entries: readonly Entry[],
+  you: number | null,
+  best: { days: number; distance: number } | null,
+  newBest: boolean,
+  language: Language,
+): StandingsTexts | null {
+  const outcome = raceOutcome(entries);
+  if (outcome.phase !== 'finished') return null;
+  const text = TEXT[language];
+  const rows = outcome.order.flatMap((number, i) => {
+    const entry = entries.find((e) => e.n === number);
+    if (!entry?.end) return [];
+    return {
+      place: i + 1,
+      number,
+      nickname: shownNickname(entry.nick, number, you, text.driver),
+      days: daysText(daysOf(entry.end), language),
+      distance: distanceText(entry.end.distance, language),
+      winner: i === 0 ? text.winner : '',
+      own: number === you,
+    };
+  });
+  const own = entries.find((e) => e.n === you)?.end;
+  return {
+    heading: text.wins.replace('{nickname}', rows[0]?.nickname ?? ''),
+    rows,
+    best: best ? bestLine(best, language) : '',
+    newBest: newBest ? text.newBest : '',
+    trophy: own && hasTrophy(daysOf(own)) ? text.trophy : '',
+  };
 }

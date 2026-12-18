@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DAY_TICKS } from '../../src/core/day-clock';
 import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
-import { encodeServer, type RoomPlayer, type RoomView, type ServerMessage } from '../../src/net/protocol';
+import {
+  encodeServer,
+  type RoomPlayer,
+  type RoomView,
+  type ServerMessage,
+} from '../../src/net/protocol';
 import { NEUTRAL, createSession, type Session } from '../../src/net/session';
 import type { End, Entry } from '../../src/net/standings';
 
@@ -357,7 +362,9 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     FakeSocket.last.receive({ t: 'away', n: 1, state: car });
     p.frame();
     p.frame();
-    expect(ends().filter((e) => e[1] === 1)).toMatchObject([['e', 1, 0, DAY_TICKS, expect.any(Number), 0]]);
+    expect(ends().filter((e) => e[1] === 1)).toMatchObject([
+      ['e', 1, 0, DAY_TICKS, expect.any(Number), 0],
+    ]);
     p.tell([...withEnds(out(1, false), null), THIRD]);
     expect(p.session.ghosts().has(1)).toBe(false);
     FakeSocket.last.receive({ t: 'away', n: 1, state: car });

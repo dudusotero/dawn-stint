@@ -119,7 +119,10 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   for (const screen of MENU_SCREENS) {
     const ofScreen = new Map<ButtonId, Item>();
     // Every button a screen can show; the options' sides button is shown only with touch on.
-    for (const id of new Set([...buttonsOf(screen, true), ...buttonsOf(screen, true, true)])) {
+    for (const id of new Set([
+      ...buttonsOf(screen, true),
+      ...buttonsOf(screen, true, true, true),
+    ])) {
       const button = item(root, 'menu-button');
       button.element.setAttribute('role', 'button');
       button.element.dataset['screen'] = screen;
@@ -145,13 +148,14 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   let highlighted: Item | null = null;
   let touch = false;
   let online = false;
+  let rematch = false;
 
   /** The buttons of the screen drawn now, in their order, without those it does not show. */
   function buttonsOfShown(): Map<ButtonId, Item> {
     const ofScreen = shown === null ? undefined : buttons.get(shown);
     const result = new Map<ButtonId, Item>();
     if (shown === null || ofScreen === undefined) return result;
-    for (const id of buttonsOf(shown, touch, online)) {
+    for (const id of buttonsOf(shown, touch, online, rematch)) {
       const button = ofScreen.get(id);
       if (button) result.set(id, button);
     }
@@ -204,6 +208,10 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     if (state.online !== online) {
       online = state.online;
       if (placed !== null) layout(placed, size.width, size.height);
+      if (shown !== null) show(shown);
+    }
+    if (state.rematch !== rematch) {
+      rematch = state.rematch;
       if (shown !== null) show(shown);
     }
     // The online screen draws its own overlay (spec 013): the menu leaves as for the race.
@@ -285,7 +293,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       sides: settings.brakeSide === 'left' ? text.brakeLeft : text.brakeRight,
       back: text.back,
       raceAgain: text.raceAgain,
-      room: text.backToRoom,
+      rematch: text.rematch,
       menu: text.menu,
     };
     for (const ofScreen of buttons.values())

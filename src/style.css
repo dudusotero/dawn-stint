@@ -367,6 +367,87 @@ body {
   color: #ffb067;
 }
 
+/* The waiting line of a player out of an online race (spec 014). */
+.result-message {
+  color: #b9bec4;
+}
+
+/* An online race's standings (spec 014 FR-006), in the result's box; the viewer's row is marked. */
+.standings,
+.standings-message {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #f2f3f5;
+}
+
+.standings[hidden],
+.standings [hidden],
+.standings-message[hidden] {
+  display: none;
+}
+
+.standings .result-box {
+  padding: 8px 12px;
+}
+
+.standings-row {
+  display: grid;
+  grid-template-columns: 1.3em minmax(0, 1fr) auto 3.2em 4.2em;
+  column-gap: 0.4em;
+  padding: 0 0.3em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.standings-row.is-own {
+  background: rgba(255, 176, 103, 0.22);
+  box-shadow: inset 3px 0 #ffb067;
+}
+
+.standings-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.standings-winner {
+  font-weight: 800;
+  font-style: italic;
+  color: #ffb067;
+}
+
+.standings-days,
+.standings-distance {
+  text-align: right;
+}
+
+.standings-best {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.8em;
+  color: #ffd4a3;
+}
+
+.standings .result-trophy {
+  height: 1.7em;
+}
+
+.standings .result-trophy .trophy-mark {
+  width: 1.3em;
+  height: 1.3em;
+}
+
+.standings-message {
+  text-align: center;
+  line-height: 1.2;
+  text-shadow: 0 1px 3px rgba(29, 37, 80, 0.8);
+}
+
 /* The trophy for 5 days (spec 011 FR-005): the game's mark and its line, one and a half lines high. */
 .result-trophy {
   display: flex;
