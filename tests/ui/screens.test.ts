@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ONLINE_RESULT_GUARD_MS,
   PRESS_ACTION_MS,
   buttonsOf,
   createScreenState,
@@ -260,7 +261,7 @@ describe('the highlight on the menu screens', () => {
           sides: 'toggleSides',
           back: 'back',
           raceAgain: 'raceAgain',
-          room: 'room',
+          rematch: 'rematch',
           menu: 'menu',
         };
         expect(due.action, button).toBe(expected[button]);
@@ -470,14 +471,69 @@ describe('Play together (spec 013)', () => {
     expect(race.screen).toBe('race');
   });
 
-  it('an online result offers Back to the room, which reopens the online screen', () => {
+  /** An online race's result screen, with Rematch offered or not. */
+  const onlineResult = (offered: boolean): ScreenState => {
     let state = reduceScreen(createScreenState(), { kind: 'openOnline' }).state;
     state = reduceScreen(state, { kind: 'onlineRace' }).state;
-    state = reduceScreen(state, { kind: 'raceEnded' }).state;
-    expect(buttonsOf(state.screen, false, state.online)).toEqual(['room', 'menu']);
-    expect(state.highlighted).toBe('room');
-    const back = run(state, [keyDown('Enter'), time(state.now + 1000)]);
-    expect(back.actions).toEqual(['room']);
-    expect(back.state.screen).toBe('online');
+    state = reduceScreen(state, { kind: 'rematch', offered }).state;
+    return reduceScreen(state, { kind: 'raceEnded' }).state;
+  };
+  const shown = (s: ScreenState) => buttonsOf(s.screen, s.touch, s.online, s.rematch);
+
+  it('the standings offer Rematch, which waits for the countdown to open the race (spec 014)', () => {
+    const opened = onlineResult(true);
+    const state = run(opened, [time(opened.now + ONLINE_RESULT_GUARD_MS)]).state;
+    expect(shown(state)).toEqual(['rematch', 'menu']);
+    expect(state.highlighted).toBe('rematch');
+    const pressed = run(state, [keyDown('Enter'), time(state.now + 1000)]);
+    expect(pressed.actions).toEqual(['rematch']);
+    expect(pressed.state.screen).toBe('result');
+    expect(reduceScreen(pressed.state, { kind: 'onlineRace' }).state.screen).toBe('race');
+  });
+
+  it('without Rematch only Menu is there, also where Rematch would be', () => {
+    const state = onlineResult(false);
+    expect(shown(state)).toEqual(['menu']);
+    expect(state.highlighted).toBe('menu');
+    const tap = run(state, [
+      time(state.now + ONLINE_RESULT_GUARD_MS),
+      pointer('down', 'rematch', 'touch', 3),
+      pointer('up', 'rematch', 'touch', 3),
+      time(state.now + 2000),
+    ]);
+    expect(tap.actions).toEqual([]);
+    const gone = reduceScreen(onlineResult(true), { kind: 'rematch', offered: false }).state;
+    expect(gone.highlighted).toBe('menu');
+  });
+
+  it('ignores a press that starts as it opens, again when the standings replace the panel', () => {
+    /** Taps on both buttons, Enter and Esc, all started and lifted at `at`. */
+    const presses = (at: number): MenuInput[] => [
+      time(at),
+      pointer('down', 'rematch', 'touch', 3),
+      pointer('up', 'rematch', 'touch', 3),
+      pointer('down', 'menu', 'touch', 4),
+      pointer('up', 'menu', 'touch', 4),
+      keyDown('Enter'),
+      keyUp('Enter'),
+      keyDown('Escape'),
+      keyUp('Escape'),
+    ];
+    const last = ONLINE_RESULT_GUARD_MS - 1;
+    const panel = run(onlineResult(true), [...presses(0), ...presses(last), time(5000)]);
+    expect(panel.actions).toEqual([]);
+    const standings = reduceScreen(panel.state, { kind: 'raceEnded' }).state;
+    const early = run(standings, [...presses(5000 + last), time(5000 + last + 1)]);
+    expect(early.actions).toEqual([]);
+    const tap = [pointer('down', 'rematch', 'touch', 3), pointer('up', 'rematch', 'touch', 3)];
+    expect(run(early.state, [...tap, time(7000)]).actions).toEqual(['rematch']);
+  });
+
+  it('the race’s end opens the standings from the wait for it and from the lobby', () => {
+    const waiting = onlineResult(false);
+    const offered = reduceScreen(waiting, { kind: 'rematch', offered: true }).state;
+    expect(reduceScreen(offered, { kind: 'raceEnded' }).state.highlighted).toBe('rematch');
+    const lobby = reduceScreen(createScreenState(), { kind: 'openOnline' }).state;
+    expect(reduceScreen(lobby, { kind: 'raceEnded' }).state.screen).toBe('result');
   });
 });

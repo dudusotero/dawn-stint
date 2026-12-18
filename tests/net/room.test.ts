@@ -4,18 +4,24 @@ import {
   RACE_HOLD_MS,
   advance,
   canStart,
+  comeBack,
+  elapsedOf,
   createRoom,
-  endRace,
   expire,
   hasEnded,
   isRoomCode,
   join,
   leave,
   lose,
+  noteStatus,
+  reportEnd,
   setAway,
   start,
+  startTickOf,
   type Room,
 } from '../../src/net/room';
+import { DAY_TICKS } from '../../src/core/day-clock';
+import type { Report } from '../../src/net/standings';
 
 const key = (i: number) => `seat-key-${String(i).padStart(8, '0')}`;
 
@@ -42,7 +48,7 @@ describe('room rules (spec 013 FR-002, FR-003, SC-001)', () => {
   it('a creator hosts; joiners take the lowest free number; a ninth is refused', () => {
     let room = seated(3);
     expect(room.host).toBe(1);
-    room = leave(room, 2);
+    room = leave(room, 2, 0);
     const back = join(room, { seat: key(9), nickname: 'New', create: false });
     expect(back.ok && back.number).toBe(2);
     const full = seated(8);
@@ -65,9 +71,9 @@ describe('room rules (spec 013 FR-002, FR-003, SC-001)', () => {
 
   it('the host passes to the player present longest; the room ends with its last player', () => {
     let room = seated(3);
-    room = leave(room, 1);
+    room = leave(room, 1, 0);
     expect(room.host).toBe(2);
-    room = leave(leave(room, 2), 3);
+    room = leave(leave(room, 2, 0), 3, 0);
     expect(hasEnded(room)).toBe(true);
   });
 
@@ -110,17 +116,158 @@ describe('room rules (spec 013 FR-002, FR-003, SC-001)', () => {
     expect(again.ok && again.replaced).toBe(true);
   });
 
-  it('back to the lobby when nobody races; away states kept per player until the end', () => {
-    let room = advance(start(seated(2), 1, PARAMS, 0)!, 3000);
+  it('back to the lobby when nobody races, the race’s table kept until the next start', () => {
+    let room = racing(2);
     room = setAway(room, 2, '{"tick":5}');
     expect(room.seats[1]?.away).toBe(true);
     expect(room.seats[1]?.awayState).toBe('{"tick":5}');
-    room = endRace(room, 1);
-    expect(advance(room, 9000).phase).toBe('race');
-    room = advance(endRace(room, 2), 9000);
+    room = reportEnd(room, 1, 1, OUT, SUNRISE);
+    expect(advance(room, SUNRISE).phase).toBe('race');
+    room = advance(reportEnd(room, 1, 2, WON, SUNRISE), SUNRISE);
     expect(room.phase).toBe('lobby');
-    expect(room.race).toBeNull();
+    expect(room.race?.entries.map((e) => e.end?.kind)).toEqual(['out', 'won']);
+    expect(elapsedOf(room, SUNRISE)).toBeNull();
     expect(room.seats[1]?.awayState).toBeNull();
     expect(canStart(room, 1)).toBe(true);
+  });
+});
+
+/** Ms of the first sunrise of a race started at 0. */
+const SUNRISE = 3000 + (DAY_TICKS * 1000) / 60;
+const OUT: Report = { kind: 'out', tick: DAY_TICKS, distance: 100, overtakes: 0 };
+const WON: Report = { kind: 'won', tick: DAY_TICKS, distance: 100, overtakes: 5 };
+const status = (tick: number, distance: number) => ({
+  tick,
+  distance,
+  offset: 0,
+  speed: 30,
+  heading: 0,
+  left: 60,
+  crash: false,
+});
+/** A race of `count` players under way, its tick 0 at 3000 ms. */
+function racing(count: number): Room {
+  return advance(start(seated(count), 1, PARAMS, 0)!, 3000);
+}
+const endOf = (room: Room, n: number) => room.race?.entries.find((e) => e.n === n)?.end;
+const away = (room: Room, n: number): Room => setAway(room, n, '{}');
+
+describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
+  it('a player’s own page beats a proxy while two or more race', () => {
+    const proxy = reportEnd(away(racing(3), 2), 1, 2, OUT, SUNRISE);
+    expect(endOf(proxy, 2)).toEqual({ ...OUT, own: false });
+    expect(proxy.seats[1]).toMatchObject({ racing: false, away: false, raced: true });
+    const own = reportEnd(proxy, 2, 2, { ...OUT, distance: 140 }, SUNRISE);
+    expect(endOf(own, 2)).toMatchObject({ distance: 140, own: true });
+    // Their own end stays: neither another report nor `back` changes it.
+    expect(reportEnd(own, 2, 2, OUT, SUNRISE)).toBe(own);
+    expect(comeBack(own, 2)).toBeNull();
+  });
+
+  it('`back` takes a proxy’s end away while two or more race', () => {
+    const proxy = reportEnd(away(racing(3), 2), 1, 2, OUT, SUNRISE);
+    const back = comeBack(proxy, 2)!;
+    expect(endOf(back, 2)).toBeNull();
+    expect(back.seats[1]?.racing).toBe(true);
+    expect(comeBack(away(racing(2), 2), 2)?.seats[1]?.away).toBe(false);
+    expect(comeBack(racing(2), 2)).toBeNull();
+  });
+
+  it('a decided race is final', () => {
+    const closed = reportEnd(away(racing(2), 2), 1, 2, OUT, SUNRISE);
+    expect(comeBack(closed, 2)).toBeNull();
+    expect(reportEnd(closed, 2, 2, { ...OUT, distance: 140 }, SUNRISE)).toBe(closed);
+    // The last one's end is the first accepted: also their proxy's, also after the others' ends.
+    const done = reportEnd(closed, 1, 1, WON, SUNRISE);
+    expect(endOf(done, 1)).toEqual({ ...WON, own: true });
+    expect(reportEnd(done, 1, 1, OUT, SUNRISE)).toBe(done);
+  });
+
+  it('refuses a made-up report', () => {
+    const room = racing(3);
+    const refused = (from: number, n: number, end: Report, now = SUNRISE, on = room): void =>
+      expect(reportEnd(on, from, n, end, now)).toBe(on);
+    refused(1, 2, OUT); // not away
+    refused(1, 7, OUT); // not in the race
+    refused(1, 1, WON); // others race
+    refused(1, 1, OUT, SUNRISE - 2000); // a sunrise still to come
+    refused(1, 1, { ...OUT, tick: 0 }); // before any day ended
+    refused(1, 1, { kind: 'released', tick: 5, distance: 0, overtakes: null });
+    const late = join(room, { seat: key(9), nickname: 'New', create: false });
+    if (!late.ok) throw new Error();
+    refused(4, 4, OUT, SUNRISE, late.room); // waits in the lobby
+  });
+
+  it('refuses a proxy’s end at a tick the player’s own page was past and still racing', () => {
+    const later = SUNRISE + 60_000;
+    const driven = away(noteStatus(racing(3), 2, status(DAY_TICKS + 20, 6000)), 2);
+    expect(reportEnd(driven, 1, 2, OUT, later)).toBe(driven);
+    const before = away(noteStatus(racing(3), 2, status(DAY_TICKS - 20, 6000)), 2);
+    expect(endOf(reportEnd(before, 1, 2, OUT, later), 2)).toMatchObject({ tick: DAY_TICKS });
+  });
+
+  it('releases a seat at the room’s tick and the last distance received', () => {
+    const room = noteStatus(racing(3), 2, status(100, 45.678));
+    const end = { kind: 'released', distance: 45.67, overtakes: null, own: false };
+    expect(endOf(leave(room, 2, 13_000), 2)).toEqual({ ...end, tick: 600 });
+    const lost = expire(lose(room, 2, 13_000), 13_000 + RACE_HOLD_MS);
+    expect(endOf(lost, 2)).toEqual({ ...end, tick: 600 + 2 * DAY_TICKS });
+    // A distance the pages would refuse is not passed on.
+    const far = noteStatus(racing(3), 2, status(100, 1e9));
+    expect(endOf(leave(far, 2, 13_000), 2)).toMatchObject({ distance: 0 });
+    // Nor one just under the bound (166.6667 m at tick 100) rounded past it.
+    const near = noteStatus(racing(3), 2, status(100, 166.6666));
+    const atTick100 = 3000 + 1670;
+    expect(endOf(leave(near, 2, atTick100), 2)).toMatchObject({ tick: 100, distance: 166.66 });
+  });
+
+  it('a race left to one player in the countdown is won at its first tick', () => {
+    const room = leave(start(seated(2), 1, { ...PARAMS, day: 6 }, 0)!, 2, 1000);
+    const tick = startTickOf({ day: 6 });
+    expect(endOf(room, 2)).toMatchObject({ kind: 'released', tick, distance: 0 });
+    expect(endOf(reportEnd(room, 1, 1, { ...WON, tick }, 1000), 1)).toMatchObject({ kind: 'won' });
+  });
+
+  it('a player who leaves after their end keeps it (US4-3)', () => {
+    const room = reportEnd(racing(3), 2, 2, OUT, SUNRISE);
+    expect(endOf(leave(room, 2, SUNRISE + 5000), 2)).toEqual({ ...OUT, own: true });
+  });
+
+  it('gives a player of the race their number back after their seat’s release, when free', () => {
+    const gone = leave(reportEnd(racing(3), 2, 2, OUT, SUNRISE), 2, SUNRISE);
+    const again = { seat: key(2), nickname: 'P2', create: false };
+    const back = join(gone, again);
+    expect(back.ok && back.number).toBe(2);
+    expect(back.ok && back.room.seats[1]).toMatchObject({ raced: true, racing: false });
+    const taken = join(gone, { seat: key(9), nickname: 'New', create: false });
+    if (!taken.ok) throw new Error();
+    expect(taken.number).toBe(2);
+    expect(taken.room.seats[1]?.raced).toBe(false);
+    const late = join(taken.room, again);
+    expect(late.ok && late.number).toBe(4);
+    expect(late.ok && late.room.seats[3]?.raced).toBe(false);
+  });
+
+  it('Start and Rematch count connected players only', () => {
+    const room = lose(seated(2), 2, 0);
+    expect(canStart(room, 1)).toBe(false);
+    expect(start(room, 1, PARAMS, 0)).toBeNull();
+  });
+
+  it('a rematch races the connected players, who waited in the lobby included (US4-1)', () => {
+    const late = join(racing(3), { seat: key(9), nickname: 'New', create: false });
+    if (!late.ok) throw new Error();
+    let room = reportEnd(reportEnd(late.room, 2, 2, OUT, SUNRISE), 3, 3, OUT, SUNRISE);
+    room = advance(reportEnd(room, 1, 1, WON, SUNRISE), SUNRISE);
+    room = lose(room, 3, SUNRISE);
+    const again = start(room, 1, PARAMS, SUNRISE)!;
+    expect(again.race?.id).toBe(2);
+    expect(again.race?.entries.map((e) => [e.n, e.nick, e.end])).toEqual([
+      [1, 'P1', null],
+      [2, 'P2', null],
+      [4, 'New', null],
+    ]);
+    expect(again.seats.map((s) => s.raced)).toEqual([true, true, false, true]);
+    expect(elapsedOf(again, SUNRISE)).toBe(-3000);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
+import { DAY_TICKS } from '../../src/core/day-clock';
 import {
   AWAY_STEPS_PER_FRAME,
   BLEND_MS,
@@ -14,6 +15,7 @@ import {
   newCorrection,
   stepAwayCar,
 } from '../../src/net/ghost';
+import { keep } from '../../src/net/standings';
 import { layoutMarkers, markerText } from '../../src/net/markers';
 import { AWAY_LIMIT, MAX_AWAY_TICK, byteLength } from '../../src/net/protocol';
 
@@ -110,7 +112,7 @@ describe('away states (spec 013 FR-007)', () => {
     };
     const car = awayRace(crafted, params);
     expect(car).toEqual(honest);
-    expect(car && stepAwayCar(car, 600, createRoadPath(7))?.tick).toBe(600);
+    expect(car && stepAwayCar(keep(null, car), 600, createRoadPath(7))?.latest.tick).toBe(600);
     expect(awayRace(sent(honest), { ...params, seed: 8 })).toBeNull();
   });
 
@@ -140,7 +142,7 @@ describe('away states (spec 013 FR-007)', () => {
     };
     const car = awayRace(crafted, { seed: 7, target: 1, day: 20 });
     expect(car).not.toBeNull();
-    const stepped = car && stepAwayCar(car, huge, path);
+    const stepped = car && stepAwayCar(keep(null, car), huge, path)?.latest;
     expect(stepped?.tick).toBe(MAX_AWAY_TICK);
     expect(stepped?.overtakes.sides.length).toBeLessThan(40);
     // At most 720 km of road, its segments 70 m long or so.
@@ -200,16 +202,29 @@ describe('away states (spec 013 FR-007)', () => {
 describe('away cars', () => {
   it('steps an away car at most AWAY_STEPS_PER_FRAME ticks a frame', () => {
     const path = createRoadPath(7);
-    const car = createRace(7);
+    const car = keep(null, createRace(7));
     const once = stepAwayCar(car, 1_000_000, path);
-    expect(once?.tick).toBe(AWAY_STEPS_PER_FRAME);
+    expect(once?.latest.tick).toBe(AWAY_STEPS_PER_FRAME);
     const twice = once && stepAwayCar(once, AWAY_STEPS_PER_FRAME + 10, path);
-    expect(twice?.tick).toBe(AWAY_STEPS_PER_FRAME + 10);
+    expect(twice?.latest.tick).toBe(AWAY_STEPS_PER_FRAME + 10);
+  });
+
+  it('keeps every sunrise a car passes while it catches up (spec 014 R4)', () => {
+    const path = createRoadPath(7);
+    const base = createRace(7);
+    const met = { ...base.day!, left: 0, met: true };
+    const tick = 2 * DAY_TICKS - 5;
+    let kept = keep(null, { ...base, tick, day: { ...met, number: 2 } });
+    kept = stepAwayCar(kept, tick + 10, path)!;
+    kept = keep(kept, { ...kept.latest, tick: 3 * DAY_TICKS - 5, day: { ...met, number: 3 } });
+    kept = stepAwayCar(kept, 3 * DAY_TICKS + 10, path)!;
+    expect(kept.sunrises.map((s) => s.tick)).toEqual([2 * DAY_TICKS, 3 * DAY_TICKS]);
+    expect(kept.latest.tick).toBe(3 * DAY_TICKS + 10);
   });
 
   it('drops an away car the rules throw on', () => {
     const path = createRoadPath(7);
     const broken = { ...createRace(7), crash: undefined } as unknown as RaceState;
-    expect(stepAwayCar(broken, 10, path)).toBeNull();
+    expect(stepAwayCar(keep(null, broken), 10, path)).toBeNull();
   });
 });

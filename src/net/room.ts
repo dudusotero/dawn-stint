@@ -1,8 +1,12 @@
 /**
  * A room's rules as the relay applies them (spec 013 FR-002, FR-003, FR-006, FR-007; data-model.md
  * Room): pure functions of plain data and a time in ms, so they are unit-tested without a network.
- * They hold no game rule: a race's end is told to the room by the pages (`endRace`).
+ * They hold no game rule: the pages tell the room how each player's race ended (`reportEnd`), and
+ * the room keeps the race's table of ends (spec 014 research R1, R3).
  */
+import { DAY_TICKS } from '../core/day-clock';
+import { MAX_AWAY_TICK, isReachable, type Status } from './protocol';
+import type { Entry, Report } from './standings';
 
 export const MAX_PLAYERS = 8;
 /** A lost seat is held this long while its player races (two race days), else `LOBBY_HOLD_MS`. */
@@ -27,16 +31,30 @@ export interface Seat {
   readonly lostAt: number | null;
   readonly away: boolean;
   readonly racing: boolean;
+  /** Took part in the room's current or last race. */
+  readonly raced: boolean;
   /** The race state sent on hide (JSON), kept for the room's life only. */
   readonly awayState: string | null;
 }
 
+/** An entry of the race's table as the relay keeps it. */
+export interface RaceEntry extends Entry {
+  /** The player's seat key, so they find their entry again; never sent. */
+  readonly seat: string;
+  /** The last status received; never sent in the table. */
+  readonly last: Status | null;
+}
+
 export interface RoomRace {
+  /** One more for each race of the room, from 1. */
+  readonly id: number;
   readonly seed: number;
   readonly target: number | null;
   readonly day: number | null;
   /** Ms of the race's tick 0 (the countdown's end). */
   readonly startAt: number;
+  /** Who races, fixed at the start but for their ends. */
+  readonly entries: readonly RaceEntry[];
 }
 
 export interface Room {
@@ -45,7 +63,10 @@ export interface Room {
   readonly host: number | null;
   readonly seats: readonly Seat[];
   readonly nextOrder: number;
+  /** The race under way, or the last one (its table stays until the next start). */
   readonly race: RoomRace | null;
+  /** The races started. */
+  readonly races: number;
 }
 
 export function isRoomCode(code: string): boolean {
@@ -55,7 +76,7 @@ export function isRoomCode(code: string): boolean {
 }
 
 export function createRoom(code: string): Room {
-  return { code, phase: 'lobby', host: null, seats: [], nextOrder: 0, race: null };
+  return { code, phase: 'lobby', host: null, seats: [], nextOrder: 0, race: null, races: 0 };
 }
 
 /** The room with its host recomputed: the present seat that joined first. */
@@ -72,6 +93,37 @@ function update(room: Room, number: number, change: Partial<Seat>): Room {
   };
 }
 
+function updateEntry(room: Room, number: number, change: Partial<RaceEntry>): Room {
+  if (room.race === null) return room;
+  const entries = room.race.entries.map((e) => (e.n === number ? { ...e, ...change } : e));
+  return { ...room, race: { ...room.race, entries } };
+}
+
+/** The race tick its players start on: a sunrise, later than 0 with the host's `?day`. */
+export function startTickOf(race: Pick<RoomRace, 'day'>): number {
+  return ((race.day ?? 1) - 1) * DAY_TICKS;
+}
+
+/** The room's race tick at `now`, kept within the race's first tick and `MAX_AWAY_TICK`. */
+export function roomTick(race: RoomRace, now: number): number {
+  const first = startTickOf(race);
+  const tick = first + Math.floor(((now - race.startAt) * 60) / 1000);
+  return Math.min(MAX_AWAY_TICK, Math.max(first, tick));
+}
+
+/** Two or more players race: their own pages decide their ends, and a proxy's may be taken back. */
+export function isOpen(race: RoomRace): boolean {
+  return race.entries.filter((entry) => entry.end === null).length >= 2;
+}
+
+/** A page's tick may be this far past the room's (its clock starts with a message's delay). */
+const TICK_SLACK = 60;
+
+/** Whether `tick` can be reached in the room's race at `now`: a made-up one would hold it up. */
+export function isTimely(race: RoomRace, tick: number, now: number): boolean {
+  return tick >= startTickOf(race) && tick <= roomTick(race, now) + TICK_SLACK;
+}
+
 export type JoinError = 'no-room' | 'full' | 'taken';
 
 export type JoinResult =
@@ -80,7 +132,8 @@ export type JoinResult =
 
 /**
  * A page joins: a known seat key takes its seat back (`replaced` when that seat was connected);
- * otherwise the lowest free number. `create` asks for a new room (refused when the room has seats);
+ * the key of a player of the race, its seat released since, takes its number back when free, to
+ * watch or see the standings (spec 014 R8); otherwise the lowest free number. `create` asks for a new room (refused when the room has seats);
  * without it a room with no seat does not exist.
  */
 export function join(
@@ -99,8 +152,10 @@ export function join(
   if (request.create && room.seats.length > 0) return { ok: false, error: 'taken' };
   if (!request.create && room.seats.length === 0) return { ok: false, error: 'no-room' };
   if (room.seats.length >= MAX_PLAYERS) return { ok: false, error: 'full' };
-  let number = 1;
-  while (room.seats.some((seat) => seat.number === number)) number += 1;
+  const isFree = (n: number): boolean => room.seats.every((seat) => seat.number !== n);
+  const entry = room.race?.entries.find((e) => e.seat === request.seat && isFree(e.n));
+  let number = entry?.n ?? 1;
+  while (!isFree(number)) number += 1;
   const seat: Seat = {
     number,
     nickname: request.nickname,
@@ -110,6 +165,7 @@ export function join(
     lostAt: null,
     away: false,
     racing: false,
+    raced: entry !== undefined,
     awayState: null,
   };
   const seats = [...room.seats, seat].sort((a, b) => a.number - b.number);
@@ -126,18 +182,35 @@ export function lose(room: Room, number: number, now: number): Room {
   return update(room, number, { connected: false, lostAt: now });
 }
 
-/** Seat `number` leaves the room; the host passes on at once. */
-export function leave(room: Room, number: number): Room {
-  return withHost({ ...room, seats: room.seats.filter((seat) => seat.number !== number) });
+/**
+ * The end of a racing player whose seat is released at `now`: out on that day, at the last distance
+ * received, kept within what the pages accept (research R11): rounded down, never past the bound.
+ */
+function release(room: Room, number: number, now: number): Room {
+  const entry = room.race?.entries.find((e) => e.n === number);
+  if (room.race === null || !entry || entry.end !== null) return room;
+  const tick = roomTick(room.race, now);
+  const last = entry.last?.distance ?? 0;
+  const distance = isReachable(last, tick) ? Math.floor(last * 100) / 100 : 0;
+  const end = { kind: 'released', tick, distance, overtakes: null, own: false } as const;
+  return updateEntry(room, number, { end });
+}
+
+/** Seat `number` leaves the room at `now`; the host passes on at once. */
+export function leave(room: Room, number: number, now: number): Room {
+  const seat = room.seats.find((s) => s.number === number);
+  const released = seat?.racing ? release(room, number, now) : room;
+  return withHost({ ...released, seats: room.seats.filter((s) => s.number !== number) });
 }
 
 /** Releases every lost seat whose hold has run out at `now`. */
 export function expire(room: Room, now: number): Room {
-  const kept = room.seats.filter(
-    (seat) =>
-      seat.lostAt === null || now - seat.lostAt < (seat.racing ? RACE_HOLD_MS : LOBBY_HOLD_MS),
-  );
-  return kept.length === room.seats.length ? room : withHost({ ...room, seats: kept });
+  let next = room;
+  for (const seat of room.seats) {
+    const hold = seat.racing ? RACE_HOLD_MS : LOBBY_HOLD_MS;
+    if (seat.lostAt !== null && now - seat.lostAt >= hold) next = leave(next, seat.number, now);
+  }
+  return next;
 }
 
 /** A room with no seat has ended. */
@@ -149,11 +222,13 @@ export function anyoneRacing(room: Room): boolean {
   return room.seats.some((seat) => seat.racing);
 }
 
-/** Start is offered to the host only, in the lobby, with 2 or more players and nobody racing. */
+/**
+ * Start (and Rematch, the same message) is for the host only, in the lobby, with 2 or more players
+ * connected and nobody racing.
+ */
 export function canStart(room: Room, number: number): boolean {
-  return (
-    room.phase === 'lobby' && room.host === number && room.seats.length >= 2 && !anyoneRacing(room)
-  );
+  const connected = room.seats.filter((seat) => seat.connected).length;
+  return room.phase === 'lobby' && room.host === number && connected >= 2 && !anyoneRacing(room);
 }
 
 /** The host starts the countdown at `now`: every connected player races; tick 0 is 3 s later. */
@@ -167,40 +242,99 @@ export function start(
   return {
     ...room,
     phase: 'countdown',
-    race: { ...params, startAt: now + COUNTDOWN_MS },
+    race: {
+      id: room.races + 1,
+      seed: params.seed,
+      target: params.target,
+      day: params.day,
+      startAt: now + COUNTDOWN_MS,
+      entries: room.seats
+        .filter((seat) => seat.connected)
+        .map((s) => ({ n: s.number, nick: s.nickname, seat: s.seat, end: null, last: null })),
+    },
+    races: room.races + 1,
     seats: room.seats.map((seat) => ({
       ...seat,
       racing: seat.connected,
+      raced: seat.connected,
       away: false,
       awayState: null,
     })),
   };
 }
 
-/** The countdown becomes the race at tick 0; a race with nobody racing goes back to the lobby. */
+/**
+ * The countdown becomes the race at tick 0; a race with nobody racing goes back to the lobby, its
+ * table kept for the standings.
+ */
 export function advance(room: Room, now: number): Room {
+  if (room.phase !== 'lobby' && !anyoneRacing(room)) return { ...room, phase: 'lobby' };
   if (room.phase === 'countdown' && room.race !== null && now >= room.race.startAt) {
     return { ...room, phase: 'race' };
-  }
-  if (room.phase !== 'lobby' && !anyoneRacing(room)) {
-    return { ...room, phase: 'lobby', race: null };
   }
   return room;
 }
 
-/** Seat `number` is hidden with its race state (JSON), or back (`null`). */
-export function setAway(room: Room, number: number, state: string | null): Room {
+/** The last status of player `number`, for a released seat's distance and for who joins later. */
+export function noteStatus(room: Room, number: number, status: Status): Room {
+  return updateEntry(room, number, { last: status });
+}
+
+/**
+ * Seat `number` is hidden with its race state (JSON, with the status it holds), or back (`null`).
+ */
+export function setAway(
+  room: Room,
+  number: number,
+  state: string | null,
+  status: Status | null = null,
+): Room {
   const seat = room.seats.find((s) => s.number === number);
   if (!seat || !seat.racing) return room;
-  return update(room, number, { away: state !== null, awayState: state });
+  const next = update(room, number, { away: state !== null, awayState: state });
+  return status === null ? next : noteStatus(next, number, status);
 }
 
-/** Seat `number`'s race has ended (by the rules, told by a page). */
-export function endRace(room: Room, number: number): Room {
-  return update(room, number, { racing: false, away: false, awayState: null });
+/**
+ * Player `from` tells that player `n`'s race ended (research R3): their own, over a proxy's while
+ * the race is open; or an away player's with no end yet, after the last tick that player's own page
+ * was still racing on. A win only once nobody else races. The same room when it is refused.
+ */
+export function reportEnd(room: Room, from: number, n: number, end: Report, now: number): Room {
+  const { race } = room;
+  const seat = room.seats.find((s) => s.number === n);
+  const entry = race?.entries.find((e) => e.n === n);
+  if (race === null || !seat?.raced || !entry || !isTimely(race, end.tick, now)) return room;
+  if (end.kind === 'released' || (end.kind === 'won' && isOpen(race))) return room;
+  if (end.kind === 'out' && end.tick <= startTickOf(race)) return room;
+  if (from === n) {
+    if (entry.end !== null && !(isProxyOut(entry) && isOpen(race))) return room;
+  } else {
+    if (!seat.away || entry.end !== null) return room;
+    const last = entry.last?.tick ?? 0;
+    if (end.tick < last || (end.kind === 'out' && end.tick === last)) return room;
+  }
+  const ended = updateEntry(room, n, { end: { ...end, own: from === n } });
+  return update(ended, n, { racing: false, away: false, awayState: null });
 }
 
-/** Ms since the race's tick 0 at `now`, or null when no race runs. */
+const isProxyOut = (entry: RaceEntry): boolean => entry.end?.kind === 'out' && !entry.end.own;
+
+/**
+ * Player `number` drives again: an away seat is back, and while the race is open a proxy's end for
+ * their car is taken back (research R3). Null when there is nothing to come back from.
+ */
+export function comeBack(room: Room, number: number): Room | null {
+  const seat = room.seats.find((s) => s.number === number);
+  if (!seat) return null;
+  if (seat.away) return setAway(room, number, null);
+  const entry = room.race?.entries.find((e) => e.n === number);
+  if (!seat.raced || !entry || !isProxyOut(entry)) return null;
+  if (room.race === null || !isOpen(room.race)) return null;
+  return update(updateEntry(room, number, { end: null }), number, { racing: true });
+}
+
+/** Ms since the race's tick 0 at `now` (negative in the countdown), or null when no race runs. */
 export function elapsedOf(room: Room, now: number): number | null {
-  return room.race === null ? null : now - room.race.startAt;
+  return room.race === null || room.phase === 'lobby' ? null : now - room.race.startAt;
 }

@@ -4,6 +4,7 @@ import {
   MAX_AWAY_TICK,
   RATE_LIMIT,
   STATUS_LIMIT,
+  NO_MESSAGES,
   admit,
   byteLength,
   encodeClient,
@@ -17,13 +18,108 @@ import {
 
 const STATUS: Status = {
   tick: 123_456,
-  distance: 98_765.4321,
+  distance: 80_765.4321,
   offset: -3.456,
   speed: 39.999,
   heading: -0.123456,
   left: 150,
   crash: true,
 };
+
+const TABLE = {
+  id: 1,
+  entries: [
+    { n: 1, nick: 'Ana', end: null },
+    { n: 2, nick: 'Bia', end: { kind: 'out', tick: 10800, distance: 1, overtakes: 0, own: true } },
+    {
+      n: 3,
+      nick: 'Caio',
+      end: { kind: 'released', tick: 0, distance: 0, overtakes: null, own: false },
+    },
+  ],
+};
+
+describe('a race’s ends (spec 014 research R11)', () => {
+  it('an end round-trips within 100 bytes, also a win at tick 0', () => {
+    const won = { kind: 'won', tick: 0, distance: 0, overtakes: 0 } as const;
+    const longest = {
+      kind: 'out',
+      tick: MAX_AWAY_TICK,
+      distance: 719_999.99,
+      overtakes: 100_000,
+    } as const;
+    for (const end of [won, longest]) {
+      const text = encodeClient({ t: 'e', n: 8, end });
+      expect(byteLength(text)).toBeLessThanOrEqual(STATUS_LIMIT);
+      expect(parseClient(text)).toEqual({ t: 'e', n: 8, end });
+    }
+  });
+
+  it('refuses an end out of its bounds', () => {
+    for (const bad of [
+      '["e",1,0,10800,100]',
+      '["e",1,0,10800,100,0,0]',
+      '["e",9,0,10800,100,0]',
+      '["e",1,2,10800,100,0]',
+      '["e",1,0,10801,100,0]',
+      '["e",1,0,0,0,0]',
+      '["e",1,1,-1,0,0]',
+      '["e",1,1,1.5,0,0]',
+      '["e",1,1,1080001,0,0]',
+      '["e",1,0,10800,7301,0]',
+      '["e",1,0,10800,-101,0]',
+      '["e",1,0,10800,null,0]',
+      '["e",1,0,10800,100,-1]',
+      '["e",1,0,10800,100,100001]',
+      '["e",1,0,10800,100,null]',
+    ]) {
+      expect(parseClient(bad), bad).toBeNull();
+    }
+  });
+
+  it('refuses a status no car can have', () => {
+    for (const bad of [
+      '["s",1080001,0,0,0,0,0,0]',
+      '["s",60,141,0,0,0,0,0]',
+      '["s",60,0,21,0,0,0,0]',
+      '["s",60,0,0,61,0,0,0]',
+      '["s",60,0,0,-1,0,0,0]',
+      '["s",60,0,0,0,2,0,0]',
+    ]) {
+      expect(parseClient(bad), bad).toBeNull();
+    }
+  });
+
+  it('a page drops a room whose table is malformed', () => {
+    const [ana, bia, caio] = TABLE.entries;
+    const parse = (race: unknown) =>
+      parseServer(
+        JSON.stringify({
+          t: 'room',
+          room: { code: 'ABCD', phase: 'race', host: 1, seed: 1, players: [], race },
+          elapsed: 1,
+        }),
+      );
+    expect(parse(TABLE)).toMatchObject({ room: { race: TABLE } });
+    for (const bad of [
+      undefined,
+      {},
+      { ...TABLE, id: 0 },
+      { ...TABLE, entries: Array.from({ length: 9 }, (_, i) => ({ ...ana, n: i + 1 })) },
+      { ...TABLE, entries: [ana, ana] },
+      { ...TABLE, entries: [{ ...ana, nick: '<b>' }] },
+      { ...TABLE, entries: [{ n: 1, nick: 'Ana' }] },
+      { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, kind: 'lost' } }] },
+      { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, tick: 5 } }] },
+      { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, distance: 1e9 } }] },
+      { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, overtakes: null } }] },
+      { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, own: 1 } }] },
+      { ...TABLE, entries: [{ ...caio, end: { ...caio?.end, overtakes: 0 } }] },
+    ]) {
+      expect(parse(bad), JSON.stringify(bad)).toBeNull();
+    }
+  });
+});
 
 describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
   it('a status round-trips within 100 bytes', () => {
@@ -32,7 +128,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     const parsed = parseClient(text);
     expect(parsed).toEqual({
       t: 's',
-      status: { ...STATUS, distance: 98_765.43, offset: -3.46, speed: 40, heading: -0.1235 },
+      status: { ...STATUS, distance: 80_765.43, offset: -3.46, speed: 40, heading: -0.1235 },
     });
     const forwarded = encodeServer({ t: 's', n: 3, status: STATUS });
     expect(parseServer(forwarded)).toMatchObject({ t: 's', n: 3 });
@@ -54,7 +150,6 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     });
     expect(parseClient('{"t":"back"}')).toEqual({ t: 'back' });
     expect(parseClient('{"t":"leave"}')).toEqual({ t: 'leave' });
-    expect(parseClient('{"t":"ended","n":4}')).toEqual({ t: 'ended', n: 4 });
     const state = createRace(7);
     expect(parseClient(JSON.stringify({ t: 'away', state }))).toEqual({ t: 'away', state });
   });
@@ -105,7 +200,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       '{"t":"hello","create":true,"nick":"Ana","seat":"abcdefghijklmnop","x":1}',
       '{"t":"start","seed":-1,"target":null,"day":null}',
       '{"t":"start","seed":1,"target":151,"day":null}',
-      '{"t":"ended","n":9}',
+      '{"t":"ended","n":1}',
       '{"t":"back","x":1}',
       '{"t":"nope"}',
       `["s",1,${'1'.repeat(90)},0,0,0,0,0]`,
@@ -122,17 +217,32 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       phase: 'lobby',
       host: 1,
       seed: null,
-      players: [{ n: 1, nick: 'Ana', connected: true, away: false, racing: false }],
+      players: [{ n: 1, nick: 'Ana', connected: true, away: false, racing: false, raced: true }],
+      race: TABLE,
     };
-    expect(parseServer(JSON.stringify({ t: 'room', room }))).toEqual({ t: 'room', room });
+    for (const elapsed of [null, -3000, 5000]) {
+      const message = { t: 'room', room, elapsed };
+      expect(parseServer(JSON.stringify(message))).toEqual(message);
+    }
+    for (const elapsed of [-10_001, 18_000_001, '5', undefined]) {
+      expect(parseServer(JSON.stringify({ t: 'room', room, elapsed }))).toBeNull();
+    }
     expect(
       parseServer(
         JSON.stringify({ t: 'welcome', you: 1, room, elapsed: null, race: null, away: {} }),
       ),
     ).toMatchObject({ t: 'welcome', you: 1 });
-    expect(parseServer('{"t":"start","in":3000,"seed":5,"target":1,"day":null}')).toEqual({
+    const race = { id: 1, seed: 5, target: null, day: null };
+    const welcome = { t: 'welcome', you: 1, room, elapsed: null, race, away: {} };
+    expect(parseServer(JSON.stringify(welcome))).toEqual(welcome);
+    expect(
+      parseServer(JSON.stringify({ ...welcome, race: { ...race, id: undefined } })),
+    ).toBeNull();
+    expect(parseServer('{"t":"start","in":3000,"seed":5,"target":1,"day":null}')).toBeNull();
+    expect(parseServer('{"t":"start","in":3000,"id":2,"seed":5,"target":1,"day":null}')).toEqual({
       t: 'start',
       in: 3000,
+      id: 2,
       seed: 5,
       target: 1,
       day: null,
@@ -148,15 +258,30 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect(originAllowed(null, url)).toBe(false);
   });
 
-  it('drops a page’s messages past 30 in a second', () => {
-    let times: number[] = [];
+  /** Sends `text` 40 times in 0.4 s: how many are kept, and the counts after. */
+  function burst(text: string) {
+    let rate = NO_MESSAGES;
     let admitted = 0;
     for (let i = 0; i < 40; i++) {
-      const result = admit(times, i * 10);
-      times = result.times;
+      const result = admit(rate, text, i * 10);
+      rate = result.rate;
       if (result.ok) admitted += 1;
     }
+    return { admitted, rate };
+  }
+
+  it('drops a page’s messages past 30 in a second', () => {
+    const back = encodeClient({ t: 'back' });
+    const { admitted, rate } = burst(back);
     expect(admitted).toBe(RATE_LIMIT);
-    expect(admit(times, 1500).ok).toBe(true);
+    expect(admit(rate, back, 1500).ok).toBe(true);
+  });
+
+  it('keeps an end behind a burst of statuses, as after a network stall', () => {
+    const status = { tick: 10_790, distance: 6000, offset: 0, speed: 40, heading: 0, left: 3 };
+    const { admitted, rate } = burst(encodeClient({ t: 's', status: { ...status, crash: false } }));
+    expect(admitted).toBe(RATE_LIMIT);
+    const end = { kind: 'out', tick: 10_800, distance: 6000, overtakes: 5 } as const;
+    expect(admit(rate, encodeClient({ t: 'e', n: 2, end }), 400).ok).toBe(true);
   });
 });

@@ -482,7 +482,7 @@ export type ButtonIdSnapshot =
   | 'sides'
   | 'back'
   | 'raceAgain'
-  | 'room'
+  | 'rematch'
   | 'menu';
 
 /** The menu as drawn (`specs/003-start-screen/contracts/debug-api.md`). */
@@ -567,6 +567,48 @@ export interface OnlineSnapshot {
     readonly received: number;
     readonly statusRate: number;
     readonly maxStatusBytes: number;
+  };
+  /** The room's current or last race, from its table (spec 014's contract, as `standings`). */
+  readonly race: null | {
+    readonly id: number;
+    readonly phase: 'open' | 'closing' | 'finished';
+    /** This page took part. */
+    readonly raced: boolean;
+    readonly entries: readonly {
+      readonly number: number;
+      readonly nickname: string;
+      readonly color: string;
+      readonly status: 'racing' | 'eliminated' | 'winner';
+      /** The day they went out; null while racing and for the winner. */
+      readonly day: number | null;
+      readonly days: number | null;
+      readonly distance: number | null;
+      readonly overtakes: number | null;
+      /** Told by that player's own page. */
+      readonly own: boolean | null;
+    }[];
+  };
+  /** The standings as drawn; null when not shown. */
+  readonly standings: null | {
+    readonly heading: string;
+    readonly rows: readonly {
+      readonly place: number;
+      readonly number: number;
+      readonly nickname: string;
+      readonly color: string;
+      readonly days: string;
+      readonly distance: string;
+      readonly winner: string;
+      readonly own: boolean;
+      readonly rect: RectSnapshot;
+    }[];
+    readonly best: string;
+    readonly newBest: string;
+    readonly trophy: string;
+    readonly message: string;
+    readonly rematchOffered: boolean;
+    readonly rect: RectSnapshot;
+    readonly textPx: number;
   };
 }
 

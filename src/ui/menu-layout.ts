@@ -12,6 +12,7 @@
  * title's column ends and its texts in a panel above them.
  */
 
+import { standingsLayout } from './online-layout';
 import type { ButtonId, ScreenId } from './screens';
 
 /** A screen that has a menu. */
@@ -152,6 +153,12 @@ export function menuLayout(
   const wideWidth = Math.min(width - 2 * margin, Math.max(columnWidth, WIDE_TEXT_PX));
   const wideX = landscape ? margin : (width - wideWidth) / 2;
 
+  if (screen === 'result' && online) {
+    // The standings, and the wait for them: Rematch and Menu side by side (spec 014).
+    const { panel, buttons, textPx, fontPx: font } = standingsLayout(width, height);
+    return { logo: null, buttons, volume: null, fontPx: font, best: null, panel, textPx };
+  }
+
   if (screen === 'result') {
     // Race again and Menu at the bottom of the column; the texts in the room above them.
     const stack = 2 * buttonHeight + GAP_PX;
@@ -171,8 +178,7 @@ export function menuLayout(
     return {
       logo: null,
       buttons: {
-        // An online race's result has Back to the room in Race again's place (spec 013).
-        [online ? 'room' : 'raceAgain']: rect(x, top, columnWidth, buttonHeight),
+        raceAgain: rect(x, top, columnWidth, buttonHeight),
         menu: rect(x, top + buttonHeight + GAP_PX, columnWidth, buttonHeight),
       },
       volume: null,

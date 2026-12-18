@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { standingsLayout } from '../../src/ui/online-layout';
 import { TEXT, LANGUAGES, type Text } from '../../src/ui/text';
 import type { ButtonId } from '../../src/ui/screens';
 import {
@@ -40,7 +41,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   sides: ['brakeLeft', 'brakeRight'],
   back: ['back'],
   raceAgain: ['raceAgain'],
-  room: ['backToRoom'],
+  rematch: ['rematch'],
   menu: ['menu'],
 };
 const EXPECTED: Record<ButtonId, string[]> = {
@@ -56,7 +57,7 @@ const EXPECTED: Record<ButtonId, string[]> = {
   sides: ['Brake: left', 'Brake: right', 'Freio: esquerda', 'Freio: direita'],
   back: ['Back', 'Voltar'],
   raceAgain: ['Race again', 'Correr de novo'],
-  room: ['Back to the room', 'Voltar à sala'],
+  rematch: ['Rematch', 'Revanche'],
   menu: ['Menu'],
 };
 const VOLUME_LABELS = ['Volume 100%'];
@@ -208,6 +209,12 @@ describe('the best line and the result screen (spec 007 FR-005 to FR-007)', () =
     expect(LONGEST_BEST.length * TEXT_EM * layout.textPx).toBeLessThanOrEqual(best.width);
     for (const rect of Object.values(layout.buttons))
       expect(best.y + best.height).toBeLessThan(rect!.y);
+  });
+
+  it.each(QA_SIZES)('an online race’s result is laid out as the standings at %d × %d', (w, h) => {
+    const layout = menuLayout('result', w, h, false, true);
+    const { panel, buttons, textPx } = standingsLayout(w, h);
+    expect(layout).toMatchObject({ panel, buttons, textPx, logo: null, best: null });
   });
 
   it.each(QA_SIZES)('puts the result texts above Race again and Menu at %d × %d', (w, h) => {

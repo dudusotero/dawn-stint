@@ -9,6 +9,7 @@ import { DAY_TICKS } from '../core/day-clock';
 import { dayTarget } from '../core/days';
 import type { RoadPath } from '../core/road-path';
 import { isAwayState, type RaceParams, type Status } from './protocol';
+import { keep, type Kept } from './standings';
 
 export const TICKS_PER_SECOND = 60;
 /** A status is moved on for at most this many ticks (0.5 s). */
@@ -123,17 +124,20 @@ export const AWAY_STEPS_PER_FRAME = 600;
 const NO_INPUT: InputCommand = Object.freeze({ steer: 0, brake: false });
 
 /**
- * `car` stepped with no input toward `tick`, at most `AWAY_STEPS_PER_FRAME` ticks, or null when the
- * rules throw on it (a malformed state that got through): the caller drops that away car.
+ * `car` stepped with no input toward `tick`, at most `AWAY_STEPS_PER_FRAME` ticks, every sunrise on
+ * the way kept, or null when the rules throw on it (a malformed state that got through): the caller
+ * drops that away car.
  */
-export function stepAwayCar(car: RaceState, tick: number, path: RoadPath): RaceState | null {
-  let state = car;
+export function stepAwayCar(car: Kept, tick: number, path: RoadPath): Kept | null {
+  let kept = car;
   try {
-    for (let i = 0; i < AWAY_STEPS_PER_FRAME && state.tick < tick && state.result === null; i++) {
-      state = stepRace(state, NO_INPUT, path);
+    for (let i = 0; i < AWAY_STEPS_PER_FRAME; i++) {
+      const state = kept.latest;
+      if (state.tick >= tick || state.result !== null) break;
+      kept = keep(kept, stepRace(state, NO_INPUT, path));
     }
   } catch {
     return null;
   }
-  return state;
+  return kept;
 }

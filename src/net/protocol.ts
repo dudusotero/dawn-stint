@@ -4,10 +4,12 @@
  * shapes, or longer than its limit, parses to null and is dropped.
  */
 import { TOP_SPEED } from '../core/car';
+import { hasControl } from '../core/crash';
 import { DAY_TICKS } from '../core/day-clock';
 import type { RaceState } from '../core/race';
 import { isValidNickname } from './nickname';
-import { isRoomCode, type Phase } from './room';
+import { MAX_PLAYERS, isRoomCode, type Phase } from './room';
+import type { End, EndKind, Entry, Report } from './standings';
 
 /** The longest status message, in bytes (UTF-8; statuses are ASCII). */
 export const STATUS_LIMIT = 100;
@@ -15,18 +17,24 @@ export const STATUS_LIMIT = 100;
 export const AWAY_LIMIT = 8192;
 /** The highest tick an away state may hold: 100 race days, far past any race a player can drive. */
 export const MAX_AWAY_TICK = 100 * DAY_TICKS;
-/** Metres an away car may be past a car kept at top speed from the start (contacts push by a few). */
-const AWAY_DISTANCE_SLACK = 100;
+/** Metres a car may be past a car kept at top speed from the start (contacts push by a few). */
+export const AWAY_DISTANCE_SLACK = 100;
 /** Bounds no honest car comes near: its speed stays within 40 m/s, its place within 7 m, its heading within 0.3 rad. */
 const MAX_AWAY_SPEED = 60;
 const MAX_AWAY_OFFSET = 20;
 const MAX_AWAY_HEADING = 1.5;
 /** Every other message. */
 export const MESSAGE_LIMIT = 200;
-/** A page sending more than this many messages in a second has the rest dropped. */
+/** A page sending more than this many statuses, or other messages, in a second has the rest dropped. */
 export const RATE_LIMIT = 30;
 /** Statuses a second while a race runs. */
 export const STATUS_PER_SECOND = 10;
+
+/** The most overtakes an end may tell: far past any race within `MAX_AWAY_TICK`. */
+export const MAX_OVERTAKES = 100_000;
+/** The earliest a race's `elapsed` can be: its countdown, with room to spare. */
+const MIN_ELAPSED_MS = -10_000;
+const MAX_ELAPSED_MS = (MAX_AWAY_TICK / 60) * 1000;
 
 /** A racing player's status (data-model.md Player status). */
 export interface Status {
@@ -53,7 +61,8 @@ export type ClientMessage =
   | { readonly t: 's'; readonly status: Status }
   | { readonly t: 'away'; readonly state: unknown }
   | { readonly t: 'back' }
-  | { readonly t: 'ended'; readonly n: number }
+  /** Player `n`'s race ended: the page's own number, or an away car it steps (spec 014). */
+  | { readonly t: 'e'; readonly n: number; readonly end: Report }
   | { readonly t: 'leave' };
 
 export interface RoomPlayer {
@@ -62,6 +71,20 @@ export interface RoomPlayer {
   readonly connected: boolean;
   readonly away: boolean;
   readonly racing: boolean;
+  /** Took part in the room's current or last race. */
+  readonly raced: boolean;
+}
+
+/** The race table as the pages read it: who raced and how each one's race ended (spec 014 R1). */
+export interface RaceTable {
+  /** The room's race number, from 1: a rematch on the same seed is another race. */
+  readonly id: number;
+  readonly entries: readonly Entry[];
+}
+
+/** The room's race as a page starts or resumes it. */
+export interface RaceStart extends RaceParams {
+  readonly id: number;
 }
 
 export interface RoomView {
@@ -70,6 +93,8 @@ export interface RoomView {
   readonly host: number | null;
   readonly seed: number | null;
   readonly players: readonly RoomPlayer[];
+  /** The current or last race; null before the first. */
+  readonly race: RaceTable | null;
 }
 
 export type ServerMessage =
@@ -78,11 +103,12 @@ export type ServerMessage =
       readonly you: number;
       readonly room: RoomView;
       readonly elapsed: number | null;
-      readonly race: RaceParams | null;
+      readonly race: RaceStart | null;
       readonly away: Readonly<Record<string, unknown>>;
     }
-  | { readonly t: 'room'; readonly room: RoomView }
-  | ({ readonly t: 'start'; readonly in: number } & RaceParams)
+  /** `elapsed`: ms since the race's tick 0 by the relay's clock, null in the lobby. */
+  | { readonly t: 'room'; readonly room: RoomView; readonly elapsed: number | null }
+  | ({ readonly t: 'start'; readonly in: number } & RaceStart)
   | { readonly t: 's'; readonly n: number; readonly status: Status }
   | { readonly t: 'away'; readonly n: number; readonly state: unknown }
   | { readonly t: 'back'; readonly n: number }
@@ -122,21 +148,30 @@ const keysAre = (value: Record<string, unknown>, keys: readonly string[]): boole
   const own = Object.keys(value);
   return own.length === keys.length && keys.every((key) => own.includes(key));
 };
-const MAX_TICK = 0x7fffffff;
+const MAX_RACE_ID = 0x7fffffff;
 const SEAT_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 
 const isTick = (value: unknown): value is number => isInt(value, -1, MAX_AWAY_TICK);
 const isCount = (value: unknown): value is number => isInt(value, 0, 0x7fffffff);
 
+/** The greatest distance a car can have at `tick`: at top speed since the start, plus the slack. */
+export function reachAt(tick: number): number {
+  return (TOP_SPEED * tick) / 60 + AWAY_DISTANCE_SLACK;
+}
+
 /**
- * The car at `tick`, its numbers bounded: the distance by a car at top speed since the start (a
+ * Whether a car can be at `distance` at `tick`: bounded by a car at top speed since the start (a
  * later start day starts on that same line, spec 011), so nobody's road grows without end.
  */
+export function isReachable(distance: unknown, tick: number): distance is number {
+  return isWithin(distance, -AWAY_DISTANCE_SLACK, reachAt(tick));
+}
+
+/** The car at `tick`, its numbers bounded. */
 function isCar(value: unknown, tick: number): boolean {
   if (!isRecord(value)) return false;
   const { distance, offset, speed, heading, surface, slideTo } = value;
-  const reach = (TOP_SPEED * tick) / 60 + AWAY_DISTANCE_SLACK;
-  if (!isWithin(distance, -AWAY_DISTANCE_SLACK, reach)) return false;
+  if (!isReachable(distance, tick)) return false;
   if (!isWithin(offset, -MAX_AWAY_OFFSET, MAX_AWAY_OFFSET)) return false;
   if (!isWithin(speed, 0, MAX_AWAY_SPEED)) return false;
   if (!isWithin(heading, -MAX_AWAY_HEADING, MAX_AWAY_HEADING)) return false;
@@ -210,6 +245,20 @@ export function isAwayState(value: unknown, seed: number | null = null): value i
   return isDay(v.day) && v.result === null;
 }
 
+/** The status of a car in `state`. */
+export function statusOf(state: RaceState): Status {
+  const { car, tick } = state;
+  return {
+    tick,
+    distance: car.distance,
+    offset: car.offset,
+    speed: car.speed,
+    heading: car.heading,
+    left: state.day?.left ?? 0,
+    crash: !hasControl(state.crash, tick),
+  };
+}
+
 /** The status as its message's fields, rounded (≤ 100 bytes). */
 function statusFields(status: Status): (number | string)[] {
   return [
@@ -225,11 +274,31 @@ function statusFields(status: Status): (number | string)[] {
 
 function statusFrom(values: readonly unknown[]): Status | null {
   const [tick, distance, offset, speed, heading, left, crash] = values;
-  if (!isInt(tick, 0, MAX_TICK)) return null;
-  if (!isNumber(distance) || !isNumber(offset) || !isNumber(speed) || !isNumber(heading))
-    return null;
+  if (!isInt(tick, 0, MAX_AWAY_TICK) || !isReachable(distance, tick)) return null;
+  if (!isWithin(offset, -MAX_AWAY_OFFSET, MAX_AWAY_OFFSET)) return null;
+  if (!isWithin(speed, 0, MAX_AWAY_SPEED)) return null;
+  if (!isWithin(heading, -MAX_AWAY_HEADING, MAX_AWAY_HEADING)) return null;
   if (!isInt(left, 0, 150) || (crash !== 0 && crash !== 1)) return null;
   return { tick, distance, offset, speed, heading, left, crash: crash === 1 };
+}
+
+/**
+ * An end with every field checked (research R11), for the message `e` and for the table alike: a
+ * tick of a race, a sunrise after the first for `'out'`, a distance reachable by it, and the
+ * overtakes missing only for a released seat.
+ */
+function endFrom(
+  kind: EndKind,
+  tick: unknown,
+  distance: unknown,
+  overtakes: unknown,
+): Report | null {
+  if (!isInt(tick, 0, MAX_AWAY_TICK) || !isReachable(distance, tick)) return null;
+  if (kind === 'out' && (tick === 0 || tick % DAY_TICKS !== 0)) return null;
+  if (kind === 'released') {
+    return overtakes === null ? { kind, tick, distance, overtakes: null } : null;
+  }
+  return isInt(overtakes, 0, MAX_OVERTAKES) ? { kind, tick, distance, overtakes } : null;
 }
 
 function raceParams(value: Record<string, unknown>): RaceParams | null {
@@ -242,6 +311,17 @@ function raceParams(value: Record<string, unknown>): RaceParams | null {
 
 export function encodeClient(message: ClientMessage): string {
   if (message.t === 's') return JSON.stringify(['s', ...statusFields(message.status)]);
+  if (message.t === 'e') {
+    const { kind, tick, distance, overtakes } = message.end;
+    return JSON.stringify([
+      'e',
+      message.n,
+      kind === 'won' ? 1 : 0,
+      tick,
+      round(distance, 2),
+      overtakes ?? 0,
+    ]);
+  }
   return JSON.stringify(message);
 }
 
@@ -261,6 +341,12 @@ export function parseClient(text: string): ClientMessage | null {
     return null;
   }
   if (Array.isArray(data)) {
+    if (data[0] === 'e') {
+      const [, n, won, tick, distance, overtakes] = data as unknown[];
+      if (data.length !== 6 || !isInt(n, 1, MAX_PLAYERS) || (won !== 0 && won !== 1)) return null;
+      const end = endFrom(won === 1 ? 'won' : 'out', tick, distance, overtakes);
+      return end && { t: 'e', n, end };
+    }
     if (data.length !== 8 || data[0] !== 's') return null;
     const status = statusFrom(data.slice(1));
     return status && { t: 's', status };
@@ -286,9 +372,6 @@ export function parseClient(text: string): ClientMessage | null {
     case 'back':
     case 'leave':
       return keysAre(data, ['t']) ? { t: data.t } : null;
-    case 'ended':
-      if (!keysAre(data, ['t', 'n']) || !isInt(data.n, 1, 8)) return null;
-      return { t: 'ended', n: data.n };
     default:
       return null;
   }
@@ -297,6 +380,44 @@ export function parseClient(text: string): ClientMessage | null {
 export function encodeServer(message: ServerMessage): string {
   if (message.t === 's') return JSON.stringify(['s', message.n, ...statusFields(message.status)]);
   return JSON.stringify(message);
+}
+
+/**
+ * The race table, or null when anything in it is out of shape: the page then drops the whole
+ * message, since a table cut short would give it other standings than the others'.
+ */
+function tableFrom(value: unknown): RaceTable | null {
+  if (!isRecord(value) || !isInt(value.id, 1, MAX_RACE_ID)) return null;
+  if (!Array.isArray(value.entries) || value.entries.length > MAX_PLAYERS) return null;
+  const entries: Entry[] = [];
+  for (const entry of value.entries as unknown[]) {
+    if (!isRecord(entry) || !isInt(entry.n, 1, MAX_PLAYERS)) return null;
+    const { n, nick } = entry;
+    if (entries.some((other) => other.n === n)) return null;
+    if (typeof nick !== 'string' || !isValidNickname(nick)) return null;
+    let end: End | null = null;
+    if (entry.end !== null) {
+      if (!isRecord(entry.end)) return null;
+      const { kind, tick, distance, overtakes, own } = entry.end;
+      if (kind !== 'out' && kind !== 'won' && kind !== 'released') return null;
+      const told = endFrom(kind, tick, distance, overtakes);
+      if (told === null || typeof own !== 'boolean') return null;
+      end = { ...told, own };
+    }
+    entries.push({ n, nick, end });
+  }
+  return { id: value.id, entries };
+}
+
+/** `elapsed` as a page may use it: null in the lobby, else bounded; undefined when malformed. */
+function elapsedFrom(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  return isWithin(value, MIN_ELAPSED_MS, MAX_ELAPSED_MS) ? value : undefined;
+}
+
+function raceStart(value: Record<string, unknown>): RaceStart | null {
+  const params = raceParams(value);
+  return params && isInt(value.id, 1, MAX_RACE_ID) ? { id: value.id, ...params } : null;
 }
 
 function roomFrom(value: unknown): RoomView | null {
@@ -312,10 +433,20 @@ function roomFrom(value: unknown): RoomView | null {
     if (!isRecord(p) || !isInt(p.n, 1, 8) || typeof p.nick !== 'string') return null;
     if (!isValidNickname(p.nick)) return null;
     if (typeof p.connected !== 'boolean' || typeof p.away !== 'boolean') return null;
-    if (typeof p.racing !== 'boolean') return null;
-    list.push({ n: p.n, nick: p.nick, connected: p.connected, away: p.away, racing: p.racing });
+    if (typeof p.racing !== 'boolean' || typeof p.raced !== 'boolean') return null;
+    const { n, nick, connected, away, racing, raced } = p;
+    list.push({ n, nick, connected, away, racing, raced });
   }
-  return { code, phase, host: host as number | null, seed: seed as number | null, players: list };
+  const race = value.race === null ? null : tableFrom(value.race);
+  if (race === null && value.race !== null) return null;
+  return {
+    code,
+    phase,
+    host: host as number | null,
+    seed: seed as number | null,
+    players: list,
+    race,
+  };
 }
 
 /** A relay's message as the page reads it, or null. */
@@ -336,18 +467,19 @@ export function parseServer(text: string): ServerMessage | null {
     case 'welcome': {
       const room = roomFrom(data.room);
       if (!room || !isInt(data.you, 1, 8) || !isRecord(data.away)) return null;
-      const elapsed = data.elapsed === null ? null : isNumber(data.elapsed) ? data.elapsed : NaN;
-      if (Number.isNaN(elapsed)) return null;
-      const race = data.race === null ? null : isRecord(data.race) ? raceParams(data.race) : null;
+      const elapsed = elapsedFrom(data.elapsed);
+      if (elapsed === undefined) return null;
+      const race = isRecord(data.race) ? raceStart(data.race) : null;
       if (data.race !== null && race === null) return null;
       return { t: 'welcome', you: data.you, room, elapsed, race, away: data.away };
     }
     case 'room': {
       const room = roomFrom(data.room);
-      return room && { t: 'room', room };
+      const elapsed = elapsedFrom(data.elapsed);
+      return room && elapsed !== undefined ? { t: 'room', room, elapsed } : null;
     }
     case 'start': {
-      const params = raceParams(data);
+      const params = raceStart(data);
       if (!params || !isInt(data.in, 0, 10_000)) return null;
       return { t: 'start', in: data.in, ...params };
     }
@@ -380,13 +512,22 @@ export function originAllowed(origin: string | null, requestUrl: string): boolea
   }
 }
 
+/** The times of a page's messages kept in the last second, its statuses apart from the rest. */
+export interface Rate {
+  readonly statuses: readonly number[];
+  readonly others: readonly number[];
+}
+
+export const NO_MESSAGES: Rate = { statuses: [], others: [] };
+
 /**
- * The 30-a-second cap (FR-008): the times of the messages kept in the last second, and whether
- * one more at `now` is allowed.
+ * The 30-a-second cap (FR-008): whether one more message `text` at `now` is allowed, read before it
+ * is parsed. Statuses have a count of their own: after a network stall they arrive all at once, and
+ * must not push out the `e`, `away` or `back` behind them, which a page sends only once.
  */
-export function admit(times: readonly number[], now: number): { ok: boolean; times: number[] } {
-  const recent = times.filter((t) => now - t < 1000);
-  if (recent.length >= RATE_LIMIT) return { ok: false, times: recent };
-  recent.push(now);
-  return { ok: true, times: recent };
+export function admit(rate: Rate, text: string, now: number): { ok: boolean; rate: Rate } {
+  const kind = text.startsWith('["s",') ? 'statuses' : 'others';
+  const recent = rate[kind].filter((t) => now - t < 1000);
+  const ok = recent.length < RATE_LIMIT;
+  return { ok, rate: { ...rate, [kind]: ok ? [...recent, now] : recent } };
 }

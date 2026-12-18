@@ -39,6 +39,7 @@ import {
   installDebugApi,
   type DebugControls,
   type DebugSnapshot,
+  type OnlineSnapshot,
   type RaceSnapshot,
 } from './debug/api';
 import { readUrlFlags } from './debug/flags';
@@ -53,7 +54,8 @@ import { layoutMarkers, markerText, type Box } from './net/markers';
 import { isValidNickname, normalizeNickname, shownNickname } from './net/nickname';
 import type { RaceParams, RoomView } from './net/protocol';
 import { isRoomCode } from './net/room';
-import { NEUTRAL, createSession, ghostStale, randomCode } from './net/session';
+import { NEUTRAL, createSession, ghostStale, randomCode, savedRoom } from './net/session';
+import { dayOut, daysOf, raceOutcome, rematchView, type End } from './net/standings';
 import type { GhostDraw } from './render/ghosts';
 import { createOnlineDom, type Label, type Marker, type OnlineDom } from './ui/online-dom';
 import { frameBetween, frameFor, TITLE_CAMERA, titleAimSide } from './render/framing';
@@ -74,8 +76,10 @@ import {
 } from './ui/screens';
 import { loadSettings, saveSettings, type SettingsStorage } from './save/settings-store';
 import { loadBest, saveBest, type BestResult } from './save/best-store';
-import { bestLine, resultRows, scoreboardTexts } from './ui/format';
+import { bestLine, resultRows, scoreboardTexts, standingsTexts } from './ui/format';
+import { standingsLayout } from './ui/online-layout';
 import { createResultDom, type ResultDom } from './ui/result-dom';
+import { createStandingsDom, type StandingsDom } from './ui/standings-dom';
 import { hasTrophy } from './ui/trophy';
 import { tipAt, tipLayout, tipText } from './ui/tips';
 import { createTipsDom, type TipsDom } from './ui/tips-dom';
@@ -473,9 +477,12 @@ function showBest(): void {
   menuDom?.setBest(best && bestLine(best, settings.language), hasTrophy(best?.days));
 }
 
-/** The result screen's texts for the race that ended. */
+/** The result screen's texts for the race that ended; with `message`, a room's race that goes on. */
 function showResult(): void {
-  const ended = loop?.state()?.result;
+  const ended =
+    onlineRace && ownEnd
+      ? { days: daysOf(ownEnd), distance: ownEnd.distance, overtakes: ownEnd.overtakes ?? 0 }
+      : loop?.state()?.result;
   if (!resultDom || !ended || !best) return;
   const text = TEXT[settings.language];
   resultDom.set({
@@ -483,31 +490,34 @@ function showResult(): void {
     rows: resultRows(ended, best, settings.language),
     newBest: newBest ? text.newBest : '',
     trophy: hasTrophy(ended.days) ? text.trophy : '',
+    message: onlineRace ? text.waitRacing : '',
   });
-  const { panel, textPx } = menuLayout('result', window.innerWidth, window.innerHeight);
+  const { innerWidth, innerHeight } = window;
+  const { panel, textPx } = menuLayout('result', innerWidth, innerHeight, false, onlineRace);
   if (panel) resultDom.layout(panel, textPx);
+}
+
+/** Saves the result as the best when it beats it (spec 007 FR-006); says nothing when it does not. */
+function saveIfBest(result: BestResult): void {
+  if (!isBetterResult(result, best)) return;
+  newBest = true;
+  best = result;
+  saveBest(storage, best);
+  showBest();
 }
 
 /**
  * The race on top has ended (spec 007 FR-005, FR-006): its result is compared with the best and
  * saved when better, and the result screen opens over the race's last picture. With `?race=1`
- * (no menu) the ended race just stays on screen.
+ * (no menu) the ended race just stays on screen. A room's race ends by its table (`onOwnEnd`).
  */
 function checkRaceEnd(): void {
-  if (flags.race || screen.screen !== 'race' || !raceShown()) return;
+  if (flags.race || onlineRace || screen.screen !== 'race' || !raceShown()) return;
   const ended = loop?.state()?.result;
   if (!ended) return;
-  newBest = isBetterResult(ended, best);
-  if (newBest) {
-    best = { days: ended.days, distance: ended.distance, overtakes: ended.overtakes };
-    saveBest(storage, best);
-    showBest();
-  }
+  newBest = false;
+  saveIfBest({ days: ended.days, distance: ended.distance, overtakes: ended.overtakes });
   feed({ kind: 'raceEnded' });
-  if (onlineRace && !onlineEndSent) {
-    onlineEndSent = true;
-    session.ended();
-  }
   showResult();
   resultDom?.show(true);
 }
@@ -539,19 +549,16 @@ function act(action: MenuAction): void {
       return;
     case 'menu':
       resultDom?.show(false);
-      // Menu after an online race leaves the room (spec 013 FR-007).
+      // Menu after an online race leaves the room (spec 014 FR-006).
       if (onlineRace || screen.online) leaveOnline();
       openTitle();
       return;
     case 'together':
       openOnline(null);
       return;
-    case 'room':
-      // Back to the room's lobby, over the title drive (spec 013 FR-007).
-      resultDom?.show(false);
-      endOnlineRace();
-      onlineOpened = true;
-      openTitle();
+    case 'rematch':
+      // The countdown that follows takes every page off the standings (spec 014 FR-007).
+      startRoomRace();
       return;
     case 'play':
       audio?.fadeOutTheme();
@@ -662,8 +669,16 @@ let onlineDom: OnlineDom | undefined;
 let onlineOpened = false;
 /** The race on top belongs to a room: it follows the room's clock and cannot pause. */
 let onlineRace = false;
-/** The page's own online race has been told to have ended. */
-let onlineEndSent = false;
+/**
+ * The page's own online race runs, from its start to its end: after it the state on screen is no
+ * longer this player's (spec 014 research R15).
+ */
+let ownRacing = false;
+/** How the page's own online race ended, or null. */
+let ownEnd: End | null = null;
+/** The standings of the room's last race are on screen (spec 014 FR-006). */
+let standingsOn = false;
+let standingsDom: StandingsDom | undefined;
 /** The form's message (a refused join), or null. */
 let onlineFormMessage: string | null = null;
 /** The message shown alone (another tab took the seat), or null. */
@@ -674,9 +689,20 @@ let createTries = 0;
 let copiedAt = Number.NEGATIVE_INFINITY;
 
 const session = createSession({
-  changed: () => undefined,
+  changed: () => renderStandings(),
   started: (params) => startOnlineRace(params, null),
   resumed: (params, _elapsed, own) => startOnlineRace(params, own),
+  ended: onOwnEnd,
+  finished: openStandings,
+  // Out of a race this page has no car in (a reload): the lobby waits, and the away cars are
+  // still stepped here, or a race of hidden pages would have nobody to end it.
+  watching: () => {
+    saveTableEnd();
+    session.setPath(createRoadPath(session.race()?.seed ?? seed));
+  },
+  dropped: () => {
+    backToOnline();
+  },
   refused: (reason) => {
     const text = TEXT[settings.language];
     if (reason === 'taken' && createTries < 5) {
@@ -687,10 +713,7 @@ const session = createSession({
     if (reason === 'replaced') {
       // Another tab took this seat: this page stops and says so (research R8).
       onlineAlone = text.replaced;
-      endOnlineRace();
-      resultDom?.show(false);
-      openTitle();
-      feed({ kind: 'openOnline' });
+      backToOnline();
       return;
     }
     onlineFormMessage =
@@ -709,6 +732,14 @@ function saveNickname(raw: string): string | null {
     saveSettings(storage, settings);
   }
   return nickname;
+}
+
+/** Off the race or its standings, onto the online screen over the title drive. */
+function backToOnline(): void {
+  endOnlineRace();
+  resultDom?.show(false);
+  openTitle();
+  feed({ kind: 'openOnline' });
 }
 
 /** Opens Play together's screen: the form, or the room of `code` straight away with a nickname. */
@@ -735,9 +766,11 @@ function leaveOnline(): void {
   if (screen.screen === 'online') feed({ kind: 'leaveOnline' });
 }
 
-/** The online race stops being the race on top (Leave, Menu, a replaced page). */
+/** The online race and its standings leave the screen (Leave, Menu, a replaced page). */
 function endOnlineRace(): void {
-  if (!onlineRace) return;
+  standingsOn = false;
+  standingsDom?.show(false);
+  ownRacing = false;
   onlineRace = false;
   session.setPath(null);
   stage?.setGhosts([]);
@@ -760,9 +793,14 @@ function startOnlineRace(params: RaceParams, own: RaceState | null): void {
   };
   const race = own ?? createRace(raceSeed, options);
   onlineRace = true;
-  onlineEndSent = false;
+  ownRacing = true;
+  ownEnd = null;
+  newBest = false;
+  standingsOn = false;
+  standingsDom?.show(false);
   onlineAlone = null;
   session.setPath(racePath);
+  session.noteOwn(race);
   loop.setDrive(onlineDrive(race, racePath));
   startDay();
   stage.setPath(racePath);
@@ -778,6 +816,90 @@ function startOnlineRace(params: RaceParams, own: RaceState | null): void {
   scoreboardStale = true;
   touchStale = true;
   tipStale = true;
+  // A page already hidden gets no event for it: its car runs with no input from the first tick, or
+  // nobody would step it and the race would never end (spec 014 research R7).
+  if (document.visibilityState === 'hidden') session.setHidden(true, race);
+}
+
+/** This page's own car while it races in the room's race, else null. */
+const ownState = (): RaceState | null => (ownRacing ? (loop?.state() ?? null) : null);
+
+/**
+ * This page's own online race is over (spec 014 FR-001, FR-005): its result counts for the best,
+ * and the drive stops with the room's clock, so an ended race is not stepped for ever. Anyone but
+ * the winner waits on the result screen for the others.
+ */
+function onOwnEnd(end: End): void {
+  ownRacing = false;
+  ownEnd = end;
+  saveOwnEnd(end);
+  const state = loop?.state();
+  if (state) loop?.setDrive({ state, path: racePath, step: (current) => current });
+  if (end.kind === 'won') return;
+  feed({ kind: 'raceEnded' });
+  showResult();
+  resultDom?.show(true);
+}
+
+function saveOwnEnd(end: End): void {
+  saveIfBest({
+    days: daysOf(end),
+    distance: Math.max(0, end.distance),
+    overtakes: end.overtakes ?? 0,
+  });
+}
+
+/** The page's own end as the table has it counts too: its page may have been closed at the time. */
+function saveTableEnd(): void {
+  const end = session.entries()?.find((entry) => entry.n === session.you())?.end;
+  if (end) saveOwnEnd(end);
+}
+
+/** Every player's race has ended: the standings, over the race's last picture or the title drive. */
+function openStandings(): void {
+  ownRacing = false;
+  saveTableEnd();
+  resultDom?.show(false);
+  onlineDom?.hide();
+  standingsOn = true;
+  renderStandings();
+  feed({ kind: 'raceEnded' });
+  standingsDom?.show(true);
+  audio?.startTheme();
+}
+
+/** The standings from the room's table and who is in the room, on every change of either. */
+function renderStandings(): void {
+  if (!standingsOn || !standingsDom) return;
+  const room = session.room();
+  const entries = session.entries();
+  if (room === null || entries === null) return;
+  const texts = standingsTexts(entries, session.you(), best, newBest, settings.language);
+  if (texts === null) return;
+  const text = TEXT[settings.language];
+  const offered = startOffered(room);
+  feed({ kind: 'rematch', offered });
+  let message = '';
+  if (session.connection() !== 'open') message = text.unreachable;
+  else if (!offered) {
+    const alone = rematchView(room.players, room.host, session.you()) === 'alone';
+    message = alone ? text.waitAlone.replace('{code}', room.code) : text.waitRematch;
+  }
+  standingsDom.set({
+    ...texts,
+    rows: texts.rows.map((row) => ({ ...row, color: hexOf(playerColor(row.number)) })),
+    message,
+  });
+  standingsDom.layout(standingsLayout(window.innerWidth, window.innerHeight));
+}
+
+/** The host starts the room's race (the lobby's Start, the standings' Rematch): its seed and flags. */
+function startRoomRace(): void {
+  session.start({
+    seed: flags.seed ?? randomSeed(),
+    target: flags.target ?? null,
+    day: flags.day ?? null,
+  });
 }
 
 /** The online race's drive: no input while the page is away, the room's clock, every tick heard. */
@@ -789,6 +911,7 @@ function onlineDrive(state: RaceState, road: RoadPath): Drive {
       const command = session.isAway() ? NEUTRAL : controls.command();
       const next = stepRace(current, command, road);
       raceTick(current, next);
+      session.noteOwn(next);
       return next;
     },
     clock: () => session.raceClock(performance.now()),
@@ -807,13 +930,13 @@ function nameOf(room: RoomView, number: number): string {
   return shownNickname(player?.nick ?? '', number, session.you(), TEXT[settings.language].driver);
 }
 
+/** Whether Start, or Rematch on the standings, is offered to this page. */
 function startOffered(room: RoomView | null): boolean {
   if (room === null || session.connection() !== 'open') return false;
   return (
     room.phase === 'lobby' &&
-    room.host === session.you() &&
-    room.players.length >= 2 &&
-    !room.players.some((p) => p.racing)
+    !room.players.some((p) => p.racing) &&
+    rematchView(room.players, room.host, session.you()) === 'offered'
   );
 }
 
@@ -844,8 +967,10 @@ function renderOnline(now: number): void {
   const connection = session.connection();
   let message = '';
   if (connection === 'closed' || connection === 'connecting') message = text.unreachable;
-  else if (room.phase !== 'lobby' && !mine?.racing) message = text.nextRace;
-  else if (room.players.length < 2) message = text.waitPlayers;
+  else if (room.phase !== 'lobby' && !mine?.racing)
+    message = mine?.raced ? text.waitRacing : text.nextRace;
+  else if (room.players.length < 2 || rematchView(room.players, room.host, you) === 'alone')
+    message = text.waitPlayers;
   else if (room.host !== you) message = text.waitHost;
   if (now - copiedAt < 2000) message = text.linkCopied;
   onlineDom.showLobby({
@@ -912,8 +1037,7 @@ function markerAvoid(): Box[] {
 function updateOnline(): void {
   const now = performance.now();
   const state = onlineRace ? (loop?.state() ?? null) : null;
-  const racing = onlineRaceOnTop() && state !== null && state.result === null;
-  session.frame(now, state, racing);
+  session.frame(now, ownState());
   renderOnline(now);
   onlineDom?.setCountdown(onlineRaceOnTop() ? session.countdown(now) : null);
   const room = session.room();
@@ -931,7 +1055,7 @@ function updateOnline(): void {
   for (const ghost of [...session.ghosts().values()].sort((a, b) => a.number - b.number)) {
     const player = room.players.find((p) => p.n === ghost.number);
     if (!player?.racing || ghost.number === session.you()) continue;
-    if (ghost.away !== null && ghost.away.result !== null) continue;
+    if (ghost.kept !== null && ghost.kept.latest.result !== null) continue;
     const place = session.placeOf(ghost, tick, now);
     if (place === null) continue;
     const stale = ghostStale(ghost, now);
@@ -952,7 +1076,7 @@ function updateOnline(): void {
       offset: place.offset,
       heading: place.heading,
       gap,
-      away: ghost.away !== null || player.away,
+      away: ghost.kept !== null || player.away,
       stale,
       drawn,
       opacity: drawn ? opacity : 0,
@@ -991,6 +1115,42 @@ function updateOnline(): void {
   });
   onlineDom?.setMarkers(markers);
   ghostFrames = frames;
+}
+
+/** The room's current or last race in the snapshot (spec 014's contract). */
+function raceTableSnapshot(room: RoomView | null): OnlineSnapshot['race'] {
+  if (!room?.race) return null;
+  const { id, entries } = room.race;
+  const outcome = raceOutcome(entries);
+  const winner = outcome.phase === 'finished' ? outcome.order[0] : undefined;
+  const you = session.you();
+  return {
+    id,
+    phase: outcome.phase,
+    raced: room.players.find((p) => p.n === you)?.raced ?? false,
+    entries: entries.map(({ n, nick, end }) => ({
+      number: n,
+      nickname: shownNickname(nick, n, you, TEXT[settings.language].driver),
+      color: hexOf(playerColor(n)),
+      status: n === winner ? 'winner' : end === null ? 'racing' : 'eliminated',
+      day: end === null || n === winner ? null : dayOut(end),
+      days: end && daysOf(end),
+      distance: end && end.distance,
+      overtakes: end && end.overtakes,
+      own: end && end.own,
+    })),
+  };
+}
+
+function standingsSnapshot(): OnlineSnapshot['standings'] {
+  const view = standingsDom?.view();
+  if (!view) return null;
+  return {
+    ...view,
+    rows: view.rows.map((row) => ({ ...row, rect: { ...row.rect } })),
+    rematchOffered: screen.rematch,
+    rect: { ...view.rect },
+  };
 }
 
 /** The snapshot's `online` block (contracts/debug-api.md). */
@@ -1050,14 +1210,15 @@ function onlineSnapshot(): DebugSnapshot['online'] {
         },
     })),
     messages: session.stats(),
+    race: raceTableSnapshot(room),
+    standings: standingsSnapshot(),
   };
 }
 
 // A hidden page's car runs on with no input and the others step it from its state (FR-006,
 // research R5); shown again, it catches up on the room's clock before the player drives.
 document.addEventListener('visibilitychange', () => {
-  if (!onlineRace) return;
-  session.setHidden(document.visibilityState === 'hidden', loop?.state() ?? null);
+  session.setHidden(document.visibilityState === 'hidden', ownState());
 });
 
 /** Shares the room's link: the device's share sheet where there is one, else a copy. */
@@ -1103,13 +1264,7 @@ function createOnline(): OnlineDom {
     },
     back: () => leaveOnline(),
     share: shareLink,
-    start: () => {
-      session.start({
-        seed: flags.seed ?? randomSeed(),
-        target: flags.target ?? null,
-        day: flags.day ?? null,
-      });
-    },
+    start: startRoomRace,
     leave: () => leaveOnline(),
   });
 }
@@ -1174,6 +1329,7 @@ if (stage && !flags.race) {
   void registerFonts();
   menuDom = createMenuDom(menuRoot);
   resultDom = createResultDom(document.body);
+  standingsDom = createStandingsDom(document.body);
   menuDom.setLabels(settings);
   onlineDom = createOnline();
   onlineDom.setLanguage(settings.language);
@@ -1188,10 +1344,12 @@ if (stage && !flags.race) {
     // Back from hidden, the next press resumes it (FR-005).
     if (document.visibilityState === 'hidden') sound.suspendForHidden();
   });
-  // A room link opens straight into its lobby, with no first screen (spec 013 FR-001).
-  if (flags.room !== undefined) {
+  // A room link opens straight into its lobby, with no first screen (spec 013 FR-001), and a reload
+  // goes back to the tab's room: the creator's address has no link, and a link's room may be old.
+  const roomAtLoad = savedRoom() ?? flags.room;
+  if (roomAtLoad !== undefined) {
     openTitle();
-    openOnline(flags.room);
+    openOnline(roomAtLoad);
   }
   createMenuInput(window, {
     onInput: feed,
@@ -1230,7 +1388,8 @@ if (stage) {
     touchStale = true;
     tipStale = true;
     if (!menuDom) return;
-    if (screen.screen === 'result') showResult();
+    if (standingsOn) renderStandings();
+    else if (screen.screen === 'result') showResult();
     // Resizing the overlay clears it: keep the title's copied frame through the cross-fade.
     if (handoverFrame.phase !== 'crossfade') fitHandover();
     menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
@@ -1347,7 +1506,7 @@ if (flags.debug) {
         overlayOpacity: handoverFrame.overlayOpacity,
         cameraT: handoverFrame.cameraT,
       },
-      ...((onRace || onResult) && {
+      ...((onRace || (onResult && (onlineRace || !standingsOn))) && {
         core: {
           road: { ...ROAD_LAYOUT },
           car: carSnapshot(state.car),
@@ -1360,6 +1519,7 @@ if (flags.debug) {
         tip: tipsDom?.view() ?? null,
       }),
       ...(onResult &&
+        !standingsOn &&
         resultDom && {
           result: (() => {
             const view = resultDom.view();

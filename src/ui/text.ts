@@ -95,8 +95,13 @@ export interface Text {
   readonly unreachable: string;
   /** Another player's offensive nickname; `{n}` is their number. */
   readonly driver: string;
-  /** The online result screen's button (spec 013 FR-007). */
-  readonly backToRoom: string;
+  /** The standings of an online race (spec 014): the heading, the winner's mark and the button. */
+  readonly wins: string;
+  readonly winner: string;
+  readonly rematch: string;
+  /** In Rematch's place: to the other players, and to a host with nobody else connected. */
+  readonly waitRematch: string;
+  readonly waitAlone: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -168,7 +173,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     connecting: 'Connecting…',
     unreachable: 'Cannot reach the room, trying again…',
     driver: 'Driver {n}',
-    backToRoom: 'Back to the room',
+    wins: '{nickname} wins!',
+    winner: 'Winner',
+    rematch: 'Rematch',
+    waitRematch: 'Waiting for the host',
+    waitAlone: 'Waiting for players · room {code}',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -238,7 +247,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     connecting: 'Conectando…',
     unreachable: 'Sem conexão com a sala, tentando de novo…',
     driver: 'Piloto {n}',
-    backToRoom: 'Voltar à sala',
+    wins: '{nickname} venceu!',
+    winner: 'Vencedor',
+    rematch: 'Revanche',
+    waitRematch: 'Aguardando o anfitrião',
+    waitAlone: 'Aguardando jogadores · sala {code}',
   },
 };
 

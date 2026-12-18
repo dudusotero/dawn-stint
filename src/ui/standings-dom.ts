@@ -1,0 +1,122 @@
+/**
+ * The standings of an online race (spec 014 FR-006): the heading, a row per player, the viewer's
+ * best and trophy lines in one panel, and the text shown in Rematch's place. Created once and placed
+ * at `standingsLayout`; the buttons are the menu's (`menu-dom.ts`). It holds no rule: `main.ts`
+ * gives it the texts from `standingsTexts`.
+ */
+import type { StandingsRow, StandingsTexts } from './format';
+import type { Rect } from './menu-layout';
+import type { StandingsLayout } from './online-layout';
+import { createTrophyMark } from './trophy';
+
+const MAX_ROWS = 8;
+
+export interface StandingsContent extends Omit<StandingsTexts, 'rows'> {
+  readonly rows: readonly (StandingsRow & { readonly color: string })[];
+  /** What the viewer waits for, or '' while Rematch is offered. */
+  readonly message: string;
+}
+
+export interface StandingsView extends Omit<StandingsContent, 'rows'> {
+  readonly rows: readonly (StandingsContent['rows'][number] & { readonly rect: Rect })[];
+  readonly rect: Rect;
+  readonly textPx: number;
+}
+
+export interface StandingsDom {
+  show(on: boolean): void;
+  layout(layout: StandingsLayout): void;
+  set(content: StandingsContent): void;
+  /** As drawn, or null when hidden. */
+  view(): StandingsView | null;
+}
+
+function add(parent: HTMLElement, className: string): HTMLElement {
+  const node = document.createElement('div');
+  node.className = className;
+  parent.append(node);
+  return node;
+}
+
+function place(node: HTMLElement, rect: Rect): void {
+  node.style.left = `${rect.x}px`;
+  node.style.top = `${rect.y}px`;
+  node.style.width = `${rect.width}px`;
+  node.style.height = `${rect.height}px`;
+}
+
+function rectOf(node: HTMLElement): Rect {
+  const { x, y, width, height } = node.getBoundingClientRect();
+  return { x, y, width, height };
+}
+
+export function createStandingsDom(root: HTMLElement): StandingsDom {
+  const element = add(root, 'standings');
+  element.hidden = true;
+  const box = add(element, 'result-box');
+  const heading = add(box, 'result-heading');
+  const rows = Array.from({ length: MAX_ROWS }, () => {
+    const row = add(box, 'standings-row');
+    row.hidden = true;
+    const cells = ['place', 'name', 'winner', 'days', 'distance'].map((name) =>
+      add(row, `standings-${name}`),
+    );
+    return { row, cells };
+  });
+  const bestLine = add(box, 'standings-best');
+  const best = document.createElement('span');
+  const newBest = document.createElement('span');
+  newBest.className = 'result-new-best';
+  bestLine.append(best, newBest);
+  const trophy = add(box, 'result-trophy');
+  const trophyText = document.createElement('span');
+  trophy.append(createTrophyMark('trophy-mark'), trophyText);
+  const message = add(root, 'standings-message');
+  message.hidden = true;
+  let content: StandingsContent | null = null;
+  let textPx = 0;
+
+  return {
+    show(on) {
+      element.hidden = !on;
+      message.hidden = !on || !content?.message;
+    },
+    layout(layout) {
+      textPx = layout.textPx;
+      place(element, layout.panel);
+      place(message, layout.message);
+      for (const node of [element, message]) node.style.fontSize = `${textPx}px`;
+    },
+    set(next) {
+      content = next;
+      heading.textContent = next.heading;
+      rows.forEach(({ row, cells }, i) => {
+        const data = next.rows[i];
+        row.hidden = data === undefined;
+        if (!data) return;
+        row.classList.toggle('is-own', data.own);
+        const texts = [`${data.place}.`, data.nickname, data.winner, data.days, data.distance];
+        cells.forEach((cell, c) => (cell.textContent = texts[c] ?? ''));
+        if (cells[1]) cells[1].style.color = data.color;
+      });
+      best.textContent = next.best;
+      newBest.textContent = next.newBest;
+      trophyText.textContent = next.trophy;
+      trophy.hidden = next.trophy === '';
+      message.textContent = next.message;
+      message.hidden = element.hidden || next.message === '';
+    },
+    view() {
+      if (element.hidden || content === null) return null;
+      return {
+        ...content,
+        rows: content.rows.map((row, i) => ({
+          ...row,
+          rect: rectOf(rows[i]?.row ?? element),
+        })),
+        rect: rectOf(box),
+        textPx,
+      };
+    },
+  };
+}
