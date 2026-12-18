@@ -11,6 +11,7 @@ import {
   daysOf,
   endFor,
   keep,
+  onlineEarned,
   ownMove,
   raceOutcome,
   rematchView,
@@ -97,6 +98,34 @@ describe('days and order (spec 014 FR-005)', () => {
       [5, 100],
     ]);
     expect(rowOrder(entries, distances)).toEqual([3, 2, 5, 4, 1]);
+  });
+});
+
+describe('the online achievements (spec 021 FR-001, SC-001)', () => {
+  const both = ['onlineFinish', 'onlineWin'];
+
+  it('one for going out at a sunrise, at once, also told by another page', () => {
+    expect(onlineEarned(table(out(1), null, null), 1)).toEqual(['onlineFinish']);
+    expect(onlineEarned(table(out(1, 0, false), null, null), 1)).toEqual(['onlineFinish']);
+    expect(onlineEarned(table(out(1), null, null), 2)).toEqual([]);
+  });
+
+  it('both for the winner, alone or first of those out at one sunrise', () => {
+    expect(onlineEarned(table(out(1), won(DAY_TICKS)), 2)).toEqual(both);
+    expect(onlineEarned(table(out(1), won(DAY_TICKS)), 1)).toEqual(['onlineFinish']);
+    // The same sunrise: the greater distance, then the lower number.
+    expect(onlineEarned(table(out(1, 5), out(1, 9)), 2)).toEqual(both);
+    expect(onlineEarned(table(out(1, 5), out(1, 9)), 1)).toEqual(['onlineFinish']);
+    expect(onlineEarned(table(out(1, 9), out(1, 9)), 1)).toEqual(both);
+  });
+
+  it('neither for a released seat, first or not, nor for who is not in the table', () => {
+    const entries = table(released(3 * DAY_TICKS, 50), out(1));
+    expect(raceOutcome(entries)).toMatchObject({ phase: 'finished', order: [1, 2] });
+    expect(onlineEarned(entries, 1)).toEqual([]);
+    expect(onlineEarned(entries, 2)).toEqual(['onlineFinish']);
+    expect(onlineEarned(entries, 3)).toEqual([]);
+    expect(onlineEarned([], null)).toEqual([]);
   });
 });
 
