@@ -9,9 +9,9 @@ One WebSocket per page: `wss://<game address>/relay/rooms/<CODE>` (`ws://` local
 | `{"t":"hello","create":bool,"nick":string,"seat":string}` | first message after open | 200 bytes |
 | `{"t":"start","seed":u32,"target":1..150\|null,"day":1..20\|null}` | the host presses Start | 200 bytes |
 | `["s",tick,distance,offset,speed,heading,left,crash]` | 10 a second while its race runs and the page is visible | 100 bytes |
-| `{"t":"away","state":RaceState}` | the page is hidden during its race | 8 192 bytes |
-| `{"t":"back"}` | the page is shown again and has caught up | 200 bytes |
-| `{"t":"ended","n":1..8}` | the page's own race ended (its number), or it stepped an away car to its end | 200 bytes |
+| `{"t":"away","state":RaceState}` | the page is hidden during its race, or reconnects while hidden | 8 192 bytes |
+| `{"t":"back"}` | the page is shown again and has caught up, or reconnects after that while the room still has it away | 200 bytes |
+| `{"t":"ended","n":1..8}` | the page's own race ended (its number), also when it reconnects after it; or it stepped an away car to its end (refused for another player who is not away) | 200 bytes |
 | `{"t":"leave"}` | Leave or Menu | 200 bytes |
 
 A message over its limit, malformed, or past the 30th of the last second from that page is dropped. A page that sends anything before a valid `hello` is closed (4000).

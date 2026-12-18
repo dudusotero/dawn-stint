@@ -252,6 +252,8 @@ export class Room {
       case 'ended': {
         const ended = room.seats.find((s) => s.number === message.n);
         if (!ended || !ended.racing) return;
+        // A page tells its own end, or that of an away car it steps (research R6).
+        if (message.n !== number && !ended.away) return;
         this.set(endRace(room, message.n));
         return;
       }

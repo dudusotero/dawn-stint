@@ -73,6 +73,18 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       { ...good, overtakes: { count: 0 } },
       { ...good, car: { ...car, speed: null } },
       { ...good, car: { ...car, distance: '1' } },
+      { ...good, car: { ...car, distance: 1e300 } },
+      { ...good, car: { ...car, distance: 101 } },
+      { ...good, car: { ...car, distance: -1e300 } },
+      { ...good, car: { ...car, speed: 1e300 } },
+      { ...good, car: { ...car, speed: -1 } },
+      { ...good, car: { ...car, offset: 1e300 } },
+      { ...good, car: { ...car, heading: 1e300 } },
+      { ...good, car: { ...car, slideTo: 1e300 } },
+      { ...good, traffic: null },
+      { ...good, weather: null },
+      { ...good, day: null },
+      { ...good, result: { days: 0, distance: 1, overtakes: 0, endTick: 1 } },
     ]) {
       expect(isAwayState(bad)).toBe(false);
       expect(parseClient(JSON.stringify({ t: 'away', state: bad }))).toBeNull();

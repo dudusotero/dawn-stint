@@ -21,54 +21,93 @@ export function isValidNickname(name: string): boolean {
 }
 
 /**
- * The small word list, in English and Portuguese, folded (lower case, no accents, no spaces). A
- * nickname whose folded form holds any of them is swapped for the others.
+ * The small word list, in English and Portuguese, folded (lower case, no accents). These words are
+ * found anywhere in the nickname, spaces left out: no common name holds them.
  */
-const WORDS: readonly string[] = [
+const ANYWHERE: readonly string[] = [
   // English
   'fuck',
-  'shit',
   'bitch',
-  'cunt',
-  'dick',
-  'cock',
   'pussy',
   'whore',
-  'slut',
   'bastard',
-  'nazi',
   'hitler',
-  'rape',
-  'nigg',
-  'fag',
+  'nigger',
+  'nigga',
+  'faggot',
   'retard',
+  'bullshit',
+  'shithead',
+  'dickhead',
   // Portuguese
-  'porra',
   'caralho',
-  'merda',
-  'puta',
   'buceta',
   'boceta',
-  'viado',
-  'foder',
   'fodase',
+  'sefoder',
   'cacete',
   'piroca',
   'xoxota',
   'arrombad',
-  'corno',
-  'babaca',
-  'otario',
+  'daputa',
+  'putaque',
+  'putaria',
 ];
 
-/** The nickname folded for the list: NFD without combining marks, lower case, no spaces. */
+/**
+ * These are found only as whole words, since real names hold them ("Fagundes", "Hancock", "Nazir",
+ * "Deputado", "Yoshito", "Babacar"). Digits and spaces end a word, and a word may be spelled with
+ * spaces ("p u t a").
+ */
+const WHOLE: ReadonlySet<string> = new Set([
+  // English
+  'shit',
+  'shits',
+  'cunt',
+  'cunts',
+  'dick',
+  'dicks',
+  'cock',
+  'cocks',
+  'slut',
+  'sluts',
+  'nazi',
+  'nazis',
+  'rape',
+  'fag',
+  'fags',
+  // Portuguese
+  'porra',
+  'merda',
+  'merdas',
+  'puta',
+  'putas',
+  'viado',
+  'viados',
+  'foder',
+  'corno',
+  'cornos',
+  'babaca',
+  'babacas',
+  'otario',
+  'otarios',
+]);
+
+/** The nickname folded for the list: NFD without combining marks, lower case. */
 export function foldNickname(name: string): string {
-  return name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, '');
+  return name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 }
 
 export function isOffensive(name: string): boolean {
   const folded = foldNickname(name);
-  return WORDS.some((word) => folded.includes(word));
+  const joined = folded.replace(/\s+/g, '');
+  if (ANYWHERE.some((word) => joined.includes(word))) return true;
+  // Every run of whole words, joined, so a listed word split by spaces is found too.
+  const words = folded.split(/[^\p{L}]+/u).filter((word) => word !== '');
+  return words.some((_, from) => {
+    let run = '';
+    return words.slice(from).some((word) => WHOLE.has((run += word)));
+  });
 }
 
 /**

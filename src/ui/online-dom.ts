@@ -19,7 +19,9 @@ export interface OnlineHandlers {
   share(): void;
   start(): void;
   leave(): void;
-  /** The nickname field changed: whether it is valid now. */
+  /** The player typed in the nickname field (every keystroke: a reload fires no `change`). */
+  typed(nickname: string): void;
+  /** Whether the nickname field is valid now. */
   validate(nickname: string): boolean;
 }
 
@@ -164,7 +166,10 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     create.disabled = !ok;
     join.disabled = !ok || codeInput.value.trim().length !== 4;
   }
-  nickInput.addEventListener('input', validate);
+  nickInput.addEventListener('input', () => {
+    handlers.typed(nickInput.value);
+    validate();
+  });
   codeInput.addEventListener('input', () => {
     codeInput.value = codeInput.value.toUpperCase();
     validate();

@@ -16,7 +16,6 @@ import {
   STATUS_PER_SECOND,
   byteLength,
   encodeClient,
-  isAwayState,
   parseServer,
   type ClientMessage,
   type JoinErrorCode,
@@ -28,6 +27,7 @@ import {
 import {
   NO_CORRECTION,
   STALE_MS,
+  awayRace,
   corrected,
   ghostPlace,
   isStale,
@@ -151,6 +151,10 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   let path: RoadPath | null = null;
   let away = false;
   let comingBack = false;
+  /** This page's own car as last seen in the room's race, for an `away` sent after a reconnect. */
+  let latest: RaceState | null = null;
+  /** This page's own race has ended by the rules. */
+  let ownEnded = false;
   let left = false;
   let attempt = 0;
   let retry: ReturnType<typeof setTimeout> | null = null;
@@ -192,10 +196,35 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   }
 
   function setAwayCar(number: number, state: unknown): void {
-    if (number === you || race === null || !isAwayState(state, race.seed)) return;
+    if (number === you || race === null) return;
+    const car = awayRace(state, race);
+    if (car === null) return;
     const ghost = ghostOf(number);
-    ghost.away = state;
+    ghost.away = car;
     ghost.endSent = false;
+  }
+
+  /** The player of `ghost` drives again: their statuses place it from the next one on. */
+  function dropAwayCar(ghost: GhostState): void {
+    ghost.away = null;
+    ghost.status = null;
+    ghost.drawn = null;
+  }
+
+  /**
+   * Seated again in the race this page is already running (FR-006): what this page said while the
+   * connection was down was lost, so it says again where it stands when the room has it otherwise.
+   * A page shown but still catching up says nothing: `frame` sends its `back` once it has.
+   */
+  function tellAgain(markedAway: boolean): void {
+    if (ownEnded) {
+      if (you !== null) send({ t: 'ended', n: you });
+    } else if (away && !comingBack) {
+      // Also when marked away: the state the room keeps may be of an earlier time away.
+      if (latest !== null) send({ t: 'away', state: latest });
+    } else if (!away && markedAway) {
+      send({ t: 'back' });
+    }
   }
 
   function onMessage(message: ServerMessage): void {
@@ -213,16 +242,23 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
           if (fresh) {
             ghosts.clear();
             startAt = now - message.elapsed;
+            latest = null;
+            ownEnded = false;
           }
           for (const [n, state] of Object.entries(message.away)) setAwayCar(Number(n), state);
           if (mine?.racing && fresh) {
-            const own = message.away[String(message.you)];
-            const state = isAwayState(own, message.race.seed) ? own : null;
+            const state = awayRace(message.away[String(message.you)], message.race);
             // Back on the car the others have been stepping: catch up with no input, then drive.
             away = state !== null;
             comingBack = away;
             hooks.resumed(message.race, message.elapsed, state);
+          } else if (mine?.racing) {
+            tellAgain(mine.away);
           }
+        }
+        // Whoever came back while this page was disconnected is no longer stepped here.
+        for (const ghost of ghosts.values()) {
+          if (ghost.away !== null && !(String(ghost.number) in message.away)) dropAwayCar(ghost);
         }
         hooks.changed();
         return;
@@ -241,6 +277,8 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         race = { seed: message.seed, target: message.target, day: message.day };
         startAt = now + message.in;
         nextStatus = startAt;
+        latest = null;
+        ownEnded = false;
         ghosts.clear();
         hooks.started(race, message.in);
         hooks.changed();
@@ -263,11 +301,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         return;
       case 'back': {
         const ghost = ghosts.get(message.n);
-        if (ghost) {
-          ghost.away = null;
-          ghost.status = null;
-          ghost.drawn = null;
-        }
+        if (ghost) dropAwayCar(ghost);
         hooks.changed();
         return;
       }
@@ -395,6 +429,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       return Math.ceil((startAt - now) / 1000);
     },
     frame(now, own, ownRacing) {
+      if (own !== null) latest = own;
       const clock = raceClock(now);
       if (clock === null) return;
       const tick = Math.floor(clock);
@@ -443,15 +478,21 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     },
     setHidden(hidden, own) {
       if (hidden) {
-        if (own === null || own.result !== null || away) return;
-        away = true;
+        if (own === null || own.result !== null) return;
+        latest = own;
+        // Hidden again before it caught up: the others still step the same car.
         comingBack = false;
+        if (away) return;
+        away = true;
         send({ t: 'away', state: own });
       } else if (away) {
         comingBack = true;
       }
     },
     ended() {
+      ownEnded = true;
+      away = false;
+      comingBack = false;
       if (you !== null) send({ t: 'ended', n: you });
     },
     placeOf,

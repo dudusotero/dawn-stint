@@ -43,6 +43,30 @@ describe('the word list (spec 013 FR-002)', () => {
     expect(isOffensive('Ana')).toBe(false);
   });
 
+  it('matches listed words on their own, with digits or spelled with spaces', () => {
+    for (const name of ['puta', 'P u t a', 'Pútà 2', 'Na Zi', 'FAG', 'dick1', 'A cock', 'viados'])
+      expect(isOffensive(name), name).toBe(true);
+    for (const name of ['FuckYou', 'f u ck', 'filhodaputa', 'xCARALHOx', 'Buceta2'])
+      expect(isOffensive(name), name).toBe(true);
+  });
+
+  it('leaves real names that hold a listed word', () => {
+    for (const name of [
+      'Fagundes',
+      'Hancock',
+      'Nazir',
+      'Deputado',
+      'Dickson',
+      'Draper',
+      'Yoshito',
+      'Babacar',
+      'Cornock',
+      'Notário',
+      'Ana Nazir',
+    ])
+      expect(shownNickname(name, 2, 1, 'Driver {n}'), name).toBe(name);
+  });
+
   it('shows "Driver N" to the others and the nickname to its owner', () => {
     expect(shownNickname('Merda 1', 2, 1, 'Driver {n}')).toBe('Driver 2');
     expect(shownNickname('Merda 1', 2, 1, 'Piloto {n}')).toBe('Piloto 2');

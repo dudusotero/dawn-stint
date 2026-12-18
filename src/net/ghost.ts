@@ -4,9 +4,11 @@
  * that shrinks to 0 over 200 ms when a new status disagrees with the place drawn. Presentation
  * only: no rule reads a ghost.
  */
-import { stepRace, type InputCommand, type RaceState } from '../core/race';
+import { createRace, stepRace, type InputCommand, type RaceState } from '../core/race';
+import { DAY_TICKS } from '../core/day-clock';
+import { dayTarget } from '../core/days';
 import type { RoadPath } from '../core/road-path';
-import type { Status } from './protocol';
+import { isAwayState, type RaceParams, type Status } from './protocol';
 
 export const TICKS_PER_SECOND = 60;
 /** A status is moved on for at most this many ticks (0.5 s). */
@@ -82,6 +84,37 @@ export function gapOf(ghostDistance: number, viewerDistance: number): number {
 
 export function inDrawnStretch(gap: number): boolean {
   return gap >= -DRAWN_STRETCH.behind && gap <= DRAWN_STRETCH.ahead;
+}
+
+/**
+ * The away state `value` of the room's race `params` as this page may step it, or null when it is
+ * refused. Only the car, the crash, the overtakes and the day's progress come from the message; the
+ * traffic, the weather and the day's number and target follow from the room's race, so a crafted
+ * plan never reaches the rules (FR-007).
+ */
+export function awayRace(value: unknown, params: RaceParams): RaceState | null {
+  if (!isAwayState(value, params.seed) || value.day === null) return null;
+  const room = createRace(params.seed, {
+    ...(params.target !== null && { target: params.target }),
+    ...(params.day !== null && { startDay: params.day }),
+  });
+  if (room.day === null || value.tick < room.tick) return null;
+  const { firstTarget } = room.day;
+  const number = Math.floor(value.tick / DAY_TICKS) + 1;
+  const target = dayTarget(number, firstTarget);
+  const left = Math.min(value.day.left, target);
+  return {
+    seed: room.seed,
+    tick: value.tick,
+    car: value.car,
+    lastCommand: value.lastCommand,
+    traffic: room.traffic,
+    weather: room.weather,
+    crash: value.crash,
+    overtakes: value.overtakes,
+    day: { number, target, left, met: left === 0, firstTarget },
+    result: null,
+  };
 }
 
 /** An away car is stepped at most this many ticks a frame (10 s of race), so catching up spreads over frames. */

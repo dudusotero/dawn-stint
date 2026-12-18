@@ -1080,6 +1080,8 @@ function shareLink(): void {
 function createOnline(): OnlineDom {
   return createOnlineDom(document.body, {
     validate: (raw) => isValidNickname(normalizeNickname(raw)),
+    // A valid nickname is saved as it is typed, so a reload shows it filled in (FR-001, SC-002).
+    typed: (raw) => void saveNickname(raw),
     create: (raw) => {
       const nickname = saveNickname(raw);
       if (nickname === null) return;

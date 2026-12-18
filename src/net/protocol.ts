@@ -3,6 +3,7 @@
  * encode of every message between a page and the relay. Anything that is not exactly one of the
  * shapes, or longer than its limit, parses to null and is dropped.
  */
+import { TOP_SPEED } from '../core/car';
 import { DAY_TICKS } from '../core/day-clock';
 import type { RaceState } from '../core/race';
 import { isValidNickname } from './nickname';
@@ -14,6 +15,12 @@ export const STATUS_LIMIT = 100;
 export const AWAY_LIMIT = 8192;
 /** The highest tick an away state may hold: 100 race days, far past any race a player can drive. */
 export const MAX_AWAY_TICK = 100 * DAY_TICKS;
+/** Metres an away car may be past a car kept at top speed from the start (contacts push by a few). */
+const AWAY_DISTANCE_SLACK = 100;
+/** Bounds no honest car comes near: its speed stays within 40 m/s, its place within 7 m, its heading within 0.3 rad. */
+const MAX_AWAY_SPEED = 60;
+const MAX_AWAY_OFFSET = 20;
+const MAX_AWAY_HEADING = 1.5;
 /** Every other message. */
 export const MESSAGE_LIMIT = 200;
 /** A page sending more than this many messages in a second has the rest dropped. */
@@ -105,8 +112,10 @@ const round = (value: number, places: number): number => {
 
 const isNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
+const isWithin = (value: unknown, low: number, high: number): value is number =>
+  isNumber(value) && value >= low && value <= high;
 const isInt = (value: unknown, low: number, high: number): value is number =>
-  isNumber(value) && Number.isInteger(value) && value >= low && value <= high;
+  isWithin(value, low, high) && Number.isInteger(value);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const keysAre = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
@@ -119,13 +128,20 @@ const SEAT_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 const isTick = (value: unknown): value is number => isInt(value, -1, MAX_AWAY_TICK);
 const isCount = (value: unknown): value is number => isInt(value, 0, 0x7fffffff);
 
-function isCar(value: unknown): boolean {
+/**
+ * The car at `tick`, its numbers bounded: the distance by a car at top speed since the start (a
+ * later start day starts on that same line, spec 011), so nobody's road grows without end.
+ */
+function isCar(value: unknown, tick: number): boolean {
   if (!isRecord(value)) return false;
   const { distance, offset, speed, heading, surface, slideTo } = value;
-  if (!isNumber(distance) || !isNumber(offset) || !isNumber(speed) || !isNumber(heading))
-    return false;
+  const reach = (TOP_SPEED * tick) / 60 + AWAY_DISTANCE_SLACK;
+  if (!isWithin(distance, -AWAY_DISTANCE_SLACK, reach)) return false;
+  if (!isWithin(offset, -MAX_AWAY_OFFSET, MAX_AWAY_OFFSET)) return false;
+  if (!isWithin(speed, 0, MAX_AWAY_SPEED)) return false;
+  if (!isWithin(heading, -MAX_AWAY_HEADING, MAX_AWAY_HEADING)) return false;
   if (surface !== 'road' && surface !== 'shoulder' && surface !== 'barrier') return false;
-  return slideTo === null || isNumber(slideTo);
+  return slideTo === null || isWithin(slideTo, -MAX_AWAY_HEADING, MAX_AWAY_HEADING);
 }
 
 function isCrash(value: unknown): boolean {
@@ -160,42 +176,38 @@ function isOvertakes(value: unknown): boolean {
   );
 }
 
+/** An online race always has a day. A debug start day can set day 1's target back below 0. */
 function isDay(value: unknown): boolean {
-  if (value === null) return true;
   if (!isRecord(value) || !isInt(value.number, 1, 1000) || typeof value.met !== 'boolean')
     return false;
   return (
-    isInt(value.target, 0, 1000) && isInt(value.left, 0, 1000) && isInt(value.firstTarget, 0, 1000)
+    isInt(value.target, 0, 1000) &&
+    isInt(value.left, 0, 1000) &&
+    isInt(value.firstTarget, -1000, 1000)
   );
 }
 
-function isResult(value: unknown): boolean {
-  if (value === null) return true;
-  if (!isRecord(value) || !isInt(value.days, 0, 1000) || !isNumber(value.distance)) return false;
-  return isCount(value.overtakes) && isTick(value.endTick);
-}
-
 /**
- * Whether `value` is an away state a page may step (FR-007): every field `stepRace` reads, with
- * finite numbers, an integer tick from 0 to `MAX_AWAY_TICK`, and the room's race seed when `seed`
- * is given. Anything else is dropped, so a peer cannot make the others step forever or throw.
+ * Whether `value` is the state of a race still running that a page may be sent (FR-007): every
+ * field `stepRace` reads, the car's numbers within what the rules can reach, an integer tick from 0
+ * to `MAX_AWAY_TICK`, and the room's race seed when `seed` is given. Anything else is dropped. The
+ * page steps it only through `awayRace` (`ghost.ts`), which takes the traffic, the weather and the
+ * day's target from the room's race and never from the message.
  */
 export function isAwayState(value: unknown, seed: number | null = null): value is RaceState {
   if (!isRecord(value)) return false;
   const v = value;
   if (!isInt(v.tick, 0, MAX_AWAY_TICK) || !isInt(v.seed, 0, 0xffffffff)) return false;
   if (seed !== null && v.seed !== seed) return false;
-  if (!isCar(v.car) || !isCrash(v.crash) || !isOvertakes(v.overtakes)) return false;
+  if (!isCar(v.car, v.tick) || !isCrash(v.crash) || !isOvertakes(v.overtakes)) return false;
   if (!isRecord(v.lastCommand) || !isInt(v.lastCommand.steer, -1000, 1000)) return false;
   if (typeof v.lastCommand.brake !== 'boolean') return false;
   const traffic = v.traffic;
-  if (traffic !== null) {
-    if (!isRecord(traffic) || traffic.seed !== v.seed) return false;
-    if (!isTriple(traffic.laneSpeeds) || !isTriple(traffic.lanePhases)) return false;
-  }
+  if (!isRecord(traffic) || traffic.seed !== v.seed) return false;
+  if (!isTriple(traffic.laneSpeeds) || !isTriple(traffic.lanePhases)) return false;
   const weather = v.weather;
-  if (weather !== null && (!isRecord(weather) || weather.seed !== v.seed)) return false;
-  return isDay(v.day) && isResult(v.result);
+  if (!isRecord(weather) || weather.seed !== v.seed) return false;
+  return isDay(v.day) && v.result === null;
 }
 
 /** The status as its message's fields, rounded (≤ 100 bytes). */

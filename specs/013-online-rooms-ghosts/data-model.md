@@ -6,7 +6,7 @@ All plain data. Pure modules: `src/net/nickname.ts`, `src/net/room.ts`, `src/net
 
 - `normalizeNickname(raw): string` NFC, trimmed.
 - `isValidNickname(name): boolean` 1 to 12 code points, `^[\p{L}\p{N}]+( [\p{L}\p{N}]+)*$` (research R9).
-- `isOffensive(name): boolean` the small word list, matched on the folded form (NFD, marks removed, lower case, no spaces).
+- `isOffensive(name): boolean` the small word list, matched on the folded form (NFD, marks removed, lower case): long words anywhere with spaces left out, words that real names hold only as whole words, also spelled with spaces (research R9).
 - `shownNickname(player, viewerNumber, language): string` the player's own nickname for the viewer's own seat or an inoffensive name, else "Driver N" / "Piloto N".
 - Saved: `Settings.nickname: string` (default `''`), in `dawn-stint.settings`; an invalid saved value reads as `''`.
 
