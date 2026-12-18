@@ -21,7 +21,8 @@ export type ButtonId =
   | 'back'
   | 'raceAgain'
   | 'rematch'
-  | 'menu';
+  | 'menu'
+  | 'open';
 
 export type MenuInput =
   | { kind: 'key'; phase: 'down' | 'up'; code: string; repeat: boolean }
@@ -47,7 +48,9 @@ export type MenuInput =
   /** The race on top belongs to a room: its result has the standings' buttons. */
   | { kind: 'online'; on: boolean }
   /** The standings' Rematch is offered to this player, or no longer (spec 014 FR-007). */
-  | { kind: 'rematch'; offered: boolean };
+  | { kind: 'rematch'; offered: boolean }
+  /** The same for the standings' switch "Open to everyone" (spec 015 FR-001). */
+  | { kind: 'open'; offered: boolean };
 
 export interface ScreenState {
   readonly screen: ScreenId;
@@ -78,6 +81,8 @@ export interface ScreenState {
   readonly online: boolean;
   /** The standings offer Rematch (spec 014). */
   readonly rematch: boolean;
+  /** The standings offer the room's switch (spec 015). */
+  readonly open: boolean;
 }
 
 export type MenuAction =
@@ -94,7 +99,8 @@ export type MenuAction =
   | 'back'
   | 'raceAgain'
   | 'rematch'
-  | 'menu';
+  | 'menu'
+  | 'open';
 
 export type MenuCue = 'highlight' | 'press';
 
@@ -121,9 +127,14 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   online: [],
 };
 
-/** An online race's result screen, with Rematch while it is offered (spec 014 FR-006). */
+/**
+ * An online race's result screen, with Rematch while it is offered (spec 014 FR-006) and the room's
+ * switch for its host, last so that Rematch keeps the first highlight (spec 015 research R6).
+ */
 const RESULT_ONLINE: readonly ButtonId[] = ['menu'];
 const RESULT_REMATCH: readonly ButtonId[] = ['rematch', 'menu'];
+const RESULT_OPEN: readonly ButtonId[] = ['menu', 'open'];
+const RESULT_REMATCH_OPEN: readonly ButtonId[] = ['rematch', 'menu', 'open'];
 
 /** The options screen with the touch controls on: the sides button before Back. */
 const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
@@ -151,6 +162,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   raceAgain: 'raceAgain',
   rematch: 'rematch',
   menu: 'menu',
+  open: 'open',
 };
 
 /** The screen each screen-changing action opens (Rematch opens none: the countdown does). */
@@ -178,8 +190,12 @@ export function buttonsOf(
   touch = false,
   online = false,
   rematch = false,
+  open = false,
 ): readonly ButtonId[] {
-  if (online && screen === 'result') return rematch ? RESULT_REMATCH : RESULT_ONLINE;
+  if (online && screen === 'result') {
+    if (open) return rematch ? RESULT_REMATCH_OPEN : RESULT_OPEN;
+    return rematch ? RESULT_REMATCH : RESULT_ONLINE;
+  }
   return touch && screen === 'options' ? OPTIONS_WITH_TOUCH : BUTTONS[screen];
 }
 
@@ -198,11 +214,12 @@ export function createScreenState(now = 0): ScreenState {
     touch: false,
     online: false,
     rematch: false,
+    open: false,
   };
 }
 
 const shownButtons = (state: ScreenState): readonly ButtonId[] =>
-  buttonsOf(state.screen, state.touch, state.online, state.rematch);
+  buttonsOf(state.screen, state.touch, state.online, state.rematch, state.open);
 
 /** Too soon after an online race's result screen opened for a press to be meant for it. */
 const isGuarded = (state: ScreenState): boolean =>
@@ -220,7 +237,8 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
     const waiting = state.online && (state.screen === 'result' || state.screen === 'online');
     return NOTHING(state.screen === 'race' || waiting ? open(state, 'result') : state);
   }
-  if (input.kind === 'rematch') return NOTHING(offerRematch(state, input.offered));
+  if (input.kind === 'rematch' || input.kind === 'open')
+    return NOTHING(offer(state, input.kind, input.offered));
   if (input.kind === 'online') return NOTHING({ ...state, online: input.on });
   if (input.kind === 'openOnline') {
     return NOTHING(open({ ...state, online: true }, 'online'));
@@ -236,21 +254,23 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
     );
   }
   // The layout keeps Rematch's place while it is not offered: nothing is there then.
-  const gone = input.button === 'rematch' && !shownButtons(state).includes('rematch');
+  const gone =
+    (input.button === 'rematch' || input.button === 'open') &&
+    !shownButtons(state).includes(input.button);
   const early = input.phase === 'down' && isGuarded(state);
   return onPointer(state, gone || early ? { ...input, button: null } : input);
 }
 
-/** Rematch comes or goes: a highlight, a press or a finger on it does not outlive it. */
-function offerRematch(state: ScreenState, offered: boolean): ScreenState {
-  if (state.rematch === offered) return state;
-  const next = { ...state, rematch: offered };
+/** Rematch or the switch comes or goes: a highlight, a press or a finger on it does not outlive it. */
+function offer(state: ScreenState, button: 'rematch' | 'open', offered: boolean): ScreenState {
+  if (state[button] === offered) return state;
+  const next = { ...state, [button]: offered };
   if (offered || state.screen !== 'result') return next;
   return {
     ...next,
-    highlighted: state.highlighted === 'rematch' ? 'menu' : state.highlighted,
-    pressed: state.pressed?.button === 'rematch' ? null : state.pressed,
-    armed: state.armed?.button === 'rematch' ? null : state.armed,
+    highlighted: state.highlighted === button ? 'menu' : state.highlighted,
+    pressed: state.pressed?.button === button ? null : state.pressed,
+    armed: state.armed?.button === button ? null : state.armed,
   };
 }
 

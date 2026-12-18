@@ -483,6 +483,7 @@ export type ButtonIdSnapshot =
   | 'back'
   | 'raceAgain'
   | 'rematch'
+  | 'open'
   | 'menu';
 
 /** The menu as drawn (`specs/003-start-screen/contracts/debug-api.md`). */
@@ -517,7 +518,7 @@ export interface SettingsSnapshot {
 /** Online rooms and ghosts (`specs/013-online-rooms-ghosts/contracts/debug-api.md`). */
 export interface OnlineSnapshot {
   readonly connection: 'idle' | 'connecting' | 'open' | 'closed' | 'replaced';
-  readonly view: 'nickname' | 'lobby' | 'message' | null;
+  readonly view: 'nickname' | 'rooms' | 'lobby' | 'message' | null;
   readonly message: string | null;
   readonly room: null | {
     readonly code: string;
@@ -526,6 +527,8 @@ export interface OnlineSnapshot {
     readonly host: number | null;
     readonly you: number | null;
     readonly seed: number | null;
+    /** Open to everyone (`specs/015-open-rooms-messages/contracts/debug-api.md`, to `list`). */
+    readonly open: boolean;
     readonly players: readonly {
       readonly number: number;
       readonly nickname: string;
@@ -535,6 +538,21 @@ export interface OnlineSnapshot {
       readonly away: boolean;
       readonly racing: boolean;
     }[];
+  };
+  /** The host's switch in the lobby or on the standings; null when it is not offered. */
+  readonly switch: null | { readonly on: boolean; readonly rect: RectSnapshot };
+  /** The list of open rooms as drawn; null when it is not on screen. */
+  readonly list: null | {
+    readonly state: 'connecting' | 'open' | 'failed';
+    readonly rooms: readonly {
+      readonly code: string;
+      readonly players: number;
+      readonly full: boolean;
+      readonly text: string;
+      readonly rect: RectSnapshot;
+    }[];
+    /** What it says in place of rooms, or why a pick was refused. */
+    readonly message: string | null;
   };
   readonly startOffered: boolean;
   readonly countdown: number | null;

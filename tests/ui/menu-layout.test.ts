@@ -43,6 +43,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   raceAgain: ['raceAgain'],
   rematch: ['rematch'],
   menu: ['menu'],
+  open: ['openSwitch'],
 };
 const EXPECTED: Record<ButtonId, string[]> = {
   start: ['Start', 'Começar'],
@@ -59,6 +60,7 @@ const EXPECTED: Record<ButtonId, string[]> = {
   raceAgain: ['Race again', 'Correr de novo'],
   rematch: ['Rematch', 'Revanche'],
   menu: ['Menu'],
+  open: ['Open to everyone', 'Aberta a todos'],
 };
 const VOLUME_LABELS = ['Volume 100%'];
 
@@ -215,6 +217,9 @@ describe('the best line and the result screen (spec 007 FR-005 to FR-007)', () =
     const layout = menuLayout('result', w, h, false, true);
     const { panel, buttons, textPx } = standingsLayout(w, h);
     expect(layout).toMatchObject({ panel, buttons, textPx, logo: null, best: null });
+    expect(layout.buttons.open).toBeUndefined();
+    const withSwitch = menuLayout('result', w, h, false, true, true);
+    expect(withSwitch.buttons).toEqual(standingsLayout(w, h, true).buttons);
   });
 
   it.each(QA_SIZES)('puts the result texts above Race again and Menu at %d × %d', (w, h) => {

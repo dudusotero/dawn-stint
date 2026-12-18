@@ -33,7 +33,12 @@ export interface StandingsLayout {
   readonly panel: Rect;
   /** The waiting text, in Rematch's place when Rematch is not offered. */
   readonly message: Rect;
-  readonly buttons: { readonly rematch: Rect; readonly menu: Rect };
+  readonly buttons: {
+    readonly rematch: Rect;
+    readonly menu: Rect;
+    /** The room's switch, for its host only (spec 015). */
+    readonly open?: Rect;
+  };
   /** The rows' text size (the heading is 1.5×). */
   readonly textPx: number;
   /** The buttons' label size. */
@@ -43,14 +48,26 @@ export interface StandingsLayout {
 const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value));
 
-export function standingsLayout(width: number, height: number): StandingsLayout {
+/** The widest each of the three buttons side by side gets. */
+const MAX_THIRD_PX = 240;
+
+/**
+ * With the switch (spec 015 research R6): a third button beside the two in landscape, where the panel
+ * has no height to give, and a row of its own above them in portrait.
+ */
+export function standingsLayout(
+  width: number,
+  height: number,
+  withSwitch = false,
+): StandingsLayout {
   const margin = Math.round(clamp(Math.min(width, height) * 0.04, 12, 32));
   const share = width >= height ? 0.1 : 0.07;
   const buttonHeight = Math.round(clamp(height * share, MIN_BUTTON_PX, 72));
   const panelWidth = Math.min(width - 2 * margin, MAX_STANDINGS_PX);
   const left = Math.round((width - panelWidth) / 2);
   const top = height - margin - buttonHeight;
-  const panelHeight = top - GAP_PX - margin;
+  const stacked = withSwitch && width < height;
+  const panelHeight = top - (stacked ? buttonHeight + GAP_PX : 0) - GAP_PX - margin;
   const textPx = clamp(
     Math.floor(
       Math.min(
@@ -61,12 +78,21 @@ export function standingsLayout(width: number, height: number): StandingsLayout 
     MIN_ROW_PX,
     MAX_TEXT_PX,
   );
+  const panel = { x: left, y: margin, width: panelWidth, height: panelHeight };
   const half = Math.min(MAX_BUTTON_WIDTH_PX, Math.floor((panelWidth - GAP_PX) / 2));
-  const at = (x: number): Rect => ({ x, y: top, width: half, height: buttonHeight });
+  const third = Math.min(MAX_THIRD_PX, Math.floor((width - 2 * margin - 2 * GAP_PX) / 3));
+  const side = withSwitch && !stacked;
+  const wide = side ? third : half;
+  const at = (x: number): Rect => ({ x, y: top, width: wide, height: buttonHeight });
+  const first = side ? Math.round((width - 3 * third - 2 * GAP_PX) / 2) : left;
+  const second = side ? first + third + GAP_PX : left + panelWidth - half;
+  const open = side
+    ? at(second + third + GAP_PX)
+    : { x: left, y: top - GAP_PX - buttonHeight, width: panelWidth, height: buttonHeight };
   return {
-    panel: { x: left, y: margin, width: panelWidth, height: panelHeight },
-    message: at(left),
-    buttons: { rematch: at(left), menu: at(left + panelWidth - half) },
+    panel,
+    message: at(first),
+    buttons: { rematch: at(first), menu: at(second), ...(withSwitch && { open }) },
     textPx,
     fontPx: Math.min(MAX_FONT_PX, Math.round(buttonHeight * FONT_SHARE)),
   };

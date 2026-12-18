@@ -618,6 +618,7 @@ body {
 }
 
 .online-form,
+.online-rooms,
 .online-lobby,
 .online-alone {
   display: flex;
@@ -712,6 +713,62 @@ body {
 
 .online-secondary {
   background: linear-gradient(162deg, #26306a 0 46%, #1d2550 46% 100%);
+}
+
+/* The open rooms (spec 015): a button each; a full one cannot be picked. */
+.online-room-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  outline: none;
+}
+
+.online-room-list:empty {
+  display: none;
+}
+
+.online-room {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.online-room[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.online-state {
+  margin: 0;
+}
+
+/* The switch "Open to everyone" of the lobby and the standings: its state on the right. */
+.is-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
+  white-space: nowrap;
+}
+
+.is-switch[hidden] {
+  display: none;
+}
+
+.is-switch::after {
+  content: '';
+  flex: none;
+  box-sizing: border-box;
+  width: 2em;
+  height: 1.1em;
+  border: 2px solid currentColor;
+  background: linear-gradient(currentColor 0 0) 3px 50% / 0.7em 0.6em no-repeat;
+}
+
+.is-switch[aria-checked='true']::after {
+  border-color: #1d2550;
+  background:
+    linear-gradient(#1d2550 0 0) calc(100% - 3px) 50% / 0.7em 0.6em no-repeat,
+    #ffb067;
 }
 
 .online-start {

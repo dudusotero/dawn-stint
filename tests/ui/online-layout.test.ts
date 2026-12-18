@@ -35,6 +35,22 @@ describe('the standings (spec 014 FR-006, SC-001)', () => {
     expect(textPx).toBeGreaterThanOrEqual(MIN_ROW_PX);
     expect(STANDINGS_LINES * 1.4 * textPx).toBeLessThanOrEqual(panel.height - 24);
     expect(STANDINGS_EMS * textPx).toBeLessThanOrEqual(panel.width - 24);
+    expect(buttons.open).toBeUndefined();
+  });
+
+  it.each(SIZES)('with the host’s switch too, at %d × %d (spec 015)', (width, height) => {
+    const { panel, message, buttons, textPx } = standingsLayout(width, height, true);
+    const rects = [panel, buttons.rematch, buttons.menu, buttons.open!];
+    rects.forEach((r, i) => {
+      expect(Math.min(r.x, r.y)).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width).toBeLessThanOrEqual(width);
+      expect(r.y + r.height).toBeLessThanOrEqual(height);
+      expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(48);
+      for (const other of rects.slice(i + 1)) expect(overlap(r, other)).toBe(false);
+    });
+    expect(message).toEqual(buttons.rematch);
+    expect(textPx).toBeGreaterThanOrEqual(MIN_ROW_PX);
+    expect(STANDINGS_LINES * 1.4 * textPx).toBeLessThanOrEqual(panel.height - 24);
   });
 });
 

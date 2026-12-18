@@ -57,8 +57,10 @@ import {
   STALE_OPACITY,
   type Place,
 } from './net/ghost';
+import { createListSession } from './net/list-session';
 import { layoutMarkers, markerText, type Box } from './net/markers';
 import { isValidNickname, normalizeNickname, shownNickname } from './net/nickname';
+import { isFull, listView } from './net/open-rooms';
 import { statusOf, type RaceParams, type RoomView, type Status } from './net/protocol';
 import { isRoomCode } from './net/room';
 import {
@@ -596,6 +598,9 @@ function act(action: MenuAction): void {
       // The countdown that follows takes every page off the standings (spec 014 FR-007).
       startRoomRace();
       return;
+    case 'open':
+      session.setOpen(!(session.room()?.open ?? false));
+      return;
     case 'play':
       audio?.fadeOutTheme();
       startHandover();
@@ -749,13 +754,29 @@ let rowsStale = true;
 let onlineFormMessage: string | null = null;
 /** The message shown alone (another tab took the seat), or null. */
 let onlineAlone: string | null = null;
+/** The list of open rooms is on screen, until this page is seated in a room (spec 015 FR-003). */
+let listOn = false;
+/** Why the last pick from the list was refused, or null. */
+let listMessage: string | null = null;
+const openRooms = createListSession();
 /** Codes tried for a new room (research R10). */
 let createTries = 0;
 /** The link was just copied: the lobby says so for a moment (ms of `performance.now()`). */
 let copiedAt = Number.NEGATIVE_INFINITY;
 
+/** Opens or closes the list of open rooms, connected only while it is on screen. */
+function showList(on: boolean): void {
+  listOn = on;
+  listMessage = null;
+  if (on) openRooms.open();
+  else openRooms.close();
+}
+
 const session = createSession({
-  changed: () => renderStandings(),
+  changed: () => {
+    if (listOn && session.room() !== null) showList(false);
+    renderStandings();
+  },
   started: (params) => startOnlineRace(params, null),
   resumed: (params, _elapsed, own) => startOnlineRace(params, own),
   ended: onOwnEnd,
@@ -783,8 +804,11 @@ const session = createSession({
       backToOnline();
       return;
     }
-    onlineFormMessage =
+    const why =
       reason === 'full' ? text.roomFull : reason === 'nickname' ? text.nicknameHint : text.noRoom;
+    // A pick from the list leaves the player on it (spec 015 FR-004).
+    if (listOn) listMessage = why;
+    else onlineFormMessage = why;
   },
 });
 
@@ -814,6 +838,7 @@ function openOnline(code: string | null): void {
   onlineOpened = true;
   onlineFormMessage = null;
   onlineAlone = null;
+  showList(false);
   feed({ kind: 'openOnline' });
   if (code !== null && settings.nickname !== '') {
     createTries = 0;
@@ -826,6 +851,7 @@ function openOnline(code: string | null): void {
 /** Leaves the room and goes back to the title. */
 function leaveOnline(): void {
   session.leave();
+  showList(false);
   onlineAlone = null;
   endOnlineRace();
   onlineDom?.hide();
@@ -1038,7 +1064,10 @@ function renderStandings(): void {
   if (texts === null) return;
   const text = TEXT[settings.language];
   const offered = startOffered(room);
+  const withSwitch = switchOffered(room);
   feed({ kind: 'rematch', offered });
+  feed({ kind: 'open', offered: withSwitch });
+  menuDom?.setSwitch(room.open);
   let message = '';
   if (session.connection() !== 'open') message = text.unreachable;
   else if (!offered) {
@@ -1050,7 +1079,7 @@ function renderStandings(): void {
     rows: texts.rows.map((row) => ({ ...row, color: hexOf(playerColor(row.number)) })),
     message,
   });
-  standingsDom.layout(standingsLayout(window.innerWidth, window.innerHeight));
+  standingsDom.layout(standingsLayout(window.innerWidth, window.innerHeight, withSwitch));
 }
 
 /** The host starts the room's race (the lobby's Start, the standings' Rematch): its seed and flags. */
@@ -1100,6 +1129,35 @@ function startOffered(room: RoomView | null): boolean {
   );
 }
 
+/** Whether the switch "Open to everyone" is offered to this page: the host's only (spec 015). */
+function switchOffered(room: RoomView): boolean {
+  return session.connection() === 'open' && room.host === session.you();
+}
+
+/** The list of open rooms, or what it says instead (spec 015 FR-003). */
+function renderList(dom: OnlineDom): void {
+  const text = TEXT[settings.language];
+  const rooms = openRooms.rooms();
+  const view = listView(openRooms.state(), rooms);
+  let message = listMessage;
+  if (view === 'failed') message = text.listFailed;
+  else if (view === 'connecting' || session.connection() === 'connecting')
+    message = text.connecting;
+  else if (view === 'empty') message ??= text.noOpenRooms;
+  dom.showRooms({
+    rooms: rooms.map((room) => {
+      const full = isFull(room);
+      const entry = full ? text.roomEntryFull : text.roomEntry;
+      return {
+        ...room,
+        full,
+        text: entry.replace('{code}', room.code).replace('{n}', String(room.players)),
+      };
+    }),
+    message,
+  });
+}
+
 /** The online screen's content from the session, once per frame while it is on top. */
 function renderOnline(now: number): void {
   if (!onlineDom) return;
@@ -1114,6 +1172,10 @@ function renderOnline(now: number): void {
   }
   const room = session.room();
   const code = session.code();
+  if (listOn) {
+    renderList(onlineDom);
+    return;
+  }
   if (room === null || code === null) {
     if (code !== null && session.connection() !== 'closed' && onlineFormMessage === null) {
       onlineDom.showMessage(text.connecting);
@@ -1151,6 +1213,8 @@ function renderOnline(now: number): void {
     })),
     message,
     startOffered: startOffered(room),
+    open: room.open,
+    switchOffered: switchOffered(room),
   });
 }
 
@@ -1448,6 +1512,20 @@ function watchSnapshot(now: number): Pick<OnlineSnapshot, 'rows' | 'watching' | 
   };
 }
 
+/** The switch and the list of open rooms as drawn (spec 015's contract). */
+function openRoomsSnapshot(): Pick<OnlineSnapshot, 'switch' | 'list'> {
+  const onStandings =
+    standingsOn && menuDom?.rects().buttons.find((button) => button.id === 'open');
+  const drawn = onlineDom?.rooms();
+  const state = openRooms.state();
+  return {
+    switch: onStandings
+      ? { on: session.room()?.open ?? false, rect: onStandings.rect }
+      : (onlineDom?.switchView() ?? null),
+    list: drawn && state !== 'closed' ? { state, ...drawn } : null,
+  };
+}
+
 /** The snapshot's `online` block (contracts/debug-api.md). */
 function onlineSnapshot(): DebugSnapshot['online'] {
   if (!onlineOpened) return null;
@@ -1467,6 +1545,7 @@ function onlineSnapshot(): DebugSnapshot['online'] {
       host: room.host,
       you,
       seed: room.seed,
+      open: room.open,
       players: room.players.map((p) => ({
         number: p.n,
         nickname: nameOf(room, p.n),
@@ -1477,6 +1556,7 @@ function onlineSnapshot(): DebugSnapshot['online'] {
         racing: p.racing,
       })),
     },
+    ...openRoomsSnapshot(),
     startOffered: view.view === 'lobby' && view.startOffered,
     countdown: onlineRaceOnTop() ? session.countdown(now) : null,
     raceTick: clock === null ? null : Math.floor(clock),
@@ -1515,6 +1595,7 @@ function onlineSnapshot(): DebugSnapshot['online'] {
 // research R5); shown again, it catches up on the room's clock before the player drives.
 document.addEventListener('visibilitychange', () => {
   session.setHidden(document.visibilityState === 'hidden', ownState());
+  openRooms.setHidden(document.visibilityState === 'hidden');
 });
 
 /** Shares the room's link: the device's share sheet where there is one, else a copy. */
@@ -1543,6 +1624,7 @@ function createOnline(): OnlineDom {
       const nickname = saveNickname(raw);
       if (nickname === null) return;
       onlineFormMessage = null;
+      listMessage = null;
       createTries = 0;
       session.connect(randomCode(), true, nickname);
     },
@@ -1558,6 +1640,23 @@ function createOnline(): OnlineDom {
       createTries = 0;
       session.connect(code, false, nickname);
     },
+    openRooms: (raw) => {
+      if (saveNickname(raw) === null) return;
+      onlineFormMessage = null;
+      showList(true);
+    },
+    pick: (code) => {
+      // One room at a time: a second press would leave a held seat in the first.
+      if (session.connection() === 'connecting') return;
+      listMessage = null;
+      session.connect(code, false, settings.nickname);
+    },
+    closeRooms: () => {
+      // Also a join still being tried, or it would take the player off the form later.
+      session.leave();
+      showList(false);
+    },
+    setOpen: (open) => session.setOpen(open),
     back: () => leaveOnline(),
     share: shareLink,
     start: startRoomRace,
@@ -1668,6 +1767,7 @@ if (stage && !flags.race) {
               window.innerHeight,
               screen.touch,
               screen.online,
+              screen.open,
             ),
             x,
             y,
