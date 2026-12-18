@@ -12,6 +12,8 @@ export const MIN_CONDITION_PX = 14;
 /** A row with both texts at their smallest, and the highest one gets. */
 export const MIN_ITEM_PX = 42;
 const MAX_ITEM_PX = 64;
+/** Between the rows and Back, which leans up to 15 px higher while it is highlighted, as it always is. */
+const BACK_GAP_PX = 16;
 /** The list gets no wider than this, in one column and in two. */
 const MAX_LIST_PX = { 1: 480, 2: 920 } as const;
 
@@ -40,7 +42,7 @@ export function achievementsLayout(width: number, height: number, safe: Box): Ac
   const backWidth = Math.min(wide, MAX_BUTTON_WIDTH_PX);
   const backTop = Math.round(safe.bottom - margin - buttonHeight);
   const listTop = top + headingHeight + GAP_PX / 2;
-  const listRoom = backTop - GAP_PX - listTop;
+  const listRoom = backTop - BACK_GAP_PX - listTop;
   const rows = Math.ceil(ACHIEVEMENTS.length / columns);
   const rowPx = Math.min(MAX_ITEM_PX, Math.max(MIN_ITEM_PX, Math.floor(listRoom / rows)));
   return {

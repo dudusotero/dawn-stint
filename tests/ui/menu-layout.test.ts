@@ -201,17 +201,21 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
       expect(r.y + r.height).toBeLessThanOrEqual(height);
     }
     expect(heading.y + heading.height).toBeLessThanOrEqual(list.y);
-    expect(list.y + list.height).toBeLessThanOrEqual(back.y);
+    expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
     expect(menuLayout('achievements', width, height).buttons).toEqual({ back });
   });
 
   it('leaves Back in sight and scrolls the rows on a small screen (375 × 480)', () => {
     const layout = achievementsLayout(375, 480, { left: 0, top: 0, right: 375, bottom: 480 });
     expect(layout.list.height).toBeLessThan(11 * layout.rowPx);
-    expect(layout.list.y + layout.list.height).toBeLessThan(layout.back.y);
+    const { list, back } = layout;
+    expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
     expect(layout.back.y + layout.back.height).toBeLessThanOrEqual(480);
   });
 });
+
+/** How far the highlighted Back, 6 px up and tilted by 3°, reaches over its place. */
+const litRise = (back: Rect): number => 6 + (back.width / 2) * Math.sin(Math.PI / 60);
 
 describe('the options screen with touch (spec 006)', () => {
   it('adds the sides button before Back and keeps the other screens as they were', () => {
