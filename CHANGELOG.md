@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.14.0
+
+Snow and fog now come and go gradually instead of switching on, which answers the feedback on v0.13.0 that the weather changed too suddenly.
+
+### What you can do
+
+- See the snow build up over 10 s, with a few flakes first and then more, as the road, the ground, the scenery and the mountains whiten little by little, farther places a little ahead of nearer ones, so you still see it coming. It melts away just as gradually, with no hard white line sweeping the road (#82; PR #89, spec PR #84).
+- See the fog thicken over 8 s and lift over the last 8 s of its stretch, the horizon fading with it. The viewing distances at full fog are the same as before.
+- Feel the car grow slippery as the road whitens and recover as it clears, never in one step. The handling follows the snow you see.
+- Hear the tyres' snow sound fade in and out with the snow on the road.
+- Read the road on the white: in the snow the barriers have two tones, so one of them always stands out from the ground, and the lines and edges stay readable.
+- Keep everything else: one snow and one fog stretch a day from the seed, the same weather for every player of a room, and the traffic, target and crash rules.
+
+### Not there yet
+
+Sounds for the menu buttons. Known and accepted: a tab left open from before this version can share an online room with a new one, and the two can disagree about the overtakes left of a player whose page is hidden; reloading the page avoids it.
+
+### Under the hood
+
+- Spec 018 is built in one slice (#82, slice 1/1; PR #89, spec PR #84, `specs/018-gradual-weather/`). `snowCover` in `src/core/weather.ts` is the one number from 0 to 1, a pure function of the seed and the race tick, that the handling, the picture and the tyres' sound follow. The 10 s, 8 s and 3 s are starting numbers that stand together there, and everything else is derived from them.
+- `docs/game-design.md`, `README.md` and `CLAUDE.md` follow the new weather.
+- The player's sports car model, `public/models/dawn-stint/sports-car.glb`, is added with its credit (#85; PR #88). The game does not use it yet, so nothing changes for players.
+- PR #87 only adds a spec (race sounds in a rematch after watching with the tab hidden) and changes nothing a player sees.
+
 ## v0.13.0
 
 You can now pause a single-player race, go on from the same moment, or give it up. The race stands still while it is paused, so a pause never changes how a race ends.
