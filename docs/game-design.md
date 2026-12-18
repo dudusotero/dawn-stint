@@ -136,10 +136,10 @@ Besides the light, each condition changes the challenge. At night the player see
 
 1. **Given** night, **When** there are vehicles ahead, **Then** outside the headlight beam only their tail lights are visible.
 2. **Given** night, **When** a curve approaches, **Then** the road edges appear inside the headlight beam with time to react, less than by day.
-3. **Given** any race day, **When** it passes in full, **Then** the player crosses a stretch of snow while there is daylight and a stretch of fog while it is night.
-4. **Given** a stretch of snow, **When** it approaches, **Then** the player sees it coming: the landscape and the road turn white ahead before the car enters it.
-5. **Given** a stretch of snow, **When** the player steers, **Then** the car takes longer to respond and keeps sliding a little after the input is released.
-6. **Given** a stretch of fog, **When** the player enters it, **Then** the horizon disappears little by little, the viewing distance drops to a fixed, short value, and everything comes back on the way out.
+3. **Given** any race day, **When** it passes in full, **Then** the player crosses a stretch of snow, full while there is daylight, and a stretch of fog, full while it is night.
+4. **Given** a stretch of snow, **When** it approaches, **Then** the player sees it coming: a few flakes fall, then more, and the mountains, the road and the landscape whiten little by little, farther places a little ahead of nearer ones, with no line across the road; it melts away just as gradually.
+5. **Given** a stretch of snow, **When** the player steers, **Then** the car takes longer to respond and keeps sliding a little after the input is released, the more the whiter the road, never changing in one step.
+6. **Given** a stretch of fog, **When** it comes, **Then** a haze thickens little by little and the horizon fades with it until the viewing distance is a fixed, short value, and everything comes back just as gradually.
 7. **Given** the same seed, **When** the race is repeated, **Then** the stretches of snow and fog fall at the same moments.
 
 ### User Story 7 - English and Portuguese (priority P2)
@@ -217,7 +217,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - Once the day's target has been met, being overtaken does not undo it.
 - A crash during the instant without control does not cause a second penalty right after the first: there is a short protection interval. Scraping the barrier continuously takes speed away little by little, without the instant without control.
 - The traffic never closes all 3 lanes at the same time: there is always a possible way through, also in curves, in snow and in fog. A truck counts as a single vehicle, despite its length.
-- Snow and fog never happen at the same time: snow falls while there is daylight, fog while it is night.
+- Snow and fog never happen at the same time: the full snow is in daylight and the full fog at night; the snow may begin to build up at the end of the sunrise or finish melting at the start of the dusk, and the fog may begin to gather at the end of the dusk, always with clear weather between the two.
 - The tab or the app goes to the background: a single-player race pauses and comes back paused. Online the race does not stop, and the car carries on without input.
 - The screen rotates or the window changes size in the middle of the race: the race goes on, with the screen rearranged and the horizon still visible.
 - The browser's storage is blocked: the game works, it just does not keep the record, language, nickname and preferences after it is closed.
@@ -274,9 +274,9 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-041**: Every race MUST start at sunrise; each race day goes from one sunrise to the next, passing continuously through full daylight, dusk and night; the sun MUST move across the sky, and set and rise on the horizon.
 - **FR-042**: The color of the sky, the light and the shadows of the whole scene MUST follow the position of the sun, with gradual transitions.
 - **FR-043**: At night, the view of the road MUST be limited to the headlight beam, and vehicles outside it MUST show only by their tail lights; the night sky MUST have stars.
-- **FR-044**: Every race day, from the first, MUST have a stretch of snow during daylight and a stretch of fog during the night, with the moment and the length drawn from the seed within limits.
-- **FR-045**: Snow MUST whiten the road and the landscape, make the car's response slower and slippery, and be visible ahead before the car enters it.
-- **FR-046**: Fog MUST hide the horizon and reduce the viewing distance to a fixed value.
+- **FR-044**: Every race day, from the first, MUST have a stretch of snow, full during daylight, and a stretch of fog, full during the night, with the moment and the length drawn from the seed within limits.
+- **FR-045**: Snow MUST whiten the road and the landscape, make the car's response slower and slippery, and be visible ahead before it reaches the car. It MUST build up and melt gradually, with no edge on the road, and the car's response MUST follow the snow on the road, never changing in one step.
+- **FR-046**: Fog MUST hide the horizon and reduce the viewing distance to a fixed value, thickening and lifting gradually.
 - **FR-047**: Weather and light affect only the view and the control of the car; the rules for the target, crashes and the shoulder do not change. What the player sees of the sky and the light is presentation only: the rules depend on the time of day and on the weather stretch, never on what was drawn.
 
 ### Screen, camera and controls
@@ -365,8 +365,8 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Traffic speed | cars and vans 50% to 75% of the player's top speed; trucks 40% to 55% |
 | Crash | speed drops to 30% and 0.5 s without control |
 | Shoulder | speed drops down to 35% |
-| Snow | one stretch of 15 to 25 s per day, during full daylight |
-| Fog | one stretch of 15 to 25 s per day, during the night |
+| Snow | one stretch of 15 to 25 s per day, during full daylight; it builds up over about 10 s around the stretch's start and melts over about 10 s around its end |
+| Fog | one stretch of 15 to 25 s per day, during the night; it thickens over the about 8 s before the stretch and lifts over its last 8 s or so |
 | Camera | Tilt 58° (90° would be straight down) and rotation 12° about the vertical axis, the same at every screen size, as in the camera sketch the owner approved. Distance 52 m from the camera to its aim point, a spot on the road 6 m ahead of the car, from square to wide landscape screens; in portrait it grows to about 71 m (52 m × (height / width)^0.4) so that the road's full width fits. Vertical field of view about 36° to 42° (35.8° at 390 × 844, 42.2° at square and wider), solved per aspect so that the horizon line sits at 17.5% of the screen height from the top. The ground bends with a radius of 50 m along the camera's heading, which puts the horizon 48 to 52 m ahead of the car. The sketch's "distance 52" and "curvature 11" had no units: the distance became metres unchanged, while the curvature had no unit to keep, so the build states the bend as a radius and chose 50 m because, with the sketch's tilt and rotation, it puts the horizon in the 15% to 20% band at every aspect between a portrait and a landscape phone while keeping the car, the road's full width and the sun on screen (first feature, `specs/001-base-scene`). |
 | Horizon | 15% to 20% of the screen height |
 | Trophy | 5 completed days |
