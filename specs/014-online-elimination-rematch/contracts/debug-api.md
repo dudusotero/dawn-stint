@@ -19,7 +19,7 @@ online: {
     heading: string;
     rows: { place: number; number: number; nickname: string; color: string; days: string; distance: string;
             winner: string /* 'Winner' or '' */; own: boolean; rect: Rect }[];
-    best: string; newBest: string; trophy: string; message: string;   // '' when not shown
+    best: string; newBest: string; trophy: string; message: string;   // '' when not shown; `trophy` was removed by spec 021 (achievements)
     rematchOffered: boolean; rect: Rect; textPx: number;
   };
   rows: { place: number; number: number; nickname: string; color: string; text: string /* '12' or 'Out · day 1' */;
