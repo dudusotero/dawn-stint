@@ -59,6 +59,10 @@ class FakeContext {
     this.state = 'running';
     return Promise.resolve();
   }
+  suspend() {
+    this.state = 'suspended';
+    return Promise.resolve();
+  }
   createGain() {
     return new FakeGain();
   }
@@ -129,6 +133,25 @@ function openPage({ muted = false } = {}) {
       race = newRace();
       watching = false;
     },
+    /** The page is hidden: no frame from now on. */
+    hide: () => audio.suspendForHidden(),
+    /** An online race set up while the page is hidden, with no frame since the one before. */
+    hiddenRematch() {
+      audio.raceStop();
+      race = newRace();
+      watching = false;
+    },
+    /** Shown again at `tick`: a frame at the race's first tick, then every tick missed in one go. */
+    comeBack(tick: number) {
+      frame();
+      while (race.tick < tick) {
+        const before = race;
+        race = stepRace(race, NONE, path);
+        audio.raceTick(before, race);
+      }
+      frame();
+    },
+    context: () => audio.state().context,
     race: () => race,
     sounds: () => audio.state().race,
     started: () => sources().length,
@@ -333,5 +356,78 @@ describe('spec 017: a paused race', () => {
     page.rematch();
     page.frame();
     expect(page.sounds()).toMatchObject({ on: true, tick: 0, events: { crash: 0 } });
+  });
+});
+
+describe('spec 019: a rematch begun while the page is hidden', () => {
+  it('US1-1: is silent until the press, then plays the watcher’s own car, one copy of each sound', () => {
+    const page = openPage();
+    page.press();
+    page.watch();
+    page.runTo(1500);
+    expect(page.heard()).toEqual({ 'sound.ambience.daylight': 0.2 });
+    page.hide();
+    page.hiddenRematch();
+    page.comeBack(2500);
+    expect(page.context()).toBe('suspended');
+    expect(page.sounds()).toMatchObject({
+      engine: { playing: false },
+      wind: { playing: false },
+      scrape: { playing: false },
+      ambience: { daylight: { playing: false } },
+    });
+    page.press();
+    page.frame();
+    expectDriverSounds(page);
+    const { scrape, ambience } = page.sounds()!;
+    expect(scrape.playing).toBe(true);
+    expect(ambience).toMatchObject({
+      inForce: 'daylight',
+      daylight: { playing: true, level: 0.2 },
+    });
+    for (let i = 0; i < 3; i++) {
+      page.press();
+      page.frame();
+    }
+    expect(page.loops()).toEqual(LOOPS);
+  });
+
+  it('US1-2: counts the crashes from before the press without playing them, and the next event once', () => {
+    const page = openPage();
+    page.press();
+    page.watch();
+    page.runTo(1500);
+    page.hide();
+    page.hiddenRematch();
+    page.comeBack(2500);
+    page.press();
+    page.runTo(2501);
+    expect(page.cues()).toEqual([]);
+    expect(page.sounds()).toMatchObject({ events: { crash: 2 }, played: { crash: 0 } });
+    page.runTo(5000);
+    expect(page.cues()).toEqual(['sound.target']);
+    expect(page.sounds()).toMatchObject({
+      events: { crash: 2, target: 1 },
+      played: { crash: 0, target: 1 },
+    });
+  });
+
+  it('US1-3: gives a player who was driving the rematch’s sounds and its events alone', () => {
+    const page = openPage();
+    page.press();
+    page.frame();
+    page.runTo(1400);
+    expect(page.sounds()).toMatchObject({ events: { crash: 2 }, played: { crash: 2 } });
+    page.hide();
+    page.hiddenRematch();
+    page.comeBack(1200);
+    page.press();
+    page.frame();
+    expectDriverSounds(page);
+    expect(page.sounds()).toMatchObject({
+      events: { crash: 1, target: 0, dayTurn: 0 },
+      played: { crash: 0, target: 0, dayTurn: 0 },
+      lastEvent: { kind: 'crash', tick: 1125 },
+    });
   });
 });

@@ -1000,6 +1000,9 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   onlineDom?.hide();
   raceQuick?.close();
   audio?.fadeOutTheme();
+  // A hidden page draws no frame between two races, so the last one's sounds, a watcher's ambience
+  // alone included, end here and not only in `updateRaceSound` (spec 019).
+  audio?.raceStop();
   feed({ kind: 'online', on: true });
   feed({ kind: 'onlineRace' });
   scoreboardStale = true;
