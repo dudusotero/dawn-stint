@@ -489,6 +489,16 @@ body {
   text-align: right;
 }
 
+/* The player's quick message (spec 015), after the row's other cells. */
+.player-row > .player-says {
+  padding: 0 8px 0 0;
+  color: #ffd4a3;
+}
+
+.player-row > .player-says:empty {
+  padding: 0;
+}
+
 .player-row.is-own {
   background: rgba(255, 176, 103, 0.22);
   box-shadow: inset 3px 0 #ffb067;
@@ -814,6 +824,12 @@ body {
   color: #b9bec4;
 }
 
+/* A quick message in place of the marks for its 4 s (spec 015 FR-006). */
+.online-marks.is-said {
+  white-space: nowrap;
+  color: #ffd4a3;
+}
+
 .online-countdown {
   position: fixed;
   left: 50%;
@@ -861,6 +877,88 @@ body {
   color: #f2f3f5;
   background: rgba(29, 37, 80, 0.78);
   border-left: 4px solid #f2f3f5;
+}
+
+.ghost-label {
+  text-align: center;
+}
+
+.ghost-marker {
+  flex-direction: column;
+  line-height: 18px;
+}
+
+/* A quick message over the nickname on a label or a marker (spec 015 FR-006). */
+.ghost-says {
+  color: #ffd4a3;
+}
+
+.ghost-says:empty {
+  display: none;
+}
+
+/*
+ * The eight quick messages (spec 015 FR-007): under their button in the lobby, and over the race at
+ * the places of src/ui/online-layout.ts.
+ */
+.quick-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.quick-choice[hidden] {
+  display: none;
+}
+
+.quick-choice.is-over-race {
+  position: fixed;
+  display: block;
+  touch-action: none;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+}
+
+.quick-choice.is-over-race[hidden] {
+  display: none;
+}
+
+.quick-choice.is-over-race > .quick-item {
+  position: absolute;
+  touch-action: none;
+}
+
+.quick-item {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  font-weight: 600;
+  font-style: normal;
+  font-size: 15px;
+  line-height: 1.1;
+  text-align: left;
+}
+
+.quick-number {
+  flex: none;
+  color: #ffb067;
+}
+
+.quick-item:focus-visible .quick-number,
+.quick-item:hover .quick-number {
+  color: inherit;
+}
+
+.quick-button {
+  touch-action: none;
+}
+
+.quick-button svg {
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto;
 }
 
 /* The watching view's buttons (spec 014 FR-003): the online buttons, placed over the race. */

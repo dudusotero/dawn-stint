@@ -2,11 +2,13 @@
  * The markers of players beyond the drawn stretch (spec 013 FR-005; research R11): their text and
  * their places on screen, ahead markers in rows from just under the horizon line, behind markers
  * in rows up from the bottom, never over one another or over the rects to avoid (the scoreboard,
- * the touch brake button). Pure.
+ * the touch controls). One whose player is saying something has a second line for it (spec 015). Pure.
  */
 
 export const MARKER_WIDTH = 180;
 export const MARKER_HEIGHT = 28;
+/** With a message's line. */
+export const MARKER_TALL = 46;
 export const MARKER_GAP = 6;
 /** Room under the horizon line before the first ahead row. */
 export const HORIZON_GAP = 8;
@@ -36,15 +38,19 @@ function overlaps(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 }
 
+export interface MarkerItem {
+  readonly side: 'ahead' | 'behind';
+  /** Its player is saying something. */
+  readonly tall: boolean;
+}
+
 /**
- * Boxes for markers on `sides` (in order): each takes the first free place, scanning rows away
+ * Boxes for the markers of `items` (in order): each takes the first free place, scanning rows away
  * from its edge (down from the horizon for ahead, up from the bottom for behind) and, in each row,
- * from the middle outward. A marker with no free place gets null.
+ * from the middle outward. A tall one with no free place is tried without its message, `MARKER_HEIGHT`
+ * high; a marker with no free place gets null.
  */
-export function layoutMarkers(
-  sides: readonly ('ahead' | 'behind')[],
-  area: MarkerArea,
-): (Box | null)[] {
+export function layoutMarkers(items: readonly MarkerItem[], area: MarkerArea): (Box | null)[] {
   const placed: Box[] = [];
   const width = Math.min(MARKER_WIDTH, area.width - 2 * area.margin);
   const step = MARKER_HEIGHT + MARKER_GAP;
@@ -62,20 +68,20 @@ export function layoutMarkers(
   }
   for (let c = 0; c < columns; c++) if (!order.includes(c)) order.push(c);
 
-  return sides.map((side) => {
+  const find = (side: 'ahead' | 'behind', height: number): Box | null => {
     for (let row = 0; ; row++) {
       const y =
         side === 'ahead'
           ? area.horizonY + HORIZON_GAP + row * step
-          : area.height - area.margin - MARKER_HEIGHT - row * step;
-      if (y < area.horizonY + HORIZON_GAP || y + MARKER_HEIGHT > area.height - area.margin + 0.5)
+          : area.height - area.margin - height - row * step;
+      if (y < area.horizonY + HORIZON_GAP || y + height > area.height - area.margin + 0.5)
         return null;
       for (const column of order) {
         const box = {
           x: Math.round(left + column * (width + MARKER_GAP)),
           y: Math.round(y),
           width,
-          height: MARKER_HEIGHT,
+          height,
         };
         if (placed.some((p) => overlaps(p, box)) || area.avoid.some((a) => overlaps(a, box)))
           continue;
@@ -83,5 +89,8 @@ export function layoutMarkers(
         return box;
       }
     }
-  });
+  };
+  return items.map(
+    ({ side, tall }) => (tall ? find(side, MARKER_TALL) : null) ?? find(side, MARKER_HEIGHT),
+  );
 }

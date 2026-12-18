@@ -183,6 +183,23 @@ describe('the scoreboard of every player (spec 014 FR-004)', () => {
     expect(rows[0]).toMatchObject({ text: '60', distance: 0, own: false });
   });
 
+  it('puts a message on the row of a player who took part, racing or out (spec 015 US3-3)', () => {
+    const say = { id: 6, at: 0 } as const;
+    const rows = (raced: boolean) =>
+      playerRows(entries, cars, start, 1, 'pt', (n) => (n === 1 || n === 4 ? say : null), [
+        { n: 1, raced: true },
+        { n: 4, raced },
+      ]).map((row) => [row.number, row.text, row.says]);
+    expect(rows(true)).toEqual([
+      [3, '0', ''],
+      [1, '7', 'Foi por pouco!'],
+      [4, 'Fora · dia 2', 'Foi por pouco!'],
+      [2, 'Fora · dia 1', ''],
+    ]);
+    // Davi has left and a newcomer in the lobby has the number 4 now.
+    expect(rows(false)[2]).toEqual([4, 'Fora · dia 2', '']);
+  });
+
   it('tells the eliminated player their day, days and distance (US1-2)', () => {
     expect(noticeTexts(out(2, 7200), true, 'en')).toEqual({
       text: 'Out on day 2',

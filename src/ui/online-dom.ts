@@ -7,7 +7,11 @@
  * joins another room; nothing is created while a race runs. It holds no rule: `main.ts` gives it what to show and hears its buttons.
  */
 import type { Box } from '../net/markers';
+import type { QuickId } from '../net/quick';
 import { MAX_GHOSTS } from '../render/ghosts';
+import { clampLabel } from './online-layout';
+import { createQuickChoice, onPress, type QuickChoiceView } from './quick-dom';
+import type { Viewport } from './scoreboard-layout';
 import { TEXT, type Language } from './text';
 
 export type OnlineView = 'nickname' | 'rooms' | 'lobby' | 'message';
@@ -26,6 +30,8 @@ export interface OnlineHandlers {
   share(): void;
   start(): void;
   leave(): void;
+  /** A quick message picked in the lobby (spec 015 FR-007). */
+  say(id: QuickId): void;
   /** The player typed in the nickname field (every keystroke: a reload fires no `change`). */
   typed(nickname: string): void;
   /** Whether the nickname field is valid now. */
@@ -33,8 +39,11 @@ export interface OnlineHandlers {
 }
 
 export interface LobbyPlayer {
+  readonly number: number;
   readonly text: string;
   readonly marks: string;
+  /** The quick message they are saying, in place of the marks, or ''. */
+  readonly says: string;
   /** `#rrggbb`. */
   readonly color: string;
 }
@@ -70,16 +79,22 @@ export interface RoomsView extends RoomsModel {
 }
 
 export interface Label {
+  readonly number: number;
   readonly x: number;
   readonly y: number;
   readonly text: string;
+  /** The quick message the player is saying, over the nickname, or ''. */
+  readonly says: string;
   readonly color: string;
   readonly opacity: number;
 }
 
 export interface Marker {
+  readonly number: number;
   readonly box: Box;
   readonly text: string;
+  /** As in `Label`; '' also when the marker found no room for it. */
+  readonly says: string;
   readonly color: string;
 }
 
@@ -91,7 +106,7 @@ export interface OnlineDom {
   showMessage(text: string): void;
   hide(): void;
   setCountdown(value: number | null): void;
-  setLabels(labels: readonly (Label | null)[]): void;
+  setLabels(labels: readonly (Label | null)[], viewport: Viewport, horizonY: number): void;
   setMarkers(markers: readonly (Marker | null)[]): void;
   /** The view shown, and its message or hint. */
   view(): { view: OnlineView | null; message: string | null; startOffered: boolean };
@@ -99,8 +114,12 @@ export interface OnlineDom {
   rooms(): RoomsView | null;
   /** The lobby's switch, or null when it is not offered. */
   switchView(): { on: boolean; rect: Box } | null;
-  /** The markers as drawn. */
-  markerRects(): readonly (Box | null)[];
+  /** Closes the lobby's choice of quick messages. */
+  closeQuick(): void;
+  /** The lobby's messages button and open choice, null when not shown. */
+  quickView(): { readonly button: Box | null; readonly choice: QuickChoiceView | null };
+  /** Where player `number`'s quick message is drawn, null where it is not. */
+  saysRects(number: number): Readonly<Record<'line' | 'label' | 'marker', Box | null>>;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -213,8 +232,11 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     const swatch = element('span', 'online-swatch', li);
     const name = element('span', 'online-name', li);
     const marks = element('span', 'online-marks', li);
-    return { li, swatch, name, marks };
+    return { li, swatch, name, marks, number: 0 };
   });
+  const quickButton = element('button', 'online-button online-secondary', lobby);
+  quickButton.type = 'button';
+  const quick = createQuickChoice(lobby, (id) => handlers.say(id));
   const lobbyMessage = element('p', 'online-message', lobby);
   const start = element('button', 'online-button online-start', lobby);
   start.type = 'button';
@@ -231,16 +253,19 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   const countdown = element('div', 'online-countdown', parent);
   countdown.hidden = true;
   const labels = Array.from({ length: MAX_GHOSTS }, () => {
-    const label = element('div', 'ghost-label', parent);
-    label.hidden = true;
-    return label;
+    const node = element('div', 'ghost-label', parent);
+    node.hidden = true;
+    const says = element('div', 'ghost-says', node);
+    const name = element('div', '', node);
+    return { node, says, name, number: 0, width: 0, height: 0 };
   });
   const markers = Array.from({ length: MAX_GHOSTS }, () => {
-    const marker = element('div', 'ghost-marker', parent);
-    marker.hidden = true;
-    return marker;
+    const node = element('div', 'ghost-marker', parent);
+    node.hidden = true;
+    const says = element('div', 'ghost-says', node);
+    const name = element('div', '', node);
+    return { node, says, name, number: 0 };
   });
-  const markerBoxes: (Box | null)[] = markers.map(() => null);
 
   let language: Language = 'en';
   let shown: OnlineView | null = null;
@@ -281,9 +306,21 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   });
   leave.addEventListener('click', () => handlers.leave());
   link.addEventListener('focus', () => link.select());
+  onPress(quickButton, () => openQuick(quick.root.hidden !== false));
 
-  function setText(node: HTMLElement, text: string): void {
-    if (node.textContent !== text) node.textContent = text;
+  function openQuick(open: boolean): void {
+    // A pick by keyboard leaves the focus on the button, not on a message gone.
+    if (!open && quick.root.contains(document.activeElement)) quickButton.focus();
+    quick.root.hidden = !open;
+    quickButton.setAttribute('aria-expanded', String(open));
+  }
+  openQuick(false);
+
+  /** Writes `text`; true when it changed. */
+  function setText(node: HTMLElement, text: string): boolean {
+    if (node.textContent === text) return false;
+    node.textContent = text;
+    return true;
   }
 
   function setLanguage(next: Language): void {
@@ -306,6 +343,8 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     setText(start, text.startRace);
     setText(leave, text.leave);
     setText(messageBack, text.menu);
+    setText(quickButton, text.messages);
+    quick.setLanguage(language);
   }
 
   function show(view: OnlineView | null): void {
@@ -383,7 +422,9 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         row.li.hidden = player === undefined;
         if (!player) return;
         setText(row.name, player.text);
-        setText(row.marks, player.marks);
+        row.number = player.number;
+        setText(row.marks, player.says || player.marks);
+        row.marks.classList.toggle('is-said', player.says !== '');
         if (row.swatch.style.background !== player.color)
           row.swatch.style.background = player.color;
       });
@@ -397,7 +438,9 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
       start.disabled = !model.startOffered;
       offered = model.startOffered;
       show('lobby');
-      if (first) (model.startOffered ? start : share).focus();
+      if (!first) return;
+      openQuick(false);
+      (model.startOffered ? start : share).focus();
     },
     showMessage(text) {
       setText(messageText, text);
@@ -414,25 +457,38 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
       countdown.hidden = value === null;
       if (value !== null) setText(countdown, String(value));
     },
-    setLabels(items) {
+    setLabels(items, viewport, horizonY) {
       labels.forEach((label, i) => {
         const item = items[i] ?? null;
-        label.hidden = item === null;
+        const { node } = label;
+        node.hidden = item === null;
         if (item === null) return;
-        setText(label, item.text);
-        label.style.transform = `translate(${Math.round(item.x)}px, ${Math.round(item.y)}px) translate(-50%, -100%)`;
-        label.style.color = item.color;
-        label.style.opacity = String(item.opacity < 0.4 ? 0.6 : 1);
+        label.number = item.number;
+        const renamed = setText(label.name, item.text);
+        const changed = setText(label.says, item.says) || renamed;
+        let at = { x: item.x, y: item.y };
+        if (item.says !== '') {
+          // Measured once per message: reading a size makes the browser lay the page out.
+          if (changed) {
+            label.width = node.offsetWidth;
+            label.height = node.offsetHeight;
+          }
+          at = clampLabel(at.x, at.y, label.width, label.height, viewport, horizonY);
+        }
+        node.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translate(-50%, -100%)`;
+        node.style.color = item.color;
+        node.style.opacity = String(item.opacity < 0.4 ? 0.6 : 1);
       });
     },
     setMarkers(items) {
       markers.forEach((marker, i) => {
         const item = items[i] ?? null;
-        marker.hidden = item === null;
-        markerBoxes[i] = item?.box ?? null;
+        marker.node.hidden = item === null;
         if (item === null) return;
-        setText(marker, item.text);
-        const style = marker.style;
+        marker.number = item.number;
+        setText(marker.name, item.text);
+        setText(marker.says, item.says);
+        const style = marker.node.style;
         style.left = `${item.box.x}px`;
         style.top = `${item.box.y}px`;
         style.width = `${item.box.width}px`;
@@ -455,6 +511,22 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
       if (shown !== 'lobby' || openSwitch.hidden) return null;
       return { on: openSwitch.getAttribute('aria-checked') === 'true', rect: rectOf(openSwitch) };
     },
-    markerRects: () => markerBoxes,
+    closeQuick: () => openQuick(false),
+    quickView: () => ({
+      button: shown === 'lobby' ? rectOf(quickButton) : null,
+      choice: shown === 'lobby' ? quick.view() : null,
+    }),
+    saysRects(number) {
+      const saysOf = (all: typeof markers): Box | null => {
+        const says = all.find((one) => !one.node.hidden && one.number === number)?.says;
+        return says?.textContent ? rectOf(says) : null;
+      };
+      const line = rows.find((row) => !row.li.hidden && row.number === number)?.marks;
+      return {
+        line: shown === 'lobby' && line?.classList.contains('is-said') ? rectOf(line) : null,
+        label: saysOf(labels),
+        marker: saysOf(markers),
+      };
+    },
   };
 }

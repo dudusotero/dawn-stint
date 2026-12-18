@@ -76,7 +76,9 @@ describe('markers (spec 013 FR-005, SC-001)', () => {
       ];
       const horizonY = height * 0.2;
       const boxes = layoutMarkers(
-        ['ahead', 'ahead', 'behind', 'ahead', 'behind', 'behind', 'ahead'],
+        (['ahead', 'ahead', 'behind', 'ahead', 'behind', 'behind', 'ahead'] as const).map(
+          (side) => ({ side, tall: false }),
+        ),
         { width, height, horizonY, margin: 12, avoid },
       );
       const placed = boxes.filter((b) => b !== null);

@@ -668,6 +668,28 @@ export interface OnlineSnapshot {
     readonly msLeft: number;
     readonly rect: RectSnapshot;
   };
+  /** The quick messages showing on this page (spec 015's contract, as the two below). */
+  readonly said: readonly {
+    readonly number: number;
+    readonly id: number;
+    readonly text: string;
+    readonly msLeft: number;
+    /** On the lobby's line or the scoreboard's row. */
+    readonly line: RectSnapshot | null;
+    readonly label: RectSnapshot | null;
+    readonly marker: RectSnapshot | null;
+  }[];
+  /** The messages button, in the lobby or over the race; null when not shown. */
+  readonly quickButton: RectSnapshot | null;
+  /** The eight messages while open. */
+  readonly quickChoice: null | {
+    readonly rect: RectSnapshot;
+    readonly items: readonly {
+      readonly id: number;
+      readonly text: string;
+      readonly rect: RectSnapshot;
+    }[];
+  };
 }
 
 /** The touch controls (`specs/006-touch-controls/contracts/debug-api.md`). */
