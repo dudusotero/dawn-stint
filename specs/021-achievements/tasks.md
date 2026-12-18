@@ -46,7 +46,7 @@
 
 - [x] T016 The debug view in `src/debug/api.ts` and `src/main.ts` as the contract says (FR-008)
 - [x] T017 [P] `docs/game-design.md` (FR-034, FR-037, User Story 8 scenario 4), `README.md`, `CLAUDE.md`, and notes at the replaced lines of specs 011 and 014 and their contracts
-- [ ] T018 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; then SC-003 to SC-006 once each with Playwright, double taps and a swipe of the list included, the seeds' ticks checked again after the engine's merge, screenshots kept out of the repository
+- [x] T018 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; then SC-003 to SC-006 once each with Playwright, double taps and a swipe of the list included, the seeds' ticks checked again after the engine's merge, screenshots kept out of the repository
 
 ## Order
 
