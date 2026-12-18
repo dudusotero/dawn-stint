@@ -8,13 +8,28 @@
   // served from the Vite build output.
   "main": "worker/index.ts",
   "assets": { "directory": "./dist", "run_worker_first": ["/relay/*"] },
-  // One Durable Object per room code, kept in memory only (it never touches its storage). The Free
-  // plan offers only SQLite-backed classes.
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
-  // Worker Previews (one per pull request) get their own namespace of the same class; the binding
-  // must be declared here too, or a Preview has none.
-  "previews": { "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] } },
+  // One Durable Object per room code and one for the list of open rooms (spec 015), kept in memory
+  // only (they never touch their storage). The Free plan offers only SQLite-backed classes.
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "Room" },
+      { "name": "LIST", "class_name": "RoomList" },
+    ],
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Room"] },
+    { "tag": "v2", "new_sqlite_classes": ["RoomList"] },
+  ],
+  // Worker Previews (one per pull request) get their own namespaces of the same classes; the
+  // bindings must be declared here too, or a Preview has none.
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        { "name": "ROOMS", "class_name": "Room" },
+        { "name": "LIST", "class_name": "RoomList" },
+      ],
+    },
+  },
   "workers_dev": true,
   "preview_urls": true,
 }

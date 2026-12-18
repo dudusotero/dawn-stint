@@ -150,6 +150,8 @@ export interface Session {
   /** Leaves the room for good. */
   leave(): void;
   start(params: RaceParams): void;
+  /** The host's switch: the room on the list of open rooms, or private (spec 015). */
+  setOpen(open: boolean): void;
   /** The room's race tick now (fractional), or null before tick 0 or with no race. */
   raceClock(now: number): number | null;
   /** Seconds left in the countdown (3, 2, 1), or null. */
@@ -440,6 +442,10 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         hooks.changed();
         return;
       }
+      case 'p':
+        // Answered here and not on a timer, which a browser slows in a hidden tab (spec 015 R2).
+        send({ t: 'p' });
+        return;
       case 'error':
         left = true;
         connection = 'closed';
@@ -569,6 +575,9 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     },
     start(params) {
       send({ t: 'start', ...params });
+    },
+    setOpen(open) {
+      send({ t: 'o', open });
     },
     raceClock,
     countdown(now) {

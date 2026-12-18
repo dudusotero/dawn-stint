@@ -67,6 +67,8 @@ export interface Room {
   readonly race: RoomRace | null;
   /** The races started. */
   readonly races: number;
+  /** On the list of open rooms while it can start a race (spec 015); private at first. */
+  readonly open: boolean;
 }
 
 export function isRoomCode(code: string): boolean {
@@ -76,7 +78,16 @@ export function isRoomCode(code: string): boolean {
 }
 
 export function createRoom(code: string): Room {
-  return { code, phase: 'lobby', host: null, seats: [], nextOrder: 0, race: null, races: 0 };
+  return {
+    code,
+    phase: 'lobby',
+    host: null,
+    seats: [],
+    nextOrder: 0,
+    race: null,
+    races: 0,
+    open: false,
+  };
 }
 
 /** The room with its host recomputed: the present seat that joined first. */
@@ -216,6 +227,11 @@ export function expire(room: Room, now: number): Room {
 /** A room with no seat has ended. */
 export function hasEnded(room: Room): boolean {
   return room.seats.length === 0;
+}
+
+/** The switch "Open to everyone", for the host only (spec 015 FR-001): the same room otherwise. */
+export function setOpen(room: Room, from: number, open: boolean): Room {
+  return room.host !== from || room.open === open ? room : { ...room, open };
 }
 
 export function anyoneRacing(room: Room): boolean {

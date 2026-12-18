@@ -16,6 +16,7 @@ import {
   noteStatus,
   reportEnd,
   setAway,
+  setOpen,
   start,
   startTickOf,
   type Room,
@@ -269,5 +270,33 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
     ]);
     expect(again.seats.map((s) => s.raced)).toEqual([true, true, false, true]);
     expect(elapsedOf(again, SUNRISE)).toBe(-3000);
+  });
+});
+
+describe('the switch (spec 015 FR-001)', () => {
+  it('a new room is private and only its host opens it (US1-1)', () => {
+    const room = seated(2);
+    expect(room.open).toBe(false);
+    expect(setOpen(room, 2, true)).toBe(room);
+    const open = setOpen(room, 1, true);
+    expect(open.open).toBe(true);
+    expect(setOpen(open, 1, true)).toBe(open);
+  });
+
+  it('stays through a race, a rematch and a host who leaves (US1-4)', () => {
+    const racing = start(setOpen(seated(3), 1, true), 1, PARAMS, 0)!;
+    expect(racing.open).toBe(true);
+    const left = [1, 2, 3].reduce(
+      (room, n) =>
+        reportEnd(room, n, n, { kind: 'out', tick: DAY_TICKS, distance: 1, overtakes: 0 }, 200_000),
+      advance(racing, 5000),
+    );
+    const lobby = advance(left, 200_000);
+    expect([lobby.phase, lobby.open]).toEqual(['lobby', true]);
+    expect(start(lobby, 1, PARAMS, 200_000)?.open).toBe(true);
+    const passed = leave(lobby, 1, 200_000);
+    expect([passed.host, passed.open]).toEqual([2, true]);
+    expect(setOpen(passed, 1, false)).toBe(passed);
+    expect(setOpen(passed, 2, false).open).toBe(false);
   });
 });
