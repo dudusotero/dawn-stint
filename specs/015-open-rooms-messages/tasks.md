@@ -81,8 +81,8 @@
 
 ## Phase 8: Slice 2 polish
 
-- [ ] T027 [P] `CLAUDE.md` (`quick.ts`, `quick-dom.ts`, the awake rule, the caps, the snapshot) and `README.md`: the quick messages with their keys and the button under "Playing online", and step 13 moved to "Done"
-- [ ] T028 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 6 to 11 once with `pnpm preview:online`
+- [x] T027 [P] `CLAUDE.md` (`quick.ts`, `quick-dom.ts`, the awake rule, the caps, the snapshot) and `README.md`: the quick messages with their keys and the button under "Playing online", and step 13 moved to "Done"
+- [x] T028 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 6 to 11 once with `pnpm preview:online`
 
 ## Dependencies
 
