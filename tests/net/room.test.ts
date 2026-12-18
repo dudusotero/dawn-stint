@@ -29,7 +29,12 @@ const key = (i: number) => `seat-key-${String(i).padStart(8, '0')}`;
 function seated(count: number): Room {
   let room = createRoom('ABCD');
   for (let i = 1; i <= count; i++) {
-    const result = join(room, { seat: key(i), nickname: `P${i}`, create: i === 1 });
+    const result = join(room, {
+      seat: key(i),
+      nickname: `P${i}`,
+      car: 'earlyRiser',
+      create: i === 1,
+    });
     if (!result.ok) throw new Error(result.error);
     room = result.room;
   }
@@ -50,21 +55,25 @@ describe('room rules (spec 013 FR-002, FR-003, SC-001)', () => {
     let room = seated(3);
     expect(room.host).toBe(1);
     room = leave(room, 2, 0);
-    const back = join(room, { seat: key(9), nickname: 'New', create: false });
+    const back = join(room, { seat: key(9), nickname: 'New', car: 'earlyRiser', create: false });
     expect(back.ok && back.number).toBe(2);
     const full = seated(8);
-    expect(join(full, { seat: key(10), nickname: 'X', create: false })).toEqual({
+    expect(join(full, { seat: key(10), nickname: 'X', car: 'earlyRiser', create: false })).toEqual({
       ok: false,
       error: 'full',
     });
   });
 
   it('a code with no room, and creating over a live room, are refused', () => {
-    expect(join(createRoom('ABCD'), { seat: key(1), nickname: 'A', create: false })).toEqual({
+    expect(
+      join(createRoom('ABCD'), { seat: key(1), nickname: 'A', car: 'earlyRiser', create: false }),
+    ).toEqual({
       ok: false,
       error: 'no-room',
     });
-    expect(join(seated(1), { seat: key(5), nickname: 'A', create: true })).toEqual({
+    expect(
+      join(seated(1), { seat: key(5), nickname: 'A', car: 'earlyRiser', create: true }),
+    ).toEqual({
       ok: false,
       error: 'taken',
     });
@@ -93,7 +102,7 @@ describe('room rules (spec 013 FR-002, FR-003, SC-001)', () => {
 
   it('a late joiner waits: not racing, and Start stays closed while anyone races', () => {
     const racing = advance(start(seated(2), 1, PARAMS, 0)!, 5000);
-    const late = join(racing, { seat: key(3), nickname: 'Late', create: false });
+    const late = join(racing, { seat: key(3), nickname: 'Late', car: 'earlyRiser', create: false });
     if (!late.ok) throw new Error();
     expect(late.room.seats.find((s) => s.number === 3)?.racing).toBe(false);
     expect(canStart(late.room, 1)).toBe(false);
@@ -106,14 +115,19 @@ describe('room rules (spec 013 FR-002, FR-003, SC-001)', () => {
     const racing = lose(advance(start(seated(2), 1, PARAMS, 0)!, 3000), 2, 10_000);
     expect(expire(racing, 10_000 + RACE_HOLD_MS - 1).seats).toHaveLength(2);
     expect(expire(racing, 10_000 + RACE_HOLD_MS).seats).toHaveLength(1);
-    const back = join(racing, { seat: key(2), nickname: 'P2', create: false });
+    const back = join(racing, { seat: key(2), nickname: 'P2', car: 'earlyRiser', create: false });
     expect(back.ok && back.number).toBe(2);
     expect(back.ok && back.replaced).toBe(false);
     expect(back.ok && back.room.seats[1]?.connected).toBe(true);
   });
 
   it('a second page with a connected seat key replaces the first', () => {
-    const again = join(seated(2), { seat: key(2), nickname: 'P2', create: false });
+    const again = join(seated(2), {
+      seat: key(2),
+      nickname: 'P2',
+      car: 'earlyRiser',
+      create: false,
+    });
     expect(again.ok && again.replaced).toBe(true);
   });
 
@@ -194,7 +208,7 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
     refused(1, 1, OUT, SUNRISE - 2000); // a sunrise still to come
     refused(1, 1, { ...OUT, tick: 0 }); // before any day ended
     refused(1, 1, { kind: 'released', tick: 5, distance: 0, overtakes: null });
-    const late = join(room, { seat: key(9), nickname: 'New', create: false });
+    const late = join(room, { seat: key(9), nickname: 'New', car: 'earlyRiser', create: false });
     if (!late.ok) throw new Error();
     refused(4, 4, OUT, SUNRISE, late.room); // waits in the lobby
   });
@@ -236,11 +250,11 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
 
   it('gives a player of the race their number back after their seat’s release, when free', () => {
     const gone = leave(reportEnd(racing(3), 2, 2, OUT, SUNRISE), 2, SUNRISE);
-    const again = { seat: key(2), nickname: 'P2', create: false };
+    const again = { seat: key(2), nickname: 'P2', car: 'earlyRiser', create: false } as const;
     const back = join(gone, again);
     expect(back.ok && back.number).toBe(2);
     expect(back.ok && back.room.seats[1]).toMatchObject({ raced: true, racing: false });
-    const taken = join(gone, { seat: key(9), nickname: 'New', create: false });
+    const taken = join(gone, { seat: key(9), nickname: 'New', car: 'earlyRiser', create: false });
     if (!taken.ok) throw new Error();
     expect(taken.number).toBe(2);
     expect(taken.room.seats[1]?.raced).toBe(false);
@@ -256,7 +270,12 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
   });
 
   it('a rematch races the connected players, who waited in the lobby included (US4-1)', () => {
-    const late = join(racing(3), { seat: key(9), nickname: 'New', create: false });
+    const late = join(racing(3), {
+      seat: key(9),
+      nickname: 'New',
+      car: 'earlyRiser',
+      create: false,
+    });
     if (!late.ok) throw new Error();
     let room = reportEnd(reportEnd(late.room, 2, 2, OUT, SUNRISE), 3, 3, OUT, SUNRISE);
     room = advance(reportEnd(room, 1, 1, WON, SUNRISE), SUNRISE);

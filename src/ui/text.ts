@@ -1,3 +1,4 @@
+import type { CarId } from '../assets/cars';
 import type { AchievementId } from '../core/achievements';
 
 /** Every player-facing string, in each language the game speaks (constitution, Technical Constraints). */
@@ -132,6 +133,10 @@ export interface Text {
   /** The title's button and the list's heading, and its count: `{n}` is how many are earned (spec 021). */
   readonly achievements: string;
   readonly achievementsCount: string;
+  /** The title's button, and the names of the car screen's two arrow buttons (spec 022). */
+  readonly car: string;
+  readonly previousCar: string;
+  readonly nextCar: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -228,6 +233,9 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     askGiveUp: 'Give up this race?',
     achievements: 'Achievements',
     achievementsCount: '{n} of 11',
+    car: 'Car',
+    previousCar: 'Previous car',
+    nextCar: 'Next car',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -322,7 +330,16 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     askGiveUp: 'Desistir desta corrida?',
     achievements: 'Conquistas',
     achievementsCount: '{n} de 11',
+    car: 'Carro',
+    previousCar: 'Carro anterior',
+    nextCar: 'Próximo carro',
   },
+};
+
+/** The cars' names (spec 022 FR-001). */
+export const CAR_NAME: Readonly<Record<Language, Readonly<Record<CarId, string>>>> = {
+  en: { earlyRiser: 'Early Riser', heavyweight: 'Heavyweight', violetHour: 'Violet Hour' },
+  pt: { earlyRiser: 'Madrugador', heavyweight: 'Peso-pesado', violetHour: 'Hora Violeta' },
 };
 
 /** The eight quick messages in the order of their keys (spec 015 FR-005). */

@@ -3,6 +3,7 @@
  * car's speed before and after it, beside the race: no rule reads them. Pure, with no clock and no
  * Web Audio. What tells one engine from another is the one block of data `EngineCharacter`.
  */
+import { ENGINES, type EngineKey } from '../assets/manifest';
 import { TICKS_PER_SECOND } from '../core/car';
 
 export interface EngineCharacter {
@@ -50,6 +51,57 @@ export const ENGINE_A: EngineCharacter = {
   drive: 1.3,
   bright: 2800,
 };
+
+/** Sample B of issue #83: a big, deep V8, whose two sides fire unevenly. */
+export const ENGINE_B: EngineCharacter = {
+  idle: 700,
+  gears: [390, 215, 140, 84],
+  changeUp: ENGINE_A.changeUp,
+  changeDown: ENGINE_A.changeDown,
+  seed: 5,
+  fire: [0.125, 0.235, 0.375, 0.51, 0.625, 0.735, 0.875, 1],
+  gain: [1, 0.7, 1.05, 0.82, 0.95, 0.72, 1.1, 0.8],
+  pipes: [
+    [7.1, 0.5],
+    [11.7, 0.35],
+  ],
+  form: [
+    [85, 1.1, 1.3],
+    [240, 1.8, 0.8],
+    [700, 2, 0.3],
+  ],
+  hiss: 0.3,
+  drive: 1.5,
+  bright: 2300,
+};
+
+/** Sample C of issue #83: a sporty six-cylinder, higher and smoother. */
+export const ENGINE_C: EngineCharacter = {
+  idle: 950,
+  gears: [520, 290, 190, 124],
+  changeUp: ENGINE_A.changeUp,
+  changeDown: ENGINE_A.changeDown,
+  seed: 9,
+  fire: [1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 1],
+  gain: [1, 0.97, 1.03, 0.96, 1.02, 0.98],
+  pipes: [
+    [3.4, 0.5],
+    [5.9, 0.35],
+  ],
+  form: [
+    [210, 1.4, 0.9],
+    [650, 2.2, 0.8],
+    [1700, 2.5, 0.35],
+  ],
+  hiss: 0.28,
+  drive: 1.5,
+  bright: 2800,
+};
+
+/** The characters the asset manifest's `engine.*` keys name (spec 022 FR-006). */
+const CHARACTERS = { A: ENGINE_A, B: ENGINE_B, C: ENGINE_C } as const;
+
+export const characterOf = (key: EngineKey): EngineCharacter => CHARACTERS[ENGINES[key].character];
 
 /** The loads of FR-002. */
 export const LOAD = { rising: 1, steady: 0.5, falling: 0.1, rest: 0.22, change: 0.12 } as const;

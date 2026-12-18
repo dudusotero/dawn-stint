@@ -141,6 +141,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       create: true,
       nick: 'Ana',
       seat,
+      car: 'earlyRiser',
     });
     expect(parseClient('{"t":"start","seed":7,"target":null,"day":2}')).toEqual({
       t: 'start',
@@ -217,7 +218,17 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       phase: 'lobby',
       host: 1,
       seed: null,
-      players: [{ n: 1, nick: 'Ana', connected: true, away: false, racing: false, raced: true }],
+      players: [
+        {
+          n: 1,
+          nick: 'Ana',
+          car: 'earlyRiser',
+          connected: true,
+          away: false,
+          racing: false,
+          raced: true,
+        },
+      ],
       race: TABLE,
       open: true,
     };

@@ -1,3 +1,4 @@
+import { CARS } from './assets/cars';
 import { PALETTE, playerColor } from './assets/palette';
 import './style.css';
 import {
@@ -1014,7 +1015,7 @@ const session = createSession({
     const text = TEXT[settings.language];
     if (reason === 'taken' && createTries < 5) {
       createTries += 1;
-      session.connect(randomCode(), true, settings.nickname);
+      session.connect(randomCode(), true, settings.nickname, settings.car);
       return;
     }
     if (reason === 'replaced') {
@@ -1061,7 +1062,7 @@ function openOnline(code: string | null): void {
   feed({ kind: 'openOnline' });
   if (code !== null && settings.nickname !== '') {
     createTries = 0;
-    session.connect(code, false, settings.nickname);
+    session.connect(code, false, settings.nickname, settings.car);
   } else {
     onlineDom?.showForm(settings.nickname, code ?? '', null);
   }
@@ -1679,7 +1680,7 @@ function updateOnline(): void {
     const color = playerColor(ghost.number);
     const name = nameOf(room, ghost.number);
     const slot = draws.length;
-    if (drawn) draws.push({ ...place, color, opacity });
+    if (drawn) draws.push({ ...place, color, car: player.car, opacity });
     frames.push({
       number: ghost.number,
       nickname: name,
@@ -1951,7 +1952,7 @@ function createOnline(): OnlineDom {
       // A pick from the list still under way would leave a held seat in that room, and an address
       // with another room's code would keep it.
       session.leave();
-      session.connect(randomCode(), true, nickname);
+      session.connect(randomCode(), true, nickname, settings.car);
     },
     join: (raw, rawCode) => {
       const nickname = saveNickname(raw);
@@ -1963,7 +1964,7 @@ function createOnline(): OnlineDom {
       }
       onlineFormMessage = null;
       createTries = 0;
-      session.connect(code, false, nickname);
+      session.connect(code, false, nickname, settings.car);
     },
     openRooms: (raw) => {
       if (saveNickname(raw) === null) return;
@@ -1974,7 +1975,7 @@ function createOnline(): OnlineDom {
       // One room at a time: a second press would leave a held seat in the first.
       if (session.connection() === 'connecting') return;
       listMessage = null;
-      session.connect(code, false, settings.nickname);
+      session.connect(code, false, settings.nickname, settings.car);
     },
     closeRooms: () => {
       // Also a join still being tried, or it would take the player off the form later.
@@ -1992,7 +1993,11 @@ function createOnline(): OnlineDom {
 
 if (hasWebGL2()) {
   try {
-    stage = createStage(stageCanvas, { path, frame: flags.race ? 'race' : 'title' });
+    stage = createStage(stageCanvas, {
+      path,
+      frame: flags.race ? 'race' : 'title',
+      car: settings.car,
+    });
     // After the stage's first frame, so everything Reduce effects hides was drawn once (FR-007).
     stage.setReduced(settings.reduceEffects);
     const { distance, offset, heading } = race.car;
@@ -2082,7 +2087,11 @@ if (stage && !flags.race) {
   menuDom.update(screen, menuNow, reducedMotion);
   fitHandover();
   // Created now but silent: nothing is fetched or started before the first press's unlock().
-  const sound = createAudio({ volume: settings.volume, muted: settings.muted });
+  const sound = createAudio({
+    volume: settings.volume,
+    muted: settings.muted,
+    engine: CARS[settings.car].engine,
+  });
   audio = sound;
   document.addEventListener('visibilitychange', () => {
     // Back from hidden, the next press resumes it (FR-005).

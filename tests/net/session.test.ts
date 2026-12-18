@@ -63,6 +63,7 @@ const FRAME = 100;
 const player = (n: number, away = false): RoomPlayer => ({
   n,
   nick: n === 1 ? 'Ana' : 'Bia',
+  car: 'earlyRiser',
   connected: true,
   away,
   racing: true,
@@ -92,7 +93,7 @@ function page() {
     },
     'http://127.0.0.1/',
   );
-  session.connect('ABCD', false, 'Bia');
+  session.connect('ABCD', false, 'Bia', 'earlyRiser');
   const roomTick = () => Math.max(0, Math.floor(session.raceClock(performance.now()) ?? 0));
   const roomOf = (entries: Entry[], away: Record<string, unknown> = {}, id = 1): RoomView => {
     const over = entries.every((e) => e.end !== null);
@@ -402,10 +403,10 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     p.seatedWith(over);
     expect(p.calls).toEqual(['started', `ended out ${DAY_TICKS}`, 'finished']);
     // A reloaded page meets the race for the first time.
-    p.session.connect('ABCD', false, 'Bia');
+    p.session.connect('ABCD', false, 'Bia', 'earlyRiser');
     p.seatedWith(over);
     expect(p.calls.slice(3)).toEqual(['finished']);
-    p.session.connect('ABCD', false, 'Bia');
+    p.session.connect('ABCD', false, 'Bia', 'earlyRiser');
     p.seatedWith([...withEnds(null, out(1, true)), THIRD]);
     expect(p.calls.slice(4)).toEqual(['watching']);
   });

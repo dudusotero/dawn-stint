@@ -8,7 +8,7 @@
 
 - [ ] T001 The three cars, `carOr` and `steppedCar` in `src/assets/cars.ts`; the `car.*` and `engine.*` keys and the repaints in `src/assets/manifest.ts`, with tests in `tests/assets/manifest.test.ts` and `tests/assets/cars.test.ts` (D1, D2, D4; FR-001, FR-006)
 - [ ] T002 [P] `car` in the settings in `src/ui/settings.ts`, with tests in `tests/ui/settings.test.ts` and `tests/save/settings-store.test.ts`: each car, none, unknown, another type, unreadable text, blocked storage, the other fields kept (FR-004, SC-001)
-- [ ] T003 [P] The names, the button and the arrows' names in both languages in `src/ui/text.ts` (FR-001, FR-002)
+- [x] T003 [P] The names, the button and the arrows' names in both languages in `src/ui/text.ts` (FR-001, FR-002)
 - [ ] T004 [P] The repaint of a cell in `src/render/repaint.ts`, with a test of its tones in `tests/render/repaint.test.ts` (D5; FR-005)
 
 ## Phase 2: User Story 1 - Choose a car by seeing and hearing it (P1)

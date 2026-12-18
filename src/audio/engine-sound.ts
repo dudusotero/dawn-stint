@@ -197,19 +197,24 @@ function renderFlutter(seed: number): Float32Array {
   return out;
 }
 
-/** Everything the engine plays, rendered once. */
-export function renderEngine(engine: EngineCharacter): EngineBank {
+/**
+ * Everything the engine plays, rendered once and loop by loop: it gives way after each, so that the
+ * caller can let the page draw in between (spec 022 FR-008).
+ */
+export function* renderEngineSteps(engine: EngineCharacter): Generator<void, EngineBank> {
   const topRevs = revsAt(engine, engine.gears.length, TOP_SPEED);
   const highest = engine.gears[0]! * engine.changeUp[0]!;
   const revs = [engine.idle, Math.sqrt(engine.idle * topRevs), topRevs, highest];
-  const loops = revs.flatMap((aim, r) =>
-    LOADS.map((ownLoad, l) => {
+  const loops: (ReturnType<typeof renderLoop> & { load: number })[] = [];
+  for (const [r, aim] of revs.entries()) {
+    for (const [l, ownLoad] of LOADS.entries()) {
       const load = r === 0 ? LOAD.rest : ownLoad;
       const index = r * LOADS.length + l;
       const loop = renderLoop(engine, aim, load, SECONDS[index]!, engine.seed + 101 * index);
-      return { ...loop, load };
-    }),
-  );
+      loops.push({ ...loop, load });
+      yield;
+    }
+  }
   const bank = {
     topRevs,
     revs,
@@ -220,9 +225,20 @@ export function renderEngine(engine: EngineCharacter): EngineBank {
   return { ...bank, loops: bank.loops.map((l) => ({ ...l, loudness: l.loudness / top })) };
 }
 
+/** The whole of `renderEngineSteps` at once. */
+export function renderEngine(engine: EngineCharacter): EngineBank {
+  const steps = renderEngineSteps(engine);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
 /** How much of each loop is heard at `revs` and `load`, and the engine's level (FR-004, FR-008). */
 export function engineMix(
-  bank: Pick<EngineBank, 'revs' | 'loops'>,
+  bank: {
+    readonly revs: readonly number[];
+    readonly loops: readonly Pick<EngineLoop, 'loudness'>[];
+  },
   revs: number,
   load: number,
 ): { readonly weights: readonly number[]; readonly level: number } {

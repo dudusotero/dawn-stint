@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
   ENGINE_A,
+  ENGINE_C,
   settledEngine,
   stepEngine,
-  type EngineCharacter,
   type EngineState,
 } from '../../src/audio/engine-drive';
 import { renderEngine } from '../../src/audio/engine-sound';
@@ -223,29 +223,8 @@ describe('SC-003: no part of it repeats', () => {
 
 describe('SC-004: the character is data, and the engine is light', () => {
   it('gives engine C from its block alone', () => {
-    const engineC: EngineCharacter = {
-      idle: 950,
-      gears: [520, 290, 190, 124],
-      changeUp: [12, 22, 33],
-      changeDown: [8, 18, 29],
-      seed: 9,
-      fire: [1, 2, 3, 4, 5, 6].map((i) => i / 6),
-      gain: [1, 0.97, 1.03, 0.96, 1.02, 0.98],
-      pipes: [
-        [3.4, 0.5],
-        [5.9, 0.35],
-      ],
-      form: [
-        [210, 1.4, 0.9],
-        [650, 2.2, 0.8],
-        [1700, 2.5, 0.35],
-      ],
-      hiss: 0.28,
-      drive: 1.5,
-      bright: 2800,
-    };
-    expect(settledEngine(engineC, 40).revs).toBe(4960);
-    const { engine } = record(PROFILE, { engine: engineC });
+    expect(settledEngine(ENGINE_C, 40).revs).toBe(4960);
+    const { engine } = record(PROFILE, { engine: 'engine.six' });
     expectBands(engine, 7, 10, [-22.0, -4.8, -6.3, -15.9, -30.6]);
     // Six firings in two turns: 4960 revs are 248 Hz.
     expect(Math.abs(noteAt(engine, 8, 248) / 248 - 1)).toBeLessThanOrEqual(0.02);

@@ -21,7 +21,12 @@ const PARAMS = { seed: 9, target: null, day: null };
 function seated(count: number) {
   let room = createRoom('ABCD');
   for (let i = 1; i <= count; i++) {
-    const joined = join(room, { seat: `seat-key-${i}-00000000`, nickname: 'P', create: i === 1 });
+    const joined = join(room, {
+      seat: `seat-key-${i}-00000000`,
+      nickname: 'P',
+      car: 'earlyRiser',
+      create: i === 1,
+    });
     if (!joined.ok) throw new Error(joined.error);
     room = joined.room;
   }

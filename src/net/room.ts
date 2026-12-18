@@ -4,6 +4,7 @@
  * They hold no game rule: the pages tell the room how each player's race ended (`reportEnd`), and
  * the room keeps the race's table of ends (spec 014 research R1, R3).
  */
+import type { CarId } from '../assets/cars';
 import { DAY_TICKS } from '../core/day-clock';
 import { MAX_AWAY_TICK, isReachable, type Status } from './protocol';
 import type { Entry, Report } from './standings';
@@ -33,6 +34,8 @@ export interface Seat {
   readonly racing: boolean;
   /** Took part in the room's current or last race. */
   readonly raced: boolean;
+  /** The car the player joined with, kept as long as the seat (spec 022 FR-007). */
+  readonly car: CarId;
   /** The race state sent on hide (JSON), kept for the room's life only. */
   readonly awayState: string | null;
 }
@@ -149,7 +152,12 @@ export type JoinResult =
  */
 export function join(
   room: Room,
-  request: { readonly seat: string; readonly nickname: string; readonly create: boolean },
+  request: {
+    readonly seat: string;
+    readonly nickname: string;
+    readonly car: CarId;
+    readonly create: boolean;
+  },
 ): JoinResult {
   const known = room.seats.find((seat) => seat.seat === request.seat);
   if (known) {
@@ -177,6 +185,7 @@ export function join(
     away: false,
     racing: false,
     raced: entry !== undefined,
+    car: request.car,
     awayState: null,
   };
   const seats = [...room.seats, seat].sort((a, b) => a.number - b.number);

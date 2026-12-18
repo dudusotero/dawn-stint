@@ -1,3 +1,4 @@
+import type { CarId } from '../assets/cars';
 import { swatch } from '../assets/palette';
 import {
   DirectionalLight,
@@ -37,7 +38,8 @@ import type {
 import { createBackdrop, STAR_COUNT } from './backdrop';
 import type { BackdropLayout, DiscPlace } from './backdrop-layout';
 import { createBendUniforms } from './bend';
-import { loadCar, type LoadedCar } from './car';
+import type { LoadedCar } from './car';
+import { createCarModels } from './car-models';
 import { BEAM, footprintInBeam, roadLevels } from './beam';
 import { createLampMeshes } from './lamp-meshes';
 import { brakeLightsOn } from './lamps';
@@ -100,7 +102,7 @@ import { VEHICLE_SIZE } from '../core/traffic';
 export const SKY_COLOR = swatch('night');
 /** The device pixel ratio is capped here, so a phone does not draw 9 pixels per CSS pixel. */
 export const PIXEL_RATIO_CAP = 2;
-/** The car model's height, in metres, for the measured car box. */
+/** The tallest car's height, about, in metres, for the car's sweep and the ghosts' labels. */
 export const CAR_HEIGHT = 1.65;
 
 /** The shadow map's side in texels (spec 004 research R7). */
@@ -251,6 +253,16 @@ export interface StageOptions {
   readonly path: RoadPath;
   /** The camera at load: `'title'` unless the page opens on the race (`?race=1`). */
   readonly frame?: 'race' | 'title';
+  /** The player's car, the only model of a car loaded at once (spec 022 FR-008). */
+  readonly car: CarId;
+}
+
+/** The player's car as drawn (spec 022 contract, `car.drawn`). */
+export interface DrawnCarView {
+  readonly id: CarId;
+  readonly model: string;
+  readonly box: LoadedCar['sides'];
+  readonly height: number;
 }
 
 export interface Stage {
@@ -284,7 +296,20 @@ export interface Stage {
   copyTo(target: CanvasRenderingContext2D): void;
   /** Fits the camera, the backdrop and the render size to the canvas, then redraws the last pose. */
   resize(): void;
-  /** True once the car model is loaded and drawn. */
+  /**
+   * The player's car from now on: drawn at once when its model is here, else when it arrives, also
+   * later in a race; until then the car before stays (spec 022, plan D7).
+   */
+  setCar(id: CarId): void;
+  /** Asks for the models of `ids`, for the car screen's next step or a room's ghosts. */
+  loadCars(ids: readonly CarId[]): void;
+  /** The car on the road (a fresh object), or null before the first model has arrived. */
+  drawnCar(): DrawnCarView | null;
+  /** The cars whose models have arrived. */
+  loadedCars(): CarId[];
+  /** Each ghost slot's car as drawn last, or null. */
+  ghostCars(): readonly (CarId | null)[];
+  /** True once a car model is loaded and drawn. */
   isReady(): boolean;
   /** The camera's values for the current size and frame (a fresh object). */
   camera(): CameraSnapshot & { horizonShare: number };
@@ -340,6 +365,8 @@ export interface Stage {
 }
 
 const DEG = Math.PI / 180;
+/** Where a car that has just arrived is drawn once. */
+const PARKED_Y = -1000;
 
 /**
  * The 3D stage: the renderer on the page's canvas, the screen-space backdrop (the sky of the time
@@ -448,6 +475,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   let car: Object3D | undefined;
   let carShown = true;
   let loadedCar: LoadedCar | undefined;
+  let chosenCar = options.car;
+  let drawnCar: CarId | undefined;
+  /** Cars just arrived, drawn once under the ground so that a later step uploads nothing. */
+  const priming = new Set<Object3D>();
   let ready = false;
   // The last pose, rewritten in place by `draw`.
   const pose = {
@@ -609,7 +640,32 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     );
     nightLights();
     render();
+    for (const object of priming) object.visible = object === car && carShown;
+    priming.clear();
   }
+
+  /** Puts the chosen car on the road in place of the one before, once its model is here. */
+  function showCar(): void {
+    const next = models.get(chosenCar);
+    if (!next || next === loadedCar) return;
+    if (car) car.visible = false;
+    loadedCar = next;
+    drawnCar = chosenCar;
+    car = next.object;
+    car.visible = carShown;
+  }
+
+  const models = createCarModels(uniforms, (id, arrived) => {
+    const { object } = arrived;
+    ghosts.add(id, object);
+    scene.add(object);
+    object.position.y = PARKED_Y;
+    priming.add(object);
+    showCar();
+    if (id !== chosenCar) return;
+    draw(pose);
+    ready = true;
+  });
 
   /** The beam and every lamp for the last pose and night share. */
   function nightLights(): void {
@@ -958,7 +1014,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     }
 
     // The car's box, turned by its heading at its offset along the road's normal.
-    const box = carBoxAt(carAt.x, carAt.z, pose.heading);
+    const box = carBoxAt(carAt.x, carAt.z, pose.heading, loadedCar?.height);
     const carSweep = sweep();
     // The nose of a vehicle at the traffic draw window's near end.
     const nearEnd = -TRAFFIC_DRAW_WINDOW.behind + VEHICLE_SIZE.truck.length / 2;
@@ -1028,7 +1084,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   }
 
   /** The car's on-screen box (shares) standing at (x, z) around the anchor, turned by `heading`. */
-  function carBoxAt(x: number, z: number, heading: number): CssRect {
+  function carBoxAt(x: number, z: number, heading: number, tall = CAR_HEIGHT): CssRect {
     const forward = { x: Math.sin(heading), z: Math.cos(heading) };
     const left = { x: forward.z, z: -forward.x };
     let boxLeft = Infinity;
@@ -1036,7 +1092,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     let boxRight = -Infinity;
     let boxBottom = -Infinity;
     for (const dx of [-CAR_SIZE.width / 2, CAR_SIZE.width / 2]) {
-      for (const y of [0, CAR_HEIGHT]) {
+      for (const y of [0, tall]) {
         for (const dz of [-CAR_SIZE.length / 2, CAR_SIZE.length / 2]) {
           const corner = share({
             x: x + dx * left.x + dz * forward.x,
@@ -1142,19 +1198,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   }
 
   resize();
-  loadCar(scene, uniforms).then(
-    (loaded) => {
-      loadedCar = loaded;
-      car = loaded.object;
-      car.visible = carShown;
-      draw(pose);
-      ready = true;
-    },
-    (error: unknown) => {
-      // The scene stays without the car; `ready` stays false (spec "Later": a car that never loads).
-      console.warn('The car model could not be loaded.', error);
-    },
-  );
+  models.load([chosenCar]);
 
   return {
     draw,
@@ -1175,6 +1219,23 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       target.drawImage(canvas, 0, 0, target.canvas.width, target.canvas.height);
     },
     resize,
+    setCar(id) {
+      chosenCar = id;
+      models.load([id]);
+      showCar();
+    },
+    loadCars: (ids) => models.load(ids),
+    drawnCar: () =>
+      loadedCar && drawnCar
+        ? {
+            id: drawnCar,
+            model: loadedCar.file,
+            box: { ...loadedCar.sides },
+            height: loadedCar.height,
+          }
+        : null,
+    loadedCars: () => models.loaded(),
+    ghostCars: () => ghosts.cars(),
     isReady: () => ready,
     camera: cameraValues,
     view,

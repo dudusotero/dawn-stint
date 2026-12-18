@@ -3,6 +3,7 @@
  * encode of every message between a page and the relay. Anything that is not exactly one of the
  * shapes, or longer than its limit, parses to null and is dropped.
  */
+import { carOr, type CarId } from '../assets/cars';
 import { TOP_SPEED } from '../core/car';
 import { hasControl } from '../core/crash';
 import { DAY_TICKS } from '../core/day-clock';
@@ -59,7 +60,14 @@ export interface RaceParams {
 }
 
 export type ClientMessage =
-  | { readonly t: 'hello'; readonly create: boolean; readonly nick: string; readonly seat: string }
+  | {
+      readonly t: 'hello';
+      readonly create: boolean;
+      readonly nick: string;
+      readonly seat: string;
+      /** The player's car (spec 022), told once, here. */
+      readonly car: CarId;
+    }
   | ({ readonly t: 'start' } & RaceParams)
   | { readonly t: 's'; readonly status: Status }
   | { readonly t: 'away'; readonly state: unknown }
@@ -82,6 +90,7 @@ export interface RoomPlayer {
   readonly racing: boolean;
   /** Took part in the room's current or last race. */
   readonly raced: boolean;
+  readonly car: CarId;
 }
 
 /** The race table as the pages read it: who raced and how each one's race ended (spec 014 R1). */
@@ -383,12 +392,14 @@ export function parseClient(text: string): ClientMessage | null {
   if (!isRecord(data)) return null;
   switch (data.t) {
     case 'hello': {
-      if (!keysAre(data, ['t', 'create', 'nick', 'seat'])) return null;
+      // A page from before spec 022 says no car: it joins, drawn as the first one.
+      const keys = ['t', 'create', 'nick', 'seat'];
+      if (!keysAre(data, 'car' in data ? [...keys, 'car'] : keys)) return null;
       const { create, nick, seat } = data;
       if (typeof create !== 'boolean' || typeof nick !== 'string' || typeof seat !== 'string')
         return null;
       if (!SEAT_KEY.test(seat)) return null;
-      return { t: 'hello', create, nick, seat };
+      return { t: 'hello', create, nick, seat, car: carOr(data.car) };
     }
     case 'start': {
       if (!keysAre(data, ['t', 'seed', 'target', 'day'])) return null;
@@ -466,7 +477,7 @@ function roomFrom(value: unknown): RoomView | null {
     if (typeof p.connected !== 'boolean' || typeof p.away !== 'boolean') return null;
     if (typeof p.racing !== 'boolean' || typeof p.raced !== 'boolean') return null;
     const { n, nick, connected, away, racing, raced } = p;
-    list.push({ n, nick, connected, away, racing, raced });
+    list.push({ n, nick, connected, away, racing, raced, car: carOr(p.car) });
   }
   const race = value.race === null ? null : tableFrom(value.race);
   if (race === null && value.race !== null) return null;

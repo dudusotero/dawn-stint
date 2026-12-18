@@ -38,6 +38,7 @@ describe('the best result kept on the device (spec 007 FR-006, SC-002)', () => {
       brakeSide: 'right',
       reduceEffects: false,
       nickname: '',
+      car: 'earlyRiser',
     });
   });
 
