@@ -472,6 +472,7 @@ export interface RectSnapshot {
 export type ButtonIdSnapshot =
   | 'start'
   | 'play'
+  | 'together'
   | 'options'
   | 'language'
   | 'volumeDown'
@@ -481,6 +482,7 @@ export type ButtonIdSnapshot =
   | 'sides'
   | 'back'
   | 'raceAgain'
+  | 'room'
   | 'menu';
 
 /** The menu as drawn (`specs/003-start-screen/contracts/debug-api.md`). */
@@ -508,6 +510,64 @@ export interface SettingsSnapshot {
   readonly brakeSide: 'left' | 'right';
   /** Reduce effects (spec 008). */
   readonly reduceEffects: boolean;
+  /** The nickname for online rooms, '' until typed (spec 013). */
+  readonly nickname: string;
+}
+
+/** Online rooms and ghosts (`specs/013-online-rooms-ghosts/contracts/debug-api.md`). */
+export interface OnlineSnapshot {
+  readonly connection: 'idle' | 'connecting' | 'open' | 'closed' | 'replaced';
+  readonly view: 'nickname' | 'lobby' | 'message' | null;
+  readonly message: string | null;
+  readonly room: null | {
+    readonly code: string;
+    readonly link: string;
+    readonly phase: 'lobby' | 'countdown' | 'race';
+    readonly host: number | null;
+    readonly you: number | null;
+    readonly seed: number | null;
+    readonly players: readonly {
+      readonly number: number;
+      readonly nickname: string;
+      readonly color: string;
+      readonly host: boolean;
+      readonly connected: boolean;
+      readonly away: boolean;
+      readonly racing: boolean;
+    }[];
+  };
+  readonly startOffered: boolean;
+  readonly countdown: number | null;
+  readonly raceTick: number | null;
+  readonly pageTick: number | null;
+  readonly away: boolean;
+  readonly ghosts: readonly {
+    readonly number: number;
+    readonly nickname: string;
+    readonly color: string;
+    readonly statusTick: number | null;
+    readonly statusAgeMs: number | null;
+    readonly distance: number;
+    readonly offset: number;
+    readonly gap: number;
+    readonly away: boolean;
+    readonly stale: boolean;
+    readonly drawn: boolean;
+    readonly opacity: number;
+    readonly fogHidden: false;
+    readonly label: { readonly x: number; readonly y: number } | null;
+    readonly marker: null | {
+      readonly side: 'ahead' | 'behind';
+      readonly text: string;
+      readonly rect: RectSnapshot;
+    };
+  }[];
+  readonly messages: {
+    readonly sent: number;
+    readonly received: number;
+    readonly statusRate: number;
+    readonly maxStatusBytes: number;
+  };
 }
 
 /** The touch controls (`specs/006-touch-controls/contracts/debug-api.md`). */
@@ -630,7 +690,9 @@ export interface TransitionSnapshot {
  */
 export interface DebugSnapshot {
   /** The screen on top; during Play's cross-fade and camera move it is already 'race'. */
-  readonly scene: 'first' | 'title' | 'options' | 'race' | 'result' | 'no-webgl';
+  readonly scene: 'first' | 'title' | 'options' | 'race' | 'result' | 'online' | 'no-webgl';
+  /** Null until Play together is opened (spec 013). */
+  readonly online?: OnlineSnapshot | null;
   /**
    * Seed of the race on top or of the last race (`?seed=<n>`, else picked at load for the first
    * race and anew for every later one).

@@ -44,6 +44,8 @@ export default defineConfig([
     'coverage/',
     'playwright-report/',
     'test-results/',
+    // Wrangler's local state and bundles (`pnpm preview:online`).
+    '.wrangler/',
     '.specify/',
     '.claude/',
     'specs/',
@@ -53,6 +55,11 @@ export default defineConfig([
   {
     files: ['src/**/*.ts'],
     languageOptions: { globals: globals.browser },
+  },
+  {
+    // The relay's Worker script (spec 013): the Workers runtime offers the service-worker globals.
+    files: ['worker/**/*.ts'],
+    languageOptions: { globals: globals.serviceworker },
   },
   {
     files: ['*.config.{js,ts}', 'tests/**/*.ts'],

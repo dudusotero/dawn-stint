@@ -1,11 +1,20 @@
-// Cloudflare Workers deployment of the game. CI uploads a preview version for each pull request
+// Cloudflare Workers deployment of the game. CI creates a Worker Preview for each pull request
 // (.github/workflows/ci.yml) and deploys production when a GitHub release is published
 // (.github/workflows/deploy.yml). Never deploy from a laptop.
 {
   "name": "dawn-stint",
   "compatibility_date": "2026-12-01",
-  // The Vite build output, served as static assets only: no Worker script.
-  "assets": { "directory": "./dist" },
+  // The relay of online rooms (spec 013): only /relay/* reaches this script; every other path is
+  // served from the Vite build output.
+  "main": "worker/index.ts",
+  "assets": { "directory": "./dist", "run_worker_first": ["/relay/*"] },
+  // One Durable Object per room code, kept in memory only (it never touches its storage). The Free
+  // plan offers only SQLite-backed classes.
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  // Worker Previews (one per pull request) get their own namespace of the same class; the binding
+  // must be declared here too, or a Preview has none.
+  "previews": { "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] } },
   "workers_dev": true,
   "preview_urls": true,
 }

@@ -1,3 +1,5 @@
+import { isRoomCode } from '../net/room';
+
 /** Options read from the page URL. */
 export interface UrlFlags {
   /** `?debug=1` turns on the debug and test mode (see `installDebugApi`). */
@@ -21,6 +23,11 @@ export interface UrlFlags {
    * number from 1 to 20 (spec 011 FR-007). Undefined without debug mode or with any other value.
    */
   readonly day: number | undefined;
+  /**
+   * `?room=<CODE>` opens straight into that online room's lobby (spec 013 FR-001): 4 letters
+   * without I and O, case-insensitive. Undefined for any other value. Not a debug flag.
+   */
+  readonly room: string | undefined;
 }
 
 const MAX_SEED = 0xffffffff;
@@ -53,5 +60,11 @@ export function readUrlFlags(search: string): UrlFlags {
     tod,
     target: target !== undefined && target >= 1 && target <= MAX_TARGET ? target : undefined,
     day: day !== undefined && day >= 1 && day <= MAX_DAY ? day : undefined,
+    room: roomOf(params.get('room')),
   };
+}
+
+function roomOf(raw: string | null): string | undefined {
+  const code = raw?.toUpperCase();
+  return code !== undefined && isRoomCode(code) ? code : undefined;
 }

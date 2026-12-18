@@ -1,0 +1,139 @@
+/**
+ * Where another player's ghost is drawn on the viewer's road (spec 013 FR-004; research R11):
+ * from their latest status moved on along the road at its speed (0.5 s at most), with a correction
+ * that shrinks to 0 over 200 ms when a new status disagrees with the place drawn. Presentation
+ * only: no rule reads a ghost.
+ */
+import { createRace, stepRace, type InputCommand, type RaceState } from '../core/race';
+import { DAY_TICKS } from '../core/day-clock';
+import { dayTarget } from '../core/days';
+import type { RoadPath } from '../core/road-path';
+import { isAwayState, type RaceParams, type Status } from './protocol';
+
+export const TICKS_PER_SECOND = 60;
+/** A status is moved on for at most this many ticks (0.5 s). */
+export const EXTRAPOLATE_TICKS = 30;
+/** A new status is blended in over this long. */
+export const BLEND_MS = 200;
+/** A ghost with no status for this long (and not away) is dimmed. */
+export const STALE_MS = 500;
+export const GHOST_OPACITY = 0.5;
+export const STALE_OPACITY = 0.2;
+/** The drawn stretch of road around the viewer's car (`TRAFFIC_DRAW_WINDOW`). */
+export const DRAWN_STRETCH = Object.freeze({ behind: 26, ahead: 116 });
+
+export interface Place {
+  readonly distance: number;
+  readonly offset: number;
+  readonly heading: number;
+}
+
+/** The place of `status` at the viewer's tick `tick`. */
+export function ghostPlace(status: Status, tick: number): Place {
+  const dt = Math.min(EXTRAPOLATE_TICKS, Math.max(-EXTRAPOLATE_TICKS, tick - status.tick));
+  return {
+    distance: status.distance + (status.speed * dt) / TICKS_PER_SECOND,
+    offset: status.offset,
+    heading: status.heading,
+  };
+}
+
+export interface Correction {
+  readonly distance: number;
+  readonly offset: number;
+  /** Ms the correction was made. */
+  readonly at: number;
+}
+
+export const NO_CORRECTION: Correction = Object.freeze({ distance: 0, offset: 0, at: 0 });
+
+/** The share of a correction left at `now`: 1 when made, 0 after `BLEND_MS`. */
+export function correctionShare(correction: Correction, now: number): number {
+  const since = now - correction.at;
+  if (since <= 0) return 1;
+  return since >= BLEND_MS ? 0 : 1 - since / BLEND_MS;
+}
+
+/** `place` with what is left of `correction` added at `now`. */
+export function corrected(place: Place, correction: Correction, now: number): Place {
+  const share = correctionShare(correction, now);
+  if (share === 0) return place;
+  return {
+    distance: place.distance + correction.distance * share,
+    offset: place.offset + correction.offset * share,
+    heading: place.heading,
+  };
+}
+
+/**
+ * The correction made when a new status arrives at `now`: what was drawn just before minus the
+ * new status's place at the same tick, so the drawn place does not jump.
+ */
+export function newCorrection(drawn: Place, next: Place, now: number): Correction {
+  return { distance: drawn.distance - next.distance, offset: drawn.offset - next.offset, at: now };
+}
+
+export function isStale(arrivedAt: number, now: number): boolean {
+  return now - arrivedAt > STALE_MS;
+}
+
+/** Metres from the viewer's car to the ghost along the road (positive ahead). */
+export function gapOf(ghostDistance: number, viewerDistance: number): number {
+  return ghostDistance - viewerDistance;
+}
+
+export function inDrawnStretch(gap: number): boolean {
+  return gap >= -DRAWN_STRETCH.behind && gap <= DRAWN_STRETCH.ahead;
+}
+
+/**
+ * The away state `value` of the room's race `params` as this page may step it, or null when it is
+ * refused. Only the car, the crash, the overtakes and the day's progress come from the message; the
+ * traffic, the weather and the day's number and target follow from the room's race, so a crafted
+ * plan never reaches the rules (FR-007).
+ */
+export function awayRace(value: unknown, params: RaceParams): RaceState | null {
+  if (!isAwayState(value, params.seed) || value.day === null) return null;
+  const room = createRace(params.seed, {
+    ...(params.target !== null && { target: params.target }),
+    ...(params.day !== null && { startDay: params.day }),
+  });
+  if (room.day === null || value.tick < room.tick) return null;
+  const { firstTarget } = room.day;
+  const number = Math.floor(value.tick / DAY_TICKS) + 1;
+  const target = dayTarget(number, firstTarget);
+  const left = Math.min(value.day.left, target);
+  return {
+    seed: room.seed,
+    tick: value.tick,
+    car: value.car,
+    lastCommand: value.lastCommand,
+    traffic: room.traffic,
+    weather: room.weather,
+    crash: value.crash,
+    overtakes: value.overtakes,
+    day: { number, target, left, met: left === 0, firstTarget },
+    result: null,
+  };
+}
+
+/** An away car is stepped at most this many ticks a frame (10 s of race), so catching up spreads over frames. */
+export const AWAY_STEPS_PER_FRAME = 600;
+
+const NO_INPUT: InputCommand = Object.freeze({ steer: 0, brake: false });
+
+/**
+ * `car` stepped with no input toward `tick`, at most `AWAY_STEPS_PER_FRAME` ticks, or null when the
+ * rules throw on it (a malformed state that got through): the caller drops that away car.
+ */
+export function stepAwayCar(car: RaceState, tick: number, path: RoadPath): RaceState | null {
+  let state = car;
+  try {
+    for (let i = 0; i < AWAY_STEPS_PER_FRAME && state.tick < tick && state.result === null; i++) {
+      state = stepRace(state, NO_INPUT, path);
+    }
+  } catch {
+    return null;
+  }
+  return state;
+}

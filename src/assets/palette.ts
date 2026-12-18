@@ -39,6 +39,15 @@ export const PALETTE = Object.freeze({
     // The lively details (spec 010 FR-003).
     dust: 0xd8c8a0,
     tracks: 0x5c6470,
+    // The players of an online room, by number (spec 013 FR-002): bright, told apart by hue;
+    // player 6 is the interface's amber (the palette holds at most 32 swatches).
+    player1: 0xff6b5e,
+    player2: 0x4fc3f7,
+    player3: 0xffd54f,
+    player4: 0x7ee08a,
+    player5: 0xc792ea,
+    player7: 0x5ef2d6,
+    player8: 0xff7ac8,
   }),
 });
 
@@ -52,4 +61,10 @@ export function swatch(name: SwatchName): number {
 /** Whether `colour` (`0xRRGGBB`) is one of the palette's swatches. */
 export function isSwatch(colour: number): boolean {
   return (Object.values(PALETTE.swatches) as number[]).includes(colour);
+}
+
+/** The colour of player `number` (1 to 8) in an online room. */
+export function playerColor(number: number): number {
+  const index = Math.min(8, Math.max(1, Math.round(number)));
+  return index === 6 ? PALETTE.swatches.amber : PALETTE.swatches[`player${index}` as SwatchName];
 }

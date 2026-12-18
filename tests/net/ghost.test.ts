@@ -1,0 +1,215 @@
+import { describe, expect, it } from 'vitest';
+import { createRace, stepRace, type RaceState } from '../../src/core/race';
+import { createRoadPath } from '../../src/core/road-path';
+import {
+  AWAY_STEPS_PER_FRAME,
+  BLEND_MS,
+  NO_CORRECTION,
+  awayRace,
+  corrected,
+  gapOf,
+  ghostPlace,
+  inDrawnStretch,
+  isStale,
+  newCorrection,
+  stepAwayCar,
+} from '../../src/net/ghost';
+import { layoutMarkers, markerText } from '../../src/net/markers';
+import { AWAY_LIMIT, MAX_AWAY_TICK, byteLength } from '../../src/net/protocol';
+
+const status = {
+  tick: 600,
+  distance: 1000,
+  offset: 2,
+  speed: 30,
+  heading: 0.1,
+  left: 10,
+  crash: false,
+};
+
+describe('the ghost (spec 013 FR-004, SC-001)', () => {
+  it('is moved on at its speed to the viewer’s tick, for 0.5 s at most', () => {
+    expect(ghostPlace(status, 606).distance).toBeCloseTo(1003);
+    expect(ghostPlace(status, 594).distance).toBeCloseTo(997);
+    expect(ghostPlace(status, 700).distance).toBeCloseTo(1015);
+    expect(ghostPlace(status, 600).offset).toBe(2);
+  });
+
+  it('blends a new status in over 200 ms instead of jumping', () => {
+    const drawn = { distance: 1002, offset: 2, heading: 0 };
+    const next = ghostPlace(status, 600);
+    const c = newCorrection(drawn, next, 10_000);
+    expect(corrected(next, c, 10_000).distance).toBeCloseTo(1002);
+    expect(corrected(next, c, 10_000 + BLEND_MS / 2).distance).toBeCloseTo(1001);
+    expect(corrected(next, c, 10_000 + BLEND_MS).distance).toBe(1000);
+    expect(corrected(next, NO_CORRECTION, 5).distance).toBe(1000);
+  });
+
+  it('is dimmed after 0.5 s without a status; drawn from 26 m behind to 116 m ahead', () => {
+    expect(isStale(1000, 1500)).toBe(false);
+    expect(isStale(1000, 1501)).toBe(true);
+    expect(inDrawnStretch(gapOf(1116, 1000))).toBe(true);
+    expect(inDrawnStretch(gapOf(1117, 1000))).toBe(false);
+    expect(inDrawnStretch(-26)).toBe(true);
+    expect(inDrawnStretch(-27)).toBe(false);
+  });
+});
+
+describe('markers (spec 013 FR-005, SC-001)', () => {
+  it('give the nickname and the signed distance in 10 m steps', () => {
+    expect(markerText('Ana', 123)).toBe('Ana +120 m');
+    expect(markerText('Ana', 125)).toBe('Ana +130 m');
+    expect(markerText('Ana', -38)).toBe('Ana \u221240 m');
+  });
+
+  it('stay below the horizon, clear of each other and of the rects to avoid', () => {
+    for (const [width, height] of [
+      [1280, 720],
+      [390, 844],
+      [844, 390],
+    ] as const) {
+      const avoid = [
+        { x: 0, y: height - 120, width: 200, height: 120 },
+        { x: width - 120, y: height - 120, width: 120, height: 120 },
+      ];
+      const horizonY = height * 0.2;
+      const boxes = layoutMarkers(
+        ['ahead', 'ahead', 'behind', 'ahead', 'behind', 'behind', 'ahead'],
+        { width, height, horizonY, margin: 12, avoid },
+      );
+      const placed = boxes.filter((b) => b !== null);
+      expect(placed.length).toBe(7);
+      for (const [i, a] of placed.entries()) {
+        expect(a.y).toBeGreaterThan(horizonY);
+        expect(a.x).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.width).toBeLessThanOrEqual(width);
+        for (const b of [...placed.slice(i + 1), ...avoid]) {
+          const apart =
+            a.x + a.width <= b.x ||
+            b.x + b.width <= a.x ||
+            a.y + a.height <= b.y ||
+            b.y + b.height <= a.y;
+          expect(apart).toBe(true);
+        }
+      }
+    }
+  });
+});
+
+const sent = (state: RaceState): RaceState => JSON.parse(JSON.stringify(state)) as RaceState;
+
+describe('away states (spec 013 FR-007)', () => {
+  it('take the traffic, the weather and the target from the room’s race, not the message', () => {
+    const honest = createRace(7);
+    const params = { seed: 7, target: null, day: null };
+    const crafted = {
+      ...sent(honest),
+      traffic: { seed: 7, laneSpeeds: [1e300, 0, -1e300], lanePhases: [1e18, 0, 0] },
+      weather: { seed: 7, extra: 1 },
+      day: { number: 900, target: 1000, left: 1000, met: false, firstTarget: 1000 },
+    };
+    const car = awayRace(crafted, params);
+    expect(car).toEqual(honest);
+    expect(car && stepAwayCar(car, 600, createRoadPath(7))?.tick).toBe(600);
+    expect(awayRace(sent(honest), { ...params, seed: 8 })).toBeNull();
+  });
+
+  it('step with bounded work at every bound at once', () => {
+    const path = createRoadPath(7);
+    const tick = MAX_AWAY_TICK - 600;
+    const huge = 0x7fffffff;
+    const crafted = {
+      ...sent(createRace(7)),
+      tick,
+      car: {
+        distance: (tick * 40) / 60 + 100,
+        offset: -20,
+        speed: 60,
+        heading: -1.5,
+        surface: 'road',
+        slideTo: 1.5,
+      },
+      lastCommand: { steer: 1000, brake: true },
+      crash: { controlUntil: MAX_AWAY_TICK, protectedUntil: -1, last: null },
+      overtakes: {
+        count: huge,
+        passes: huge,
+        passedBy: huge,
+        sides: Array.from({ length: 256 }, (_, i) => [huge - i, 'ahead']),
+      },
+    };
+    const car = awayRace(crafted, { seed: 7, target: 1, day: 20 });
+    expect(car).not.toBeNull();
+    const stepped = car && stepAwayCar(car, huge, path);
+    expect(stepped?.tick).toBe(MAX_AWAY_TICK);
+    expect(stepped?.overtakes.sides.length).toBeLessThan(40);
+    // At most 720 km of road, its segments 70 m long or so.
+    expect(path.segments.length).toBeLessThan(15_000);
+  });
+
+  it('accept every state of an honest race as it is: crashes, slides, the snow and late days', () => {
+    for (const params of [
+      { seed: 7, target: null, day: null },
+      { seed: 3, target: 1, day: null },
+      { seed: 11, target: null, day: 20 },
+      { seed: 5, target: 1, day: 2 },
+    ]) {
+      const path = createRoadPath(params.seed);
+      let state = createRace(params.seed, {
+        path,
+        ...(params.target !== null && { target: params.target }),
+        ...(params.day !== null && { startDay: params.day }),
+      });
+      const seen = { crash: 0, slide: 0, barrier: 0 };
+      for (let i = 0; i < 24_000 && state.result === null; i++) {
+        // Weaves from side to side with releases, so it crashes, slides and meets the barrier.
+        const phase = Math.floor(i / 45) % 4;
+        const command = { steer: phase === 0 ? 15 : phase === 2 ? -15 : 0, brake: i % 900 < 30 };
+        if (i % 7 === 0) {
+          const message = sent(state);
+          expect(byteLength(JSON.stringify(message))).toBeLessThan(AWAY_LIMIT - 100);
+          const car = awayRace(message, params);
+          if (JSON.stringify(car) !== JSON.stringify(state)) expect(car).toEqual(state);
+        }
+        if (state.crash.controlUntil >= state.tick) seen.crash += 1;
+        if (state.car.slideTo !== null) seen.slide += 1;
+        if (state.car.surface === 'barrier') seen.barrier += 1;
+        state = stepRace(state, command, path);
+      }
+      expect(seen.crash).toBeGreaterThan(0);
+      expect(seen.slide).toBeGreaterThan(0);
+    }
+  });
+
+  it('accept a car at top speed all the way to the 100th day', () => {
+    for (const day of [1, 20, 50, 99]) {
+      const tick = day * 10_800 + 5;
+      const base = createRace(7);
+      const state = {
+        ...base,
+        tick,
+        car: { ...base.car, distance: (tick * 40) / 60, speed: 40 },
+        day: { number: day + 1, target: 150, left: 3, met: false, firstTarget: 60 },
+      };
+      const car = awayRace(sent(state), { seed: 7, target: null, day: null });
+      expect(car).toMatchObject({ tick, day: { number: day + 1, left: 3 } });
+    }
+  });
+});
+
+describe('away cars', () => {
+  it('steps an away car at most AWAY_STEPS_PER_FRAME ticks a frame', () => {
+    const path = createRoadPath(7);
+    const car = createRace(7);
+    const once = stepAwayCar(car, 1_000_000, path);
+    expect(once?.tick).toBe(AWAY_STEPS_PER_FRAME);
+    const twice = once && stepAwayCar(once, AWAY_STEPS_PER_FRAME + 10, path);
+    expect(twice?.tick).toBe(AWAY_STEPS_PER_FRAME + 10);
+  });
+
+  it('drops an away car the rules throw on', () => {
+    const path = createRoadPath(7);
+    const broken = { ...createRace(7), crash: undefined } as unknown as RaceState;
+    expect(stepAwayCar(broken, 10, path)).toBeNull();
+  });
+});

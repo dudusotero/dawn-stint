@@ -15,7 +15,7 @@
 import type { ButtonId, ScreenId } from './screens';
 
 /** A screen that has a menu. */
-export type MenuScreen = Exclude<ScreenId, 'race'>;
+export type MenuScreen = Exclude<ScreenId, 'race' | 'online'>;
 
 /** A rectangle in CSS px, from the viewport's top left. */
 export interface Rect {
@@ -114,6 +114,7 @@ export function menuLayout(
   width: number,
   height: number,
   touch = false,
+  online = false,
 ): MenuLayout {
   const landscape = width >= height;
   const margin = clamp(Math.min(width, height) * 0.04, 12, 32);
@@ -170,7 +171,8 @@ export function menuLayout(
     return {
       logo: null,
       buttons: {
-        raceAgain: rect(x, top, columnWidth, buttonHeight),
+        // An online race's result has Back to the room in Race again's place (spec 013).
+        [online ? 'room' : 'raceAgain']: rect(x, top, columnWidth, buttonHeight),
         menu: rect(x, top + buttonHeight + GAP_PX, columnWidth, buttonHeight),
       },
       volume: null,
@@ -186,12 +188,18 @@ export function menuLayout(
   // Two columns of half the rows when one column leaves the logo less than a button's height.
   const oneColumnTop = height - margin - (optionRows * buttonHeight + (optionRows - 1) * GAP_PX);
   const split = screen === 'options' && landscape && oneColumnTop - GAP_PX - margin < MIN_BUTTON_PX;
-  const rows = screen === 'title' ? 3 : split ? Math.ceil(optionRows / 2) : optionRows;
-  const stackHeight = rows * buttonHeight + (rows - 1) * GAP_PX;
   // The title's best line under the logo, kept free whether or not there is a best yet.
   const textPx = Math.max(MIN_TEXT_PX, Math.round(fontPx * 0.8));
   const bestHeight = Math.ceil(textPx * LINE_SHARE);
   const extra = screen === 'title' ? bestHeight + GAP_PX : 0;
+  // The title's four buttons (spec 013 added Play together) go in two columns of two when one
+  // column leaves the logo less than a button's height (a phone held sideways).
+  const titleTop = height - margin - (4 * buttonHeight + 3 * GAP_PX);
+  const titleSplit =
+    screen === 'title' && landscape && titleTop - GAP_PX - extra - margin < MIN_BUTTON_PX;
+  const rows =
+    screen === 'title' ? (titleSplit ? 2 : 4) : split ? Math.ceil(optionRows / 2) : optionRows;
+  const stackHeight = rows * buttonHeight + (rows - 1) * GAP_PX;
   // Portrait: at the bottom. Landscape: centred in the room under the logo; when it does not fit
   // there (five rows on a phone held sideways), on the bottom margin with the logo shrunk above it.
   const roomTop = margin + logoHeight + 2 * GAP_PX + extra;
@@ -205,9 +213,14 @@ export function menuLayout(
   const full = (row: number) => rect(x, rowY(row), columnWidth, buttonHeight);
 
   if (screen === 'title') {
+    const halfWidth = Math.floor((Math.min(width - 2 * margin, 2 * columnWidth) - GAP_PX) / 2);
+    const cell = (row: number, column: number) =>
+      rect(x + column * (halfWidth + GAP_PX), rowY(row), halfWidth, buttonHeight);
     return {
       logo,
-      buttons: { play: full(0), options: full(1), language: full(2) },
+      buttons: titleSplit
+        ? { play: cell(0, 0), together: cell(0, 1), options: cell(1, 0), language: cell(1, 1) }
+        : { play: full(0), together: full(1), options: full(2), language: full(3) },
       volume: null,
       fontPx,
       best: rect(wideX, margin + logoHeight + GAP_PX, wideWidth, bestHeight),
