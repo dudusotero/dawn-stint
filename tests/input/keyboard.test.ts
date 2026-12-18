@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { STEER_MAX } from '../../src/core/race';
-import { nextSteer } from '../../src/input/keyboard';
+import { createKeyboard, nextSteer } from '../../src/input/keyboard';
 
 /** Steering after each of `ticks` calls holding the given sides, starting from `start`. */
 function hold(start: number, ticks: number, left: boolean, right: boolean): number[] {
@@ -42,5 +42,47 @@ describe('nextSteer', () => {
     expect(nextSteer(0, true, true)).toBe(0);
     expect(nextSteer(10, true, true)).toBe(0);
     expect(nextSteer(-10, true, true)).toBe(0);
+  });
+});
+
+describe('a key held through a pause (spec 017 FR-003)', () => {
+  /** A window that only keeps the keyboard's listeners. */
+  function page() {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const on = {
+      addEventListener: (type: string, listener: (event: unknown) => void) =>
+        void listeners.set(type, listener),
+      removeEventListener: () => undefined,
+    };
+    const keyboard = createKeyboard({
+      ...on,
+      document: { ...on, visibilityState: 'visible' },
+    } as unknown as Window);
+    const key = (type: string, code: string, repeat = false) =>
+      listeners.get(type)?.({ code, repeat, target: null, preventDefault: () => undefined });
+    return { keyboard, key };
+  }
+
+  it('US1-3: neither steers nor brakes, repeating too, until it is pressed anew', () => {
+    vi.stubGlobal('HTMLInputElement', class {});
+    vi.stubGlobal('HTMLTextAreaElement', class {});
+    const { keyboard, key } = page();
+    key('keydown', 'ArrowRight');
+    key('keydown', 'ArrowDown');
+    key('keydown', 'ArrowRight', true);
+    expect(keyboard.command()).toEqual({ steer: 1, brake: true });
+    expect(keyboard.command()).toEqual({ steer: 2, brake: true });
+    // Pressed on the pause screen and still held when the race goes on.
+    key('keydown', 'KeyS');
+    keyboard.release();
+    for (const code of ['ArrowRight', 'ArrowDown', 'KeyS']) key('keydown', code, true);
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false });
+    key('keyup', 'ArrowRight');
+    key('keydown', 'ArrowRight');
+    key('keydown', 'ArrowRight', true);
+    expect(keyboard.command()).toEqual({ steer: 1, brake: false });
+    key('keydown', 'KeyS', true);
+    expect(keyboard.command()).toEqual({ steer: 2, brake: false });
+    vi.unstubAllGlobals();
   });
 });

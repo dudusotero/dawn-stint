@@ -64,6 +64,21 @@ export interface RaceResult {
   readonly endTick: number;
 }
 
+/** The result of `race` as if it ended at its current tick: the day under way does not count. */
+export function resultNow(race: {
+  readonly tick: number;
+  readonly day: DayState | null;
+  readonly car: { readonly distance: number };
+  readonly overtakes: { readonly count: number };
+}): RaceResult {
+  return {
+    days: (race.day?.number ?? 1) - 1,
+    distance: race.car.distance,
+    overtakes: race.overtakes.count,
+    endTick: race.tick,
+  };
+}
+
 /** What two results are compared by. */
 export interface ResultScore {
   readonly days: number;

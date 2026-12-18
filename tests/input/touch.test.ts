@@ -3,6 +3,7 @@ import { createRace, stepRace, type InputCommand, type RaceState } from '../../s
 import { createRoadPath } from '../../src/core/road-path';
 import {
   NO_TOUCH,
+  createTouch,
   knobAt,
   mergeCommands,
   reduceTouch,
@@ -10,6 +11,7 @@ import {
   touchCommand,
   type TouchEventLike,
   type TouchState,
+  type TouchTarget,
 } from '../../src/input/touch';
 import { plainArea } from '../../src/ui/touch-layout';
 
@@ -158,5 +160,88 @@ describe('determinism (SC-006)', () => {
     });
     expect(commands.some((c) => c.brake)).toBe(true);
     expect(commands.some((c) => c.steer !== 0)).toBe(true);
+  });
+});
+
+describe('the pause button (spec 017 FR-002)', () => {
+  const withPause = { ...area, pause: { x: 16, y: 680, width: 48, height: 48 } };
+  const ON = { x: 40, y: 700 };
+
+  /** The adapter on a fake window, with the race on top until a pause. */
+  function page() {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const on = {
+      addEventListener: (type: string, listener: (event: unknown) => void) =>
+        void listeners.set(type, listener),
+      removeEventListener: () => undefined,
+    };
+    let racing = true;
+    let pauses = 0;
+    const touch = createTouch(
+      { ...on, document: { ...on, visibilityState: 'visible' } } as unknown as TouchTarget,
+      {
+        onFirstTouch: () => undefined,
+        active: () => racing,
+        area: () => withPause,
+        onPause: () => {
+          pauses += 1;
+          racing = false;
+          touch.release();
+        },
+      },
+    );
+    const finger = (type: string, pointerId: number, x: number, y: number) =>
+      listeners.get(`pointer${type}`)?.({
+        type: `pointer${type}`,
+        pointerType: 'touch',
+        pointerId,
+        clientX: x,
+        clientY: y,
+      });
+    return { touch, finger, pauses: () => pauses, resume: () => (racing = true) };
+  }
+
+  it('US2-1, US2-2: pauses on the lift, with the joystick unchanged until then and idle after', () => {
+    const { touch, finger, pauses, resume } = page();
+    finger('down', 1, 290, 500);
+    finger('move', 1, 334, 500);
+    finger('down', 2, ON.x, ON.y);
+    expect(touch.command()).toEqual({ steer: 11, brake: false });
+    expect(pauses()).toBe(0);
+    finger('up', 2, ON.x, ON.y);
+    expect(pauses()).toBe(1);
+    // The joystick's finger stays down through the pause; another lands on the pause screen.
+    finger('down', 3, 320, 600);
+    resume();
+    finger('move', 1, 380, 500);
+    finger('move', 3, 380, 600);
+    expect(touch.command()).toEqual({ steer: null, brake: false });
+    finger('up', 1, 380, 500);
+    finger('down', 1, 290, 500);
+    finger('move', 1, 334, 500);
+    expect(touch.command()).toEqual({ steer: 11, brake: false });
+  });
+
+  it('US2-3: does nothing when the touch slides off, over the brake or the joystick’s half', () => {
+    for (const [x, y] of [
+      [BRAKE.x, BRAKE.y],
+      [300, 500],
+    ] as const) {
+      const { touch, finger, pauses } = page();
+      finger('down', 2, ON.x, ON.y);
+      finger('move', 2, x, y);
+      expect(touch.command()).toEqual({ steer: null, brake: false });
+      finger('up', 2, x, y);
+      expect(pauses()).toBe(0);
+      expect(touch.state()).toEqual(NO_TOUCH);
+    }
+  });
+
+  it('does nothing to a joystick or brake finger that lifts on it', () => {
+    const { finger, pauses } = page();
+    finger('down', 1, 290, 500);
+    finger('move', 1, ON.x, ON.y);
+    finger('up', 1, ON.x, ON.y);
+    expect(pauses()).toBe(0);
   });
 });

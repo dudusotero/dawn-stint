@@ -21,7 +21,9 @@ class FakeNode {
   connect(target: unknown) {
     this.target = target;
   }
-  disconnect() {}
+  disconnect() {
+    this.target = null;
+  }
 }
 
 class FakeGain extends FakeNode {
@@ -121,6 +123,8 @@ function openPage({ muted = false } = {}) {
     },
     /** A frame with no race on it: the lobby, the countdown or the standings. */
     noRace: () => audio.raceStop(),
+    /** A frame on the pause screen (spec 017). */
+    hold: () => audio.raceHold(false),
     rematch() {
       race = newRace();
       watching = false;
@@ -287,5 +291,47 @@ describe('spec 016, US2: the watcher hears the hour again', () => {
     expect(page.loops()).toEqual(LOOPS);
     expect(page.sounds()).toMatchObject({ on: true, tick: 0, engine: { playing: true } });
     expect(page.sounds()!.ambience.sunrise.playing).toBe(true);
+  });
+});
+
+describe('spec 017: a paused race', () => {
+  it('US3-2: falls silent with a cue under way, then goes on with its counts and its pitch', () => {
+    const page = openPage();
+    page.press();
+    page.frame();
+    page.runTo(1126);
+    expect(page.cues()).toEqual(['sound.crash']);
+    const cueGain = FakeContext.all[0]!.sources.find((s) => !s.loop)!.target as FakeGain;
+    expect(cueGain.gain.value).toBeGreaterThan(0);
+
+    for (let i = 0; i < 3; i++) page.hold();
+    expect(page.loops()).toEqual([]);
+    expect(cueGain.gain.value).toBe(0);
+    const silent = { playing: false, level: 0 };
+    expect(page.sounds()).toMatchObject({ on: false, engine: silent, wind: silent });
+
+    page.frame();
+    expectDriverSounds(page);
+    expect(cueGain.gain.value).toBeGreaterThan(0);
+    expect(page.cues()).toEqual(['sound.crash']);
+    expect(page.sounds()).toMatchObject({ events: { crash: 1 }, played: { crash: 1 } });
+    // The loops still fading out when the race goes on are cut: never two engines.
+    expect(FakeContext.all[0]!.sources.filter((s) => s.loop && s.target !== null)).toHaveLength(
+      LOOPS.length,
+    );
+    page.runTo(1400);
+    expect(page.sounds()).toMatchObject({ events: { crash: 2 }, played: { crash: 2 } });
+  });
+
+  it('starts the next race’s counts again after one given up', () => {
+    const page = openPage();
+    page.press();
+    page.frame();
+    page.runTo(1126);
+    page.hold();
+    page.noRace();
+    page.rematch();
+    page.frame();
+    expect(page.sounds()).toMatchObject({ on: true, tick: 0, events: { crash: 0 } });
   });
 });

@@ -6,7 +6,16 @@
  */
 
 /** `online` is Play together's screen (spec 013): its own DOM overlay, no canvas-drawn buttons. */
-export type ScreenId = 'first' | 'title' | 'options' | 'race' | 'result' | 'online';
+export type ScreenId =
+  | 'first'
+  | 'title'
+  | 'options'
+  | 'race'
+  | 'result'
+  | 'online'
+  /** Over a paused race (spec 017): the pause screen, and the question before giving it up. */
+  | 'pause'
+  | 'giveUp';
 export type ButtonId =
   | 'start'
   | 'play'
@@ -22,7 +31,9 @@ export type ButtonId =
   | 'raceAgain'
   | 'rematch'
   | 'menu'
-  | 'open';
+  | 'open'
+  | 'resume'
+  | 'giveUp';
 
 export type MenuInput =
   | { kind: 'key'; phase: 'down' | 'up'; code: string; repeat: boolean }
@@ -50,7 +61,9 @@ export type MenuInput =
   /** The standings' Rematch is offered to this player, or no longer (spec 014 FR-007). */
   | { kind: 'rematch'; offered: boolean }
   /** The same for the standings' switch "Open to everyone" (spec 015 FR-001). */
-  | { kind: 'open'; offered: boolean };
+  | { kind: 'open'; offered: boolean }
+  /** Spec 017: the pause button was tapped, or the page was hidden; Esc and P come as keys. */
+  | { kind: 'pause'; by: 'button' | 'hidden' };
 
 export interface ScreenState {
   readonly screen: ScreenId;
@@ -83,6 +96,12 @@ export interface ScreenState {
   readonly rematch: boolean;
   /** The standings offer the room's switch (spec 015). */
   readonly open: boolean;
+  /** The race on top may be paused now (`mayPause`); the caller keeps it true to the moment. */
+  readonly racing: boolean;
+  /** A paused race lies under this screen: the pause, the question, or Options opened from it. */
+  readonly paused: boolean;
+  /** This screen is one of the pause's, or followed one: see `TAP_GUARD_MS`. */
+  readonly tapGuard: boolean;
 }
 
 export type MenuAction =
@@ -100,7 +119,11 @@ export type MenuAction =
   | 'raceAgain'
   | 'rematch'
   | 'menu'
-  | 'open';
+  | 'open'
+  | 'pause'
+  | 'resume'
+  | 'askGiveUp'
+  | 'giveUp';
 
 export type MenuCue = 'highlight' | 'press';
 
@@ -117,6 +140,12 @@ export const PRESS_ACTION_MS = 100;
  * that starts sooner than this after it opened does nothing.
  */
 export const ONLINE_RESULT_GUARD_MS = 700;
+/**
+ * The second tap of a double tap lands on whatever has just appeared under the finger: on the
+ * pause's screens, and on the one that follows them, a pointer press that starts sooner than this
+ * after it opened does nothing (spec 017, plan D8).
+ */
+export const TAP_GUARD_MS = 400;
 
 const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   first: ['start'],
@@ -125,6 +154,8 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   race: [],
   result: ['raceAgain', 'menu'],
   online: [],
+  pause: ['resume', 'options', 'giveUp'],
+  giveUp: ['back', 'giveUp'],
 };
 
 /**
@@ -163,7 +194,13 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   rematch: 'rematch',
   menu: 'menu',
   open: 'open',
+  resume: 'resume',
+  giveUp: 'giveUp',
 };
+
+/** What a button does on `screen`: the pause's Give up only asks. */
+const actionOf = (screen: ScreenId, button: ButtonId): MenuAction =>
+  screen === 'pause' && button === 'giveUp' ? 'askGiveUp' : ACTION_OF[button];
 
 /** The screen each screen-changing action opens (Rematch opens none: the countdown does). */
 const OPENS: Partial<Record<MenuAction, ScreenId>> = {
@@ -174,12 +211,24 @@ const OPENS: Partial<Record<MenuAction, ScreenId>> = {
   raceAgain: 'race',
   menu: 'title',
   together: 'online',
+  resume: 'race',
+  askGiveUp: 'giveUp',
+  giveUp: 'title',
 };
+
+/** The screen `action` opens now, if any: Back returns to the pause while a race is paused. */
+const opensOf = (state: ScreenState, action: MenuAction): ScreenId | undefined =>
+  action === 'back' && state.paused ? 'pause' : OPENS[action];
 
 const PRESS_KEYS = new Set(['Enter', 'Space', 'NumpadEnter']);
 const PREVIOUS_KEYS = new Set(['ArrowUp', 'ArrowLeft']);
 const NEXT_KEYS = new Set(['ArrowDown', 'ArrowRight']);
 const MODIFIER = /^(Shift|Control|Alt|Meta|OS)(Left|Right)?$/;
+const COMMAND_KEY = /^(Control|Alt|Meta|OS)(Left|Right)?$/;
+
+/** Esc, or P with no Ctrl, Alt or Cmd down: pauses a race and resumes it (spec 017 FR-001). */
+const isPauseKey = (code: string, down: readonly string[]): boolean =>
+  code === 'Escape' || (code === 'KeyP' && !down.some((held) => COMMAND_KEY.test(held)));
 
 /**
  * The buttons of a screen in highlight order; the first screen's whole area is the Start button.
@@ -215,6 +264,9 @@ export function createScreenState(now = 0): ScreenState {
     online: false,
     rematch: false,
     open: false,
+    racing: false,
+    paused: false,
+    tapGuard: false,
   };
 }
 
@@ -224,6 +276,10 @@ const shownButtons = (state: ScreenState): readonly ButtonId[] =>
 /** Too soon after an online race's result screen opened for a press to be meant for it. */
 const isGuarded = (state: ScreenState): boolean =>
   state.online && state.screen === 'result' && state.now - state.openedAt < ONLINE_RESULT_GUARD_MS;
+
+/** Too soon after the pause's screens changed for a tap to be meant for what is there now. */
+const isTapGuarded = (state: ScreenState): boolean =>
+  state.tapGuard && state.now - state.openedAt < TAP_GUARD_MS;
 
 const NOTHING = (state: ScreenState): ScreenStep => ({ state, action: null, cue: null });
 
@@ -253,11 +309,15 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
       state.screen === 'online' || state.screen === 'result' ? open(state, 'race') : state,
     );
   }
+  if (input.kind === 'pause') {
+    if (!state.racing || (input.by === 'button' && isTapGuarded(state))) return NOTHING(state);
+    return { state: open(state, 'pause'), action: 'pause', cue: null };
+  }
   // The layout keeps Rematch's place while it is not offered: nothing is there then.
   const gone =
     (input.button === 'rematch' || input.button === 'open') &&
     !shownButtons(state).includes(input.button);
-  const early = input.phase === 'down' && isGuarded(state);
+  const early = input.phase === 'down' && (isGuarded(state) || isTapGuarded(state));
   return onPointer(state, gone || early ? { ...input, button: null } : input);
 }
 
@@ -276,9 +336,13 @@ function offer(state: ScreenState, button: 'rematch' | 'open', offered: boolean)
 
 /** Opens `screen` with its first button highlighted, remembering the keys held now. */
 function open(state: ScreenState, screen: ScreenId): ScreenState {
+  const paused =
+    screen === 'pause' || screen === 'giveUp' || (screen === 'options' && state.paused);
   return {
     ...state,
     screen,
+    paused,
+    tapGuard: paused || state.paused,
     openedAt: state.now,
     highlighted: shownButtons({ ...state, screen })[0] ?? null,
     highlightedAt: state.now,
@@ -293,8 +357,8 @@ function onTime(state: ScreenState, ms: number): ScreenStep {
   const next = { ...state, now };
   const pressed = next.pressed;
   if (pressed === null || pressed.acted || now - pressed.at < PRESS_ACTION_MS) return NOTHING(next);
-  const action = ACTION_OF[pressed.button];
-  const opens = OPENS[action];
+  const action = actionOf(next.screen, pressed.button);
+  const opens = opensOf(next, action);
   const acted = { ...next, pressed: { ...pressed, acted: true } };
   return { state: opens === undefined ? acted : open(acted, opens), action, cue: null };
 }
@@ -309,8 +373,8 @@ function press(state: ScreenState, button: ButtonId): ScreenStep {
   const pending = state.pressed;
   let flushed: MenuAction | null = null;
   if (pending !== null && !pending.acted) {
-    flushed = ACTION_OF[pending.button];
-    if (OPENS[flushed] !== undefined) return NOTHING(state);
+    flushed = actionOf(state.screen, pending.button);
+    if (opensOf(state, flushed) !== undefined) return NOTHING(state);
   }
   return {
     state: {
@@ -348,6 +412,8 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
 
   switch (tracked.screen) {
     case 'race':
+      if (!tracked.racing || !isPauseKey(code, tracked.down)) return NOTHING(tracked);
+      return { state: open(tracked, 'pause'), action: 'pause', cue: null };
     case 'online':
       return NOTHING(tracked);
     case 'first': {
@@ -356,16 +422,25 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
     }
     case 'title':
     case 'options':
-    case 'result': {
+    case 'result':
+    case 'pause':
+    case 'giveUp': {
       if (isGuarded(tracked) && (code === 'Escape' || PRESS_KEYS.has(code)))
         return NOTHING(tracked);
+      const waiting = tracked.pressed !== null && !tracked.pressed.acted;
+      if (tracked.screen === 'pause' && isPauseKey(code, tracked.down)) {
+        // A press still waiting is about to change the screen: it stands.
+        if (waiting) return NOTHING(tracked);
+        return { state: open(tracked, 'race'), action: 'resume', cue: null };
+      }
       if (code === 'Escape') {
         // On the result screen Esc presses Menu (spec 007 FR-005).
         if (tracked.screen === 'result') return press(tracked, 'menu');
-        if (tracked.screen !== 'options') return NOTHING(tracked);
+        if (tracked.screen === 'title') return NOTHING(tracked);
         // With a press still waiting, Esc presses Back, so the waiting action is not lost.
-        if (tracked.pressed !== null && !tracked.pressed.acted) return press(tracked, 'back');
-        return { state: open(tracked, 'title'), action: 'back', cue: null };
+        if (waiting) return press(tracked, 'back');
+        const opens = opensOf(tracked, 'back') ?? 'title';
+        return { state: open(tracked, opens), action: 'back', cue: null };
       }
       if (PRESS_KEYS.has(code)) {
         return tracked.highlighted === null

@@ -86,8 +86,8 @@ export interface RaceSoundView {
 
 export interface RaceAudio {
   /**
-   * The race on screen, at `state`, sounds from now on: the counts are reset and a source per
-   * continuous sound starts. Does nothing while the sounds are on, until `stop`.
+   * The race on screen, at `state`, sounds from now on: the counts are reset, or go on after a
+   * `hold`, and a source per continuous sound starts. Does nothing while the sounds are on.
    */
   begin(state: RaceState): void;
   /** Called after every tick of the race with the states before and after it. */
@@ -101,6 +101,12 @@ export interface RaceAudio {
   frame(dayOffset: number): void;
   /** The race's screen is left: the gains fade and the sources stop a second later. */
   stop(): void;
+  /**
+   * The race is paused (spec 017 FR-007): every sound falls silent, a cue under way too, until the
+   * next `begin`, which goes on with the same counts. `cut` ends them at once, for a page that is
+   * hidden, whose context stops before a fade could pass. Does nothing while the sounds are off.
+   */
+  hold(cut: boolean): void;
   /** Null before the first race. */
   view(running: boolean, volume: number, muted: boolean): RaceSoundView | null;
 }
@@ -129,10 +135,17 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   /** The value last written to each gain, and the engine's rate. */
   const written = new Map<RaceSoundKey, number>();
   let writtenRate = 1;
+  /** Loops stopped but still fading out, and the cues under way. */
+  const fading = new Set<AudioBufferSourceNode>();
+  const cues = new Set<AudioBufferSourceNode>();
   let built = false;
 
   let latest: RaceState | null = null;
   let on = false;
+  /** Off because the race is paused: the next `begin` keeps the counts. */
+  let held = false;
+  /** The cues' gains were faded by a hold. */
+  let cuesOff = false;
   let watched = false;
   let dayOffset = 0;
   const queued = new Set<CueKind>();
@@ -165,13 +178,36 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     }
   }
 
+  function drop(nodes: Set<AudioBufferSourceNode>): void {
+    for (const node of nodes) node.disconnect();
+    nodes.clear();
+  }
+
+  /** Fades the cues under way, or after a hold ends them and gives their gains back their levels. */
+  function silenceCues(off: boolean): void {
+    if (off === cuesOff) return;
+    cuesOff = off;
+    if (!off) drop(cues);
+    const now = context.currentTime;
+    for (const kind of Object.keys(CUE_KEYS) as CueKind[]) {
+      const param = gains.get(CUE_KEYS[kind])!.gain;
+      param.cancelScheduledValues(now);
+      if (off) param.setTargetAtTime(0, now, FADE_S);
+      else param.setValueAtTime(CUE_LEVELS[kind], now);
+    }
+  }
+
   function bufferOf(key: RaceSoundKey): AudioBuffer {
     return files.get(key) ?? buffers.get(key)!;
   }
 
   function release(at: number): void {
     for (const source of sources.values()) {
-      source.onended = () => source.disconnect();
+      fading.add(source);
+      source.onended = () => {
+        source.disconnect();
+        fading.delete(source);
+      };
       try {
         source.stop(at);
       } catch {
@@ -208,7 +244,11 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     const node = context.createBufferSource();
     node.buffer = bufferOf(key);
     node.connect(gains.get(key)!);
-    node.onended = () => node.disconnect();
+    cues.add(node);
+    node.onended = () => {
+      node.disconnect();
+      cues.delete(node);
+    };
     node.start();
     played[kind] += 1;
   }
@@ -218,6 +258,9 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       if (on) return;
       build();
       release(context.currentTime);
+      // Loops still fading out share the gains that rise again now.
+      drop(fading);
+      silenceCues(false);
       const now = context.currentTime;
       for (const key of LOOPS) {
         const param = gains.get(key)!.gain;
@@ -236,6 +279,13 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       on = true;
       watched = false;
       queued.clear();
+      if (held) {
+        // The paused race goes on: its counts too, and the engine at its pitch, not rising to it.
+        held = false;
+        writtenRate = raceMix(state, dayOffset, false).engine.pitch;
+        sources.get('sound.engine')?.playbackRate.setValueAtTime(writtenRate, now);
+        return;
+      }
       events = zeroCounts<EventKind>(['crash', 'barrier', 'target', 'dayTurn']);
       played = zeroCounts<CueKind>(['crash', 'target', 'dayTurn']);
       lastEvent = null;
@@ -275,7 +325,19 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       queued.clear();
     },
 
+    hold(cut) {
+      if (!on) return;
+      this.stop();
+      held = true;
+      silenceCues(true);
+      if (cut) {
+        drop(fading);
+        drop(cues);
+      }
+    },
+
     stop() {
+      held = false;
       if (!on) return;
       on = false;
       queued.clear();

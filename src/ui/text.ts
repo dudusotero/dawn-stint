@@ -123,6 +123,12 @@ export interface Text {
   readonly watching: string;
   readonly previousPlayer: string;
   readonly nextPlayer: string;
+  /** The pause button's name, the pause screen and the question before giving up (spec 017). */
+  readonly pause: string;
+  readonly paused: string;
+  readonly resume: string;
+  readonly giveUp: string;
+  readonly askGiveUp: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -213,6 +219,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     watching: 'Watching {nickname}',
     previousPlayer: 'Previous player',
     nextPlayer: 'Next player',
+    pause: 'Pause',
+    paused: 'Paused',
+    resume: 'Resume',
+    giveUp: 'Give up',
+    askGiveUp: 'Give up this race?',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -301,6 +312,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     watching: 'Assistindo {nickname}',
     previousPlayer: 'Jogador anterior',
     nextPlayer: 'Próximo jogador',
+    pause: 'Pausar',
+    paused: 'Em pausa',
+    resume: 'Continuar',
+    giveUp: 'Desistir',
+    askGiveUp: 'Desistir desta corrida?',
   },
 };
 

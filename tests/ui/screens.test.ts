@@ -264,6 +264,8 @@ describe('the highlight on the menu screens', () => {
           rematch: 'rematch',
           menu: 'menu',
           open: 'open',
+          resume: 'resume',
+          giveUp: 'giveUp',
         };
         expect(due.action, button).toBe(expected[button]);
         expect(reduceScreen(due.state, time(state.now + 1000)).action, button).toBeNull();
@@ -565,5 +567,130 @@ describe('Play together (spec 013)', () => {
     expect([left.screen, left.online]).toEqual(['title', false]);
     const alone = { ...race, online: false };
     expect(reduceScreen(alone, { kind: 'leaveOnline' }).state.screen).toBe('race');
+  });
+});
+
+describe('the pause (spec 017)', () => {
+  /** A single-player race running, Enter released. */
+  function running(): ScreenState {
+    const race = run(titleScreen(), [keyDown('Enter'), keyUp('Enter'), time(5000)]).state;
+    return { ...race, racing: true };
+  }
+  const tap = (button: ButtonId): MenuInput[] => [
+    pointer('down', button, 'touch'),
+    pointer('up', button, 'touch'),
+  ];
+  const paused = (): ScreenState => run(running(), [keyDown('Escape'), keyUp('Escape')]).state;
+  /** On the pause screen, past the guard against second taps. */
+  const settled = (): ScreenState => run(paused(), [time(6000)]).state;
+
+  it.each(['Escape', 'KeyP'])('US1-1, US1-2: %s pauses and resumes', (code) => {
+    const pause = run(running(), [keyDown(code), keyUp(code)]);
+    expect(pause.actions).toEqual(['pause']);
+    expect(pause.state).toMatchObject({ screen: 'pause', paused: true, highlighted: 'resume' });
+    expect(buttonsOf('pause')).toEqual(['resume', 'options', 'giveUp']);
+    const resume = run(pause.state, [keyDown(code), keyUp(code)]);
+    expect(resume.actions).toEqual(['resume']);
+    expect(resume.state).toMatchObject({ screen: 'race', paused: false });
+    const pressed = run(pause.state, [keyDown('Enter'), time(5100)]);
+    expect(pressed.actions).toEqual(['resume']);
+    expect(pressed.state.screen).toBe('race');
+  });
+
+  it('pauses once with Esc kept down, repeating', () => {
+    const held = run(running(), [
+      keyDown('Escape'),
+      keyDown('Escape', true),
+      time(6000),
+      keyDown('Escape', true),
+      keyDown('Escape'),
+    ]);
+    expect(held.actions).toEqual(['pause']);
+    expect(held.state.screen).toBe('pause');
+  });
+
+  it.each(['ControlLeft', 'AltLeft', 'MetaLeft'])('ignores P with %s', (modifier) => {
+    expect(run(running(), [keyDown(modifier), keyDown('KeyP')]).actions).toEqual([]);
+    expect(run(paused(), [keyDown(modifier), keyDown('KeyP')]).actions).toEqual([]);
+  });
+
+  it('does not pause a race that may not be: online, in Play’s move, after the end', () => {
+    const { state, actions } = run({ ...running(), racing: false }, [
+      keyDown('Escape'),
+      keyDown('KeyP'),
+      { kind: 'pause', by: 'hidden' },
+      { kind: 'pause', by: 'button' },
+    ]);
+    expect(actions).toEqual([]);
+    expect(state.screen).toBe('race');
+  });
+
+  it('US3-1: pauses when the page is hidden, and leaves the pause’s screens as they are', () => {
+    const hidden: MenuInput = { kind: 'pause', by: 'hidden' };
+    const pause = run(running(), [hidden]);
+    expect(pause.actions).toEqual(['pause']);
+    expect(pause.state).toMatchObject({ screen: 'pause', highlighted: 'resume' });
+    const question = run({ ...settled(), racing: false }, [...tap('giveUp'), time(6200)]).state;
+    const still = run(question, [hidden]);
+    expect(still.actions).toEqual([]);
+    expect(still.state.screen).toBe('giveUp');
+  });
+
+  it('US4-1: opens Options over the paused race, and Back and Esc return to the pause', () => {
+    const options = run(settled(), [...tap('options'), time(6500), time(7000)]);
+    expect(options.actions).toEqual(['openOptions']);
+    expect(options.state).toMatchObject({ screen: 'options', paused: true });
+    const changed = run(options.state, [...tap('language'), time(8000)]);
+    expect(changed.actions).toEqual(['toggleLanguage']);
+    expect(changed.state).toMatchObject({ screen: 'options', paused: true });
+    for (const back of [tap('back'), [keyDown('Escape')]]) {
+      const { state } = run(changed.state, [...back, time(9000)]);
+      expect(state).toMatchObject({ screen: 'pause', paused: true, highlighted: 'resume' });
+    }
+    expect(run(optionsScreen(), [keyDown('Escape')]).state.screen).toBe('title');
+  });
+
+  it('US4-2, US4-3: asks before giving up, with Back highlighted', () => {
+    const asked = run(settled(), [...tap('giveUp'), time(6500), time(7000)]);
+    expect(asked.actions).toEqual(['askGiveUp']);
+    expect(asked.state).toMatchObject({ screen: 'giveUp', paused: true, highlighted: 'back' });
+    expect(run(asked.state, [keyDown('KeyP')]).state.screen).toBe('giveUp');
+    for (const back of [[keyDown('Escape')], [keyDown('Enter')]]) {
+      const { state, actions } = run(asked.state, [...back, time(8000)]);
+      expect(actions).toEqual(['back']);
+      expect(state.screen).toBe('pause');
+    }
+    const given = run(asked.state, [...tap('giveUp'), time(8000)]);
+    expect(given.actions).toEqual(['giveUp']);
+    expect(given.state).toMatchObject({ screen: 'title', paused: false });
+  });
+
+  it('ignores the second tap of a double tap, whatever lies under it', () => {
+    // On the pause button, then on Options or Resume where it was.
+    const opened = run(running(), [{ kind: 'pause', by: 'button' }]).state;
+    for (const under of ['options', 'resume'] as const)
+      expect(run(opened, [time(5300), ...tap(under), time(6000)]).actions).toEqual([]);
+    // On a button of the pause, of the question and of Options opened from it.
+    const chains: [ButtonId[], ButtonId][] = [
+      [['giveUp'], 'giveUp'],
+      [['options'], 'mute'],
+      [['giveUp', 'back'], 'resume'],
+      [['options', 'back'], 'giveUp'],
+      [['giveUp', 'giveUp'], 'play'],
+    ];
+    for (const [path, under] of chains) {
+      let { state } = run(settled(), []);
+      for (const button of path)
+        state = run(state, [time(state.now + 1000), ...tap(button), time(state.now + 1110)]).state;
+      const { screen } = state;
+      const second = run(state, [time(state.now + 300), ...tap(under), time(state.now + 600)]);
+      expect(second.actions, path.join()).toEqual([]);
+      expect(second.state.screen).toBe(screen);
+    }
+    // On Resume, over the pause button; Esc still pauses at once.
+    const resumed = run(settled(), [...tap('resume'), time(6100)]).state;
+    const again = { ...resumed, racing: true };
+    expect(run(again, [{ kind: 'pause', by: 'button' }]).actions).toEqual([]);
+    expect(run(again, [keyDown('Escape')]).actions).toEqual(['pause']);
   });
 });

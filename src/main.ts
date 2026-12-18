@@ -11,7 +11,7 @@ import {
 import { DAY_TICKS, offsetForShare, timeOfDay } from './core/day-clock';
 import { hasControl, isProtected } from './core/crash';
 import { relationOf } from './core/overtakes';
-import { isBetterResult } from './core/days';
+import { isBetterResult, resultNow } from './core/days';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
 import { trafficBetween } from './core/traffic';
@@ -126,13 +126,14 @@ import { createResultDom, type ResultDom } from './ui/result-dom';
 import { createStandingsDom, type StandingsDom } from './ui/standings-dom';
 import { createRaceQuickDom, type RaceQuickDom } from './ui/quick-dom';
 import { createWatchDom, type ShownRow, type WatchDom } from './ui/watch-dom';
+import { mayPause } from './ui/pause';
 import { hasTrophy } from './ui/trophy';
 import { tipAt, tipLayout, tipText } from './ui/tips';
 import { createTipsDom, type TipsDom } from './ui/tips-dom';
 import { stepVolume, type Settings } from './ui/settings';
 import { TEXT } from './ui/text';
 import { createTouchDom, type TouchDom } from './ui/touch-dom';
-import { brakeRect, type TouchArea } from './ui/touch-layout';
+import { brakeRect, ringOverhang, type Rect, type TouchArea } from './ui/touch-layout';
 
 const flags = readUrlFlags(window.location.search);
 // Randomness is picked here, in the adapter; the game rules only ever receive the seed.
@@ -279,6 +280,7 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
     tick: state.tick,
     ticksPerSecond: TICKS_PER_SECOND,
     paused,
+    playerPaused: screen.paused,
     car: {
       speed: car.speed,
       topSpeed: TOP_SPEED,
@@ -337,6 +339,8 @@ let menuNow = 0;
 let reducedMotion = false;
 /** Menu-clock ms of Play's action, or null before Play. */
 let playAt: number | null = null;
+/** The page was hidden since the last frame, or still is: Play's camera move waits. */
+let handoverHidden = false;
 let handoverFrame: TransitionFrame = transitionAt(Number.POSITIVE_INFINITY, false);
 /** The sound adapter; never created with `?race=1` nor without WebGL (nothing to listen to). */
 let audio: Audio | undefined;
@@ -410,7 +414,18 @@ const touch = createTouch(window, {
   },
   active: () => touchOn && raceShown() && watch === null,
   area: () => touchArea,
+  onPause: () => feed({ kind: 'pause', by: 'button' }),
 });
+
+/** Whether the player may pause the race on top now (spec 017 FR-001), read live. */
+const canPause = (): boolean =>
+  mayPause({
+    onTop: screen.screen === 'race',
+    online: onlineRace,
+    noMenu: flags.race,
+    mayTick: handoverFrame.raceMayTick,
+    ended: loop?.state()?.result != null,
+  });
 
 /** The race's player: the keys and the fingers merged into one command per tick (FR-001). */
 const controls = {
@@ -424,6 +439,14 @@ function brakeBox() {
   return { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height };
 }
 
+/** The pause button's place by the brake (spec 017 FR-002), clear of what the race shows. */
+function pausePlace(area: TouchArea): Rect {
+  const avoid = [ringOverhang(area)];
+  if (stage) avoid.push(toRect(stage.view().carSweep));
+  if (scoreboard) avoid.push(toRect(scoreboard.view().rect));
+  return quickButtonLayout(area, avoid);
+}
+
 /** The touch controls on each frame: shown only on the race with touch on, drawn from the fingers. */
 function updateTouch(): void {
   if (!touchDom) return;
@@ -431,10 +454,13 @@ function updateTouch(): void {
   touchDom.show(on);
   if (!on) return;
   if (touchStale) {
-    touchArea = measureTouchArea();
+    const area = measureTouchArea();
+    const pause = onlineRace || flags.race ? null : pausePlace(area);
+    touchArea = { ...area, pause };
     touch.relayout(false);
-    touchDom.layout(brakeRect(touchArea));
-    touchDom.setLabel(TEXT[settings.language].brake);
+    touchDom.layout(brakeRect(touchArea), pause);
+    const text = TEXT[settings.language];
+    touchDom.setLabels(text.brake, text.pause);
     touchStale = false;
   }
   touchDom.update(touch.state());
@@ -449,6 +475,7 @@ function titleFrame() {
 function startHandover(): void {
   if (!stage || !loop) return;
   playAt = screen.now;
+  handoverHidden = isHidden();
   const context = handoverCanvas.getContext('2d');
   if (context) {
     stage.copyTo(context);
@@ -497,9 +524,41 @@ function updateRaceSound(): void {
     audio.raceBegin(state);
     if (watch) audio.raceWatch(state);
     audio.raceFrame(dayOffset);
+  } else if (screen.paused) {
+    // Already silent since the pause; kept off, so nothing above starts them again (spec 017).
+    audio.raceHold(isHidden());
   } else {
     audio.raceStop();
   }
+}
+
+const isHidden = (): boolean => document.visibilityState === 'hidden';
+
+/**
+ * The player's pause (spec 017 FR-003): the race stays on its tick, beside its state. The fingers
+ * down now are dropped, and no new one is taken until the race is back on top.
+ */
+function pauseRace(): void {
+  loop?.hold(true);
+  touch.release();
+  audio?.raceHold(isHidden());
+}
+
+/** The race goes on from its tick, with no key or finger from before (FR-003). */
+function resumeRace(): void {
+  keyboard.release();
+  loop?.hold(false);
+}
+
+/** The paused race is given up (FR-005): it counts as one that ended at its tick. */
+function giveUpRace(): void {
+  const state = loop?.state();
+  if (state) {
+    const { days, distance, overtakes } = resultNow(state);
+    saveIfBest({ days, distance, overtakes });
+  }
+  loop?.hold(false);
+  openTitle();
 }
 
 /** The title screen's drive, camera and theme (the first screen's Start, and Menu after a race). */
@@ -562,9 +621,18 @@ function checkRaceEnd(): void {
   resultDom?.show(true);
 }
 
-/** Runs the handover's frame at the menu clock now; ends it once the race may tick. */
-function stepHandover(): void {
+/**
+ * Runs the handover's frame at the menu clock now, `frameMs` after the last; ends it once the race
+ * may tick. While the page is hidden, and on the first frame after, it stands still, so the camera
+ * goes on from where it stopped (spec 017 FR-006).
+ */
+function stepHandover(frameMs: number): void {
   if (!stage || !loop || playAt === null || handoverFrame.raceMayTick) return;
+  if (handoverHidden) {
+    playAt += frameMs;
+    handoverHidden = isHidden();
+    return;
+  }
   handoverFrame = transitionAt(menuNow - playAt, reducedMotion);
   const { overlayOpacity, cameraT, raceMayTick } = handoverFrame;
   handoverCanvas.style.opacity = String(overlayOpacity);
@@ -607,6 +675,16 @@ function act(action: MenuAction): void {
       audio?.fadeOutTheme();
       startHandover();
       return;
+    case 'pause':
+      pauseRace();
+      return;
+    case 'resume':
+      resumeRace();
+      return;
+    case 'giveUp':
+      giveUpRace();
+      return;
+    case 'askGiveUp':
     case 'openOptions':
     case 'back':
       return;
@@ -651,7 +729,7 @@ function cue(kind: MenuCue): void {
 
 function feed(input: MenuInput): void {
   const fromFirst = screen.screen === 'first';
-  const step = reduceScreen(screen, input);
+  const step = reduceScreen({ ...screen, racing: canPause() }, input);
   screen = step.state;
   if (screen.screen !== 'race' && screen.screen !== 'online') lastMenu = screen.screen;
   if (step.cue) cue(step.cue);
@@ -674,8 +752,12 @@ function updateScoreboard(): void {
   if (!onRace) return;
   const state = loop.state();
   // A wider board may reach the messages button (spec 015 FR-007).
-  if (state && scoreboard.update(scoreboardTexts(state, settings.language))) quickStale = true;
+  if (state && scoreboard.update(scoreboardTexts(state, settings.language))) {
+    quickStale = true;
+    touchStale = true;
+  }
   if (scoreboardStale) {
+    touchStale = true;
     scoreboard.layout(window.innerWidth, window.innerHeight, stage.view().carSweep, brakeBox());
     scoreboardStale = false;
   }
@@ -1690,6 +1772,11 @@ function onlineSnapshot(): DebugSnapshot['online'] {
 document.addEventListener('visibilitychange', () => {
   session.setHidden(document.visibilityState === 'hidden', ownState());
   openRooms.setHidden(document.visibilityState === 'hidden');
+  // A single-player race waits on the pause screen, or on its first tick (spec 017 FR-006).
+  if (isHidden()) {
+    handoverHidden = true;
+    feed({ kind: 'pause', by: 'hidden' });
+  }
 });
 
 /** Shares the room's link: the device's share sheet where there is one, else a copy. */
@@ -1795,10 +1882,11 @@ if (hasWebGL2()) {
       loop = createLoop({
         stage,
         onFrame: (elapsedMs) => {
+          const frameMs = elapsedMs - menuNow;
           menuNow = elapsedMs;
           session.noteAwake(Date.now());
           feed({ kind: 'time', ms: elapsedMs });
-          stepHandover();
+          stepHandover(frameMs);
           checkRaceEnd();
           updateOnline();
           updateRaceSound();
@@ -1843,7 +1931,7 @@ if (stage && !flags.race) {
   onlineDom.setLanguage(settings.language);
   raceQuick.setLanguage(settings.language);
   showBest();
-  menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
+  menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight, touchArea);
   menuDom.update(screen, menuNow, reducedMotion);
   fitHandover();
   // Created now but silent: nothing is fetched or started before the first press's unlock().
@@ -1873,6 +1961,7 @@ if (stage && !flags.race) {
               screen.touch,
               screen.online,
               screen.open,
+              touchArea,
             ),
             x,
             y,
@@ -1903,7 +1992,7 @@ if (stage) {
     else if (screen.screen === 'result') showResult();
     // Resizing the overlay clears it: keep the title's copied frame through the cross-fade.
     if (handoverFrame.phase !== 'crossfade') fitHandover();
-    menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
+    menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight, touchArea);
     if (screen.screen === 'first') {
       drawn.redraw();
       menuDom.update(screen, menuNow, reducedMotion);
@@ -1972,11 +2061,11 @@ if (flags.debug) {
     // Fresh objects on every call: the debug API freezes what it is given.
     const { viewport, renderer } = stage.info();
     const scene = flags.race ? 'race' : screen.screen;
-    const rects = menuDom?.rects() ?? { buttons: [], logo: null, best: null };
+    const rects = menuDom?.rects() ?? { buttons: [], logo: null, best: null, pauseText: null };
     const state = loop.state() ?? race;
     const onRace = scene === 'race';
     const onResult = scene === 'result';
-    const titleOn = scene === 'title' || scene === 'options';
+    const titleOn = (scene === 'title' || scene === 'options') && !screen.paused;
     return {
       scene,
       seed: raceSeed,
@@ -1989,7 +2078,7 @@ if (flags.debug) {
         on: touchOn,
         side: settings.brakeSide,
         safeArea: touchDom?.insets() ?? { top: 0, right: 0, bottom: 0, left: 0 },
-        ...(touchDom?.view() ?? { brake: null, joystick: null }),
+        ...(touchDom?.view() ?? { brake: null, joystick: null, pause: null }),
         horizonY: touchArea.horizonY,
       },
       menu: {
@@ -2001,6 +2090,7 @@ if (flags.debug) {
         reducedMotion,
         sinceOpenMs: menuNow - screen.openedAt,
       },
+      pauseText: scene === 'pause' || scene === 'giveUp' ? rects.pauseText : null,
       audio: audioSnapshot(),
       ...(titleOn && {
         titleDrive: {
@@ -2017,7 +2107,7 @@ if (flags.debug) {
         overlayOpacity: handoverFrame.overlayOpacity,
         cameraT: handoverFrame.cameraT,
       },
-      ...((onRace || (onResult && (onlineRace || !standingsOn))) && {
+      ...((onRace || screen.paused || (onResult && (onlineRace || !standingsOn))) && {
         core: {
           road: { ...ROAD_LAYOUT },
           car: carSnapshot(state.car),

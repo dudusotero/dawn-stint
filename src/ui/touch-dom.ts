@@ -18,6 +18,8 @@ export interface Insets {
 /** The brake button and the joystick as drawn (contracts/debug-api.md). */
 export interface TouchView {
   readonly brake: null | { rect: Rect; label: string; pressed: boolean };
+  /** The pause button (spec 017), null where there is none. */
+  readonly pause: null | { rect: Rect; label: string };
   readonly joystick: null | {
     centre: { x: number; y: number };
     knob: { x: number; y: number };
@@ -31,9 +33,9 @@ export interface TouchDom {
   /** Shows the layer (the race on top with touch on) or hides it. */
   show(on: boolean): void;
   isShown(): boolean;
-  /** Places the brake button. */
-  layout(brake: Rect): void;
-  setLabel(label: string): void;
+  /** Places the brake button, and the pause button or none (an online race). */
+  layout(brake: Rect, pause: Rect | null): void;
+  setLabels(brake: string, pause: string): void;
   /** Draws the fingers' state; call it on every frame the layer is shown. */
   update(state: TouchState): void;
   view(): TouchView;
@@ -53,6 +55,8 @@ export function createTouchDom(root: HTMLElement): TouchDom {
   layer.id = 'touch';
   layer.hidden = true;
   const brake = element('touch-brake', layer);
+  const pause = element('touch-pause', layer);
+  pause.setAttribute('role', 'button');
   const ring = element('touch-ring', layer);
   const knob = element('touch-knob', layer);
   ring.style.width = ring.style.height = `${2 * RING_RADIUS}px`;
@@ -63,6 +67,7 @@ export function createTouchDom(root: HTMLElement): TouchDom {
 
   let shown = false;
   let brakeRect: Rect = { x: 0, y: 0, width: 0, height: 0 };
+  let pauseRect: Rect | null = null;
   let last: TouchState | null = null;
   let ringTransform = '';
   let knobTransform = '';
@@ -71,6 +76,7 @@ export function createTouchDom(root: HTMLElement): TouchDom {
     if (state === last) return;
     last = state;
     brake.classList.toggle('is-pressed', state.brake !== null);
+    pause.classList.toggle('is-pressed', state.pause !== null);
     const { joystick } = state;
     ring.hidden = knob.hidden = joystick === null;
     if (joystick === null) return;
@@ -81,6 +87,14 @@ export function createTouchDom(root: HTMLElement): TouchDom {
     if (k !== knobTransform) knob.style.transform = knobTransform = k;
   }
 
+  function put(node: HTMLElement, rect: Rect): void {
+    const { style } = node;
+    style.left = `${rect.x}px`;
+    style.top = `${rect.y}px`;
+    style.width = `${rect.width}px`;
+    style.height = `${rect.height}px`;
+  }
+
   return {
     show(on) {
       if (on === shown) return;
@@ -88,26 +102,30 @@ export function createTouchDom(root: HTMLElement): TouchDom {
       layer.hidden = !on;
     },
     isShown: () => shown,
-    layout(rect) {
-      brakeRect = rect;
-      const style = brake.style;
-      style.left = `${rect.x}px`;
-      style.top = `${rect.y}px`;
-      style.width = `${rect.width}px`;
-      style.height = `${rect.height}px`;
+    layout(brakeAt, pauseAt) {
+      brakeRect = brakeAt;
+      pauseRect = pauseAt;
+      put(brake, brakeAt);
+      pause.hidden = pauseAt === null;
+      if (pauseAt) put(pause, pauseAt);
     },
-    setLabel(label) {
-      if (brake.textContent !== label) brake.textContent = label;
+    setLabels(brakeLabel, pauseLabel) {
+      if (brake.textContent !== brakeLabel) brake.textContent = brakeLabel;
+      pause.setAttribute('aria-label', pauseLabel);
     },
     update,
     view() {
-      if (!shown) return { brake: null, joystick: null };
+      if (!shown) return { brake: null, joystick: null, pause: null };
       const joystick = last?.joystick ?? null;
       return {
         brake: {
           rect: { ...brakeRect },
           label: brake.textContent ?? '',
           pressed: last?.brake != null,
+        },
+        pause: pauseRect && {
+          rect: { ...pauseRect },
+          label: pause.getAttribute('aria-label') ?? '',
         },
         joystick: joystick && {
           centre: { x: joystick.centreX, y: joystick.centreY },

@@ -37,6 +37,8 @@ export interface RaceSnapshot {
   /** 60. */
   readonly ticksPerSecond: number;
   readonly paused: boolean;
+  /** The player's pause, independent of `paused`, the debug one (spec 017 FR-008). */
+  readonly playerPaused: boolean;
   readonly car: {
     readonly speed: number;
     /** 40. */
@@ -484,7 +486,9 @@ export type ButtonIdSnapshot =
   | 'raceAgain'
   | 'rematch'
   | 'open'
-  | 'menu';
+  | 'menu'
+  | 'resume'
+  | 'giveUp';
 
 /** The menu as drawn (`specs/003-start-screen/contracts/debug-api.md`). */
 export interface MenuSnapshot {
@@ -709,6 +713,8 @@ export interface TouchSnapshot {
     readonly label: string;
     readonly pressed: boolean;
   };
+  /** The pause button as drawn; null without one (`specs/017-pause-race/contracts/debug-api.md`). */
+  readonly pause: null | { readonly rect: RectSnapshot; readonly label: string };
   /** The joystick as drawn while a finger holds it; null otherwise. */
   readonly joystick: null | {
     readonly centre: { readonly x: number; readonly y: number };
@@ -812,7 +818,8 @@ export interface TransitionSnapshot {
  */
 export interface DebugSnapshot {
   /** The screen on top; during Play's cross-fade and camera move it is already 'race'. */
-  readonly scene: 'first' | 'title' | 'options' | 'race' | 'result' | 'online' | 'no-webgl';
+  readonly scene:
+    'first' | 'title' | 'options' | 'race' | 'result' | 'online' | 'pause' | 'giveUp' | 'no-webgl';
   /** Null until Play together is opened (spec 013). */
   readonly online?: OnlineSnapshot | null;
   /**
@@ -860,11 +867,17 @@ export interface DebugSnapshot {
   /** On every screen except no-webgl (spec 006). */
   readonly touch?: TouchSnapshot;
   readonly menu?: MenuSnapshot;
+  /** On 'pause' and 'giveUp': the heading or the question as drawn; null elsewhere (spec 017). */
+  readonly pauseText?: null | {
+    readonly text: string;
+    readonly rect: RectSnapshot;
+    readonly fontPx: number;
+  };
   readonly audio?: AudioSnapshot;
-  /** On the title and options screens. */
+  /** On the title screen, and on options opened from it. */
   readonly titleDrive?: TitleDriveSnapshot;
   readonly transition?: TransitionSnapshot;
-  /** Present when `scene` is `race` or `result`. */
+  /** Present when `scene` is `race` or `result`, and on every screen over a paused race. */
   readonly core?: CoreSnapshot;
   readonly race?: RaceSnapshot;
   /** Present when `scene` is `race` (spec 005). */
@@ -926,7 +939,7 @@ export interface DebugApi {
   /**
    * While paused: advances exactly `ticks` ticks (a whole number ≥ 0), each with the input command
    * the keyboard gives at that moment, then draws once. While running, during Play's handover, on
-   * the first screen, or for any other value of `ticks`: does nothing.
+   * the first screen, during the player's pause, or for any other value of `ticks`: does nothing.
    */
   step(ticks: number): void;
   /**

@@ -7,13 +7,28 @@
  * read on `window` and hit-tested on the layout (`src/input/menu-input.ts`), never on these elements.
  */
 import { buttonPose, LEAVE_MS, type ButtonPose } from './menu-anim';
-import { menuLayout, type MenuLayout, type MenuScreen, type Rect } from './menu-layout';
+import {
+  menuLayout,
+  type MenuLayout,
+  type MenuScreen,
+  type RaceArea,
+  type Rect,
+} from './menu-layout';
 import { buttonsOf, type ButtonId, type ScreenState } from './screens';
 import type { Settings } from './settings';
 import { TEXT, type Language } from './text';
 import { createTrophyMark } from './trophy';
 
-const MENU_SCREENS: readonly MenuScreen[] = ['first', 'title', 'options', 'result'];
+const MENU_SCREENS: readonly MenuScreen[] = [
+  'first',
+  'title',
+  'options',
+  'result',
+  'pause',
+  'giveUp',
+];
+/** The screens with no logo: their texts are in its place, or below the horizon. */
+const NO_LOGO: ReadonlySet<MenuScreen | null> = new Set([null, 'result', 'pause', 'giveUp']);
 
 /** The logo's font size as a share of its plate's height, and at most its width over this. */
 const LOGO_FONT_SHARE = 0.55;
@@ -42,11 +57,20 @@ export interface MenuRects {
     /** The trophy mark after the line, or null (spec 011 FR-006). */
     readonly trophy: { readonly rect: Rect } | null;
   } | null;
+  /** The pause's heading or question as drawn, or null when neither is (spec 017 FR-008). */
+  readonly pauseText: {
+    readonly text: string;
+    readonly rect: Rect;
+    readonly fontPx: number;
+  } | null;
 }
 
 export interface MenuDom {
-  /** Places the elements of `screen` for a viewport of `width` × `height` CSS px (and on resize). */
-  layout(screen: MenuScreen, width: number, height: number): void;
+  /**
+   * Places the elements of `screen` for a viewport of `width` × `height` CSS px (and on resize);
+   * `area` is the race's, for the pause's screens.
+   */
+  layout(screen: MenuScreen, width: number, height: number, area: RaceArea): void;
   /** Turns on the touch controls' options (the sides button, spec 006); lays the menu out again. */
   setTouch(on: boolean): void;
   /**
@@ -141,6 +165,10 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   const bestTrophy = createTrophyMark('trophy-mark');
   bestTrophy.style.display = 'none';
   best.element.append(bestLabel, bestTrophy);
+  const pauseText = item(root, 'menu-pause');
+  let pauseTexts = { pause: '', giveUp: '' };
+  let pausePx = 0;
+  let raceArea: RaceArea | undefined;
   let bestText: string | null = null;
   let bestHasTrophy = false;
 
@@ -166,13 +194,18 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     return result;
   }
 
-  function layout(screen: MenuScreen, width: number, height: number): void {
+  function layout(screen: MenuScreen, width: number, height: number, area = raceArea): void {
     size = { width, height };
+    raceArea = area;
     placed = screen;
-    const rects: MenuLayout = menuLayout(screen, width, height, touch, online, open);
+    const rects: MenuLayout = menuLayout(screen, width, height, touch, online, open, area);
     root.style.setProperty('--menu-font', `${rects.fontPx}px`);
     root.style.setProperty('--text-px', `${rects.textPx}px`);
     if (rects.best) place(best.element, rects.best);
+    if (rects.panel && (screen === 'pause' || screen === 'giveUp')) {
+      pausePx = rects.textPx;
+      place(pauseText.element, rects.panel);
+    }
     if (rects.logo) {
       place(logo.element, rects.logo);
       const logoFont = Math.min(
@@ -191,12 +224,20 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function show(screen: MenuScreen | null): void {
     shown = screen;
     root.hidden = screen === null;
-    logo.element.hidden = screen === null || screen === 'result';
+    logo.element.hidden = NO_LOGO.has(screen);
+    pauseText.element.hidden = screen !== 'pause' && screen !== 'giveUp';
+    writePauseText();
     best.element.hidden = screen !== 'title' || bestText === null;
     const visible = new Set(buttonsOfShown().values());
     for (const ofScreen of buttons.values())
       for (const button of ofScreen.values()) button.element.hidden = !visible.has(button);
     volume.element.hidden = screen !== 'options';
+  }
+
+  function writePauseText(): void {
+    if (shown !== 'pause' && shown !== 'giveUp') return;
+    const text = pauseTexts[shown];
+    if (pauseText.element.textContent !== text) pauseText.element.textContent = text;
   }
 
   function setHighlighted(next: Item | null): void {
@@ -252,6 +293,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     });
     write(logo, plate);
     write(best, plate);
+    write(pauseText, plate);
     let index = 0;
     for (const [id, button] of ofScreen) {
       write(
@@ -301,7 +343,11 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       rematch: text.rematch,
       menu: text.menu,
       open: text.openSwitch,
+      resume: text.resume,
+      giveUp: text.giveUp,
     };
+    pauseTexts = { pause: text.paused, giveUp: text.askGiveUp };
+    writePauseText();
     for (const ofScreen of buttons.values())
       for (const [id, button] of ofScreen) {
         if (button.element.textContent !== labels[id]) button.element.textContent = labels[id];
@@ -315,7 +361,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   }
 
   function rects(): MenuRects {
-    if (shown === null) return { buttons: [], logo: null, best: null };
+    if (shown === null) return { buttons: [], logo: null, best: null, pauseText: null };
     const views: MenuButtonView[] = [];
     for (const [id, button] of buttonsOfShown()) {
       views.push({
@@ -328,7 +374,15 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     }
     return {
       buttons: views,
-      logo: shown === 'result' ? null : rectOf(logo.element),
+      logo: NO_LOGO.has(shown) ? null : rectOf(logo.element),
+      pauseText:
+        shown === 'pause' || shown === 'giveUp'
+          ? {
+              text: pauseText.element.textContent ?? '',
+              rect: rectOf(pauseText.element),
+              fontPx: pausePx,
+            }
+          : null,
       best:
         shown === 'title' && bestText !== null
           ? {
