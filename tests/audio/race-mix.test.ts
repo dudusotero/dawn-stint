@@ -7,7 +7,9 @@ import {
   raceEvents,
   raceMix,
   reportedLevel,
-  tyreKind,
+  dryTyreKind,
+  tyreMix,
+  TYRES_FULL,
   type RaceEvents,
 } from '../../src/audio/race-mix';
 import { autopilotCommand } from '../../src/core/autopilot';
@@ -69,14 +71,12 @@ describe('SC-001: the pure mappings', () => {
     }
   });
 
-  it('picks the tyres: snow over the shoulder over the brake, no squeal at 8 m/s or below', () => {
-    expect(tyreKind(20, 'shoulder', true, true)).toBe('snow');
-    expect(tyreKind(20, 'road', true, false)).toBe('snow');
-    expect(tyreKind(20, 'shoulder', false, true)).toBe('shoulder');
-    expect(tyreKind(20, 'road', false, true)).toBe('asphalt');
-    expect(tyreKind(8, 'road', false, true)).toBe('none');
-    expect(tyreKind(20, 'road', false, false)).toBe('none');
-    expect(tyreKind(0, 'shoulder', true, true)).toBe('none');
+  it('picks the dry tyres: the shoulder over the brake, no squeal at 8 m/s or below', () => {
+    expect(dryTyreKind(20, 'shoulder', true)).toBe('shoulder');
+    expect(dryTyreKind(20, 'road', true)).toBe('asphalt');
+    expect(dryTyreKind(8, 'road', true)).toBe('none');
+    expect(dryTyreKind(20, 'road', false)).toBe('none');
+    expect(dryTyreKind(0, 'shoulder', true)).toBe('none');
     // The brake without control is no brake: the mix passes `brake && control`.
     const race = createRace(1);
     const crashed = {
@@ -87,6 +87,26 @@ describe('SC-001: the pure mappings', () => {
       crash: { controlUntil: 30, protectedUntil: 60, last: { tick: 5 } },
     } as unknown as RaceState;
     expect(raceMix(crashed, 0).tyres.kind).toBe('none');
+  });
+
+  it("trades the dry sound for the snow's with the cover (spec 018 FR-005)", () => {
+    for (const cover of [0.2, 0.5, 0.8]) {
+      const road = tyreMix('none', 1, cover);
+      expect(road.snow).toBeCloseTo(TYRES_FULL.snow * cover, 12);
+      expect(road.kind).toBe('snow');
+      const shoulder = tyreMix('shoulder', 0.5, cover);
+      expect(shoulder.snow).toBeCloseTo(TYRES_FULL.snow * 0.5 * cover, 12);
+      expect(shoulder.dry.level).toBeCloseTo(TYRES_FULL.shoulder * 0.5 * (1 - cover), 12);
+      expect(shoulder.level).toBe(Math.max(shoulder.snow, shoulder.dry.level));
+    }
+    // The squeal and the snow have the same full level: equal halfway, where the snow's counts.
+    expect(tyreMix('asphalt', 1, 0.5).kind).toBe('snow');
+    expect(tyreMix('asphalt', 1, 0.4).kind).toBe('asphalt');
+    // A clear road and full snow sound as in spec 012.
+    expect(tyreMix('shoulder', 1, 0)).toMatchObject({ kind: 'shoulder', level: 0.35, snow: 0 });
+    expect(tyreMix('shoulder', 1, 1)).toMatchObject({ kind: 'snow', level: 0.3 });
+    expect(tyreMix('shoulder', 1, 1).dry.level).toBe(0);
+    expect(tyreMix('none', 1, 0).kind).toBe('none');
   });
 
   it('crossfades the ambiences over the 360 ticks before each phase, every 60 ticks of a day', () => {
@@ -201,10 +221,23 @@ describe('US1: the car sounds like it drives', () => {
 
     const snow = run(7);
     const keep = ON_ROAD(snow.path);
-    snow.steps(1200 + 60, keep);
-    const mix = raceMix(snow.state(), 0);
-    expect(mix.tyres.kind).toBe('snow');
-    expect(mix.tyres.level).toBeGreaterThan(0);
+    // Seed 7's snow stretch is from 20 to 43 s: the sound fades in from 15 to 25 s, with no jump.
+    snow.steps(899, keep);
+    // Compared per unit of speed, since a crash in between drops the speed and so the level.
+    const perSpeed = (state: RaceState) =>
+      raceMix(state, 0).tyres.snow / (state.car.speed / TOP_SPEED);
+    let last = perSpeed(snow.state());
+    expect(last).toBe(0);
+    let biggest = 0;
+    while (snow.state().tick < 1560) {
+      const level = perSpeed(snow.step(keep));
+      biggest = Math.max(biggest, Math.abs(level - last));
+      last = level;
+    }
+    expect(biggest).toBeLessThanOrEqual(0.3 / 600 + 1e-9);
+    const { tyres } = raceMix(snow.state(), 0);
+    expect(tyres.kind).toBe('snow');
+    expect(tyres.level).toBeCloseTo(0.3 * (snow.state().car.speed / TOP_SPEED), 12);
   });
 });
 

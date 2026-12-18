@@ -28,7 +28,7 @@ import { DAY_DISTANCE } from './difficulty';
 import { COUNT_WINDOW, createOvertakes, updateOvertakes, type OvertakeState } from './overtakes';
 import { headingAt, type RoadPath } from './road-path';
 import { trafficBetween, trafficPlan, type TrafficPlan } from './traffic';
-import { weatherAt, weatherPlan, type WeatherPlan } from './weather';
+import { snowCover, weatherPlan, type WeatherPlan } from './weather';
 
 export { STEER_MAX };
 
@@ -137,9 +137,9 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
   // the previous tick's is 0 for a tick that had no control.
   const effective = hasControl(state.crash, tick) ? next : NEUTRAL;
   const previousSteer = hasControl(state.crash, state.tick) ? state.lastCommand.steer : 0;
-  // The snow of the tick being stepped changes the steering (spec 009 FR-002).
-  const snow = weatherAt(state.weather, tick) === 'snow';
-  const stepped = stepCar(state.car, effective, previousSteer, path, snow);
+  // The snow's cover at the tick being stepped changes the steering (spec 018 FR-002).
+  const cover = snowCover(state.weather, tick);
+  const stepped = stepCar(state.car, effective, previousSteer, path, cover);
   let car = stepped;
   let { crash, overtakes } = state;
 

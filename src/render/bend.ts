@@ -6,6 +6,7 @@ import {
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { BEND_RADIUS, ROTATION_DEG } from './framing';
+import { FOG_CLEAR, FOG_HIDDEN, NO_SNOW, SNOW_REACH, SNOW_SLOPE } from './weather-look';
 
 /**
  * The curved ground: a vertex-shader patch that drops every vertex by `f² / (2R)` after the world
@@ -23,20 +24,17 @@ export interface BendUniforms {
   /** Unit vector of the camera's heading on the ground (x, z). */
   readonly uBendHeading: IUniform<Vector2>;
   /**
-   * The weather as drawn (spec 009, research R3 to R5), read by the same patch's fragment terms:
-   * the car's centre on the flat ground (x, z), from which the fog's distances are measured and the
-   * snow's front along `uSnowAxis` (the road's heading at the car, a unit vector on the ground).
+   * The weather as drawn (specs 009 and 018), read by the same patch's fragment terms: the car's
+   * centre on the flat ground (x, z), from which the fog's distances are measured and the snow's
+   * along `uSnowAxis` (the road's heading at the car, a unit vector on the ground).
    */
   readonly uWeatherCar: IUniform<Vector2>;
   readonly uSnowAxis: IUniform<Vector2>;
-  /** The snow's cover is `uSnowBase + uSnowSign × smoothstep(front − 1, front + 1, along)`. */
-  readonly uSnowFront: IUniform<number>;
-  readonly uSnowBase: IUniform<number>;
-  readonly uSnowSign: IUniform<number>;
-  /** The fog's amount 0..1 and its clear and hidden distances in metres. */
+  /** The snow's two ramps at the car (`SnowLook`); the cover ahead is `coverAhead`. */
+  readonly uSnowArriving: IUniform<number>;
+  readonly uSnowLeaving: IUniform<number>;
+  /** The fog's amount 0..1. */
   readonly uFogAmount: IUniform<number>;
-  readonly uFogClear: IUniform<number>;
-  readonly uFogHidden: IUniform<number>;
   /** The fog's colour in output (sRGB) values: it is mixed after the colour space conversion. */
   readonly uFogColor: IUniform<Vector3>;
 }
@@ -48,7 +46,10 @@ export interface BendUniforms {
 export type FogMode = 'mix' | 'fade' | 'none';
 
 export interface WeatherOptions {
-  /** The snow's colour for this material as an sRGB hex, and how far it is mixed in (0 for none). */
+  /**
+   * The snow's colour for this material as an sRGB hex, and how far it is mixed in per unit of
+   * cover (0 for none); above 1 the colour is fully reached before full snow, at cover 1 ÷ mix.
+   */
   readonly snow?: { readonly tint: number; readonly mix: number };
   readonly fog?: FogMode;
 }
@@ -65,12 +66,9 @@ export function createBendUniforms(): BendUniforms {
     uBendHeading: { value: new Vector2(-Math.sin(rotation), Math.cos(rotation)) },
     uWeatherCar: { value: new Vector2(0, 0) },
     uSnowAxis: { value: new Vector2(0, 1) },
-    uSnowFront: { value: 0 },
-    uSnowBase: { value: 0 },
-    uSnowSign: { value: 0 },
+    uSnowArriving: { value: NO_SNOW.arriving },
+    uSnowLeaving: { value: NO_SNOW.leaving },
     uFogAmount: { value: 0 },
-    uFogClear: { value: 60 },
-    uFogHidden: { value: 60 },
     uFogColor: { value: new Vector3(0, 0, 0) },
   };
 }
@@ -89,6 +87,9 @@ function linearOf(hex: number): Vector3 {
   );
 }
 
+/** A number as a GLSL float literal. */
+const glslFloat = (value: number): string => value.toFixed(8);
+
 const DECLARATIONS = /* glsl */ `
 uniform float uBendRadius;
 uniform vec2 uBendOrigin;
@@ -100,31 +101,29 @@ const FRAGMENT_DECLARATIONS = /* glsl */ `
 varying vec2 vWeatherXZ;
 uniform vec2 uWeatherCar;
 uniform vec2 uSnowAxis;
-uniform float uSnowFront;
-uniform float uSnowBase;
-uniform float uSnowSign;
+uniform float uSnowArriving;
+uniform float uSnowLeaving;
 uniform vec3 uSnowTint;
 uniform float uSnowMix;
 uniform float uFogAmount;
-uniform float uFogClear;
-uniform float uFogHidden;
 uniform vec3 uFogColor;
 `;
 
 // After <color_fragment>: the diffuse colour (map and vertex colours included, before the lights)
-// mixed toward the material's snow tint where the snow covers the ground (research R3, R4).
+// mixed toward the material's snow tint by the snow's cover at the place: `coverAhead` of
+// `weather-look.ts`, change both together (spec 018 FR-003).
 const SNOW_FRAGMENT = /* glsl */ `
 {
-	float snowAlong = dot( vWeatherXZ - uWeatherCar, uSnowAxis );
-	float snowCover = uSnowBase + uSnowSign * smoothstep( uSnowFront - 1.0, uSnowFront + 1.0, snowAlong );
-	diffuseColor.rgb = mix( diffuseColor.rgb, uSnowTint, clamp( snowCover, 0.0, 1.0 ) * uSnowMix );
+	float snowLead = clamp( dot( vWeatherXZ - uWeatherCar, uSnowAxis ), 0.0, ${glslFloat(SNOW_REACH)} ) * ${glslFloat(SNOW_SLOPE)};
+	float snowCover = clamp( min( uSnowArriving + snowLead, uSnowLeaving - snowLead ), 0.0, 1.0 );
+	diffuseColor.rgb = mix( diffuseColor.rgb, uSnowTint, min( snowCover * uSnowMix, 1.0 ) );
 }
 `;
 
 // At <fog_fragment>, after the lights and the output conversion, so the fog wins over the beam
 // (research R5): the share by the ground distance from the car's centre.
 const FOG_SHARE = /* glsl */ `
-float weatherFog = uFogAmount * clamp( ( length( vWeatherXZ - uWeatherCar ) - uFogClear ) / max( uFogHidden - uFogClear, 0.000001 ), 0.0, 1.0 );
+float weatherFog = uFogAmount * clamp( ( length( vWeatherXZ - uWeatherCar ) - ${glslFloat(FOG_CLEAR)} ) / ${glslFloat(FOG_HIDDEN - FOG_CLEAR)}, 0.0, 1.0 );
 `;
 const FOG_FRAGMENT: Record<FogMode, string> = {
   mix: `${FOG_SHARE}gl_FragColor.rgb = mix( gl_FragColor.rgb, uFogColor, weatherFog );\n`,

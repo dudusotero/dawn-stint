@@ -12,7 +12,8 @@ import {
   trafficLean,
   wheelRevs,
 } from '../../src/render/lively';
-import { weatherLookAt } from '../../src/render/weather-look';
+import { snowCover } from '../../src/core/weather';
+import { whiteAt } from '../../src/render/weather-look';
 
 const DEG = Math.PI / 180;
 const NONE: InputCommand = { steer: 0, brake: false };
@@ -96,7 +97,7 @@ describe('the lively details (spec 010 FR-002, FR-003, SC-001)', () => {
       const command = { steer, brake: tick % 600 < 30 };
       a = stepRace(a, command, plain);
       b = stepRace(b, command, road);
-      stepLively(lively, b.car, b.tick, weatherLookAt(b.weather, b.tick).snow.whiteAtCar);
+      stepLively(lively, b.car, b.tick, whiteAt(snowCover(b.weather, b.tick)));
     }
     expect(b).toEqual(a);
     let race = createRace(3);

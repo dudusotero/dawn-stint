@@ -98,7 +98,7 @@ function jitter(tick: number): number {
 
 /**
  * One tick of the lively details after the race stepped to `car` at `tick`; `whiteAtCar` says the
- * snow's white is drawn at the car (no dust there). Rewrites `state` in place.
+ * ground at the car is white with snow (no dust there). Rewrites `state` in place.
  */
 export function stepLively(
   state: LivelyState,

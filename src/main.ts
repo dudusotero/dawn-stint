@@ -7,6 +7,8 @@ import {
   TICKS_PER_SECOND,
   TOP_SPEED,
   type CarState,
+  SLIDE_RATE,
+  steerShare,
 } from './core/car';
 import { DAY_TICKS, offsetForShare, timeOfDay } from './core/day-clock';
 import { hasControl, isProtected } from './core/crash';
@@ -16,11 +18,10 @@ import { createRace, stepRace, type RaceOptions, type RaceState } from './core/r
 import { difficulty, roadDayAt } from './core/difficulty';
 import { trafficBetween } from './core/traffic';
 import {
-  SLIDE_RATE,
-  SNOW_STEER_SHARE,
   dayOf,
   dayStretches,
   nextStretch,
+  snowCover,
   stretchTicks,
   weatherAt,
   type Stretch,
@@ -228,7 +229,7 @@ function stretchSnapshot(stretch: Stretch, day: number) {
   return { startSecond: stretch.start, endSecond: stretch.end, ...stretchTicks(stretch, day) };
 }
 
-/** The snapshot's `race.weather` block (spec 009 contract). */
+/** The snapshot's `race.weather` block (specs 009 and 018 contracts). */
 function weatherSnapshot(state: RaceState): RaceSnapshot['weather'] {
   const plan = state.weather;
   if (plan === null) return null;
@@ -236,9 +237,10 @@ function weatherSnapshot(state: RaceState): RaceSnapshot['weather'] {
   const stretches = dayStretches(plan.seed, day);
   const now = weatherAt(plan, state.tick);
   const next = nextStretch(plan, state.tick);
-  const snow = now === 'snow';
+  const cover = snowCover(plan, state.tick);
   return {
     now,
+    cover,
     snow: stretchSnapshot(stretches.snow, day),
     fog: stretchSnapshot(stretches.fog, day),
     next: {
@@ -247,9 +249,9 @@ function weatherSnapshot(state: RaceState): RaceSnapshot['weather'] {
       secondsUntil: (next.startTick - state.tick) / TICKS_PER_SECOND,
     },
     handling: {
-      steerShare: snow ? SNOW_STEER_SHARE : 1,
-      release: snow ? 'turn' : 'at-once',
-      turnDegPerSecond: SLIDE_RATE * DEG,
+      steerShare: steerShare(cover),
+      release: cover > 0 ? 'turn' : 'at-once',
+      turnDegPerSecond: cover > 0 ? (SLIDE_RATE * DEG) / cover : null,
       sliding: state.car.slideTo !== null,
     },
   };

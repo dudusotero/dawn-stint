@@ -86,6 +86,8 @@ export interface RaceSnapshot {
   /** The weather as the rules hold it at `tick` (spec 009); null for a race with no weather. */
   readonly weather: null | {
     readonly now: 'none' | 'snow' | 'fog';
+    /** The snow's cover at the car, 0 to 1: what the handling follows (spec 018). */
+    readonly cover: number;
     /** The current day's stretches, in seconds of the day and in race ticks (end excluded). */
     readonly snow: StretchSnapshot;
     readonly fog: StretchSnapshot;
@@ -97,12 +99,13 @@ export interface RaceSnapshot {
       readonly secondsUntil: number;
     };
     readonly handling: {
-      /** 1 on a dry tick, 0.5 in the snow. */
+      /** 1 − 0.5 × cover. */
       readonly steerShare: number;
+      /** `at-once` at cover 0, else `turn`. */
       readonly release: 'at-once' | 'turn';
-      /** 16. */
-      readonly turnDegPerSecond: number;
-      /** A release turn is under way (also after the stretch's end). */
+      /** 16 ÷ cover; null at cover 0. */
+      readonly turnDegPerSecond: number | null;
+      /** A release turn is under way. */
       readonly sliding: boolean;
     };
   };
@@ -214,23 +217,30 @@ export interface DrawnVehicleSnapshot {
   readonly fogHidden: number;
 }
 
-/** The snow as last drawn (`specs/009-snow-fog/contracts/debug-api.md`). */
+/** The snow as last drawn (`specs/018-gradual-weather/contracts/debug-api.md`). */
 export interface SnowSnapshot {
-  /** The white or clear front's distance ahead of the car's centre, metres; null when none is ahead. */
-  readonly front: null | { readonly kind: 'white' | 'clear'; readonly ahead: number };
+  /** The cover drawn at the car and behind it, 0 to 1. */
+  readonly coverAtCar: number;
+  /** The cover drawn at 10, 20 and so on to 120 m ahead. */
+  readonly coverAhead: readonly number[];
+  /** `coverAtCar` is 0.5 or more. */
   readonly whiteAtCar: boolean;
-  /** 0 with none falling, else 400, or 200 with Reduce effects. */
+  /** Up to 400, or 200 with Reduce effects. */
   readonly flakes: number;
+  /** 1 while any flake is drawn, else 0. */
   readonly flakeOpacity: number;
+  /** The cover the mountains follow. */
   readonly mountains: number;
 }
 
-/** The fog as last drawn (spec 009). */
+/** The fog as last drawn (specs 009 and 018). */
 export interface FogSnapshot {
   readonly amount: number;
   /** Metres from the car's centre; null with no fog. */
   readonly clear: number | null;
   readonly hidden: number | null;
+  /** The veil at 10, 20 and so on to 120 m ahead. */
+  readonly hiddenAhead: readonly number[];
   /** = amount. */
   readonly horizonHidden: number;
 }
@@ -770,7 +780,12 @@ export interface RaceSoundSnapshot {
   readonly tick: number;
   readonly engine: VoiceSnapshot & { readonly pitch: number };
   readonly wind: VoiceSnapshot;
-  readonly tyres: VoiceSnapshot & { readonly kind: 'asphalt' | 'shoulder' | 'snow' | 'none' };
+  /** The louder of the two tyre sounds (the snow's when equal), and each of them (spec 018 FR-005). */
+  readonly tyres: VoiceSnapshot & {
+    readonly kind: 'asphalt' | 'shoulder' | 'snow' | 'none';
+    readonly snow: VoiceSnapshot;
+    readonly dry: VoiceSnapshot & { readonly kind: 'asphalt' | 'shoulder' | 'none' };
+  };
   readonly scrape: VoiceSnapshot;
   readonly ambience: {
     readonly inForce: 'sunrise' | 'daylight' | 'dusk' | 'night';

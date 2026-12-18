@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { autopilotCommand } from '../../src/core/autopilot';
-import { createRace, stepRace, type RaceState } from '../../src/core/race';
+import { createRace, stepRace, type InputCommand, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
 import { trafficBetween } from '../../src/core/traffic';
-import { weatherAt } from '../../src/core/weather';
+import { dayStretches, snowCover, stretchTicks, weatherAt } from '../../src/core/weather';
 import { NONE } from './race-helpers';
 
 /** The determinism online play stands on (spec 013 SC-001, design FR-080, FR-081). */
@@ -37,6 +37,30 @@ describe('online determinism', () => {
       );
       expect(weatherAt(b.weather, tick)).toBe(weatherAt(a.weather, tick));
     }
+  });
+
+  it('US4-1 of spec 018: one seed and one list of commands give one race through the whole weather', () => {
+    const seed = 21;
+    const path = createRoadPath(seed);
+    const otherPath = createRoadPath(seed);
+    const middle = stretchTicks(dayStretches(seed, 1).snow, 1).startTick;
+    const command = (tick: number): InputCommand => ({
+      steer: tick % 40 < 10 ? (tick % 80 < 40 ? 15 : -15) : 0,
+      brake: tick % 700 < 40,
+    });
+    let a = createRace(seed);
+    let b = createRace(seed);
+    for (let tick = 1; tick <= 10_800; tick++) {
+      a = stepRace(a, command(tick), path);
+      b = stepRace(b, command(tick), otherPath);
+      // Halfway through the snow's ramp the other page gets the race as data (an away car).
+      if (tick === middle) {
+        expect(snowCover(b.weather, tick)).toBe(0.5);
+        b = JSON.parse(JSON.stringify(b)) as RaceState;
+      }
+      if (JSON.stringify(a.car) !== JSON.stringify(b.car)) expect.fail(`tick ${tick}`);
+    }
+    expect(b).toEqual(a);
   });
 
   it('a car with no input ends its race by the next sunrise after its state is sent', () => {
