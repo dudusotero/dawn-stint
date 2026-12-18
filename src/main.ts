@@ -477,9 +477,6 @@ function startRace(): void {
   tipStale = true;
 }
 
-/** The race's sounds were started for the race on top. */
-let raceSoundOn = false;
-
 /** Every race tick's events reach the race's sounds (spec 012 FR-004). */
 function raceTick(before: RaceState, after: RaceState): void {
   audio?.raceTick(before, after);
@@ -495,13 +492,12 @@ function updateRaceSound(): void {
   // An online race's sounds start at its tick 0, after the countdown (spec 013).
   const counting = onlineRace && session.raceClock(performance.now()) === null;
   if (screen.screen === 'race' && raceShown() && state && !counting) {
-    // The race's first frame after the handover (or Race again), before its first tick.
-    if (!raceSoundOn) audio.raceBegin(state);
-    raceSoundOn = true;
+    // Starts them on the race's first frame after the handover (or Race again), before its first
+    // tick, or on the first frame after the page's first press (spec 016); else does nothing.
+    audio.raceBegin(state);
     if (watch) audio.raceWatch(state);
     audio.raceFrame(dayOffset);
   } else {
-    raceSoundOn = false;
     audio.raceStop();
   }
 }

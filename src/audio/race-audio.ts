@@ -85,7 +85,10 @@ export interface RaceSoundView {
 }
 
 export interface RaceAudio {
-  /** A race starts from `state`: the counts are reset and a source per continuous sound starts. */
+  /**
+   * The race on screen, at `state`, sounds from now on: the counts are reset and a source per
+   * continuous sound starts. Does nothing while the sounds are on, until `stop`.
+   */
   begin(state: RaceState): void;
   /** Called after every tick of the race with the states before and after it. */
   tick(before: RaceState, after: RaceState): void;
@@ -212,6 +215,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
 
   return {
     begin(state) {
+      if (on) return;
       build();
       release(context.currentTime);
       const now = context.currentTime;
