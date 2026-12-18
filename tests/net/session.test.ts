@@ -488,3 +488,56 @@ describe('an open room (spec 015 research R2)', () => {
     expect(FakeSocket.last.sent.slice(before)).toEqual(['["p"]', '["o",1]']);
   });
 });
+
+describe('quick messages (spec 015 FR-005, FR-006)', () => {
+  const now = () => performance.now();
+  /** A page drawing for long enough to count as awake. */
+  function drawing() {
+    const p = page();
+    const frames = (count: number) => {
+      for (let i = 0; i < count; i++) {
+        p.wait(FRAME);
+        p.session.noteAwake(Date.now());
+      }
+    };
+    frames(12);
+    return { ...p, frames };
+  }
+  const quickSent = () => FakeSocket.last.sent.filter((text) => text.startsWith('["m"'));
+
+  it('are sent at most once a second and shown only when the relay passes them on', () => {
+    const p = drawing();
+    p.tell(RACING);
+    expect(p.session.say(5, now())).toBe(true);
+    expect(p.session.quick(2, now())).toBeNull();
+    FakeSocket.last.receive({ t: 'm', n: 2, id: 5 });
+    expect(p.session.quick(2, now())?.id).toBe(5);
+    p.frames(9);
+    expect(p.session.say(6, now())).toBe(false);
+    p.frames(1);
+    expect(p.session.say(6, now())).toBe(true);
+    expect(quickSent()).toEqual(['["m",5]', '["m",6]']);
+  });
+
+  it('are not sent without a connection, and that press costs nothing', () => {
+    const p = drawing();
+    FakeSocket.last.drop();
+    expect(p.session.say(1, now())).toBe(false);
+    p.session.setHidden(false, null);
+    p.seatedWith(RACING);
+    expect(p.session.say(1, now())).toBe(true);
+  });
+
+  it('that waited for a frozen page are not shown', () => {
+    const p = drawing();
+    p.tell(RACING);
+    p.wait(20_000);
+    FakeSocket.last.receive({ t: 'm', n: 1, id: 1 });
+    p.session.noteAwake(Date.now());
+    FakeSocket.last.receive({ t: 'm', n: 1, id: 2 });
+    expect(p.session.quick(1, now())).toBeNull();
+    p.frames(10);
+    FakeSocket.last.receive({ t: 'm', n: 1, id: 3 });
+    expect(p.session.quick(1, now())?.id).toBe(3);
+  });
+});

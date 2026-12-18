@@ -45,7 +45,7 @@
 ## Phase 5: Slice 1 polish
 
 - [x] T013 The snapshot's `online.room.open`, `online.switch` and `online.list` in `src/main.ts` and `src/debug/api.ts` (contracts/debug-api.md); `CLAUDE.md` (the relay's second object, `open-rooms.ts`, `list-session.ts`, the beat, the caps, the snapshot; "Deploy": the `v2` migration); `README.md`: open rooms under "Playing online" and in "Online"
-- [ ] T014 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 1 to 4 once with `pnpm preview:online`; after CI, that the PR's Preview serves `/relay/list` (R3)
+- [x] T014 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 1 to 4 once with `pnpm preview:online`; after CI, that the PR's Preview serves `/relay/list` (R3)
 
 ---
 
@@ -59,11 +59,11 @@
 
 **Goal**: a message goes from a key to every page of the room, at most one a second.
 
-- [ ] T015 [P] The rules in `src/net/quick.ts` (R8, R9): data-model.md `Said.id`, data-model.md `Said.at`, data-model.md `Awake.lastFrame` and data-model.md `Awake.since`; `quickKey`, `mayPass`, `hear`, `saidNow`, `keepPresent`, `noteFrame`, `isAwake`. Tests in `tests/net/quick.test.ts`: the number row and the number pad, no repeat, no modifier, not while typing (US3-5); 4 s, and a newer message in its place (US3-2); a player gone forgotten; a second message within 1 s refused and one at 1 s passed (US3-2); messages dropped after a gap in the frames and for 1 s after it, and shown after that
-- [ ] T016 [P] `m` in `src/net/protocol.ts` (R7, contracts/relay-protocol.md): both directions in exact text, and data-model.md `Rate.quick`. Tests in `tests/net/protocol.test.ts`: 0, 9, 1.5, "1", an extra element, spaces and more than 100 bytes refused; statuses and the other messages not using it up nor the other way round
-- [ ] T017 Passing it on in `worker/room-object.ts` (FR-008, R7, R8; needs T015, T016): at most one a second per player number, also over a new connection (`mayPass` and the last time of each number, in memory); to every seated page, the sender too, in every phase, kept nowhere, without `set`
-- [ ] T018 The session in `src/net/session.ts` (data-model.md Session; needs T015, T016): `say`, `quick`, `noteAwake`, `keepPresent` on every new room. Tests in `tests/net/session.test.ts`: one sent and shown only when it comes back, a second within 1 s not sent, none without a connection, a burst after a frozen page not shown
-- [ ] T019 [P] `QUICK_TEXT` and `messages` in `src/ui/text.ts` (FR-005; message 8 is "Good luck!" / "Boa sorte!"). Tests in `tests/ui/text.test.ts`: eight in each language, at most 16 characters, none empty
+- [x] T015 [P] The rules in `src/net/quick.ts` (R8, R9): data-model.md `Said.id`, data-model.md `Said.at`, data-model.md `Awake.lastFrame` and data-model.md `Awake.since`; `quickKey`, `mayPass`, `hear`, `saidNow`, `keepPresent`, `noteFrame`, `isAwake`. Tests in `tests/net/quick.test.ts`: the number row and the number pad, no repeat, no modifier, not while typing (US3-5); 4 s, and a newer message in its place (US3-2); a player gone forgotten; a second message within 1 s refused and one at 1 s passed (US3-2); messages dropped after a gap in the frames and for 1 s after it, and shown after that
+- [x] T016 [P] `m` in `src/net/protocol.ts` (R7, contracts/relay-protocol.md): both directions in exact text, and data-model.md `Rate.quick`. Tests in `tests/net/protocol.test.ts`: 0, 9, 1.5, "1", an extra element, spaces and more than 100 bytes refused; statuses and the other messages not using it up nor the other way round
+- [x] T017 Passing it on in `worker/room-object.ts` (FR-008, R7, R8; needs T015, T016): at most one a second per player number, also over a new connection (`mayPass` and the last time of each number, in memory); to every seated page, the sender too, in every phase, kept nowhere, without `set`
+- [x] T018 The session in `src/net/session.ts` (data-model.md Session; needs T015, T016): `say`, `quick`, `noteAwake`, `keepPresent` on every new room. Tests in `tests/net/session.test.ts`: one sent and shown only when it comes back, a second within 1 s not sent, none without a connection, a burst after a frozen page not shown
+- [x] T019 [P] `QUICK_TEXT` and `messages` in `src/ui/text.ts` (FR-005; message 8 is "Good luck!" / "Boa sorte!"). Tests in `tests/ui/text.test.ts`: eight in each language, at most 16 characters, none empty
 
 **Checkpoint**: `pnpm test` passes.
 

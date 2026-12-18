@@ -8,6 +8,7 @@ import { hasControl } from '../core/crash';
 import { DAY_TICKS } from '../core/day-clock';
 import type { RaceState } from '../core/race';
 import { isValidNickname } from './nickname';
+import type { QuickId } from './quick';
 import { MAX_PLAYERS, isRoomCode, type Phase } from './room';
 import type { End, EndKind, Entry, Report } from './standings';
 
@@ -27,7 +28,7 @@ const MAX_AWAY_HEADING = 1.5;
 export const MESSAGE_LIMIT = 200;
 /** A page sending more than this many statuses, or other messages, in a second has the rest dropped. */
 export const RATE_LIMIT = 30;
-/** The same for the switch and for the signs of life (spec 015 research R7). */
+/** The same for the switch, the signs of life and the quick messages (spec 015 research R7). */
 export const SMALL_RATE_LIMIT = 5;
 /** Statuses a second while a race runs. */
 export const STATUS_PER_SECOND = 10;
@@ -69,6 +70,8 @@ export type ClientMessage =
   | { readonly t: 'o'; readonly open: boolean }
   /** The answer to the relay's `p`: this page is alive. */
   | { readonly t: 'p' }
+  /** A quick message, by its number only. */
+  | { readonly t: 'm'; readonly id: QuickId }
   | { readonly t: 'leave' };
 
 export interface RoomPlayer {
@@ -122,6 +125,8 @@ export type ServerMessage =
   | { readonly t: 'back'; readonly n: number }
   /** Is anyone there? Sent while the room is open; a page answers at once (spec 015 R2). */
   | { readonly t: 'p' }
+  /** Player `n` said the quick message `id`; sent to every seated page, theirs too. */
+  | { readonly t: 'm'; readonly n: number; readonly id: QuickId }
   | { readonly t: 'error'; readonly code: JoinErrorCode };
 
 export type JoinErrorCode = 'no-room' | 'full' | 'taken' | 'nickname';
@@ -323,10 +328,13 @@ function raceParams(value: Record<string, unknown>): RaceParams | null {
 const SIGN = '["p"]';
 const SWITCH_ON = '["o",1]';
 const SWITCH_OFF = '["o",0]';
+const QUICK = /^\["m",([1-8])\]$/;
+const QUICK_FROM = /^\["m",([1-8]),([1-8])\]$/;
 
 export function encodeClient(message: ClientMessage): string {
   if (message.t === 'p') return SIGN;
   if (message.t === 'o') return message.open ? SWITCH_ON : SWITCH_OFF;
+  if (message.t === 'm') return `["m",${message.id}]`;
   if (message.t === 's') return JSON.stringify(['s', ...statusFields(message.status)]);
   if (message.t === 'e') {
     const { kind, tick, distance, overtakes } = message.end;
@@ -353,6 +361,8 @@ export function parseClient(text: string): ClientMessage | null {
   if (text.length > AWAY_LIMIT || byteLength(text) > limitOf(text)) return null;
   if (text === SIGN) return { t: 'p' };
   if (text === SWITCH_ON || text === SWITCH_OFF) return { t: 'o', open: text === SWITCH_ON };
+  const quick = QUICK.exec(text);
+  if (quick) return { t: 'm', id: Number(quick[1]) as QuickId };
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -398,6 +408,7 @@ export function parseClient(text: string): ClientMessage | null {
 
 export function encodeServer(message: ServerMessage): string {
   if (message.t === 'p') return SIGN;
+  if (message.t === 'm') return `["m",${message.n},${message.id}]`;
   if (message.t === 's') return JSON.stringify(['s', message.n, ...statusFields(message.status)]);
   return JSON.stringify(message);
 }
@@ -474,6 +485,8 @@ function roomFrom(value: unknown): RoomView | null {
 /** A relay's message as the page reads it, or null. */
 export function parseServer(text: string): ServerMessage | null {
   if (text === SIGN) return { t: 'p' };
+  const quick = QUICK_FROM.exec(text);
+  if (quick) return { t: 'm', n: Number(quick[1]), id: Number(quick[2]) as QuickId };
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -541,20 +554,23 @@ export interface Rate {
   readonly others: readonly number[];
   readonly switches: readonly number[];
   readonly signs: readonly number[];
+  readonly quick: readonly number[];
 }
 
-export const NO_MESSAGES: Rate = { statuses: [], others: [], switches: [], signs: [] };
+export const NO_MESSAGES: Rate = { statuses: [], others: [], switches: [], signs: [], quick: [] };
 
 const LIMITS: Readonly<Record<keyof Rate, number>> = {
   statuses: RATE_LIMIT,
   others: RATE_LIMIT,
   switches: SMALL_RATE_LIMIT,
   signs: SMALL_RATE_LIMIT,
+  quick: SMALL_RATE_LIMIT,
 };
 
 function kindOf(text: string): keyof Rate {
   if (text.startsWith('["s",')) return 'statuses';
   if (text === SIGN) return 'signs';
+  if (QUICK.test(text)) return 'quick';
   return text === SWITCH_ON || text === SWITCH_OFF ? 'switches' : 'others';
 }
 
