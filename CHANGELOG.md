@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.13.0
+
+You can now pause a single-player race, go on from the same moment, or give it up. The race stands still while it is paused, so a pause never changes how a race ends.
+
+### What you can do
+
+- Pause a race with Esc or P, or with the pause button that shows beside the brake when the touch controls are on (#46; PR #80, spec PR #76). The race goes on from the same moment when you resume.
+- Have the race pause by itself when the tab or the app goes to the background: it comes back on the pause screen.
+- Choose Resume, Options or Give up on the pause screen. Options opens the usual options screen over the paused race, also to change the language, and goes back to the pause.
+- Give up a race: it asks once, and the race counts for your best result as if it had ended at that moment. Then the title screen opens.
+- Hear the pause: the race's sounds stop while paused, and they go on when you resume. A crash that was sounding is not played twice.
+- Keep everything else: a held key or finger does nothing after a resume until you press it again, and the same seed and keys still give the same race. A press or tap right after a pause screen opens, within 0.4 s, is ignored, so a double tap never presses a button that has just appeared.
+- There is no pause online: an online race goes on for everyone, and the pause keys and button do nothing there. There is also none during Play's opening camera move or after the race has ended.
+
+### Not there yet
+
+Sounds for the menu buttons. Known and accepted: the pause button can move when the scoreboard's text changes width, if the board reaches its place, which was not seen at the sizes checked; a double press of Enter on Options can reach the language button, as it already does from the title screen.
+
+### Under the hood
+
+- Spec 017 is built in one slice (#46, slice 1/1; PR #80, spec PR #76, `specs/017-pause-race/`). The pause is a state of the screen machine, never of the race: it holds the loop as Play's camera move does, so no tick runs and none of the paused time is caught up. It is independent of the debug `pause()`.
+- One rule, `mayPause` in `src/ui/pause.ts`, decides for Esc, P, the pause button and a hidden page.
+- A new `hold()` in `src/audio/race-audio.ts` ends the loops and cues and keeps the event counts. The per-frame start of the sounds from v0.12.1 is replaced by it only while the race is paused.
+- `src/core` and the relay are unchanged.
+- With `?debug=1` the snapshot reports the scenes `pause` and `giveUp`, `race.playerPaused`, `touch.pause` and `pauseText`.
+
 ## v0.12.1
 
 A fix release for online races. After a page reload, the race sounds were missing for the whole race, even after a click or a key press. Now the first key press or touch brings them back.
