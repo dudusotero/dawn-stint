@@ -80,7 +80,7 @@ During a race the horizon MUST stay on screen, at the top, and the day MUST pass
 - TypeScript in `strict` mode, Vite, Three.js for rendering, Vitest for unit tests, Playwright (dev only) for Web QA; exact versions are in `package.json`.
 - Supported browsers: current Chrome, Edge, Firefox and Safari on desktop; Chrome on Android and Safari on iOS.
 - The build is a static site (`pnpm build`) that works at a domain root or under a sub-path.
-- No accounts, analytics, ads or tracking. Saved data (best result, language, settings, nickname) stays in the browser's local storage and nothing personal is sent anywhere; the online relay, when it exists, only forwards race status, nicknames and quick-message numbers within a room and lists the rooms open to everyone, and stores nothing.
+- No accounts, analytics, ads or tracking. Saved data (best result, achievements, language, settings, nickname) stays in the browser's local storage and nothing personal is sent anywhere; the online relay, when it exists, only forwards race status, nicknames and quick-message numbers within a room and lists the rooms open to everyone, and stores nothing.
 - The game speaks English and Portuguese. Every player-facing string MUST exist in both languages and be centralized (`src/ui/text.ts`); a feature is not done while a string it adds is missing in one of them.
 - The repository is public: no secrets, tokens, personal data or machine-specific paths in code, docs, logs, screenshots or GitHub text.
 - All code, comments, documentation, specs, commit messages, and GitHub text MUST be in English.
@@ -100,4 +100,4 @@ During a race the horizon MUST stay on screen, at the top, and the day MUST pass
 
 This constitution supersedes all other project practices. Amendments MUST be made via a PR that includes a Sync Impact Report (in the PR description) and is merged by the owner. Semantic versioning: MAJOR for incompatible removal or redefinition of principles; MINOR for a new or materially expanded principle or section; PATCH for clarifications. Every plan (`/speckit-plan`) MUST pass the Constitution Check, and every PR review MUST verify compliance, sized by principle VI; extra complexity MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 1.0.2 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-17
+**Version**: 1.1.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-18
