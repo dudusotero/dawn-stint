@@ -26,6 +26,11 @@ export function nextSteer(previous: number, left: boolean, right: boolean): numb
 export interface Keyboard {
   /** The input command for one tick; call it exactly once per tick. */
   command(): InputCommand;
+  /**
+   * Drops every key held now, also one still down: it counts again only once it is pressed anew
+   * (a resumed race, spec 017 FR-003).
+   */
+  release(): void;
   /** Removes every listener. */
   dispose(): void;
 }
@@ -34,6 +39,11 @@ export interface Keyboard {
 export function createKeyboard(target: Window): Keyboard {
   const held = new Set<string>();
   let steer = 0;
+  /**
+   * The keys pressed anew since the last `release()`; null before the first one. A key still down
+   * then keeps sending repeats, which must not bring it back.
+   */
+  let anew: Set<string> | null = null;
 
   const isHeld = (codes: readonly string[]): boolean => codes.some((code) => held.has(code));
 
@@ -43,6 +53,10 @@ export function createKeyboard(target: Window): Keyboard {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (typing(event)) return;
     if (PREVENTED_CODES.includes(event.code)) event.preventDefault();
+    if (anew !== null) {
+      if (!event.repeat) anew.add(event.code);
+      else if (!anew.has(event.code)) return;
+    }
     held.add(event.code);
   };
   const onKeyUp = (event: KeyboardEvent): void => {
@@ -65,6 +79,11 @@ export function createKeyboard(target: Window): Keyboard {
     command(): InputCommand {
       steer = nextSteer(steer, isHeld(LEFT_CODES), isHeld(RIGHT_CODES));
       return { steer, brake: isHeld(BRAKE_CODES) };
+    },
+    release(): void {
+      releaseAll();
+      steer = 0;
+      anew = new Set();
     },
     dispose(): void {
       target.removeEventListener('keydown', onKeyDown);

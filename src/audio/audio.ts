@@ -61,6 +61,11 @@ export interface Audio {
   raceWatch(state: RaceState): void;
   /** Once per frame while the race is shown, with the sky's debug day offset. */
   raceFrame(dayOffset: number): void;
+  /**
+   * The race is paused: its sounds fall silent until `raceBegin`, and its counts stay (spec 017);
+   * `cut` at once, on a page that is hidden.
+   */
+  raceHold(cut: boolean): void;
   /** No race is shown (result, title): the race's sounds fade and stop. */
   raceStop(): void;
   state(): AudioState;
@@ -351,6 +356,10 @@ export function createAudio(options: AudioOptions): Audio {
 
     raceFrame(dayOffset) {
       race?.frame(dayOffset);
+    },
+
+    raceHold(cut) {
+      race?.hold(cut);
     },
 
     raceStop() {

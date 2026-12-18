@@ -13,6 +13,7 @@
  */
 
 import { standingsLayout } from './online-layout';
+import type { Box } from './scoreboard-layout';
 import type { ButtonId, ScreenId } from './screens';
 
 /** A screen that has a menu. */
@@ -35,7 +36,10 @@ export interface MenuLayout {
   readonly fontPx: number;
   /** The title screen's best-result line under the logo; null elsewhere (spec 007 FR-006). */
   readonly best: Rect | null;
-  /** The result screen's texts, above its buttons; null elsewhere (spec 007 FR-005). */
+  /**
+   * The result screen's texts, above its buttons (spec 007 FR-005), or the pause's heading or
+   * question above its own (spec 017 FR-004); null elsewhere.
+   */
   readonly panel: Rect | null;
   /** The font size of the best line and of the result's rows, in CSS px (the heading is 1.5×). */
   readonly textPx: number;
@@ -104,11 +108,84 @@ export const ROW_EMS = 29 * 0.6;
 /** The best line and the result panel may be wider than the landscape column, up to this. */
 export const WIDE_TEXT_PX = 420;
 
+/** What the pause's screens keep inside of and under (spec 017 FR-004). */
+export interface RaceArea {
+  readonly safe: Box;
+  /** The race camera's horizon line. */
+  readonly horizonY: number;
+}
+
+/**
+ * The pause's buttons: this wide at most and this far apart, so that a highlighted one, lifted and
+ * tilted, stays clear of its neighbours and of the text above.
+ */
+export const PAUSE_BUTTON_PX = 300;
+export const PAUSE_GAP_PX = 16;
+/** The pause's text: its largest font, the widest its plate gets, and a character's width in ems. */
+const MAX_PAUSE_TEXT_PX = 32;
+const MAX_PAUSE_PLATE_PX = 480;
+const HEAVY_EM = 0.68;
+/** The longest text of each screen: "Em pausa", "Desistir desta corrida?". */
+const PAUSE_CHARS = { pause: 8, giveUp: 23 } as const;
+
+/**
+ * The pause screen and its question (spec 017 FR-004, FR-005): a text over a column of buttons,
+ * centred inside the safe area and wholly below the horizon, at the bottom on a portrait screen and
+ * in the middle of that room on a landscape one. The question leaves the place of the pause's Give up
+ * empty, so a double tap there never gives up.
+ */
+function pauseLayout(
+  screen: 'pause' | 'giveUp',
+  landscape: boolean,
+  margin: number,
+  buttonHeight: number,
+  fontPx: number,
+  { safe, horizonY }: RaceArea,
+): MenuLayout {
+  const room = safe.right - safe.left - 2 * margin;
+  const middle = (safe.left + safe.right) / 2;
+  const plateWidth = Math.min(room, MAX_PAUSE_PLATE_PX);
+  const textPx = clamp(
+    Math.floor(plateWidth / (PAUSE_CHARS[screen] * HEAVY_EM + 2 * LABEL_PAD_EM)),
+    MIN_TEXT_PX,
+    Math.min(MAX_PAUSE_TEXT_PX, Math.round(buttonHeight * 0.55)),
+  );
+  // One height for both screens, so their buttons share their places.
+  const plateHeight = Math.round(buttonHeight * 0.8);
+  const stack = plateHeight + 3 * (buttonHeight + PAUSE_GAP_PX);
+  const roomTop = Math.ceil(Math.max(horizonY, safe.top)) + GAP_PX;
+  const bottom = safe.bottom - margin;
+  const top = landscape
+    ? Math.max(roomTop, roomTop + (bottom - roomTop - stack) / 2)
+    : bottom - stack;
+  const width = Math.min(room, PAUSE_BUTTON_PX);
+  const at = (row: number) =>
+    rect(
+      middle - width / 2,
+      top + plateHeight + PAUSE_GAP_PX + row * (buttonHeight + PAUSE_GAP_PX),
+      width,
+      buttonHeight,
+    );
+  return {
+    logo: null,
+    buttons:
+      screen === 'pause'
+        ? { resume: at(0), options: at(1), giveUp: at(2) }
+        : { back: at(0), giveUp: at(1) },
+    volume: null,
+    fontPx,
+    best: null,
+    panel: rect(middle - plateWidth / 2, top, plateWidth, plateHeight),
+    textPx,
+  };
+}
+
 /**
  * The settled layout of a screen's menu for a viewport of `width` × `height` CSS px. The options
  * screen has the language, the volume, the mute, the effects (spec 008) and Back; with `touch` the
  * sides button comes before Back (spec 006 FR-004). In landscape, when its rows do not fit one
  * column under a logo of `MIN_BUTTON_PX`, they are laid out in two columns (spec 008 research R10).
+ * The pause's screens need the race's `area`; without it, the whole viewport under the horizon band.
  */
 export function menuLayout(
   screen: MenuScreen,
@@ -117,6 +194,10 @@ export function menuLayout(
   touch = false,
   online = false,
   open = false,
+  area: RaceArea = {
+    safe: { left: 0, top: 0, right: width, bottom: height },
+    horizonY: 0.2 * height,
+  },
 ): MenuLayout {
   const landscape = width >= height;
   const margin = clamp(Math.min(width, height) * 0.04, 12, 32);
@@ -137,6 +218,9 @@ export function menuLayout(
   );
   let logoHeight = Math.round(clamp(height * (landscape ? 0.16 : 0.1), MIN_BUTTON_PX, 120));
   const centredX = (width - columnWidth) / 2;
+
+  if (screen === 'pause' || screen === 'giveUp')
+    return pauseLayout(screen, landscape, margin, buttonHeight, fontPx, area);
 
   const none = { best: null, panel: null, textPx: MIN_TEXT_PX };
 

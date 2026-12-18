@@ -40,6 +40,8 @@ export interface TouchArea {
   readonly horizonY: number;
   /** The brake's side; the joystick answers on the other half. */
   readonly side: BrakeSide;
+  /** The pause button, while there is one (spec 017 FR-002). */
+  readonly pause?: Rect | null;
 }
 
 /**
@@ -89,6 +91,16 @@ export function brakeRect(area: TouchArea): Rect {
   const { safe } = area;
   const x = area.side === 'left' ? safe.left + BRAKE_EDGE : safe.right - BRAKE_EDGE - BRAKE_SIZE;
   return { x, y: safe.bottom - BRAKE_EDGE - BRAKE_SIZE, width: BRAKE_SIZE, height: BRAKE_SIZE };
+}
+
+/**
+ * Where the ring may reach past the middle of the screen, for a finger at the inner edge of the
+ * joystick's half: what else goes on the brake's half keeps clear of it.
+ */
+export function ringOverhang(area: TouchArea): Rect {
+  const { width, height, side } = area;
+  const x = side === 'left' ? width / 2 - RING_RADIUS : width / 2;
+  return { x, y: 0, width: RING_RADIUS, height };
 }
 
 export function inRect(rect: Rect, x: number, y: number): boolean {

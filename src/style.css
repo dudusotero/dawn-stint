@@ -135,6 +135,14 @@ body {
   background: linear-gradient(to top, #b9bec4 0 2px, transparent 2px);
 }
 
+/* The pause's heading and the question before giving up (spec 017 FR-004), over their buttons. */
+.menu-pause {
+  font-size: var(--text-px, 24px);
+  color: #ffd4a3;
+  background: linear-gradient(to top, #ffb067 0 3px, transparent 3px), rgba(29, 37, 80, 0.82);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
 /*
  * The scoreboard (spec 005 research R11, spec 007 research R4): the day and a bar of the day's
  * progress, the label over the overtakes left (or "Target met"), the speed and the distance, placed
@@ -259,6 +267,23 @@ body {
   border-color: #b8618a;
   background: linear-gradient(162deg, #ffd4a3 0 46%, #ffb067 46%);
   transform: scale(0.94);
+}
+
+/* The pause button (spec 017 FR-002): two upright bars. */
+.touch-pause {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 2px solid #ffb067;
+  background:
+    linear-gradient(#f2f3f5 0 0) 13px 50% / 6px 20px no-repeat,
+    linear-gradient(#f2f3f5 0 0) calc(100% - 13px) 50% / 6px 20px no-repeat,
+    linear-gradient(162deg, rgba(52, 65, 138, 0.82) 0 46%, rgba(38, 48, 106, 0.82) 46%);
+}
+
+.touch-pause.is-pressed {
+  transform: scale(0.94);
+  filter: brightness(1.3);
 }
 
 .touch-ring,

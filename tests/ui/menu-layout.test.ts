@@ -21,7 +21,7 @@ const SIZES: [number, number][] = [
   [667, 375],
   [568, 320],
 ];
-const SCREENS: MenuScreen[] = ['first', 'title', 'options', 'result'];
+const SCREENS: MenuScreen[] = ['first', 'title', 'options', 'result', 'pause', 'giveUp'];
 /** The sizes spec 006 checks with the touch controls on (the options' fifth row). */
 const TOUCH_SIZES = new Set(['1280x720', '390x844', '844x390']);
 /** Width of a heavy system sans-serif, wider than Barlow Condensed (research R7). */
@@ -44,6 +44,8 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   rematch: ['rematch'],
   menu: ['menu'],
   open: ['openSwitch'],
+  resume: ['resume'],
+  giveUp: ['giveUp'],
 };
 const EXPECTED: Record<ButtonId, string[]> = {
   start: ['Start', 'Começar'],
@@ -61,6 +63,8 @@ const EXPECTED: Record<ButtonId, string[]> = {
   rematch: ['Rematch', 'Revanche'],
   menu: ['Menu'],
   open: ['Open to everyone', 'Aberta a todos'],
+  resume: ['Resume', 'Continuar'],
+  giveUp: ['Give up', 'Desistir'],
 };
 const VOLUME_LABELS = ['Volume 100%'];
 
@@ -232,4 +236,44 @@ describe('the best line and the result screen (spec 007 FR-005 to FR-007)', () =
     expect(layout.textPx * 9.1 + 24).toBeLessThanOrEqual(panel.height);
     expect(LONGEST_ROW.length * TEXT_EM * layout.textPx + 24).toBeLessThanOrEqual(panel.width);
   });
+});
+
+describe('the pause screen and its question (spec 017 FR-004, FR-005)', () => {
+  // The race's horizon as drawn, and a phone's insets (a notch, the home bar).
+  const AREAS = [
+    { width: 1280, height: 720, horizonY: 126, inset: [0, 0, 0, 0] },
+    { width: 390, height: 844, horizonY: 148, inset: [47, 0, 34, 0] },
+    { width: 844, height: 390, horizonY: 68, inset: [0, 47, 21, 47] },
+  ] as const;
+
+  it.each(AREAS)(
+    'US2-4: lie inside the safe area and below the horizon at $width × $height',
+    ({ width, height, horizonY, inset }) => {
+      const [top, right, bottom, left] = inset;
+      const safe = { left, top, right: width - right, bottom: height - bottom };
+      const of = (screen: MenuScreen) =>
+        menuLayout(screen, width, height, true, false, false, { safe, horizonY });
+      const texts = { pause: ['paused'], giveUp: ['askGiveUp'] } as const;
+      for (const screen of ['pause', 'giveUp'] as const) {
+        const layout = of(screen);
+        const panel = layout.panel!;
+        // Room for a highlighted button, lifted 6 px and tilted 3°.
+        const tilt = (r: Rect) => 6 + (Math.sin((3 * Math.PI) / 180) * r.width) / 2;
+        expect(panel.y).toBeGreaterThan(horizonY);
+        const all = [panel, ...Object.values(layout.buttons)];
+        all.forEach((r, i) => {
+          expect(r.x).toBeGreaterThanOrEqual(safe.left);
+          expect(r.x + r.width).toBeLessThanOrEqual(safe.right);
+          expect(r.y + r.height).toBeLessThanOrEqual(safe.bottom);
+          const next = all[i + 1];
+          if (next) expect(next.y - tilt(next)).toBeGreaterThanOrEqual(r.y + r.height);
+        });
+        expect(layout.textPx).toBeGreaterThanOrEqual(16);
+        for (const key of texts[screen])
+          for (const language of LANGUAGES)
+            expect(fits(TEXT[language][key], panel, layout.textPx)).toBe(true);
+      }
+      expect(overlaps(of('pause').buttons.giveUp!, of('giveUp').buttons.giveUp!)).toBe(false);
+    },
+  );
 });

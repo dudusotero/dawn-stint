@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { DAY_TICKS, offsetForShare, timeOfDay } from '../../src/core/day-clock';
-import { countDay, dayTarget, isBetterResult, startDay, type DayState } from '../../src/core/days';
+import {
+  countDay,
+  dayTarget,
+  isBetterResult,
+  resultNow,
+  startDay,
+  type DayState,
+} from '../../src/core/days';
 import { COUNT_WINDOW, relationOf } from '../../src/core/overtakes';
 import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import type { RoadPath } from '../../src/core/road-path';
@@ -168,5 +175,20 @@ describe('the turn of the day and the end (FR-002, SC-001)', () => {
     for (let i = 0; i < 30000; i++) drive = stepTitleDrive(drive);
     expect(drive.race.tick).toBe(30000);
     expect(drive.race.result).toBeNull();
+  });
+});
+
+describe('a race given up (spec 017 FR-005)', () => {
+  it('US4-3: counts the days before the current one, also with its target met, as if it ended now', () => {
+    const race = createRace(3);
+    const day: DayState = { ...startDay(3, 60), left: 0, met: true };
+    const state = {
+      ...race,
+      tick: 25000,
+      day,
+      car: { ...race.car, distance: 12345 },
+      overtakes: { ...race.overtakes, count: 70 },
+    };
+    expect(resultNow(state)).toEqual({ days: 2, distance: 12345, overtakes: 70, endTick: 25000 });
   });
 });

@@ -13,7 +13,13 @@ import {
   standingsLayout,
   watchLayout,
 } from '../../src/ui/online-layout';
-import { brakeRect, plainArea } from '../../src/ui/touch-layout';
+import {
+  RING_RADIUS,
+  brakeRect,
+  joystickCentre,
+  plainArea,
+  ringOverhang,
+} from '../../src/ui/touch-layout';
 
 const SIZES = [
   [1280, 720],
@@ -198,4 +204,26 @@ describe('the quick messages over a race (spec 015 FR-006, FR-007)', () => {
     expect(clampLabel(5, 160, 90, 40, viewport, 148)).toEqual({ x: 45, y: 196 });
     expect(clampLabel(389, 400, 90, 40, viewport, 148)).toEqual({ x: 345, y: 400 });
   });
+});
+
+describe('the pause button (spec 017 FR-002)', () => {
+  it.each(PHONES)(
+    'has its place by the brake at %d × %d with the brake on the %s',
+    (width, height, side, board) => {
+      const { viewport, horizonY, sweep } = SCREENS.find((s) => s.viewport.width === width)!;
+      const area = plainArea(width, height, horizonY, side);
+      const button = quickButtonLayout(area, [ringOverhang(area), sweep, board]);
+      expectInside(button, viewport, horizonY);
+      expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(48);
+      expect(side === 'left' ? button.x + 48 <= width / 2 : button.x >= width / 2).toBe(true);
+      const grown = (r: Rect, by: number): Rect =>
+        rect(r.x - by, r.y - by, r.x + r.width + by, r.y + r.height + by);
+      expect(overlap(button, grown(brakeRect(area), 12))).toBe(false);
+      for (const other of [sweep, board]) expect(overlap(button, grown(other, 6))).toBe(false);
+      const inner = side === 'left' ? width / 2 : width / 2 - 1;
+      const centre = joystickCentre(inner, height / 2, area).x;
+      const ring = rect(centre - RING_RADIUS, 0, centre + RING_RADIUS, height);
+      expect(overlap(button, ring)).toBe(false);
+    },
+  );
 });

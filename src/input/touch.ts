@@ -2,7 +2,8 @@
  * The touch adapter (spec 006, research R1 and R2): turns fingers into the player's input command,
  * one per tick, the same plain value the keyboard gives. The finger bookkeeping is the pure
  * `reduceTouch`: the first finger on the joystick's half holds the joystick until it lifts, a
- * finger on the brake button presses it until it lifts, anything else does nothing. `createTouch`
+ * finger on the brake button presses it until it lifts, one that lands on the pause button (spec 017)
+ * pauses when it lifts there, anything else does nothing. `createTouch`
  * listens to the window's pointer events of fingers only (never a mouse or a pen). Nothing touches
  * the DOM at import.
  */
@@ -28,6 +29,8 @@ export interface Joystick {
 export interface TouchState {
   readonly joystick: Joystick | null;
   readonly brake: { readonly pointerId: number } | null;
+  /** The finger that landed on the pause button, until it lifts. */
+  readonly pause: { readonly pointerId: number } | null;
 }
 
 /** One finger's event, in CSS px of the viewport. */
@@ -44,13 +47,16 @@ export interface TouchCommand {
   readonly brake: boolean;
 }
 
-export const NO_TOUCH: TouchState = Object.freeze({ joystick: null, brake: null });
+export const NO_TOUCH: TouchState = Object.freeze({ joystick: null, brake: null, pause: null });
 
 export function reduceTouch(state: TouchState, event: TouchEventLike, area: TouchArea): TouchState {
   const { phase, pointerId, x, y } = event;
-  const { joystick, brake } = state;
+  const { joystick, brake, pause } = state;
   switch (phase) {
     case 'down': {
+      if (area.pause && inRect(area.pause, x, y)) {
+        return pause === null ? { ...state, pause: { pointerId } } : state;
+      }
       if (inRect(brakeRect(area), x, y)) {
         return brake === null ? { ...state, brake: { pointerId } } : state;
       }
@@ -70,9 +76,21 @@ export function reduceTouch(state: TouchState, event: TouchEventLike, area: Touc
       let next = state;
       if (joystick?.pointerId === pointerId) next = { ...next, joystick: null };
       if (brake?.pointerId === pointerId) next = { ...next, brake: null };
+      if (pause?.pointerId === pointerId) next = { ...next, pause: null };
       return next;
     }
   }
+}
+
+/** Whether the event is the lift, on the pause button, of the finger that landed on it. */
+export function pausesOn(state: TouchState, event: TouchEventLike, area: TouchArea): boolean {
+  const { phase, pointerId, x, y } = event;
+  return (
+    phase === 'up' &&
+    state.pause?.pointerId === pointerId &&
+    area.pause != null &&
+    inRect(area.pause, x, y)
+  );
 }
 
 /**
@@ -120,6 +138,8 @@ export interface TouchHooks {
   active(): boolean;
   /** The current area; the caller lays it out again on resize. */
   area(): TouchArea;
+  /** The pause button was tapped (spec 017 FR-002). */
+  onPause(): void;
 }
 
 export interface Touch {
@@ -128,7 +148,7 @@ export interface Touch {
   state(): TouchState;
   /** Lays the fingers out again for a new area (research R4). */
   relayout(turned: boolean): void;
-  /** Lifts every finger (blur, a hidden page, leaving the race). */
+  /** Lifts every finger (blur, a hidden page, a pause): what it still does counts for nothing. */
   release(): void;
   dispose(): void;
 }
@@ -160,11 +180,10 @@ export function createTouch(target: TouchTarget, hooks: TouchHooks): Touch {
     }
     // A finger that lands while the race is not on top is not tracked; its lift does nothing.
     if (!hooks.active() && phase === 'down') return;
-    state = reduceTouch(
-      state,
-      { phase, pointerId: event.pointerId, x: event.clientX, y: event.clientY },
-      hooks.area(),
-    );
+    const finger = { phase, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+    const pauses = pausesOn(state, finger, hooks.area());
+    state = reduceTouch(state, finger, hooks.area());
+    if (pauses) hooks.onPause();
   };
   const release = (): void => {
     state = NO_TOUCH;

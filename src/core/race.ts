@@ -15,7 +15,15 @@ import {
   type CrashState,
 } from './crash';
 import { DAY_TICKS } from './day-clock';
-import { TARGET_STEP, countDay, dayTarget, startDay, type DayState, type RaceResult } from './days';
+import {
+  TARGET_STEP,
+  countDay,
+  dayTarget,
+  resultNow,
+  startDay,
+  type DayState,
+  type RaceResult,
+} from './days';
 import { DAY_DISTANCE } from './difficulty';
 import { COUNT_WINDOW, createOvertakes, updateOvertakes, type OvertakeState } from './overtakes';
 import { headingAt, type RoadPath } from './road-path';
@@ -179,12 +187,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
       if (day.met) {
         day = startDay(day.number + 1, day.firstTarget);
       } else {
-        result = {
-          days: day.number - 1,
-          distance: car.distance,
-          overtakes: overtakes.count,
-          endTick: tick,
-        };
+        result = resultNow({ tick, day, car, overtakes });
       }
     }
   }

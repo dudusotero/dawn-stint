@@ -206,8 +206,8 @@ const overlaps = (a: Rect, b: Rect, margin: number): boolean =>
   b.y < a.y + a.height + margin;
 
 /**
- * The messages button on the brake's half (spec 015 FR-007): above the brake's place when that is
- * clear of `avoid`, else on the brake's bottom line, the first clear place from beside the brake's
+ * The messages button on the brake's half (spec 015 FR-007), and in a single-player race the pause
+ * button in its place (spec 017 FR-002): above the brake's place when that is clear of `avoid`, else on the brake's bottom line, the first clear place from beside the brake's
  * towards the middle. With no clear place, the first one.
  */
 export function quickButtonLayout(area: TouchArea, avoid: readonly Rect[]): Rect {

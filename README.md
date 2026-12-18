@@ -38,6 +38,8 @@ On a phone, open the game's link and tap to start: from that first tap the race 
 
 In the menus, any key or a tap starts the game; the arrow keys or Tab move between the buttons and Enter or Space presses one, Escape goes back from Options, and the mouse and taps press buttons directly. When a race ends, Race again starts a new one on another road and Menu (or Escape) returns to the title screen.
 
+Press Escape or P to pause a race; on a phone, tap the button with two bars beside the brake. The race also pauses by itself when you switch to another tab or app or lock the phone, and waits for you. Escape, P or Resume goes on from the same moment, and only what you press from then on steers and brakes. From the pause you can open Options, or give the race up: the game asks once, and the race counts for your best result as if it had ended there. A pause lasts as long as the page stays open: closing or reloading it loses the race. An online race does not pause.
+
 ## Playing online
 
 Choose Play together, type a nickname and create a room, or join one with its 4-letter code or its link. Once two to eight players are in, the host starts the race, and everyone drives their own copy of the same road, traffic and weather. The rows under the horizon list every player: those still racing in order of distance, each with the overtakes left in their day, then those who are out, with the day they went out; your own row is marked.
