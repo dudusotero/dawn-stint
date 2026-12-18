@@ -50,7 +50,10 @@ export interface Audio {
   cue(key: MenuSoundKey): void;
   /** The page was hidden: the context is suspended until the next `unlock()`. */
   suspendForHidden(): void;
-  /** A race starts (Play, Race again): its sounds start from `state` (spec 012). */
+  /**
+   * A race is shown, at `state`: its sounds start unless they are on (spec 012). Called on every
+   * frame, so the first press during a race brings them (spec 016); silent before that press.
+   */
   raceBegin(state: RaceState): void;
   /** After every race tick, with the states before and after it: its events count. */
   raceTick(before: RaceState, after: RaceState): void;
