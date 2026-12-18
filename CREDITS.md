@@ -26,6 +26,10 @@ The game's look starts from Kenney's asset kits (kenney.nl), which are released 
 
 `public/models/kenney-city-kit-suburban/`: three house models (`building-type-a`, `building-type-h` and `building-type-i`), the texture they share (`Textures/colormap.png`) and the kit's `License.txt`. Made by Kenney and downloaded from https://kenney.nl/assets/city-kit-suburban on 2026-12-17; that day the page gave the license as CC0, and the kit's `License.txt` says the same. The models and the texture are the files of the kit's `Models/GLB format` folder, unchanged; `License.txt` differs only in its line endings. The other pieces of the kit are not in the repository. CC0 asks for no credit; Kenney is credited here anyway.
 
+### Sports car
+
+`public/models/dawn-stint/sports-car.glb`: an original low-poly sports car drawn by code for this project in December 2026 and approved by the owner on 2026-12-18. It contains no third-party asset and copies no real car; it is under the same license as the rest of the game.
+
 ## Title theme
 
 `src/assets/audio/title-theme.mp3`: the instrumental theme of the start screen, 61 s at 127 BPM in E major: an intro of four bars, then 28 bars that loop.
