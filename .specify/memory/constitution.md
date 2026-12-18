@@ -4,7 +4,7 @@
 
 ### I. Simplicity
 
-The game opens on a title screen and starts a race within a few taps or key presses, with no login, accounts, ads, purchases, analytics, tracking, or menus that do not serve playing. Every new feature MUST justify its existence in the spec; when in doubt, leave it out (YAGNI). New dependencies MUST be justified in the plan. The game is a static site; the only server-side component allowed is a minimal relay for online rooms that forwards each player's race status and quick-message numbers between browsers and lists the rooms open to everyone, introduced by its own spec, with no game rules and no stored personal data.
+The game opens on a title screen and starts a race within a few taps or key presses, with no login, accounts, ads, purchases, analytics, tracking, or menus that do not serve playing. Every new feature MUST justify its existence in the spec; when in doubt, leave it out (YAGNI). New dependencies MUST be justified in the plan. The game is a static site; the only server-side component allowed is a minimal relay for online rooms that forwards each player's race status, car choice and quick-message numbers between browsers and lists the rooms open to everyone, introduced by its own spec, with no game rules and no stored personal data.
 
 **Rationale**: a race should start in seconds on any device; every extra screen, service or dependency is a cost the factory pays again on every later feature.
 
@@ -80,7 +80,7 @@ During a race the horizon MUST stay on screen, at the top, and the day MUST pass
 - TypeScript in `strict` mode, Vite, Three.js for rendering, Vitest for unit tests, Playwright (dev only) for Web QA; exact versions are in `package.json`.
 - Supported browsers: current Chrome, Edge, Firefox and Safari on desktop; Chrome on Android and Safari on iOS.
 - The build is a static site (`pnpm build`) that works at a domain root or under a sub-path.
-- No accounts, analytics, ads or tracking. Saved data (best result, achievements, language, settings, nickname) stays in the browser's local storage and nothing personal is sent anywhere; the online relay, when it exists, only forwards race status, nicknames and quick-message numbers within a room and lists the rooms open to everyone, and stores nothing.
+- No accounts, analytics, ads or tracking. Saved data (best result, achievements, language, settings, nickname) stays in the browser's local storage and nothing personal is sent anywhere; the online relay, when it exists, only forwards race status, nicknames, car choices and quick-message numbers within a room and lists the rooms open to everyone, and stores nothing.
 - The game speaks English and Portuguese. Every player-facing string MUST exist in both languages and be centralized (`src/ui/text.ts`); a feature is not done while a string it adds is missing in one of them.
 - The repository is public: no secrets, tokens, personal data or machine-specific paths in code, docs, logs, screenshots or GitHub text.
 - All code, comments, documentation, specs, commit messages, and GitHub text MUST be in English.
@@ -100,4 +100,4 @@ During a race the horizon MUST stay on screen, at the top, and the day MUST pass
 
 This constitution supersedes all other project practices. Amendments MUST be made via a PR that includes a Sync Impact Report (in the PR description) and is merged by the owner. Semantic versioning: MAJOR for incompatible removal or redefinition of principles; MINOR for a new or materially expanded principle or section; PATCH for clarifications. Every plan (`/speckit-plan`) MUST pass the Constitution Check, and every PR review MUST verify compliance, sized by principle VI; extra complexity MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-18
+**Version**: 1.2.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-18
