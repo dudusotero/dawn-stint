@@ -15,11 +15,14 @@ export type ScreenId =
   | 'online'
   /** Over a paused race (spec 017): the pause screen, and the question before giving it up. */
   | 'pause'
-  | 'giveUp';
+  | 'giveUp'
+  /** The list of achievements, from the title screen (spec 021). */
+  | 'achievements';
 export type ButtonId =
   | 'start'
   | 'play'
   | 'together'
+  | 'achievements'
   | 'options'
   | 'language'
   | 'volumeDown'
@@ -100,7 +103,7 @@ export interface ScreenState {
   readonly racing: boolean;
   /** A paused race lies under this screen: the pause, the question, or Options opened from it. */
   readonly paused: boolean;
-  /** This screen is one of the pause's, or followed one: see `TAP_GUARD_MS`. */
+  /** This screen is one of the pause's or the achievements', or followed one: see `TAP_GUARD_MS`. */
   readonly tapGuard: boolean;
 }
 
@@ -109,6 +112,7 @@ export type MenuAction =
   | 'play'
   | 'together'
   | 'openOptions'
+  | 'openAchievements'
   | 'toggleLanguage'
   | 'volumeDown'
   | 'volumeUp'
@@ -142,20 +146,21 @@ export const PRESS_ACTION_MS = 100;
 export const ONLINE_RESULT_GUARD_MS = 700;
 /**
  * The second tap of a double tap lands on whatever has just appeared under the finger: on the
- * pause's screens, and on the one that follows them, a pointer press that starts sooner than this
- * after it opened does nothing (spec 017, plan D8).
+ * pause's screens, on the achievements', and on the one that follows them, a pointer press that
+ * starts sooner than this after it opened does nothing (spec 017, plan D8; spec 021, plan D15).
  */
 export const TAP_GUARD_MS = 400;
 
 const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   first: ['start'],
-  title: ['play', 'together', 'options', 'language'],
+  title: ['play', 'together', 'achievements', 'options', 'language'],
   options: ['language', 'volumeDown', 'volumeUp', 'mute', 'effects', 'back'],
   race: [],
   result: ['raceAgain', 'menu'],
   online: [],
   pause: ['resume', 'options', 'giveUp'],
   giveUp: ['back', 'giveUp'],
+  achievements: ['back'],
 };
 
 /**
@@ -182,6 +187,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   start: 'openTitle',
   play: 'play',
   together: 'together',
+  achievements: 'openAchievements',
   options: 'openOptions',
   language: 'toggleLanguage',
   volumeDown: 'volumeDown',
@@ -207,6 +213,7 @@ const OPENS: Partial<Record<MenuAction, ScreenId>> = {
   openTitle: 'title',
   play: 'race',
   openOptions: 'options',
+  openAchievements: 'achievements',
   back: 'title',
   raceAgain: 'race',
   menu: 'title',
@@ -277,7 +284,7 @@ const shownButtons = (state: ScreenState): readonly ButtonId[] =>
 const isGuarded = (state: ScreenState): boolean =>
   state.online && state.screen === 'result' && state.now - state.openedAt < ONLINE_RESULT_GUARD_MS;
 
-/** Too soon after the pause's screens changed for a tap to be meant for what is there now. */
+/** Too soon after one of the guarded screens changed for a tap to be meant for what is there now. */
 const isTapGuarded = (state: ScreenState): boolean =>
   state.tapGuard && state.now - state.openedAt < TAP_GUARD_MS;
 
@@ -342,7 +349,8 @@ function open(state: ScreenState, screen: ScreenId): ScreenState {
     ...state,
     screen,
     paused,
-    tapGuard: paused || state.paused,
+    tapGuard:
+      paused || state.paused || screen === 'achievements' || state.screen === 'achievements',
     openedAt: state.now,
     highlighted: shownButtons({ ...state, screen })[0] ?? null,
     highlightedAt: state.now,
@@ -424,7 +432,8 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
     case 'options':
     case 'result':
     case 'pause':
-    case 'giveUp': {
+    case 'giveUp':
+    case 'achievements': {
       if (isGuarded(tracked) && (code === 'Escape' || PRESS_KEYS.has(code)))
         return NOTHING(tracked);
       const waiting = tracked.pressed !== null && !tracked.pressed.acted;

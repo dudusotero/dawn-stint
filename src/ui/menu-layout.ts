@@ -12,6 +12,7 @@
  * title's column ends and its texts in a panel above them.
  */
 
+import { achievementsLayout } from './achievements-layout';
 import { standingsLayout } from './online-layout';
 import type { Box } from './scoreboard-layout';
 import type { ButtonId, ScreenId } from './screens';
@@ -72,6 +73,15 @@ export const VOLUME_LABEL_EM = 11 * 0.68 + 2 * LABEL_PAD_EM;
  * each side (spec 008 research R10).
  */
 export const SECOND_COLUMN_EM = 18 * 0.68 + 2 * LABEL_PAD_EM;
+
+/**
+ * The width the title's buttons need where two share a row, in ems, counted as `SECOND_COLUMN_EM`
+ * is: "Play together" (13 characters) in landscape, "Português" (9) in portrait's last row.
+ */
+export const TITLE_PAIR_EM = 13 * 0.68 + 2 * LABEL_PAD_EM;
+export const LAST_ROW_EM = 9 * 0.68 + 2 * LABEL_PAD_EM;
+/** The title's two columns end at this share of a landscape screen, left of the car (spec 021). */
+export const TITLE_PAIR_SHARE = 0.56;
 
 function clamp(value: number, low: number, high: number): number {
   return Math.min(high, Math.max(low, value));
@@ -180,6 +190,15 @@ function pauseLayout(
   };
 }
 
+/** The menus' margin around the screen and their buttons' height. */
+export function menuSizes(width: number, height: number): { margin: number; buttonHeight: number } {
+  const share = width >= height ? 0.1 : 0.07;
+  return {
+    margin: clamp(Math.min(width, height) * 0.04, 12, 32),
+    buttonHeight: Math.round(clamp(height * share, MIN_BUTTON_PX, 72)),
+  };
+}
+
 /**
  * The settled layout of a screen's menu for a viewport of `width` × `height` CSS px. The options
  * screen has the language, the volume, the mute, the effects (spec 008) and Back; with `touch` the
@@ -200,8 +219,7 @@ export function menuLayout(
   },
 ): MenuLayout {
   const landscape = width >= height;
-  const margin = clamp(Math.min(width, height) * 0.04, 12, 32);
-  const buttonHeight = Math.round(clamp(height * (landscape ? 0.1 : 0.07), MIN_BUTTON_PX, 72));
+  const { margin, buttonHeight } = menuSizes(width, height);
   let fontPx = Math.min(MAX_FONT_PX, Math.round(buttonHeight * FONT_SHARE));
   const square = Math.min(MAX_STEP_WIDTH_PX, buttonHeight);
   // Options in landscape: the column widens past 40% when a narrow screen leaves the volume's value
@@ -223,6 +241,12 @@ export function menuLayout(
     return pauseLayout(screen, landscape, margin, buttonHeight, fontPx, area);
 
   const none = { best: null, panel: null, textPx: MIN_TEXT_PX };
+
+  if (screen === 'achievements') {
+    // Only Back is the menu's; the list is `achievements-dom.ts`'s (spec 021).
+    const { back } = achievementsLayout(width, height, area.safe);
+    return { logo: null, buttons: { back }, volume: null, fontPx, ...none };
+  }
 
   if (screen === 'first') {
     // The logo in the sky, the Start button centred in the lower half.
@@ -283,13 +307,22 @@ export function menuLayout(
   const textPx = Math.max(MIN_TEXT_PX, Math.round(fontPx * 0.8));
   const bestHeight = Math.ceil(textPx * LINE_SHARE);
   const extra = screen === 'title' ? bestHeight + GAP_PX : 0;
-  // The title's four buttons (spec 013 added Play together) go in two columns of two when one
-  // column leaves the logo less than a button's height (a phone held sideways).
-  const titleTop = height - margin - (4 * buttonHeight + 3 * GAP_PX);
+  // The title's five buttons (spec 021) go in two columns when one column leaves the logo less than a
+  // button's height (a phone held sideways); on a portrait screen Options and the language share the
+  // last of four rows, so the car above them stays clear.
+  const titleTop = height - margin - (5 * buttonHeight + 4 * GAP_PX);
   const titleSplit =
     screen === 'title' && landscape && titleTop - GAP_PX - extra - margin < MIN_BUTTON_PX;
   const rows =
-    screen === 'title' ? (titleSplit ? 2 : 4) : split ? Math.ceil(optionRows / 2) : optionRows;
+    screen === 'title'
+      ? titleSplit
+        ? 3
+        : landscape
+          ? 5
+          : 4
+      : split
+        ? Math.ceil(optionRows / 2)
+        : optionRows;
   const stackHeight = rows * buttonHeight + (rows - 1) * GAP_PX;
   // Portrait: at the bottom. Landscape: centred in the room under the logo; when it does not fit
   // there (five rows on a phone held sideways), on the bottom margin with the logo shrunk above it.
@@ -304,14 +337,32 @@ export function menuLayout(
   const full = (row: number) => rect(x, rowY(row), columnWidth, buttonHeight);
 
   if (screen === 'title') {
-    const halfWidth = Math.floor((Math.min(width - 2 * margin, 2 * columnWidth) - GAP_PX) / 2);
+    const pairWidth = landscape ? width * TITLE_PAIR_SHARE - margin : columnWidth;
+    const labelEm = landscape ? TITLE_PAIR_EM : LAST_ROW_EM;
+    const halfWidth = Math.max(
+      Math.floor((pairWidth - GAP_PX) / 2),
+      Math.ceil(MIN_TEXT_PX * labelEm),
+    );
+    if (titleSplit || !landscape) fontPx = Math.min(fontPx, Math.floor(halfWidth / labelEm));
     const cell = (row: number, column: number) =>
       rect(x + column * (halfWidth + GAP_PX), rowY(row), halfWidth, buttonHeight);
     return {
       logo,
       buttons: titleSplit
-        ? { play: cell(0, 0), together: cell(0, 1), options: cell(1, 0), language: cell(1, 1) }
-        : { play: full(0), together: full(1), options: full(2), language: full(3) },
+        ? {
+            play: cell(0, 0),
+            together: cell(0, 1),
+            achievements: cell(1, 0),
+            options: cell(1, 1),
+            language: cell(2, 0),
+          }
+        : {
+            play: full(0),
+            together: full(1),
+            achievements: full(2),
+            options: landscape ? full(3) : cell(3, 0),
+            language: landscape ? full(4) : cell(3, 1),
+          },
       volume: null,
       fontPx,
       best: rect(wideX, margin + logoHeight + GAP_PX, wideWidth, bestHeight),

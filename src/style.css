@@ -453,11 +453,11 @@ body {
   color: #ffd4a3;
 }
 
-.standings .result-trophy {
+.standings .result-award {
   height: 1.7em;
 }
 
-.standings .result-trophy .trophy-mark {
+.standings .result-award .trophy-mark {
   width: 1.3em;
   height: 1.3em;
 }
@@ -565,8 +565,8 @@ body {
   display: none;
 }
 
-/* The trophy for 5 days (spec 011 FR-005): the game's mark and its line, one and a half lines high. */
-.result-trophy {
+/* An achievement's notice in a panel (spec 021 FR-006): the mark and the name, one and a half lines high. */
+.result-award {
   display: flex;
   align-items: center;
   gap: 0.4em;
@@ -577,11 +577,144 @@ body {
   color: #ffd4a3;
 }
 
-.result-trophy .trophy-mark {
+.result-award .trophy-mark {
   flex: none;
   width: 1.6em;
   height: 1.6em;
   color: #ffb067;
+}
+
+/* The same over a race (spec 021 FR-005), placed by src/ui/award.ts, as wide as its name. */
+.award {
+  position: fixed;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 0 14px;
+  pointer-events: none;
+  white-space: nowrap;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  color: #ffd4a3;
+  background: linear-gradient(to top, #ffb067 0 3px, transparent 3px), rgba(29, 37, 80, 0.88);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  z-index: 1;
+}
+
+.award[hidden],
+.achievements[hidden] {
+  display: none;
+}
+
+.award .trophy-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: #ffb067;
+}
+
+/*
+ * The list of achievements (spec 021 FR-007), placed by src/ui/achievements-layout.ts. Only the rows
+ * take the pointer, so that a finger or the wheel scrolls them where they need it.
+ */
+.achievements {
+  pointer-events: none;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  color: #f2f3f5;
+}
+
+.achievements-head,
+.achievements-list {
+  position: fixed;
+  box-sizing: border-box;
+}
+
+.achievements-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(29, 37, 80, 0.8);
+}
+
+.achievements-heading {
+  font-weight: 800;
+  font-style: italic;
+  color: #ffd4a3;
+}
+
+.achievements-count {
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+}
+
+.achievements-list {
+  display: grid;
+  grid-auto-flow: column;
+  align-content: start;
+  column-gap: 12px;
+  padding: 0 12px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ffb067 transparent;
+  pointer-events: auto;
+  touch-action: pan-y;
+  background: rgba(29, 37, 80, 0.88);
+}
+
+.achievement {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: #b9bec4;
+}
+
+.achievement.is-earned {
+  color: #f2f3f5;
+}
+
+.achievement svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
+.achievement .trophy-mark {
+  display: none;
+  color: #ffb067;
+}
+
+.achievement.is-earned .trophy-mark {
+  display: block;
+}
+
+.achievement.is-earned .trophy-missing {
+  display: none;
+}
+
+.achievement-texts {
+  min-width: 0;
+}
+
+.achievement-name {
+  font-size: var(--name-px, 16px);
+  line-height: 1.15;
+}
+
+.achievement.is-earned .achievement-name {
+  color: #ffd4a3;
+}
+
+.achievement-condition {
+  font-size: var(--condition-px, 14px);
+  line-height: 1.2;
 }
 
 /* The trophy beside the title's best line (spec 011 FR-006). */

@@ -1,13 +1,13 @@
 /**
  * The standings of an online race (spec 014 FR-006): the heading, a row per player, the viewer's
- * best and trophy lines in one panel, and the text shown in Rematch's place. Created once and placed
+ * best line and the notice of an achievement in one panel, and the text shown in Rematch's place. Created once and placed
  * at `standingsLayout`; the buttons are the menu's (`menu-dom.ts`). It holds no rule: `main.ts`
  * gives it the texts from `standingsTexts`.
  */
+import { createAwardLine } from './award-line';
 import type { StandingsRow, StandingsTexts } from './format';
 import type { Rect } from './menu-layout';
 import type { StandingsLayout } from './online-layout';
-import { createTrophyMark } from './trophy';
 
 const MAX_ROWS = 8;
 
@@ -27,6 +27,10 @@ export interface StandingsDom {
   show(on: boolean): void;
   layout(layout: StandingsLayout): void;
   set(content: StandingsContent): void;
+  /** The achievement's notice: its name, or '' for none. */
+  setAward(text: string): void;
+  /** The notice as drawn, or null. */
+  awardRect(): Rect | null;
   /** As drawn, or null when hidden. */
   view(): StandingsView | null;
 }
@@ -68,9 +72,8 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
   const newBest = document.createElement('span');
   newBest.className = 'result-new-best';
   bestLine.append(best, newBest);
-  const trophy = add(box, 'result-trophy');
-  const trophyText = document.createElement('span');
-  trophy.append(createTrophyMark('trophy-mark'), trophyText);
+  const award = createAwardLine();
+  box.append(award.element);
   const message = add(root, 'standings-message');
   message.hidden = true;
   let content: StandingsContent | null = null;
@@ -79,6 +82,7 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
   return {
     show(on) {
       element.hidden = !on;
+      award.reset();
       message.hidden = !on || !content?.message;
     },
     layout(layout) {
@@ -101,11 +105,11 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
       });
       best.textContent = next.best;
       newBest.textContent = next.newBest;
-      trophyText.textContent = next.trophy;
-      trophy.hidden = next.trophy === '';
       message.textContent = next.message;
       message.hidden = element.hidden || next.message === '';
     },
+    setAward: award.set,
+    awardRect: award.rect,
     view() {
       if (element.hidden || content === null) return null;
       return {

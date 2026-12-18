@@ -17,7 +17,7 @@
 - [ ] T004 [US1] Tests of SC-001's race cases in `tests/core/achievements.test.ts`: each rule on its tick and just missed, the target met at *D* 10 800, the weather's first and last ticks against `snowCover` and the drawn fog, one tick or 600 at a time, the race deep-equal with and without them, the title drive
 - [ ] T005 [US1] The queue and `awardLayout` in `src/ui/award.ts`, with tests in `tests/ui/award.test.ts`: the order, 4 s each, shown again whole, dropped, and the place's bounds at the three sizes with both brake sides, eight rows, the messages button and the out notice (D9, D10; FR-004, FR-005)
 - [ ] T006 [US1] The notice's element in `src/ui/award-dom.ts` and `src/style.css` (FR-005)
-- [ ] T007 [US1] The trophy line becomes the notice's place on the result screen and the standings, in `src/ui/result-dom.ts`, `src/ui/standings-dom.ts`, `src/ui/format.ts`, `src/ui/text.ts` and `src/ui/trophy.ts`, with their tests (D11, D16; FR-006)
+- [ ] T007 [US1] The trophy line becomes the notice's place on the result screen and the standings, in `src/ui/award-line.ts`, `src/ui/result-dom.ts`, `src/ui/standings-dom.ts`, `src/ui/format.ts`, `src/ui/text.ts` and `src/ui/trophy.ts`, with their tests (D11, D16; FR-006)
 - [ ] T008 [US1] The wiring in `src/main.ts`: the tracking of each driven race, the store, the notice on each frame, hidden on the pause screens, dropped on the title and at a new race (D1, D9; FR-002, FR-004)
 
 ## Phase 3: User Story 2 - See them all (P1)

@@ -6,7 +6,7 @@ Additions to `__dawn.snapshot()` with `?debug=1` (FR-008), on every screen but `
 |---|---|
 | `scene` | New value `achievements`, the list. `titleDrive` is present there, as on the title screen |
 | `achievements.earned` | The identifiers earned, in FR-001's order |
-| `achievements.notice` | The notice as drawn, `{ id, text, place, msLeft, fontPx, rect }`, or null. `place` is `race`, `watch`, `result` or `standings`; `rect` is `{ x, y, width, height }` in CSS px |
+| `achievements.notice` | The notice as drawn, `{ id, text, place, msLeft, rect }`, or null. `place` is `race`, `watch`, `result` or `standings`; `rect` is `{ x, y, width, height }` in CSS px |
 | `achievements.waiting` | How many wait behind it, or behind whatever keeps it from showing |
 | `achievements.list` | On `achievements`, else null: `heading`, `count` ("2 of 11"), `earned` (the number), `namePx`, `conditionPx`, `rect` (the part that scrolls), `scrollTop`, `scrollMax` (0 when all the rows show) and `rows`: `{ id, earned, name, condition, rect }` in FR-001's order, with the rectangles as scrolled now |
 | `menu.buttons` | New id `achievements` on the title screen; the list has `back` |

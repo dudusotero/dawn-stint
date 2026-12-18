@@ -485,6 +485,7 @@ export type ButtonIdSnapshot =
   | 'start'
   | 'play'
   | 'together'
+  | 'achievements'
   | 'options'
   | 'language'
   | 'volumeDown'
@@ -636,7 +637,6 @@ export interface OnlineSnapshot {
     }[];
     readonly best: string;
     readonly newBest: string;
-    readonly trophy: string;
     readonly message: string;
     readonly rematchOffered: boolean;
     readonly rect: RectSnapshot;
@@ -701,6 +701,40 @@ export interface OnlineSnapshot {
     readonly items: readonly {
       readonly id: number;
       readonly text: string;
+      readonly rect: RectSnapshot;
+    }[];
+  };
+}
+
+/** The achievements earned, their notices and their list (spec 021 FR-008). */
+export interface AchievementsSnapshot {
+  readonly earned: readonly string[];
+  /** The notice as drawn; null when none shows. */
+  readonly notice: null | {
+    readonly id: string;
+    readonly text: string;
+    readonly place: 'race' | 'watch' | 'result' | 'standings';
+    readonly msLeft: number;
+    readonly rect: RectSnapshot;
+  };
+  /** Earned and not shown yet, the one on screen left out. */
+  readonly waiting: number;
+  /** The list as drawn on 'achievements'; null elsewhere. */
+  readonly list: null | {
+    readonly heading: string;
+    readonly count: string;
+    readonly earned: number;
+    readonly namePx: number;
+    readonly conditionPx: number;
+    /** The part that scrolls; `scrollMax` is 0 when every row shows. */
+    readonly rect: RectSnapshot;
+    readonly scrollTop: number;
+    readonly scrollMax: number;
+    readonly rows: readonly {
+      readonly id: string;
+      readonly earned: boolean;
+      readonly name: string;
+      readonly condition: string;
       readonly rect: RectSnapshot;
     }[];
   };
@@ -839,7 +873,18 @@ export interface TransitionSnapshot {
 export interface DebugSnapshot {
   /** The screen on top; during Play's cross-fade and camera move it is already 'race'. */
   readonly scene:
-    'first' | 'title' | 'options' | 'race' | 'result' | 'online' | 'pause' | 'giveUp' | 'no-webgl';
+    | 'first'
+    | 'title'
+    | 'options'
+    | 'race'
+    | 'result'
+    | 'online'
+    | 'pause'
+    | 'giveUp'
+    | 'achievements'
+    | 'no-webgl';
+  /** On every screen except no-webgl (`specs/021-achievements/contracts/debug-api.md`). */
+  readonly achievements?: AchievementsSnapshot;
   /** Null until Play together is opened (spec 013). */
   readonly online?: OnlineSnapshot | null;
   /**
@@ -867,8 +912,6 @@ export interface DebugSnapshot {
     readonly newBest: boolean;
     readonly newBestText: string;
     readonly rect: CssRect;
-    /** The trophy line as drawn, or null under 5 days completed (spec 011 FR-005). */
-    readonly trophy: null | { readonly text: string; readonly rect: CssRect };
   };
   /**
    * On 'title': the best line, or null with no best (spec 007); `trophy` is the mark beside it, or
