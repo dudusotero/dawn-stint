@@ -63,15 +63,15 @@ None: no dependency, binding, migration or asset is added.
 
 **Goal**: the notice for 4 s over the race that goes on, then the view follows a player of the viewer's choice. **Independent test**: quickstart step 6.
 
-- [ ] T018 [P] [US1] The pure `src/net/watch.ts` (data-model.md Watch): `followed`, `followNext`, `watchKey`, `watchRace`. Tests in `tests/net/watch.test.ts`: the leader first (US1-3), next and previous with wrapping and the change to the leader when the followed player is out (US1-4), the watched state's day, target and tick, also with `?day`
-- [ ] T019 [P] [US1] `Drive.at` in `src/loop.ts` (R12): the states of `whole − 1` and `whole`, not before the race's first tick, drawn as a race is, and no step. Test in `tests/loop.test.ts`
-- [ ] T020 [P] [US1] `setCarShown(on)` in `src/render/stage.ts` (R12): the own car, its lamps, glow, dust and tracks, with nothing created; every race start shows the car again
-- [ ] T021 [P] [US1] The ambience alone for a watched race (R15 item 7) in `src/audio/race-mix.ts`, `src/audio/race-audio.ts` and `src/audio/audio.ts`, with its test in `tests/audio/race-mix.test.ts`: every other level is 0
-- [ ] T022 [P] [US1] `placeOf` in `src/net/session.ts` for a fractional tick of an away car (R12), with its test in `tests/net/session.test.ts`
-- [ ] T023 [US1] `watchLayout` and `noticeLayout` in `src/ui/online-layout.ts` (R14), with tests in `tests/ui/online-layout.test.ts` at the three sizes: buttons of 48 px, nothing over the sweep, the scoreboard or each other; the strings of FR-002 and FR-003 in `src/ui/text.ts`
-- [ ] T024 [US1] The notice, the label and the three buttons, created once at load, in `src/ui/watch-dom.ts` and `src/style.css` (needs T023)
-- [ ] T025 [US1] Watching in `src/main.ts` (R12, R13, R15 items 5, 8 and 10; needs T018 to T024): `ended`, for any end but `'won'`, opens the watch drive and the notice in place of slice 1's waiting panel (its `message` line in `src/ui/result-dom.ts` goes); one `now` and one tick per frame for the drive and the ghosts; keys and buttons after the notice; no touch controls and no tip; the watch bar in `markerAvoid`; `watching` (a reload) opens the view without the notice; `finished` replaces view and notice by the standings
-- [ ] T026 [US1] Menu and Esc while watching leave the room: `leaveOnline` is also accepted from `race` in an online race, in `src/ui/screens.ts`, with its test in `tests/ui/screens.test.ts`, and wired in `src/main.ts`
+- [x] T018 [P] [US1] The pure `src/net/watch.ts` (data-model.md Watch): `followed`, `followNext`, `watchKey`, `watchRace`. Tests in `tests/net/watch.test.ts`: the leader first (US1-3), next and previous with wrapping and the change to the leader when the followed player is out (US1-4), the watched state's day, target and tick, also with `?day`
+- [x] T019 [P] [US1] `Drive.at` in `src/loop.ts` (R12): the states of `whole − 1` and `whole`, not before the race's first tick, drawn as a race is, and no step. Test in `tests/loop.test.ts`
+- [x] T020 [P] [US1] `setCarShown(on)` in `src/render/stage.ts` (R12): the own car, its lamps, glow, dust and tracks, with nothing created; every race start shows the car again
+- [x] T021 [P] [US1] The ambience alone for a watched race (R15 item 7) in `src/audio/race-mix.ts`, `src/audio/race-audio.ts` and `src/audio/audio.ts`, with its test in `tests/audio/race-mix.test.ts`: every other level is 0
+- [x] T022 [P] [US1] `placeOf` in `src/net/session.ts` for a fractional tick of an away car (R12), with its test in `tests/net/session.test.ts`
+- [x] T023 [US1] `watchLayout` and `noticeLayout` in `src/ui/online-layout.ts` (R14), with tests in `tests/ui/online-layout.test.ts` at the three sizes: buttons of 48 px, nothing over the sweep, the scoreboard or each other; the strings of FR-002 and FR-003 in `src/ui/text.ts`
+- [x] T024 [US1] The notice, the label and the three buttons, created once at load, in `src/ui/watch-dom.ts` and `src/style.css` (needs T023)
+- [x] T025 [US1] Watching in `src/main.ts` (R12, R13, R15 items 5, 8 and 10; needs T018 to T024): `ended`, for any end but `'won'`, opens the watch drive and the notice in place of slice 1's waiting panel (its `message` line in `src/ui/result-dom.ts` goes); one `now` and one tick per frame for the drive and the ghosts; keys and buttons after the notice; no touch controls and no tip; the watch bar in `markerAvoid`; `watching` (a reload) opens the view without the notice; `finished` replaces view and notice by the standings
+- [x] T026 [US1] Menu and Esc while watching leave the room: `leaveOnline` is also accepted from `race` in an online race, in `src/ui/screens.ts`, with its test in `tests/ui/screens.test.ts`, and wired in `src/main.ts`
 
 **Checkpoint**: quickstart step 6.
 
@@ -79,14 +79,14 @@ None: no dependency, binding, migration or asset is added.
 
 **Goal**: a row per player while racing and watching. **Independent test**: quickstart step 5.
 
-- [ ] T027 [P] [US2] `rowsLayout` in `src/ui/online-layout.ts` (R14), with tests in `tests/ui/online-layout.test.ts`: 8 rows at the three sizes clear of the horizon, the sweep, the scoreboard and the brake (US2-3)
-- [ ] T028 [US2] `playerRows` in `src/ui/format.ts` from `rowOrder` (needs T027 only for the panel's width): place, name, overtakes left (a ghost's status, an away car's `Kept.latest`, the own race; the day's target before the first status) or "Out · day {n}", the own mark; the string in `src/ui/text.ts`. Tests in `tests/ui/format.test.ts` (US2-1, US2-2)
-- [ ] T029 [US2] The rows' panel in `src/ui/watch-dom.ts` and `src/style.css`, written only when a text changes, and its wiring in `src/main.ts`, with its box in `markerAvoid` (FR-004; needs T025, T028)
+- [x] T027 [P] [US2] `rowsLayout` in `src/ui/online-layout.ts` (R14), with tests in `tests/ui/online-layout.test.ts`: 8 rows at the three sizes clear of the horizon, the sweep, the scoreboard and the brake (US2-3)
+- [x] T028 [US2] `playerRows` in `src/ui/format.ts` from `rowOrder` (needs T027 only for the panel's width): place, name, overtakes left (a ghost's status, an away car's `Kept.latest`, the own race; the day's target before the first status) or "Out · day {n}", the own mark; the string in `src/ui/text.ts`. Tests in `tests/ui/format.test.ts` (US2-1, US2-2)
+- [x] T029 [US2] The rows' panel in `src/ui/watch-dom.ts` and `src/style.css`, written only when a text changes, and its wiring in `src/main.ts`, with its box in `markerAvoid` (FR-004; needs T025, T028)
 
 ## Phase 8: Slice 2 polish
 
-- [ ] T030 The snapshot's `online.rows`, `online.watching` and `online.notice` in `src/main.ts` and `src/debug/api.ts` (contracts/debug-api.md); `CLAUDE.md` (`watch.ts`, `Drive.at`, the rows, the snapshot); `README.md`: how online play goes (elimination, watching with the arrow keys or the buttons, the standings, Rematch), the "Online, later" line, and step 12 moved from "Next: online" to "Done"
-- [ ] T031 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 5 to 7 once with `pnpm preview:online`
+- [x] T030 The snapshot's `online.rows`, `online.watching` and `online.notice` in `src/main.ts` and `src/debug/api.ts` (contracts/debug-api.md); `CLAUDE.md` (`watch.ts`, `Drive.at`, the rows, the snapshot); `README.md`: how online play goes (elimination, watching with the arrow keys or the buttons, the standings, Rematch), the "Online, later" line, and step 12 moved from "Next: online" to "Done"
+- [x] T031 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 5 to 7 once with `pnpm preview:online`
 
 ## Dependencies
 
