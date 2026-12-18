@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.16.0
+
+The game now has eleven achievements. Each one is announced beside the road the moment it is earned, a new Achievements button on the title screen lists them all, and they are kept on the device (#86; PR #100, spec PR #94).
+
+### What you can do
+
+- Earn eleven achievements: 1, 5 and 10 days completed, a day without a crash, the snow and the fog crossed cleanly, 100 overtakes in a race, the day's target met before sunset or in the last 10 seconds, and an online race finished and won.
+- See a short notice beside the road for 4 s when one is earned, without the race stopping. Several notices come one after the other.
+- Open the new Achievements button on the title screen to see all eleven, what each one asks and which ones you have. The list scrolls on a small screen.
+- Keep them: they are saved on the device, like the best result, and are there the next time you play. A best result saved before this version gives the achievements it deserves, with no notice.
+- Find the trophy for 5 days as the achievement "Dawn trophy". The "Trophy! 5 days completed" line is gone from the result screen and the standings; a notice earned too late to be seen during the race shows in its place. The mark beside the title's best line stays.
+- Keep everything else: the races are the same tick for tick, and the title's car, a race you watch and `?race=1` earn nothing.
+
+### Not there yet
+
+Sounds for the menu buttons, and the car choice (#85). Known and accepted: at 390 × 844 a double tap on Options opens it and goes straight back to the title, because the second tap lands on the options screen's Back button; on upright screens of about 375 × 553 or smaller there is no free place beside the road and a notice covers the speed and distance line for its 4 s. Not checked: Safari, real phones, and a notice while watching an online race.
+
+### Under the hood
+
+- Spec 021 is built in one slice (#86, slice 1/1; PR #100, spec PR #94, `specs/021-achievements/`). The rules are the pure `src/core/achievements.ts`, which reads each tick of a race the player drives from its states alone; nothing in the race reads it. The two online achievements come from the room's table (`src/net/standings.ts`).
+- They are saved under a new key, `dawn-stint.achievements`, in `src/save/achievements-store.ts`: the storage is read again before each save so another tab's stay, identifiers this version does not know are kept, and blocked storage lasts for the visit. The best result's and the settings' keys are untouched. Constitution 1.1.0 (PR #96) added achievements to the saved data.
+- With `?debug=1` the snapshot has an `achievements` block and the scene `achievements`; `result.trophy` and `online.standings.trophy` are gone. The criteria this replaces in specs 011 and 014 are marked, and `docs/game-design.md` follows.
+- PR #98 only adds a spec (choose your car, `specs/022-choose-car/`) and PR #99 only changes the constitution (1.2.0, the relay forwards the car choice); neither changes anything a player sees.
+
 ## v0.15.0
 
 The car's engine now sounds like an ordinary four-cylinder road car instead of one looped hum. It answers the owner's feedback on v0.13.0 that the engine was very bad and not natural at all.
