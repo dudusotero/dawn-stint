@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LANGUAGES, TEXT, pickLanguage } from '../../src/ui/text';
+import { QUICK_COUNT } from '../../src/net/quick';
+import { LANGUAGES, QUICK_TEXT, TEXT, pickLanguage } from '../../src/ui/text';
 
 describe('pickLanguage', () => {
   it('picks Portuguese when the first browser language is Portuguese', () => {
@@ -38,6 +39,17 @@ describe('TEXT', () => {
       'Freio: esquerda',
       'Freio: direita',
     ]);
+  });
+
+  it('has the eight quick messages in every language, short enough to draw (spec 015 FR-005)', () => {
+    for (const language of LANGUAGES) {
+      expect(QUICK_TEXT[language]).toHaveLength(QUICK_COUNT);
+      for (const message of QUICK_TEXT[language]) {
+        expect(message.trim()).not.toBe('');
+        expect(message.length).toBeLessThanOrEqual(16);
+      }
+    }
+    expect([QUICK_TEXT.en[7], QUICK_TEXT.pt[7]]).toEqual(['Good luck!', 'Boa sorte!']);
   });
 
   it('has the no-WebGL message in every language', () => {

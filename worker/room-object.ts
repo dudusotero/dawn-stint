@@ -3,11 +3,12 @@
  * memory for its life and nothing in storage or logs. It applies the pure room rules of
  * `src/net/room.ts`, forwards each racing player's status and away state to the others, and drops
  * malformed, oversized and too-frequent messages. While its switch is on it asks its pages for a sign
- * of life and tells the list of open rooms that it is there (spec 015 research R1, R2). It holds no
- * game rule.
+ * of life and tells the list of open rooms that it is there (spec 015 research R1, R2). It passes a
+ * quick message's number on, at most one a second per player, and keeps none. It holds no game rule.
  */
 import { BEAT_MS, isListed } from '../src/net/open-rooms';
 import { normalizeNickname, isValidNickname } from '../src/net/nickname';
+import { mayPass } from '../src/net/quick';
 import {
   CLOSE_LEFT,
   CLOSE_PROTOCOL,
@@ -68,6 +69,8 @@ export class Room {
   /** Ms of the last message of any seated page. */
   private heardAt = 0;
   private beat: ReturnType<typeof setInterval> | null = null;
+  /** Ms of the last quick message passed on for each player number, whatever their connection. */
+  private readonly lastQuick = new Map<number, number>();
 
   constructor(_state: DurableObjectState, env: { readonly LIST: DurableObjectNamespace }) {
     this.lists = env.LIST;
@@ -337,6 +340,11 @@ export class Room {
       case 'p':
         // A room that had gone silent is back on the list.
         this.tellList();
+        return;
+      case 'm':
+        if (!mayPass(this.lastQuick.get(number) ?? null, now)) return;
+        this.lastQuick.set(number, now);
+        this.broadcast({ t: 'm', n: number, id: message.id });
         return;
       case 'leave':
         this.close(session, CLOSE_LEFT);

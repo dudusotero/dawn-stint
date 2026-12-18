@@ -40,6 +40,8 @@ export interface WatchDom {
   hide(): void;
   /** Each row's box as drawn. */
   rowRects(): readonly Rect[];
+  /** Where player `number`'s quick message is drawn on their row, or null. */
+  saysRect(number: number): Rect | null;
 }
 
 function element<K extends keyof HTMLElementTagNameMap>(
@@ -58,6 +60,11 @@ function write(node: HTMLElement, text: string): boolean {
   if (node.textContent === text) return false;
   node.textContent = text;
   return true;
+}
+
+function rectOf(node: HTMLElement): Rect {
+  const { x, y, width, height } = node.getBoundingClientRect();
+  return { x, y, width, height };
 }
 
 function place(node: HTMLElement, rect: Rect): void {
@@ -80,6 +87,8 @@ export function createWatchDom(root: HTMLElement, handlers: WatchHandlers): Watc
       order: element('span', 'player-place', row),
       name: element('span', 'player-name', row),
       text: element('span', 'player-text', row),
+      // Last, so that a message moves nothing else of the row (spec 015 FR-006).
+      says: element('span', 'player-says', row),
     };
   });
   let panelBox: Rect | null = null;
@@ -116,7 +125,7 @@ export function createWatchDom(root: HTMLElement, handlers: WatchHandlers): Watc
         return null;
       }
       let changed = stale || panelBox === null;
-      rows.forEach(({ row, order, name, text }, i) => {
+      rows.forEach(({ row, order, name, text, says }, i) => {
         const item = items[i];
         if (row.hidden !== (item === undefined)) {
           row.hidden = item === undefined;
@@ -126,6 +135,7 @@ export function createWatchDom(root: HTMLElement, handlers: WatchHandlers): Watc
         changed = write(order, `${item.place}.`) || changed;
         changed = write(name, item.nickname) || changed;
         changed = write(text, item.text) || changed;
+        changed = write(says, item.says) || changed;
         // The colour is the number's: it changes only with the row's player.
         if (row.dataset.number !== String(item.number)) {
           row.dataset.number = String(item.number);
@@ -167,11 +177,12 @@ export function createWatchDom(root: HTMLElement, handlers: WatchHandlers): Watc
       for (const node of [panel, notice, ...bar]) node.hidden = true;
     },
     rowRects: () =>
-      rows
-        .filter(({ row }) => !panel.hidden && !row.hidden)
-        .map(({ row }) => {
-          const { x, y, width, height } = row.getBoundingClientRect();
-          return { x, y, width, height };
-        }),
+      rows.filter(({ row }) => !panel.hidden && !row.hidden).map(({ row }) => rectOf(row)),
+    saysRect(number) {
+      const says = rows.find(
+        ({ row }) => !panel.hidden && !row.hidden && row.dataset.number === String(number),
+      )?.says;
+      return says?.textContent ? rectOf(says) : null;
+    },
   };
 }

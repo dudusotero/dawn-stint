@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { Rect } from '../../src/ui/menu-layout';
 import {
+  MAX_ROWS_PX,
   MIN_ROW_PX,
   STANDINGS_EMS,
   STANDINGS_LINES,
+  clampLabel,
   noticeLayout,
+  quickButtonLayout,
+  quickChoiceLayout,
   rowsLayout,
   standingsLayout,
   watchLayout,
 } from '../../src/ui/online-layout';
+import { brakeRect, plainArea } from '../../src/ui/touch-layout';
 
 const SIZES = [
   [1280, 720],
@@ -88,8 +93,8 @@ const SCREENS = [
     brake: rect(16, 286, 104, 374),
   },
 ];
-/** 8 rows of "8. WWWWWWWWWWWW Out · day 12" at 14 px. */
-const ROWS_WIDTH = 204;
+/** 8 rows of "8. WWWWWWWWWWWW Out · day 12 That was close!" at 14 px. */
+const ROWS_WIDTH = MAX_ROWS_PX;
 
 function expectInside(
   r: Rect,
@@ -138,4 +143,59 @@ describe('the panels over an online race (spec 014 FR-002 to FR-004, SC-001)', (
       });
     },
   );
+});
+
+// The scoreboard with the brake on either side, racing and watching (spec 015 research R10).
+const PHONES = [
+  [390, 844, 'left', rect(134, 604, 305, 718), rect(128, 604, 299, 718)],
+  [390, 844, 'right', rect(134, 604, 305, 718), rect(128, 604, 299, 718)],
+  [844, 390, 'left', rect(660, 264, 832, 378), rect(12, 264, 184, 378)],
+  [844, 390, 'right', rect(12, 264, 184, 378), rect(12, 264, 184, 378)],
+  [1280, 720, 'left', rect(1096, 594, 1268, 708), rect(12, 594, 184, 708)],
+  [1280, 720, 'right', rect(12, 594, 184, 708), rect(12, 594, 184, 708)],
+] as const;
+
+describe('the quick messages over a race (spec 015 FR-006, FR-007)', () => {
+  it.each(PHONES)(
+    'keep their places at %d × %d with the brake on the %s',
+    (width, height, side, board, watchBoard) => {
+      const { viewport, horizonY, sweep } = SCREENS.find((s) => s.viewport.width === width)!;
+      const area = plainArea(width, height, horizonY, side);
+      const toBox = (r: Rect) => ({
+        left: r.x,
+        top: r.y,
+        right: r.x + r.width,
+        bottom: r.y + r.height,
+      });
+      const rows = rowsLayout(viewport, horizonY, MAX_ROWS_PX, 8);
+      const bar = Object.values(watchLayout(viewport, toBox(watchBoard)));
+      const choice = quickChoiceLayout(area, toBox(sweep));
+      expect(choice.items).toHaveLength(8);
+      choice.items.forEach((item, i) => {
+        expectInside(item, viewport, horizonY);
+        expect(item.height).toBeGreaterThanOrEqual(48);
+        expect(item.width).toBeGreaterThanOrEqual(98);
+        for (const other of choice.items.slice(i + 1)) expect(overlap(item, other)).toBe(false);
+      });
+      for (const mustClear of [
+        [sweep, board, brakeRect(area)],
+        [sweep, watchBoard, ...bar],
+      ]) {
+        const button = quickButtonLayout(area, [rows, ...mustClear]);
+        expectInside(button, viewport, horizonY);
+        expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(48);
+        expect(side === 'left' ? button.x + 48 <= width / 2 : button.x >= width / 2).toBe(true);
+        for (const other of [rows, choice.panel, ...mustClear])
+          expect(overlap(button, other)).toBe(false);
+        for (const other of mustClear) expect(overlap(choice.panel, other)).toBe(false);
+      }
+    },
+  );
+
+  it('keep a label with a message on screen and under the horizon', () => {
+    const viewport = { width: 390, height: 844 };
+    expect(clampLabel(200, 400, 90, 40, viewport, 148)).toEqual({ x: 200, y: 400 });
+    expect(clampLabel(5, 160, 90, 40, viewport, 148)).toEqual({ x: 45, y: 196 });
+    expect(clampLabel(389, 400, 90, 40, viewport, 148)).toEqual({ x: 345, y: 400 });
+  });
 });

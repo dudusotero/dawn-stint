@@ -104,6 +104,8 @@ export interface Text {
   /** A room of the list: `{code}`, and `{n}` its players. */
   readonly roomEntry: string;
   readonly roomEntryFull: string;
+  /** The lobby button that opens the quick messages, and the race button's name. */
+  readonly messages: string;
   /** Another player's offensive nickname; `{n}` is their number. */
   readonly driver: string;
   /** The standings of an online race (spec 014): the heading, the winner's mark and the button. */
@@ -199,6 +201,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     listFailed: 'Cannot load the list, trying again…',
     roomEntry: '{code} · {n}/8',
     roomEntryFull: '{code} · Full',
+    messages: 'Messages',
     driver: 'Driver {n}',
     wins: '{nickname} wins!',
     winner: 'Winner',
@@ -286,6 +289,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     listFailed: 'Não foi possível carregar a lista, tentando de novo…',
     roomEntry: '{code} · {n}/8',
     roomEntryFull: '{code} · Cheia',
+    messages: 'Mensagens',
     driver: 'Piloto {n}',
     wins: '{nickname} venceu!',
     winner: 'Vencedor',
@@ -298,6 +302,32 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     previousPlayer: 'Jogador anterior',
     nextPlayer: 'Próximo jogador',
   },
+};
+
+/** The eight quick messages in the order of their keys (spec 015 FR-005). */
+export const QUICK_TEXT: Readonly<
+  Record<Language, readonly [string, string, string, string, string, string, string, string]>
+> = {
+  en: [
+    'Hello!',
+    'Ready!',
+    'One moment!',
+    "Let's go!",
+    'Nice driving!',
+    'That was close!',
+    'Thanks!',
+    'Good luck!',
+  ],
+  pt: [
+    'Olá!',
+    'Tudo pronto!',
+    'Um momento!',
+    'Vamos lá!',
+    'Mandou bem!',
+    'Foi por pouco!',
+    'Valeu!',
+    'Boa sorte!',
+  ],
 };
 
 /**

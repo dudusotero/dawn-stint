@@ -6,8 +6,9 @@
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
 import { shownNickname } from '../net/nickname';
+import type { QuickId, Said } from '../net/quick';
 import { dayOut, daysOf, raceOutcome, rowOrder, type End, type Entry } from '../net/standings';
-import { TEXT, type Language } from './text';
+import { QUICK_TEXT, TEXT, type Language } from './text';
 import { hasTrophy } from './trophy';
 
 /** The speedometer reads the car's speed in metres per second times this: 200 km/h at 40 m/s. */
@@ -167,6 +168,11 @@ export function standingsTexts(
   };
 }
 
+/** A quick message in the reader's language. */
+export function quickText(id: QuickId, language: Language): string {
+  return QUICK_TEXT[language][id - 1] ?? '';
+}
+
 /** A row of an online race's scoreboard of every player (spec 014 FR-004). */
 export interface PlayerRow {
   readonly place: number;
@@ -175,6 +181,8 @@ export interface PlayerRow {
   /** The overtakes left in their day, or "Out · day 2". */
   readonly text: string;
   readonly racing: boolean;
+  /** The quick message the player is saying, or '' (spec 015). */
+  readonly says: string;
   /** The viewer's own row. */
   readonly own: boolean;
   readonly distance: number;
@@ -183,7 +191,8 @@ export interface PlayerRow {
 /**
  * The scoreboard's rows, seen by player `you`: the racing players by distance, then the eliminated
  * ones (`rowOrder`). `cars` holds where each racing player is and their overtakes left; `start` is
- * for one not heard from yet.
+ * for one not heard from yet. `saidBy` gives what a number is saying: it goes on the row of a
+ * player in the room (`players`) who took part only, since a newcomer may have the number of one who left.
  */
 export function playerRows(
   entries: readonly Entry[],
@@ -191,8 +200,14 @@ export function playerRows(
   start: { readonly distance: number; readonly left: number },
   you: number | null,
   language: Language,
+  saidBy: (number: number) => Said | null = () => null,
+  players: readonly { readonly n: number; readonly raced: boolean }[] = [],
 ): PlayerRow[] {
   const text = TEXT[language];
+  const saysOf = (n: number): string => {
+    const message = players.find((p) => p.n === n)?.raced ? saidBy(n) : null;
+    return message ? quickText(message.id, language) : '';
+  };
   const carOf = (n: number) => cars.get(n) ?? start;
   const distances = new Map(entries.map(({ n }) => [n, carOf(n).distance]));
   return rowOrder(entries, distances).flatMap((number, i) => {
@@ -205,6 +220,7 @@ export function playerRows(
       nickname: shownNickname(nick, number, you, text.driver),
       text: end ? text.outRow.replace('{n}', String(dayOut(end))) : String(carOf(number).left),
       racing: end === null,
+      says: saysOf(number),
       own: number === you,
       distance: end ? end.distance : carOf(number).distance,
     };

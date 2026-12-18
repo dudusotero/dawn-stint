@@ -45,7 +45,7 @@
 ## Phase 5: Slice 1 polish
 
 - [x] T013 The snapshot's `online.room.open`, `online.switch` and `online.list` in `src/main.ts` and `src/debug/api.ts` (contracts/debug-api.md); `CLAUDE.md` (the relay's second object, `open-rooms.ts`, `list-session.ts`, the beat, the caps, the snapshot; "Deploy": the `v2` migration); `README.md`: open rooms under "Playing online" and in "Online"
-- [ ] T014 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 1 to 4 once with `pnpm preview:online`; after CI, that the PR's Preview serves `/relay/list` (R3)
+- [x] T014 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 1 to 4 once with `pnpm preview:online`; after CI, that the PR's Preview serves `/relay/list` (R3)
 
 ---
 
@@ -59,11 +59,11 @@
 
 **Goal**: a message goes from a key to every page of the room, at most one a second.
 
-- [ ] T015 [P] The rules in `src/net/quick.ts` (R8, R9): data-model.md `Said.id`, data-model.md `Said.at`, data-model.md `Awake.lastFrame` and data-model.md `Awake.since`; `quickKey`, `mayPass`, `hear`, `saidNow`, `keepPresent`, `noteFrame`, `isAwake`. Tests in `tests/net/quick.test.ts`: the number row and the number pad, no repeat, no modifier, not while typing (US3-5); 4 s, and a newer message in its place (US3-2); a player gone forgotten; a second message within 1 s refused and one at 1 s passed (US3-2); messages dropped after a gap in the frames and for 1 s after it, and shown after that
-- [ ] T016 [P] `m` in `src/net/protocol.ts` (R7, contracts/relay-protocol.md): both directions in exact text, and data-model.md `Rate.quick`. Tests in `tests/net/protocol.test.ts`: 0, 9, 1.5, "1", an extra element, spaces and more than 100 bytes refused; statuses and the other messages not using it up nor the other way round
-- [ ] T017 Passing it on in `worker/room-object.ts` (FR-008, R7, R8; needs T015, T016): at most one a second per player number, also over a new connection (`mayPass` and the last time of each number, in memory); to every seated page, the sender too, in every phase, kept nowhere, without `set`
-- [ ] T018 The session in `src/net/session.ts` (data-model.md Session; needs T015, T016): `say`, `quick`, `noteAwake`, `keepPresent` on every new room. Tests in `tests/net/session.test.ts`: one sent and shown only when it comes back, a second within 1 s not sent, none without a connection, a burst after a frozen page not shown
-- [ ] T019 [P] `QUICK_TEXT` and `messages` in `src/ui/text.ts` (FR-005; message 8 is "Good luck!" / "Boa sorte!"). Tests in `tests/ui/text.test.ts`: eight in each language, at most 16 characters, none empty
+- [x] T015 [P] The rules in `src/net/quick.ts` (R8, R9): data-model.md `Said.id`, data-model.md `Said.at`, data-model.md `Awake.lastFrame` and data-model.md `Awake.since`; `quickKey`, `mayPass`, `hear`, `saidNow`, `keepPresent`, `noteFrame`, `isAwake`. Tests in `tests/net/quick.test.ts`: the number row and the number pad, no repeat, no modifier, not while typing (US3-5); 4 s, and a newer message in its place (US3-2); a player gone forgotten; a second message within 1 s refused and one at 1 s passed (US3-2); messages dropped after a gap in the frames and for 1 s after it, and shown after that
+- [x] T016 [P] `m` in `src/net/protocol.ts` (R7, contracts/relay-protocol.md): both directions in exact text, and data-model.md `Rate.quick`. Tests in `tests/net/protocol.test.ts`: 0, 9, 1.5, "1", an extra element, spaces and more than 100 bytes refused; statuses and the other messages not using it up nor the other way round
+- [x] T017 Passing it on in `worker/room-object.ts` (FR-008, R7, R8; needs T015, T016): at most one a second per player number, also over a new connection (`mayPass` and the last time of each number, in memory); to every seated page, the sender too, in every phase, kept nowhere, without `set`
+- [x] T018 The session in `src/net/session.ts` (data-model.md Session; needs T015, T016): `say`, `quick`, `noteAwake`, `keepPresent` on every new room. Tests in `tests/net/session.test.ts`: one sent and shown only when it comes back, a second within 1 s not sent, none without a connection, a burst after a frozen page not shown
+- [x] T019 [P] `QUICK_TEXT` and `messages` in `src/ui/text.ts` (FR-005; message 8 is "Good luck!" / "Boa sorte!"). Tests in `tests/ui/text.test.ts`: eight in each language, at most 16 characters, none empty
 
 **Checkpoint**: `pnpm test` passes.
 
@@ -71,18 +71,18 @@
 
 **Goal**: players speak in the lobby, the race and while watching. **Independent test**: quickstart steps 6 to 10.
 
-- [ ] T020 [P] [US3] The places in `src/ui/online-layout.ts` (R10, data-model.md Layouts): `MAX_ROWS_PX`, `noticeLayout` right of the widest rows in landscape, `quickButtonLayout`, `quickChoiceLayout`, `clampLabel`. Tests in `tests/ui/online-layout.test.ts` with R10's measured rects, at the three sizes, racing and watching, the brake on either side, 8 rows of the widest width: FR-006's and FR-007's places, and the notice clear of the rows (it fails today at 844 × 390)
-- [ ] T021 [P] [US3] Tall markers in `src/net/markers.ts` (R10), with tests in a new `tests/net/markers.test.ts`: 7 markers with messages beside 8 rows at the three sizes, inside, below the horizon, not overlapping each other or what they avoid; one that finds no room keeps its place without its message
-- [ ] T022 [US3] `src/ui/quick-dom.ts` and `src/style.css` (R11, R12; needs T019, T020): `onPress`, `createQuickChoice` (each message with its number, 48 px, may wrap), the race's button with its speech bubble and its panel over the rows, labels and markers; `pointerdown` stopped there; everything for the race created once at load
-- [ ] T023 [US3] The row's message in `src/ui/watch-dom.ts` and `src/ui/format.ts` (R8, R10; needs T018): `playerRows` takes what each number says and puts it only on the row of a player who took part; the last cell of the row, so nothing else moves. Tests in `tests/ui/format.test.ts`: a racing player's and an eliminated one's (US3-3), not a newcomer's with a leaver's number
-- [ ] T024 [US3] The lobby in `src/ui/online-dom.ts` (R12; needs T022): the message in place of the line's marks for its 4 s, the messages button and the eight messages under it; and the second line of labels and markers in `setLabels` and `setMarkers` (needs T021)
-- [ ] T025 [US3] Wiring in `src/main.ts` (US3-1, US3-4, R8, R9, R11; needs T018 to T024): the keys in the window's `keydown` listener, sending only in the lobby and with an online race on top; `noteAwake` with `Date.now()` from the loop's `onFrame`; the messages of those who took part on rows, labels and markers, the own on the own row; the button only with touch on, it and the open messages placed again on a resize, a new race and the change to watching, and in `markerAvoid`; the choice closed by a pick, a key, the button, a new race and the standings
-- [ ] T026 [US3] The snapshot's `online.said`, `online.quickButton` and `online.quickChoice` in `src/main.ts` and `src/debug/api.ts` (contracts/debug-api.md)
+- [x] T020 [P] [US3] The places in `src/ui/online-layout.ts` (R10, data-model.md Layouts): `MAX_ROWS_PX`, `noticeLayout` right of the widest rows in landscape, `quickButtonLayout`, `quickChoiceLayout`, `clampLabel`. Tests in `tests/ui/online-layout.test.ts` with R10's measured rects, at the three sizes, racing and watching, the brake on either side, 8 rows of the widest width: FR-006's and FR-007's places, and the notice clear of the rows (it fails today at 844 × 390)
+- [x] T021 [P] [US3] Tall markers in `src/net/markers.ts` (R10), with tests in a new `tests/net/markers.test.ts`: 7 markers with messages beside 8 rows at the three sizes, inside, below the horizon, not overlapping each other or what they avoid; one that finds no room keeps its place without its message
+- [x] T022 [US3] `src/ui/quick-dom.ts` and `src/style.css` (R11, R12; needs T019, T020): `onPress`, `createQuickChoice` (each message with its number, 48 px, may wrap), the race's button with its speech bubble and its panel over the rows, labels and markers; `pointerdown` stopped there; everything for the race created once at load
+- [x] T023 [US3] The row's message in `src/ui/watch-dom.ts` and `src/ui/format.ts` (R8, R10; needs T018): `playerRows` takes what each number says and puts it only on the row of a player who took part; the last cell of the row, so nothing else moves. Tests in `tests/ui/format.test.ts`: a racing player's and an eliminated one's (US3-3), not a newcomer's with a leaver's number
+- [x] T024 [US3] The lobby in `src/ui/online-dom.ts` (R12; needs T022): the message in place of the line's marks for its 4 s, the messages button and the eight messages under it; and the second line of labels and markers in `setLabels` and `setMarkers` (needs T021)
+- [x] T025 [US3] Wiring in `src/main.ts` (US3-1, US3-4, R8, R9, R11; needs T018 to T024): the keys in the window's `keydown` listener, sending only in the lobby and with an online race on top; `noteAwake` with `Date.now()` from the loop's `onFrame`; the messages of those who took part on rows, labels and markers, the own on the own row; the button only with touch on, it and the open messages placed again on a resize, a new race and the change to watching, and in `markerAvoid`; the choice closed by a pick, a key, the button, a new race and the standings
+- [x] T026 [US3] The snapshot's `online.said`, `online.quickButton` and `online.quickChoice` in `src/main.ts` and `src/debug/api.ts` (contracts/debug-api.md)
 
 ## Phase 8: Slice 2 polish
 
-- [ ] T027 [P] `CLAUDE.md` (`quick.ts`, `quick-dom.ts`, the awake rule, the caps, the snapshot) and `README.md`: the quick messages with their keys and the button under "Playing online", and step 13 moved to "Done"
-- [ ] T028 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 6 to 11 once with `pnpm preview:online`
+- [x] T027 [P] `CLAUDE.md` (`quick.ts`, `quick-dom.ts`, the awake rule, the caps, the snapshot) and `README.md`: the quick messages with their keys and the button under "Playing online", and step 13 moved to "Done"
+- [x] T028 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 6 to 11 once with `pnpm preview:online`
 
 ## Dependencies
 

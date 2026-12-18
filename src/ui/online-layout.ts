@@ -2,7 +2,8 @@
  * Where an online race's own panels go, in CSS px (spec 014; research R14). Pure. The standings:
  * the buttons side by side at the bottom and the panel above them, centred in both orientations,
  * with room for the heading, 8 rows, the best line and the trophy line. Over the race: the rows of
- * every player under the horizon at the left edge, the out notice and the bar of the watching view.
+ * every player under the horizon at the left edge, the out notice, the bar of the watching view, and
+ * the quick messages' button and open choice (spec 015 research R10).
  */
 import {
   FONT_SHARE,
@@ -15,7 +16,9 @@ import {
   PANEL_PAD_PX,
   type Rect,
 } from './menu-layout';
+import { QUICK_COUNT } from '../net/quick';
 import { EDGE, SWEEP_MARGIN, type Box, type Viewport } from './scoreboard-layout';
+import { brakeRect, type TouchArea } from './touch-layout';
 
 /** The smallest text of the standings' rows. */
 export const MIN_ROW_PX = 14;
@@ -102,6 +105,8 @@ export function standingsLayout(
 export const ROW_PX = 18;
 /** Above the first row and below the last one. */
 export const ROWS_PAD_PX = 4;
+/** The widest the rows get, with the longest message on one (300 as drawn). */
+export const MAX_ROWS_PX = 302;
 /** Room between the horizon and what lies under it. */
 const UNDER_HORIZON_PX = 8;
 
@@ -123,12 +128,16 @@ export function rowsLayout(
 export const NOTICE_HEIGHT_PX = 100;
 export const MAX_NOTICE_PX = 400;
 
-/** The out notice: in the middle under the horizon, under the rows on a portrait screen (FR-002). */
+/**
+ * The out notice under the horizon (FR-002): on a portrait screen under the rows; on a landscape one
+ * in the middle, but right of the widest rows, so that a message on one neither meets nor moves it.
+ */
 export function noticeLayout(viewport: Viewport, horizonY: number, rows: Rect | null): Rect {
   const landscape = viewport.width >= viewport.height;
-  const width = Math.min(MAX_NOTICE_PX, viewport.width - 2 * EDGE);
+  const left = landscape ? EDGE + MAX_ROWS_PX + SWEEP_MARGIN : EDGE;
+  const width = Math.min(MAX_NOTICE_PX, viewport.width - EDGE - left);
   return {
-    x: Math.round((viewport.width - width) / 2),
+    x: Math.max(left, Math.round((viewport.width - width) / 2)),
     y:
       landscape || rows === null
         ? Math.round(horizonY) + UNDER_HORIZON_PX
@@ -183,5 +192,97 @@ export function watchLayout(viewport: Viewport, scoreboard: Box): WatchLayout {
     previous: button(x, MIN_BUTTON_PX),
     next: button(x + MIN_BUTTON_PX + GAP_PX, MIN_BUTTON_PX),
     menu: button(x + 2 * (MIN_BUTTON_PX + GAP_PX), WATCH_MENU_PX),
+  };
+}
+
+/** Room between the messages button and the brake, and between the messages. */
+const QUICK_GAP_PX = 12;
+const CHOICE_GAP_PX = 10;
+
+const overlaps = (a: Rect, b: Rect, margin: number): boolean =>
+  a.x < b.x + b.width + margin &&
+  b.x < a.x + a.width + margin &&
+  a.y < b.y + b.height + margin &&
+  b.y < a.y + a.height + margin;
+
+/**
+ * The messages button on the brake's half (spec 015 FR-007): above the brake's place when that is
+ * clear of `avoid`, else on the brake's bottom line, the first clear place from beside the brake's
+ * towards the middle. With no clear place, the first one.
+ */
+export function quickButtonLayout(area: TouchArea, avoid: readonly Rect[]): Rect {
+  const brake = brakeRect(area);
+  const size = MIN_BUTTON_PX;
+  const onLeft = area.side === 'left';
+  const at = (x: number, y: number): Rect => ({ x, y, width: size, height: size });
+  const clear = (place: Rect): boolean =>
+    avoid.every((other) => !overlaps(place, other, SWEEP_MARGIN));
+  const above = at(onLeft ? brake.x : brake.x + brake.width - size, brake.y - QUICK_GAP_PX - size);
+  if (clear(above)) return above;
+  const y = brake.y + brake.height - size;
+  const middle = area.width / 2;
+  let x = onLeft ? brake.x + brake.width + QUICK_GAP_PX : brake.x - QUICK_GAP_PX - size;
+  while (onLeft ? x + size <= middle : x >= middle) {
+    const beside = at(x, y);
+    if (clear(beside)) return beside;
+    x += onLeft ? 1 : -1;
+  }
+  return above;
+}
+
+export interface QuickChoiceLayout {
+  readonly panel: Rect;
+  readonly columns: 2 | 3;
+  /** The eight messages in the order of their keys, row by row. */
+  readonly items: readonly Rect[];
+}
+
+/**
+ * The open messages over a race (spec 015 FR-007), under the horizon: the full width on a portrait
+ * screen, where the car's sweep is lower; left of the sweep on a landscape one. They may cover the
+ * rows.
+ */
+export function quickChoiceLayout(area: TouchArea, sweep: Box): QuickChoiceLayout {
+  const { safe } = area;
+  const landscape = area.width >= area.height;
+  const columns = landscape ? 3 : 2;
+  const x = safe.left + EDGE;
+  const y = Math.round(Math.max(area.horizonY, safe.top)) + UNDER_HORIZON_PX;
+  const right = Math.min(safe.right - EDGE, landscape ? sweep.left - SWEEP_MARGIN : Infinity);
+  const width = Math.floor((right - x - (columns - 1) * CHOICE_GAP_PX) / columns);
+  const items = Array.from({ length: QUICK_COUNT }, (_, i) => ({
+    x: x + (i % columns) * (width + CHOICE_GAP_PX),
+    y: y + Math.floor(i / columns) * (MIN_BUTTON_PX + CHOICE_GAP_PX),
+    width,
+    height: MIN_BUTTON_PX,
+  }));
+  const rows = Math.ceil(QUICK_COUNT / columns);
+  return {
+    panel: {
+      x,
+      y,
+      width: columns * width + (columns - 1) * CHOICE_GAP_PX,
+      height: rows * MIN_BUTTON_PX + (rows - 1) * CHOICE_GAP_PX,
+    },
+    columns,
+    items,
+  };
+}
+
+/**
+ * Where the label at (x, y), its bottom middle, goes while it shows a message: wholly on screen and
+ * under the horizon (spec 015 FR-006).
+ */
+export function clampLabel(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  viewport: Viewport,
+  horizonY: number,
+): { x: number; y: number } {
+  return {
+    x: clamp(x, width / 2, Math.max(width / 2, viewport.width - width / 2)),
+    y: clamp(y, horizonY + UNDER_HORIZON_PX + height, viewport.height),
   };
 }

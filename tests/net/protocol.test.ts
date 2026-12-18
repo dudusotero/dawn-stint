@@ -277,6 +277,23 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     }
   });
 
+  it('the quick messages, only in their exact text (spec 015 FR-008)', () => {
+    for (const id of [1, 8] as const) {
+      expect(parseClient(encodeClient({ t: 'm', id }))).toEqual({ t: 'm', id });
+      expect(parseServer(encodeServer({ t: 'm', n: 3, id }))).toEqual({ t: 'm', n: 3, id });
+    }
+    expect(encodeClient({ t: 'm', id: 3 })).toBe('["m",3]');
+    const long = `["m",3${' '.repeat(100)}]`;
+    for (const bad of ['0', '9', '1.5', '"1"', '1,1', ' 3', '3 ', '03']) {
+      expect(parseClient(`["m",${bad}]`), bad).toBeNull();
+      expect(parseServer(`["m",2,${bad}]`), bad).toBeNull();
+    }
+    for (const bad of ['[ "m",3]', '["m"]', '{"t":"m","id":3}', long]) {
+      expect(parseClient(bad), bad).toBeNull();
+    }
+    expect(parseServer('["m",9,1]')).toBeNull();
+  });
+
   it('admits only the game’s own origin', () => {
     const url = 'https://pr-5-dawn-stint.example.workers.dev/relay/rooms/ABCD';
     expect(originAllowed('https://pr-5-dawn-stint.example.workers.dev', url)).toBe(true);
@@ -317,10 +334,11 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       others: '{"t":"back"}',
       switches: '["o",1]',
       signs: '["p"]',
+      quick: '["m",3]',
     };
     for (const [kind, text] of Object.entries(texts)) {
       const { admitted, rate } = burst(text);
-      expect(admitted, kind).toBe(kind === 'switches' || kind === 'signs' ? 5 : RATE_LIMIT);
+      expect(admitted, kind).toBe(kind === 'statuses' || kind === 'others' ? RATE_LIMIT : 5);
       for (const other of Object.values(texts)) {
         expect(admit(rate, other, 400).ok, `${other} after ${kind}`).toBe(other !== text);
       }

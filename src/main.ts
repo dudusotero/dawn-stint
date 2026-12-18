@@ -58,11 +58,12 @@ import {
   type Place,
 } from './net/ghost';
 import { createListSession } from './net/list-session';
-import { layoutMarkers, markerText, type Box } from './net/markers';
+import { MARKER_TALL, layoutMarkers, markerText, type Box } from './net/markers';
+import { SHOW_MS, quickKey, type QuickId } from './net/quick';
 import { isValidNickname, normalizeNickname, shownNickname } from './net/nickname';
 import { isFull, listView } from './net/open-rooms';
 import { statusOf, type RaceParams, type RoomView, type Status } from './net/protocol';
-import { isRoomCode } from './net/room';
+import { MAX_PLAYERS, isRoomCode } from './net/room';
 import {
   NEUTRAL,
   createSession,
@@ -104,6 +105,7 @@ import {
   bestLine,
   noticeTexts,
   playerRows,
+  quickText,
   resultRows,
   scoreboardTexts,
   standingsTexts,
@@ -111,7 +113,10 @@ import {
 } from './ui/format';
 import {
   MIN_ROW_PX,
+  MAX_ROWS_PX,
   noticeLayout,
+  quickButtonLayout,
+  quickChoiceLayout,
   rowsLayout,
   standingsLayout,
   watchLayout,
@@ -119,6 +124,7 @@ import {
 } from './ui/online-layout';
 import { createResultDom, type ResultDom } from './ui/result-dom';
 import { createStandingsDom, type StandingsDom } from './ui/standings-dom';
+import { createRaceQuickDom, type RaceQuickDom } from './ui/quick-dom';
 import { createWatchDom, type ShownRow, type WatchDom } from './ui/watch-dom';
 import { hasTrophy } from './ui/trophy';
 import { tipAt, tipLayout, tipText } from './ui/tips';
@@ -612,6 +618,7 @@ function act(action: MenuAction): void {
       settings = { ...settings, language: settings.language === 'en' ? 'pt' : 'en' };
       document.documentElement.lang = settings.language;
       onlineDom?.setLanguage(settings.language);
+      raceQuick?.setLanguage(settings.language);
       break;
     case 'volumeDown':
     case 'volumeUp':
@@ -670,7 +677,8 @@ function updateScoreboard(): void {
   }
   if (!onRace) return;
   const state = loop.state();
-  if (state) scoreboard.update(scoreboardTexts(state, settings.language));
+  // A wider board may reach the messages button (spec 015 FR-007).
+  if (state && scoreboard.update(scoreboardTexts(state, settings.language))) quickStale = true;
   if (scoreboardStale) {
     scoreboard.layout(window.innerWidth, window.innerHeight, stage.view().carSweep, brakeBox());
     scoreboardStale = false;
@@ -750,6 +758,10 @@ let shownWatch: {
 } | null = null;
 /** Set on resize and when a race starts: the rows are placed again in the next frame. */
 let rowsStale = true;
+/** The messages button and the open choice over an online race (spec 015 FR-007). */
+let raceQuick: RaceQuickDom | undefined;
+/** Set with `scoreboardStale` and when the scoreboard's width changes: both are placed again after. */
+let quickStale = true;
 /** The form's message (a refused join), or null. */
 let onlineFormMessage: string | null = null;
 /** The message shown alone (another tab took the seat), or null. */
@@ -906,6 +918,7 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   handoverCanvas.hidden = true;
   resultDom?.show(false);
   onlineDom?.hide();
+  raceQuick?.close();
   audio?.fadeOutTheme();
   feed({ kind: 'online', on: true });
   feed({ kind: 'onlineRace' });
@@ -1025,6 +1038,19 @@ function watchInput(action: WatchAction | null): void {
     watch.number = followNext(othersRacing(), watch.number, action === 'next' ? 1 : -1);
   }
 }
+
+/** Sends a quick message, in the lobby or with an online race on top only, and closes the choice. */
+function say(id: QuickId): void {
+  const inLobby = screen.screen === 'online' && onlineDom?.view().view === 'lobby';
+  if (!inLobby && !onlineRaceOnTop()) return;
+  session.say(id, performance.now());
+  onlineDom?.closeQuick();
+  raceQuick?.close();
+}
+
+/** Whether a key pressed on `target` is typed there. */
+const isTyping = (target: EventTarget | null): boolean =>
+  target instanceof HTMLInputElement && !target.readOnly;
 
 function saveOwnEnd(end: End): void {
   saveIfBest({
@@ -1158,6 +1184,12 @@ function renderList(dom: OnlineDom): void {
   });
 }
 
+/** What a player in the lobby is saying, or ''. */
+function lineText(number: number, now: number): string {
+  const said = session.quick(number, now);
+  return said ? quickText(said.id, settings.language) : '';
+}
+
 /** The online screen's content from the session, once per frame while it is on top. */
 function renderOnline(now: number): void {
   if (!onlineDom) return;
@@ -1199,6 +1231,8 @@ function renderOnline(now: number): void {
     heading: text.roomHeading.replace('{code}', room.code),
     link: roomLink(room.code),
     players: room.players.map((p) => ({
+      number: p.n,
+      says: lineText(p.n, now),
       text: `${p.n}. ${nameOf(room, p.n)}`,
       color: hexOf(playerColor(p.n)),
       marks: [
@@ -1235,6 +1269,8 @@ interface GhostFrame {
   readonly opacity: number;
   readonly marker: null | { side: 'ahead' | 'behind'; text: string; rect: Box | null };
   readonly label: { x: number; y: number } | null;
+  /** The player's quick message, as on their row, or ''. */
+  readonly says: string;
 }
 let ghostFrames: GhostFrame[] = [];
 
@@ -1242,19 +1278,41 @@ let ghostFrames: GhostFrame[] = [];
 function markerAvoid(): Box[] {
   const avoid: Box[] = [];
   if (scoreboard?.isShown()) {
-    const r = scoreboard.view().rect;
-    avoid.push({ x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top });
+    avoid.push(toRect(scoreboard.view().rect));
   }
   const brake = brakeBox();
-  if (brake) {
-    avoid.push({
-      x: brake.left,
-      y: brake.top,
-      width: brake.right - brake.left,
-      height: brake.bottom - brake.top,
-    });
-  }
+  if (brake) avoid.push(toRect(brake));
   return avoid;
+}
+
+function toRect(box: { left: number; top: number; right: number; bottom: number }): Box {
+  const { left, top, right, bottom } = box;
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/**
+ * The messages button and the open choice (spec 015 FR-007), with touch on only. Placed clear of
+ * the widest rows and, while watching, of the bar that comes after the notice, so they stay where they
+ * are until the screen or the scoreboard changes. Returns the button's box for the markers.
+ */
+function updateQuick(): Box[] {
+  if (!touchOn || !raceQuick || !stage || !scoreboard) return [];
+  if (scoreboardStale) {
+    // Laid out later in this frame.
+    quickStale = true;
+  } else if (quickStale) {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const { carSweep } = stage.view();
+    const bar = watch ? Object.values(watchLayout(viewport, scoreboard.view().rect)) : [];
+    const rows = rowsLayout(viewport, touchArea.horizonY, MAX_ROWS_PX, MAX_PLAYERS);
+    raceQuick.place(
+      quickButtonLayout(touchArea, [toRect(carSweep), rows, ...markerAvoid(), ...bar]),
+      quickChoiceLayout(touchArea, carSweep),
+    );
+    quickStale = false;
+  }
+  const { button } = raceQuick.view();
+  return button ? [button] : [];
 }
 
 /** The race's table for the rows, with this page's own end also before the room has it. */
@@ -1296,10 +1354,15 @@ function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: 
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const { horizonY } = touchArea;
   const unheard = { distance: start.car.distance, left: start.day?.target ?? 0 };
-  const rows = playerRows(raceEntries(), cars, unheard, session.you(), language).map((row) => ({
-    ...row,
-    color: hexOf(playerColor(row.number)),
-  }));
+  const rows = playerRows(
+    raceEntries(),
+    cars,
+    unheard,
+    session.you(),
+    language,
+    (number) => session.quick(number, frameNow),
+    session.room()?.players,
+  ).map((row) => ({ ...row, color: hexOf(playerColor(row.number)) }));
   shownRows = { rows, tick };
   const rowsBox = watchDom.setRows(
     rows,
@@ -1353,6 +1416,8 @@ function hideWatch(): void {
   shownNotice = null;
   shownWatch = null;
   watchDom?.hide();
+  raceQuick?.hide();
+  quickStale = true;
 }
 
 /** The online part of each frame: statuses, away cars, the countdown, the ghosts and markers. */
@@ -1370,7 +1435,7 @@ function updateOnline(): void {
     hideWatch();
     ghostFrames = [];
     stage?.setGhosts([]);
-    onlineDom?.setLabels([]);
+    onlineDom?.setLabels([], { width: 0, height: 0 }, 0);
     onlineDom?.setMarkers([]);
     return;
   }
@@ -1378,7 +1443,8 @@ function updateOnline(): void {
   const clock = session.raceClock(now) ?? state.tick;
   const tick = watch ? Math.max(clock - 1, start.tick) : Math.floor(clock);
   const cars = carsAt(tick, watch ? null : state);
-  const avoid = [...markerAvoid(), ...updateWatch(cars, tick, start)];
+  const avoid = [...markerAvoid(), ...updateWatch(cars, tick, start), ...updateQuick()];
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
   const viewerDistance = watch ? watchedCar(tick, start).place.distance : state.car.distance;
   const frames: GhostFrame[] = [];
   const draws: GhostDraw[] = [];
@@ -1415,34 +1481,33 @@ function updateOnline(): void {
         ? null
         : { side: gap > 0 ? 'ahead' : 'behind', text: markerText(name, gap), rect: null },
       label: drawn ? (labelPoints[slot] ?? null) : null,
+      says: shownRows.rows.find((row) => row.number === ghost.number)?.says ?? '',
     });
   }
   stage?.setGhosts(draws);
   const labels: (Label | null)[] = frames
     .filter((f) => f.drawn && f.label !== null)
     .map((f) => ({
+      number: f.number,
       x: f.label!.x,
       y: f.label!.y,
       text: f.nickname,
+      says: f.says,
       color: hexOf(f.color),
       opacity: f.opacity,
     }));
-  onlineDom?.setLabels(labels);
+  onlineDom?.setLabels(labels, viewport, touchArea.horizonY);
   const marked = frames.filter((f) => f.marker !== null);
   const boxes = layoutMarkers(
-    marked.map((f) => f.marker!.side),
-    {
-      width: window.innerWidth,
-      height: window.innerHeight,
-      horizonY: touchArea.horizonY,
-      margin: 12,
-      avoid,
-    },
+    marked.map((f) => ({ side: f.marker!.side, tall: f.says !== '' })),
+    { ...viewport, horizonY: touchArea.horizonY, margin: 12, avoid },
   );
   const markers: (Marker | null)[] = marked.map((f, i) => {
     const box = boxes[i] ?? null;
     (f.marker as { rect: Box | null }).rect = box;
-    return box && { box, text: f.marker!.text, color: hexOf(f.color) };
+    if (box === null) return null;
+    const says = box.height === MARKER_TALL ? f.says : '';
+    return { number: f.number, box, text: f.marker!.text, says, color: hexOf(f.color) };
   });
   onlineDom?.setMarkers(markers);
   ghostFrames = frames;
@@ -1489,7 +1554,14 @@ function watchSnapshot(now: number): Pick<OnlineSnapshot, 'rows' | 'watching' | 
   const rects = watchDom?.rowRects() ?? [];
   return {
     rows: shownRows.rows.map((row, i) => ({
-      ...row,
+      place: row.place,
+      number: row.number,
+      nickname: row.nickname,
+      color: row.color,
+      text: row.text,
+      own: row.own,
+      racing: row.racing,
+      distance: row.distance,
       tick: shownRows.tick,
       rect: rects[i] ?? { x: 0, y: 0, width: 0, height: 0 },
       textPx: MIN_ROW_PX,
@@ -1523,6 +1595,31 @@ function openRoomsSnapshot(): Pick<OnlineSnapshot, 'switch' | 'list'> {
       ? { on: session.room()?.open ?? false, rect: onStandings.rect }
       : (onlineDom?.switchView() ?? null),
     list: drawn && state !== 'closed' ? { state, ...drawn } : null,
+  };
+}
+
+/** The quick messages as drawn, and their button and open choice (spec 015's contract). */
+function quickSnapshot(
+  room: RoomView | null,
+  now: number,
+): Pick<OnlineSnapshot, 'said' | 'quickButton' | 'quickChoice'> {
+  const said = (room?.players ?? []).flatMap(({ n }) => {
+    const message = session.quick(n, now);
+    const onScreen = onlineDom?.saysRects(n);
+    if (!message || !onScreen) return [];
+    const { label, marker } = onScreen;
+    const line = onScreen.line ?? watchDom?.saysRect(n) ?? null;
+    if (!line && !label && !marker) return [];
+    const text = quickText(message.id, settings.language);
+    const msLeft = SHOW_MS - (now - message.at);
+    return [{ number: n, id: message.id, text, msLeft, line, label, marker }];
+  });
+  const lobby = onlineDom?.quickView();
+  const race = raceQuick?.view();
+  return {
+    said,
+    quickButton: lobby?.button ?? race?.button ?? null,
+    quickChoice: lobby?.choice ?? race?.choice ?? null,
   };
 }
 
@@ -1588,6 +1685,7 @@ function onlineSnapshot(): DebugSnapshot['online'] {
     race: raceTableSnapshot(room),
     standings: standingsSnapshot(),
     ...watchSnapshot(now),
+    ...quickSnapshot(room, now),
   };
 }
 
@@ -1626,6 +1724,9 @@ function createOnline(): OnlineDom {
       onlineFormMessage = null;
       listMessage = null;
       createTries = 0;
+      // A pick from the list still under way would leave a held seat in that room, and an address
+      // with another room's code would keep it.
+      session.leave();
       session.connect(randomCode(), true, nickname);
     },
     join: (raw, rawCode) => {
@@ -1661,6 +1762,7 @@ function createOnline(): OnlineDom {
     share: shareLink,
     start: startRoomRace,
     leave: () => leaveOnline(),
+    say,
   });
 }
 
@@ -1698,6 +1800,7 @@ if (hasWebGL2()) {
         stage,
         onFrame: (elapsedMs) => {
           menuNow = elapsedMs;
+          session.noteAwake(Date.now());
           feed({ kind: 'time', ms: elapsedMs });
           stepHandover();
           checkRaceEnd();
@@ -1733,10 +1836,16 @@ if (stage && !flags.race) {
     menu: () => watchInput('menu'),
   });
   // Fresh presses only: a steering key held since before the elimination switches nothing.
+  raceQuick = createRaceQuickDom(document.body, say);
   window.addEventListener('keydown', (event) => {
-    if (!event.repeat) watchInput(watchKey(event.code));
+    const { code, repeat, ctrlKey, altKey, metaKey } = event;
+    if (!repeat) watchInput(watchKey(code));
+    const typing = isTyping(event.target);
+    const id = quickKey({ code, repeat, ctrlKey, altKey, metaKey, typing });
+    if (id !== null) say(id);
   });
   onlineDom.setLanguage(settings.language);
+  raceQuick.setLanguage(settings.language);
   showBest();
   menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
   menuDom.update(screen, menuNow, reducedMotion);

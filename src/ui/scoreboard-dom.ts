@@ -26,8 +26,8 @@ export interface ScoreboardView {
 export interface ScoreboardDom {
   show(on: boolean): void;
   isShown(): boolean;
-  /** Writes the texts that changed; lays the board out again when one changes its width. */
-  update(texts: ScoreboardTexts): void;
+  /** Writes the texts that changed; true when one changed its width and it was laid out again. */
+  update(texts: ScoreboardTexts): boolean;
   /** Places the board for the viewport and the car's sweep, clear of `avoid` if given (CSS px). */
   layout(width: number, height: number, sweep: Box, avoid?: Box): void;
   view(): ScoreboardView;
@@ -106,7 +106,9 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
         progress = share;
         fill.style.transform = `scaleX(${share})`;
       }
-      if (relayout && last) layout(last.width, last.height, last.sweep, last.avoid);
+      if (!relayout || !last) return false;
+      layout(last.width, last.height, last.sweep, last.avoid);
+      return true;
     },
     layout,
     view() {

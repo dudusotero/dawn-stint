@@ -4,13 +4,27 @@
  * statuses sent 10 times a second, the away state sent on hide, and every other player's ghost: their
  * latest status, or their away car stepped here with no input (`stepRace`, the same rules every page
  * runs). It tells the room how this page's race and the away cars' ended and takes the race's table
- * as the relay sends it (spec 014): the rules of both are in `standings.ts`. It decides no rule of
+ * as the relay sends it (spec 014): the rules of both are in `standings.ts`. It sends the quick
+ * messages and keeps each player's latest for its 4 s (spec 015, `quick.ts`). It decides no rule of
  * the race; it only feeds the drive and the drawing.
  */
 import { DAY_TICKS } from '../core/day-clock';
 import type { InputCommand, RaceState } from '../core/race';
 import type { RoadPath } from '../core/road-path';
 import { CODE_LENGTH, CODE_LETTERS, isRoomCode } from './room';
+import {
+  NEVER_AWAKE,
+  hear,
+  isAwake,
+  keepPresent,
+  mayPass,
+  noteFrame,
+  saidNow,
+  type Awake,
+  type QuickId,
+  type Said,
+  type SaidByNumber,
+} from './quick';
 import {
   CLOSE_LEFT,
   CLOSE_REPLACED,
@@ -152,6 +166,12 @@ export interface Session {
   start(params: RaceParams): void;
   /** The host's switch: the room on the list of open rooms, or private (spec 015). */
   setOpen(open: boolean): void;
+  /** Sends a quick message; false when not connected or within a second of the last one sent. */
+  say(id: QuickId, now: number): boolean;
+  /** What player `number` is saying now, the own player's too once the relay passed it on, or null. */
+  quick(number: number, now: number): Said | null;
+  /** Called on every frame with `Date.now()`: a message counts only while the page draws. */
+  noteAwake(now: number): void;
   /** The room's race tick now (fractional), or null before tick 0 or with no race. */
   raceClock(now: number): number | null;
   /** Seconds left in the countdown (3, 2, 1), or null. */
@@ -205,6 +225,10 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   let received = 0;
   let maxStatusBytes = 0;
   const statusTimes: number[] = [];
+  let said: SaidByNumber = new Map();
+  /** `performance.now()` of this page's last quick message. */
+  let saidAt: number | null = null;
+  let awake: Awake = NEVER_AWAKE;
 
   function send(message: ClientMessage): void {
     if (socket === null || socket.readyState !== WebSocket.OPEN) return;
@@ -268,6 +292,10 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   function setRoom(next: RoomView): void {
     const before = table();
     room = next;
+    said = keepPresent(
+      said,
+      next.players.map((p) => p.n),
+    );
     for (const entry of table() ?? []) {
       if (entry.end !== null) ghosts.delete(entry.n);
       else if (before?.find((e) => e.n === entry.n)?.end) {
@@ -446,6 +474,9 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         // Answered here and not on a timer, which a browser slows in a hidden tab (spec 015 R2).
         send({ t: 'p' });
         return;
+      case 'm':
+        if (isAwake(awake, Date.now())) said = hear(said, message.n, message.id, now);
+        return;
       case 'error':
         left = true;
         connection = 'closed';
@@ -547,6 +578,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       seat = seatKeyFor(next);
       room = null;
       you = null;
+      said = new Map();
       setRace(null, null);
       open(create);
       hooks.changed();
@@ -562,6 +594,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       room = null;
       you = null;
       code = null;
+      said = new Map();
       setRace(null, null);
       try {
         // The room goes from the address too, or a reload would join it again.
@@ -578,6 +611,17 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     },
     setOpen(open) {
       send({ t: 'o', open });
+    },
+    say(id, now) {
+      if (connection !== 'open' || socket?.readyState !== WebSocket.OPEN) return false;
+      if (!mayPass(saidAt, now)) return false;
+      saidAt = now;
+      send({ t: 'm', id });
+      return true;
+    },
+    quick: (number, now) => saidNow(said, number, now),
+    noteAwake(now) {
+      awake = noteFrame(awake, now);
     },
     raceClock,
     countdown(now) {
