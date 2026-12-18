@@ -33,6 +33,7 @@ online: {
 }
 ```
 
+- In slice 1 an eliminated player's page waiting for the end has `scene` `result` with spec 007's `result` block and `menu.buttons` with `menu` only.
 - On the standings `scene` is `result`, the `result` block is absent, and `menu.buttons` has `rematch` (only when offered) and `menu`.
 - While watching, `scene` is `race` and `race` describes the watched race: `status: 'running'`, the followed player's `car.distance`, `car.speed` and `day`. `ghosts` includes the followed player with `gap` 0, and `touch.brake` is null.
 - `pause()` and `step()` still do nothing during an online race, watching included. `startOffered` is the lobby's Start, as before. `Rect` is `RectSnapshot` of `src/debug/api.ts`.

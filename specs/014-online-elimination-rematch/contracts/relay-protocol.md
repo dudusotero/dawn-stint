@@ -7,10 +7,10 @@ Base: `specs/013-online-rooms-ghosts/contracts/relay-protocol.md`. Everything no
 | Message | When | Limit |
 |---|---|---|
 | `["e",n,won,tick,distance,overtakes]` | player n's race ended: the page's own number, or an away car it steps. `won` is 1 for the last one racing, else 0 | 100 bytes |
-| `{"t":"back"}` | as before, and also when the page's car still races although the table holds a proxy's end for it | 200 bytes |
+| `{"t":"back"}` | as before, and also when the page is shown and its car still races although the table holds a proxy's end for it | 200 bytes |
 | `{"t":"start",…}` | as before, and also Rematch (about 50 bytes); accepted in phase `lobby` with 2 or more connected players | 200 bytes |
 
-Removed: `{"t":"ended","n"}`. `e` has exactly 6 elements, with the bounds of research R11; it is applied by `reportEnd` (data-model.md), and a refused one is dropped without an answer. Statuses (`s`) now have the bounds of away cars: tick 0 to `MAX_AWAY_TICK`, a distance reachable by that tick, |offset| ≤ 20, speed 0 to 60, |heading| ≤ 1.5.
+Removed: `{"t":"ended","n"}`. `e` has exactly 6 elements, with the bounds of research R11; `won` 1 may carry the race's first tick, 0 included. It is applied by `reportEnd` (data-model.md), and a refused one is dropped without an answer. Statuses (`s`) now have the bounds of away cars: tick 0 to `MAX_AWAY_TICK`, a distance reachable by that tick, |offset| ≤ 20, speed 0 to 60, |heading| ≤ 1.5.
 
 ## Relay → page
 

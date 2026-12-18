@@ -74,25 +74,42 @@ Changed lines outside tests, docs and generated files. 12a's files hold about a 
 
 | Phase of tasks.md | Lines |
 |---|---|
-| 1. Foundation: table, protocol, relay, session | 560 |
-| 2. US3: winner and standings, with US1's elimination | 430 |
-| 3. US4: rematch | 70 |
-| 4. Slice 1 polish (snapshot) | 80 |
+| 2. Foundation: table, protocol, relay, session | 560 |
+| 3. US3: winner and standings, with US1's elimination | 430 |
+| 4. US4: rematch | 70 |
+| 5. Slice 1 polish (snapshot) | 80 |
 | **Slice 1** | **1,140** |
-| 5. US1: notice and watching | 470 |
-| 6. US2: the scoreboard of every player | 220 |
-| 7. Slice 2 polish (snapshot) | 90 |
+| 6. US1: notice and watching | 470 |
+| 7. US2: the scoreboard of every player | 220 |
+| 8. Slice 2 polish (snapshot) | 90 |
 | **Slice 2** | **780** |
 | **Total** | **1,920** |
 
-Clearly above 1,500, so two slices. In slice 1 an eliminated player waits on spec 007's result panel with Menu only, and the standings replace it when the race ends; slice 2 replaces that wait with the notice and the watching view.
+Clearly above 1,500, so two slices. In slice 1 an eliminated player waits on spec 007's result panel with Menu only and the existing line `waitRacing` ("Waiting for the race under way to end"), and the standings replace it when the race ends; slice 2 replaces that wait with the notice and the watching view.
 
 ## Open risks
 
 - **A two-player race and the sunrise gap** (research R3): a phone that was hidden, lost its connection, came back, met the target and reached the sunrise before it reconnected is out, because the other player has already won. The room cannot tell it from a closed page.
 - **The 1 s on slow links** is arithmetic (0.83 s at 150 ms each way), not measured on real networks.
 - **`src/main.ts`** is 1,412 lines and grows by about 300. New DOM and layout code goes to its own files; splitting the file is not part of this feature.
+- **Every racing page hidden at once with its connection alive**: nobody steps the cars, so the race waits until one is shown or the seats are released; as in spec 013, nothing is built for it.
 - **Version skew**: a page opened before a release that brings this relay sends `ended`, which the new relay drops. Rooms last minutes; nothing is built for it.
+
+## Where things are
+
+On `main` at 4eaa99c, so that no survey is needed; line numbers move as the slices are built.
+
+| File | Places |
+|---|---|
+| `src/net/room.ts` | `join` 86, `leave` 130, `expire` 135, `canStart` 153, `start` 160, `advance` 181, `setAway` 192, `endRace` 199, `elapsedOf` 204 |
+| `src/net/protocol.ts` | `isCar` 135 (holds the reach bound to extract), `statusFrom` 226, `limitOf` 248, `parseClient` 255, `roomFrom` 302, `parseServer` 322 |
+| `src/net/session.ts` | `tellAgain` 219, `welcome` 233, `room` 266, `start` 276, `placeOf` 363, `frame` 431, `setHidden` 479, `ended` 492 |
+| `src/net/ghost.ts` | `awayRace` 95, `stepAwayCar` 129 |
+| `worker/room-object.ts` | `view` 72, `set` 109, `onHello` 165, `onSeated` 213 |
+| `src/main.ts` | `updateRaceSound` 441, `showResult` 477, `checkRaceEnd` 496, `act` 530, session hooks 676, `leaveOnline` 729, `startOnlineRace` 750, `onlineDrive` 784, `startOffered` 810, `renderOnline` 821, `markerAvoid` 893, `updateOnline` 912, `onlineSnapshot` 997, `visibilitychange` 1058 |
+| `src/loop.ts` | `poseBetween` 102, the clocked branch 214 |
+| `src/ui/` | `screens.ts` 116 and 168, `menu-layout.ts` 151 to 190, `menu-dom.ts` 288: the online result's buttons |
+| `tests/net/session.test.ts` | a fake socket and the `page()` helper, to reuse |
 
 ## Project Structure
 
