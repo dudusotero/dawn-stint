@@ -54,7 +54,7 @@ import { layoutMarkers, markerText, type Box } from './net/markers';
 import { isValidNickname, normalizeNickname, shownNickname } from './net/nickname';
 import type { RaceParams, RoomView } from './net/protocol';
 import { isRoomCode } from './net/room';
-import { NEUTRAL, createSession, ghostStale, randomCode } from './net/session';
+import { NEUTRAL, createSession, ghostStale, randomCode, savedRoom } from './net/session';
 import { dayOut, daysOf, raceOutcome, rematchView, type End } from './net/standings';
 import type { GhostDraw } from './render/ghosts';
 import { createOnlineDom, type Label, type Marker, type OnlineDom } from './ui/online-dom';
@@ -1344,10 +1344,12 @@ if (stage && !flags.race) {
     // Back from hidden, the next press resumes it (FR-005).
     if (document.visibilityState === 'hidden') sound.suspendForHidden();
   });
-  // A room link opens straight into its lobby, with no first screen (spec 013 FR-001).
-  if (flags.room !== undefined) {
+  // A room link opens straight into its lobby, with no first screen (spec 013 FR-001), and a reload
+  // goes back to the tab's room: the creator's address has no link, and a link's room may be old.
+  const roomAtLoad = savedRoom() ?? flags.room;
+  if (roomAtLoad !== undefined) {
     openTitle();
-    openOnline(flags.room);
+    openOnline(roomAtLoad);
   }
   createMenuInput(window, {
     onInput: feed,

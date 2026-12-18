@@ -10,7 +10,7 @@
 import { DAY_TICKS } from '../core/day-clock';
 import type { InputCommand, RaceState } from '../core/race';
 import type { RoadPath } from '../core/road-path';
-import { CODE_LENGTH, CODE_LETTERS } from './room';
+import { CODE_LENGTH, CODE_LETTERS, isRoomCode } from './room';
 import {
   CLOSE_LEFT,
   CLOSE_REPLACED,
@@ -126,6 +126,12 @@ function seatKeyFor(code: string): string {
     // Without history the seat lasts for the connection only.
   }
   return key;
+}
+
+/** The room this tab was in when it was reloaded, or null: `leave` forgets it. */
+export function savedRoom(): string | null {
+  const code = (history.state as Partial<SavedSeat> | null)?.dawnRoom;
+  return typeof code === 'string' && isRoomCode(code) ? code : null;
 }
 
 export interface Session {
@@ -546,7 +552,10 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       code = null;
       setRace(null, null);
       try {
-        history.replaceState(null, '');
+        // The room goes from the address too, or a reload would join it again.
+        const url = new URL(location.href);
+        url.searchParams.delete('room');
+        history.replaceState(null, '', url);
       } catch {
         // Nothing kept.
       }

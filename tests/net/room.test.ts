@@ -208,13 +208,17 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
 
   it('releases a seat at the room’s tick and the last distance received', () => {
     const room = noteStatus(racing(3), 2, status(100, 45.678));
-    const end = { kind: 'released', distance: 45.68, overtakes: null, own: false };
+    const end = { kind: 'released', distance: 45.67, overtakes: null, own: false };
     expect(endOf(leave(room, 2, 13_000), 2)).toEqual({ ...end, tick: 600 });
     const lost = expire(lose(room, 2, 13_000), 13_000 + RACE_HOLD_MS);
     expect(endOf(lost, 2)).toEqual({ ...end, tick: 600 + 2 * DAY_TICKS });
     // A distance the pages would refuse is not passed on.
     const far = noteStatus(racing(3), 2, status(100, 1e9));
     expect(endOf(leave(far, 2, 13_000), 2)).toMatchObject({ distance: 0 });
+    // Nor one just under the bound (166.6667 m at tick 100) rounded past it.
+    const near = noteStatus(racing(3), 2, status(100, 166.6666));
+    const atTick100 = 3000 + 1670;
+    expect(endOf(leave(near, 2, atTick100), 2)).toMatchObject({ tick: 100, distance: 166.66 });
   });
 
   it('a race left to one player in the countdown is won at its first tick', () => {

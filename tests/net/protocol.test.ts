@@ -4,6 +4,7 @@ import {
   MAX_AWAY_TICK,
   RATE_LIMIT,
   STATUS_LIMIT,
+  NO_MESSAGES,
   admit,
   byteLength,
   encodeClient,
@@ -257,15 +258,30 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect(originAllowed(null, url)).toBe(false);
   });
 
-  it('drops a page’s messages past 30 in a second', () => {
-    let times: number[] = [];
+  /** Sends `text` 40 times in 0.4 s: how many are kept, and the counts after. */
+  function burst(text: string) {
+    let rate = NO_MESSAGES;
     let admitted = 0;
     for (let i = 0; i < 40; i++) {
-      const result = admit(times, i * 10);
-      times = result.times;
+      const result = admit(rate, text, i * 10);
+      rate = result.rate;
       if (result.ok) admitted += 1;
     }
+    return { admitted, rate };
+  }
+
+  it('drops a page’s messages past 30 in a second', () => {
+    const back = encodeClient({ t: 'back' });
+    const { admitted, rate } = burst(back);
     expect(admitted).toBe(RATE_LIMIT);
-    expect(admit(times, 1500).ok).toBe(true);
+    expect(admit(rate, back, 1500).ok).toBe(true);
+  });
+
+  it('keeps an end behind a burst of statuses, as after a network stall', () => {
+    const status = { tick: 10_790, distance: 6000, offset: 0, speed: 40, heading: 0, left: 3 };
+    const { admitted, rate } = burst(encodeClient({ t: 's', status: { ...status, crash: false } }));
+    expect(admitted).toBe(RATE_LIMIT);
+    const end = { kind: 'out', tick: 10_800, distance: 6000, overtakes: 5 } as const;
+    expect(admit(rate, encodeClient({ t: 'e', n: 2, end }), 400).ok).toBe(true);
   });
 });

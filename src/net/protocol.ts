@@ -25,7 +25,7 @@ const MAX_AWAY_OFFSET = 20;
 const MAX_AWAY_HEADING = 1.5;
 /** Every other message. */
 export const MESSAGE_LIMIT = 200;
-/** A page sending more than this many messages in a second has the rest dropped. */
+/** A page sending more than this many statuses, or other messages, in a second has the rest dropped. */
 export const RATE_LIMIT = 30;
 /** Statuses a second while a race runs. */
 export const STATUS_PER_SECOND = 10;
@@ -512,13 +512,22 @@ export function originAllowed(origin: string | null, requestUrl: string): boolea
   }
 }
 
+/** The times of a page's messages kept in the last second, its statuses apart from the rest. */
+export interface Rate {
+  readonly statuses: readonly number[];
+  readonly others: readonly number[];
+}
+
+export const NO_MESSAGES: Rate = { statuses: [], others: [] };
+
 /**
- * The 30-a-second cap (FR-008): the times of the messages kept in the last second, and whether
- * one more at `now` is allowed.
+ * The 30-a-second cap (FR-008): whether one more message `text` at `now` is allowed, read before it
+ * is parsed. Statuses have a count of their own: after a network stall they arrive all at once, and
+ * must not push out the `e`, `away` or `back` behind them, which a page sends only once.
  */
-export function admit(times: readonly number[], now: number): { ok: boolean; times: number[] } {
-  const recent = times.filter((t) => now - t < 1000);
-  if (recent.length >= RATE_LIMIT) return { ok: false, times: recent };
-  recent.push(now);
-  return { ok: true, times: recent };
+export function admit(rate: Rate, text: string, now: number): { ok: boolean; rate: Rate } {
+  const kind = text.startsWith('["s",') ? 'statuses' : 'others';
+  const recent = rate[kind].filter((t) => now - t < 1000);
+  const ok = recent.length < RATE_LIMIT;
+  return { ok, rate: { ...rate, [kind]: ok ? [...recent, now] : recent } };
 }

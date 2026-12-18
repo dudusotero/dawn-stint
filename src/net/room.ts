@@ -184,14 +184,14 @@ export function lose(room: Room, number: number, now: number): Room {
 
 /**
  * The end of a racing player whose seat is released at `now`: out on that day, at the last distance
- * received, kept within what the pages accept (research R11).
+ * received, kept within what the pages accept (research R11): rounded down, never past the bound.
  */
 function release(room: Room, number: number, now: number): Room {
   const entry = room.race?.entries.find((e) => e.n === number);
   if (room.race === null || !entry || entry.end !== null) return room;
   const tick = roomTick(room.race, now);
   const last = entry.last?.distance ?? 0;
-  const distance = isReachable(last, tick) ? Math.round(last * 100) / 100 : 0;
+  const distance = isReachable(last, tick) ? Math.floor(last * 100) / 100 : 0;
   const end = { kind: 'released', tick, distance, overtakes: null, own: false } as const;
   return updateEntry(room, number, { end });
 }

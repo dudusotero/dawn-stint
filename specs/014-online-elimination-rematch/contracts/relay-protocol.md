@@ -1,6 +1,6 @@
 # Contract: changes to the relay's protocol (spec 014)
 
-Base: `specs/013-online-rooms-ghosts/contracts/relay-protocol.md`. Everything not named here is unchanged (address, origin check, limits, 30 messages a second, close codes).
+Base: `specs/013-online-rooms-ghosts/contracts/relay-protocol.md`. Everything not named here is unchanged (address, origin check, limits, close codes), but for the cap of 30 messages a second: statuses are counted apart from the other messages, 30 a second each, so a burst of statuses after a network stall cannot push out an `e`, `away` or `back`.
 
 ## Page → relay
 

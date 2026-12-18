@@ -9,12 +9,14 @@ import {
   CLOSE_LEFT,
   CLOSE_PROTOCOL,
   CLOSE_REPLACED,
+  NO_MESSAGES,
   admit,
   encodeServer,
   isAwayState,
   statusOf,
   parseClient,
   type ClientMessage,
+  type Rate,
   type RoomView,
   type ServerMessage,
 } from '../src/net/protocol';
@@ -39,7 +41,7 @@ import {
 interface Session {
   readonly socket: WorkerWebSocket;
   number: number | null;
-  times: number[];
+  rate: Rate;
   /** Closes the socket if no valid hello arrives in time; cleared at the hello. */
   helloTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -61,7 +63,7 @@ export class Room {
     const pair = new WebSocketPair();
     const socket = pair[1];
     socket.accept();
-    const session: Session = { socket, number: null, times: [], helloTimer: null };
+    const session: Session = { socket, number: null, rate: NO_MESSAGES, helloTimer: null };
     session.helloTimer = setTimeout(() => {
       session.helloTimer = null;
       if (session.number === null) this.close(session, CLOSE_PROTOCOL);
@@ -160,10 +162,11 @@ export class Room {
   }
 
   private onMessage(session: Session, data: unknown): void {
+    if (typeof data !== 'string') return;
     const now = Date.now();
-    const rate = admit(session.times, now);
-    session.times = rate.times;
-    if (!rate.ok || typeof data !== 'string') return;
+    const { ok, rate } = admit(session.rate, data, now);
+    session.rate = rate;
+    if (!ok) return;
     const message = parseClient(data);
     if (message === null) return;
     if (session.number === null) {

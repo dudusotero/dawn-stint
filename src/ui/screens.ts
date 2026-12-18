@@ -106,6 +106,11 @@ export interface ScreenStep {
 
 /** A press gives its action this long after it starts, so its animation shows first. */
 export const PRESS_ACTION_MS = 100;
+/**
+ * An online race's result screen opens under the hands of a player who may still be driving: a press
+ * that starts sooner than this after it opened does nothing.
+ */
+export const ONLINE_RESULT_GUARD_MS = 700;
 
 const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   first: ['start'],
@@ -199,6 +204,10 @@ export function createScreenState(now = 0): ScreenState {
 const shownButtons = (state: ScreenState): readonly ButtonId[] =>
   buttonsOf(state.screen, state.touch, state.online, state.rematch);
 
+/** Too soon after an online race's result screen opened for a press to be meant for it. */
+const isGuarded = (state: ScreenState): boolean =>
+  state.online && state.screen === 'result' && state.now - state.openedAt < ONLINE_RESULT_GUARD_MS;
+
 const NOTHING = (state: ScreenState): ScreenStep => ({ state, action: null, cue: null });
 
 export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
@@ -226,7 +235,8 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
   }
   // The layout keeps Rematch's place while it is not offered: nothing is there then.
   const gone = input.button === 'rematch' && !shownButtons(state).includes('rematch');
-  return onPointer(state, gone ? { ...input, button: null } : input);
+  const early = input.phase === 'down' && isGuarded(state);
+  return onPointer(state, gone || early ? { ...input, button: null } : input);
 }
 
 /** Rematch comes or goes: a highlight, a press or a finger on it does not outlive it. */
@@ -325,6 +335,8 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
     case 'title':
     case 'options':
     case 'result': {
+      if (isGuarded(tracked) && (code === 'Escape' || PRESS_KEYS.has(code)))
+        return NOTHING(tracked);
       if (code === 'Escape') {
         // On the result screen Esc presses Menu (spec 007 FR-005).
         if (tracked.screen === 'result') return press(tracked, 'menu');
