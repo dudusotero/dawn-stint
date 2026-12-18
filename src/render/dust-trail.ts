@@ -273,6 +273,10 @@ export function createDustTrail(uniforms: BendUniforms, puffTexture: Texture | n
           );
         }
       }
+      // No car of the player's own (a watched race): no track of an earlier draw stays.
+      if (!state) {
+        for (const t of [0, 1]) writeTrack(t, 0, snow, carX, carZ, axisX, axisZ);
+      }
       // The traffic's tracks along its lane.
       for (let v = 0; v < TRACKED_VEHICLES; v++) {
         const vehicle = vehicles[v];

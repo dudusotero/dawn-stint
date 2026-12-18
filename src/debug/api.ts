@@ -610,6 +610,46 @@ export interface OnlineSnapshot {
     readonly rect: RectSnapshot;
     readonly textPx: number;
   };
+  /** The scoreboard of every player as drawn; [] when not shown. */
+  readonly rows: readonly {
+    readonly place: number;
+    readonly number: number;
+    readonly nickname: string;
+    readonly color: string;
+    /** The overtakes left, or "Out · day 1". */
+    readonly text: string;
+    readonly own: boolean;
+    readonly racing: boolean;
+    /** Metres at race tick `tick`, or where the player went out. */
+    readonly distance: number;
+    readonly tick: number;
+    readonly rect: RectSnapshot;
+    readonly textPx: number;
+  }[];
+  /** The watching view, after the notice; null otherwise. */
+  readonly watching: null | {
+    readonly number: number;
+    readonly nickname: string;
+    readonly text: string;
+    readonly color: string;
+    /** The followed car as drawn, at this (fractional) race tick. */
+    readonly tick: number;
+    readonly distance: number;
+    readonly offset: number;
+    readonly label: RectSnapshot;
+    readonly previous: RectSnapshot;
+    readonly next: RectSnapshot;
+    readonly menu: RectSnapshot;
+  };
+  /** The notice of the viewer's own elimination while it shows. */
+  readonly notice: null | {
+    readonly text: string;
+    readonly days: string;
+    readonly distance: string;
+    readonly newBest: string;
+    readonly msLeft: number;
+    readonly rect: RectSnapshot;
+  };
 }
 
 /** The touch controls (`specs/006-touch-controls/contracts/debug-api.md`). */

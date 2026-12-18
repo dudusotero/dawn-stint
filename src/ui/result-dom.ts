@@ -16,8 +16,6 @@ export interface ResultContent {
   readonly newBest: string;
   /** 'Trophy! 5 days completed' for 5 days or more, else ''. */
   readonly trophy: string;
-  /** What an online race's player waits for after their own end (spec 014), else ''. */
-  readonly message?: string;
 }
 
 type Box = { left: number; top: number; right: number; bottom: number };
@@ -52,10 +50,7 @@ export function createResultDom(root: HTMLElement): ResultDom {
   trophy.className = 'result-trophy';
   const trophyText = document.createElement('span');
   trophy.append(createTrophyMark('trophy-mark'), trophyText);
-  const message = document.createElement('div');
-  message.className = 'result-message';
-  message.hidden = true;
-  box.append(heading, list, mark, trophy, message);
+  box.append(heading, list, mark, trophy);
   element.append(box);
   root.append(element);
   let content: ResultContent = { heading: '', rows: [], newBest: '', trophy: '' };
@@ -88,8 +83,6 @@ export function createResultDom(root: HTMLElement): ResultDom {
       mark.hidden = next.newBest === '';
       trophyText.textContent = next.trophy;
       trophy.hidden = next.trophy === '';
-      message.textContent = next.message ?? '';
-      message.hidden = !next.message;
     },
     view() {
       const r = box.getBoundingClientRect();

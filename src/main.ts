@@ -49,13 +49,35 @@ import { createKeyboard } from './input/keyboard';
 import { createMenuInput } from './input/menu-input';
 import { createTouch, mergeCommands } from './input/touch';
 import { createLoop, raceDrive, titleDriveOf, type Drive, type Loop } from './loop';
-import { gapOf, inDrawnStretch, GHOST_OPACITY, STALE_OPACITY } from './net/ghost';
+import {
+  gapOf,
+  ghostPlace,
+  inDrawnStretch,
+  GHOST_OPACITY,
+  STALE_OPACITY,
+  type Place,
+} from './net/ghost';
 import { layoutMarkers, markerText, type Box } from './net/markers';
 import { isValidNickname, normalizeNickname, shownNickname } from './net/nickname';
-import type { RaceParams, RoomView } from './net/protocol';
+import { statusOf, type RaceParams, type RoomView, type Status } from './net/protocol';
 import { isRoomCode } from './net/room';
-import { NEUTRAL, createSession, ghostStale, randomCode, savedRoom } from './net/session';
-import { dayOut, daysOf, raceOutcome, rematchView, type End } from './net/standings';
+import {
+  NEUTRAL,
+  createSession,
+  ghostStale,
+  randomCode,
+  savedRoom,
+  type GhostState,
+} from './net/session';
+import { dayOut, daysOf, raceOutcome, rematchView, type End, type Entry } from './net/standings';
+import {
+  followNext,
+  followed,
+  watchKey,
+  watchRace,
+  type WatchAction,
+  type WatchedCar,
+} from './net/watch';
 import type { GhostDraw } from './render/ghosts';
 import { createOnlineDom, type Label, type Marker, type OnlineDom } from './ui/online-dom';
 import { frameBetween, frameFor, TITLE_CAMERA, titleAimSide } from './render/framing';
@@ -76,10 +98,26 @@ import {
 } from './ui/screens';
 import { loadSettings, saveSettings, type SettingsStorage } from './save/settings-store';
 import { loadBest, saveBest, type BestResult } from './save/best-store';
-import { bestLine, resultRows, scoreboardTexts, standingsTexts } from './ui/format';
-import { standingsLayout } from './ui/online-layout';
+import {
+  bestLine,
+  noticeTexts,
+  playerRows,
+  resultRows,
+  scoreboardTexts,
+  standingsTexts,
+  type NoticeTexts,
+} from './ui/format';
+import {
+  MIN_ROW_PX,
+  noticeLayout,
+  rowsLayout,
+  standingsLayout,
+  watchLayout,
+  type WatchLayout,
+} from './ui/online-layout';
 import { createResultDom, type ResultDom } from './ui/result-dom';
 import { createStandingsDom, type StandingsDom } from './ui/standings-dom';
+import { createWatchDom, type ShownRow, type WatchDom } from './ui/watch-dom';
 import { hasTrophy } from './ui/trophy';
 import { tipAt, tipLayout, tipText } from './ui/tips';
 import { createTipsDom, type TipsDom } from './ui/tips-dom';
@@ -362,7 +400,7 @@ const touch = createTouch(window, {
     scoreboardStale = true;
     touchStale = true;
   },
-  active: () => touchOn && raceShown(),
+  active: () => touchOn && raceShown() && watch === null,
   area: () => touchArea,
 });
 
@@ -373,7 +411,7 @@ const controls = {
 
 /** The brake button's box for the scoreboard to keep clear of, while the touch controls are on. */
 function brakeBox() {
-  if (!touchOn) return undefined;
+  if (!touchOn || watch !== null) return undefined;
   const r = brakeRect(touchArea);
   return { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height };
 }
@@ -381,7 +419,7 @@ function brakeBox() {
 /** The touch controls on each frame: shown only on the race with touch on, drawn from the fingers. */
 function updateTouch(): void {
   if (!touchDom) return;
-  const on = touchOn && raceShown();
+  const on = touchOn && raceShown() && watch === null;
   touchDom.show(on);
   if (!on) return;
   if (touchStale) {
@@ -425,6 +463,7 @@ function startRace(): void {
   stage.setPath(racePath);
   stage.setTraffic(next.traffic);
   stage.setWeather(next.weather);
+  stage.setCarShown(true);
   scoreboardStale = true;
   touchStale = true;
   tipStale = true;
@@ -451,6 +490,7 @@ function updateRaceSound(): void {
     // The race's first frame after the handover (or Race again), before its first tick.
     if (!raceSoundOn) audio.raceBegin(state);
     raceSoundOn = true;
+    if (watch) audio.raceWatch(state);
     audio.raceFrame(dayOffset);
   } else {
     raceSoundOn = false;
@@ -465,6 +505,7 @@ function openTitle(): void {
   stage.setPath(drive.path);
   stage.setTraffic(null);
   stage.setWeather(null);
+  stage.setCarShown(true);
   stage.setFrame('title');
   loop.setDrive(drive);
   startDay();
@@ -477,12 +518,9 @@ function showBest(): void {
   menuDom?.setBest(best && bestLine(best, settings.language), hasTrophy(best?.days));
 }
 
-/** The result screen's texts for the race that ended; with `message`, a room's race that goes on. */
+/** The result screen's texts for the race that ended. */
 function showResult(): void {
-  const ended =
-    onlineRace && ownEnd
-      ? { days: daysOf(ownEnd), distance: ownEnd.distance, overtakes: ownEnd.overtakes ?? 0 }
-      : loop?.state()?.result;
+  const ended = loop?.state()?.result;
   if (!resultDom || !ended || !best) return;
   const text = TEXT[settings.language];
   resultDom.set({
@@ -490,10 +528,8 @@ function showResult(): void {
     rows: resultRows(ended, best, settings.language),
     newBest: newBest ? text.newBest : '',
     trophy: hasTrophy(ended.days) ? text.trophy : '',
-    message: onlineRace ? text.waitRacing : '',
   });
-  const { innerWidth, innerHeight } = window;
-  const { panel, textPx } = menuLayout('result', innerWidth, innerHeight, false, onlineRace);
+  const { panel, textPx } = menuLayout('result', window.innerWidth, window.innerHeight);
   if (panel) resultDom.layout(panel, textPx);
 }
 
@@ -679,6 +715,36 @@ let ownEnd: End | null = null;
 /** The standings of the room's last race are on screen (spec 014 FR-006). */
 let standingsOn = false;
 let standingsDom: StandingsDom | undefined;
+/** The room's race at its first tick, from which the watched race is made (research R12). */
+let raceStart: RaceState | null = null;
+/**
+ * The page watches the room's race instead of racing in it (FR-003): the player followed, and their
+ * car as drawn last, for the moment before a new status of theirs arrives.
+ */
+let watch: { number: number | null; seen: Status | null } | null = null;
+/** The out notice and when it goes (`performance.now()`), or null (FR-002). */
+let notice: { readonly texts: NoticeTexts; readonly until: number } | null = null;
+const NOTICE_MS = 4000;
+let watchDom: WatchDom | undefined;
+/** `performance.now()` of this frame: the watched car and the ghosts are placed for the same moment. */
+let frameNow = 0;
+/** The rows, the notice and the watching view as drawn last, for the snapshot. */
+let shownRows: { readonly rows: readonly ShownRow[]; readonly tick: number } = {
+  rows: [],
+  tick: 0,
+};
+let shownNotice: { readonly texts: NoticeTexts; readonly rect: Box } | null = null;
+let shownWatch: {
+  readonly number: number;
+  readonly nickname: string;
+  readonly text: string;
+  readonly color: string;
+  readonly tick: number;
+  readonly place: Place;
+  readonly layout: WatchLayout;
+} | null = null;
+/** Set on resize and when a race starts: the rows are placed again in the next frame. */
+let rowsStale = true;
 /** The form's message (a refused join), or null. */
 let onlineFormMessage: string | null = null;
 /** The message shown alone (another tab took the seat), or null. */
@@ -694,11 +760,12 @@ const session = createSession({
   resumed: (params, _elapsed, own) => startOnlineRace(params, own),
   ended: onOwnEnd,
   finished: openStandings,
-  // Out of a race this page has no car in (a reload): the lobby waits, and the away cars are
-  // still stepped here, or a race of hidden pages would have nobody to end it.
+  // Out of a race this page has no car in (a reload): straight to the watching view.
   watching: () => {
+    const params = session.race();
+    if (params === null || setUpOnlineRace(params) === null) return;
     saveTableEnd();
-    session.setPath(createRoadPath(session.race()?.seed ?? seed));
+    startWatching();
   },
   dropped: () => {
     backToOnline();
@@ -772,16 +839,18 @@ function endOnlineRace(): void {
   standingsDom?.show(false);
   ownRacing = false;
   onlineRace = false;
+  stopWatching();
+  hideWatch();
   session.setPath(null);
   stage?.setGhosts([]);
 }
 
 /**
- * The room's race (FR-003, FR-006): on the room's seed and the host's debug flags, stepped on the
- * room's clock; `own` is this player's car as the others stepped it while the page was away.
+ * Puts the room's race on top (FR-003): on the room's seed and the host's debug flags, with its
+ * road, traffic and weather. Returns it at its first tick, or null with no stage.
  */
-function startOnlineRace(params: RaceParams, own: RaceState | null): void {
-  if (!stage || !loop) return;
+function setUpOnlineRace(params: RaceParams): RaceState | null {
+  if (!stage || !loop) return null;
   raceSeed = params.seed;
   racesCreated += 1;
   tipsDue = false;
@@ -791,21 +860,22 @@ function startOnlineRace(params: RaceParams, own: RaceState | null): void {
     ...(params.day !== null && { startDay: params.day }),
     path: racePath,
   };
-  const race = own ?? createRace(raceSeed, options);
+  const race = createRace(raceSeed, options);
+  raceStart = race;
   onlineRace = true;
-  ownRacing = true;
+  ownRacing = false;
   ownEnd = null;
+  stopWatching();
   newBest = false;
   standingsOn = false;
   standingsDom?.show(false);
   onlineAlone = null;
   session.setPath(racePath);
-  session.noteOwn(race);
-  loop.setDrive(onlineDrive(race, racePath));
   startDay();
   stage.setPath(racePath);
   stage.setTraffic(race.traffic);
   stage.setWeather(race.weather);
+  stage.setCarShown(true);
   stage.setFrame('race');
   handoverCanvas.hidden = true;
   resultDom?.show(false);
@@ -816,6 +886,21 @@ function startOnlineRace(params: RaceParams, own: RaceState | null): void {
   scoreboardStale = true;
   touchStale = true;
   tipStale = true;
+  rowsStale = true;
+  return race;
+}
+
+/**
+ * This player's race in the room (FR-006), stepped on the room's clock; `own` is their car as the
+ * others stepped it while the page was away.
+ */
+function startOnlineRace(params: RaceParams, own: RaceState | null): void {
+  const start = setUpOnlineRace(params);
+  if (start === null) return;
+  const race = own ?? start;
+  ownRacing = true;
+  session.noteOwn(race);
+  loop?.setDrive(onlineDrive(race, racePath));
   // A page already hidden gets no event for it: its car runs with no input from the first tick, or
   // nobody would step it and the race would never end (spec 014 research R7).
   if (document.visibilityState === 'hidden') session.setHidden(true, race);
@@ -825,20 +910,94 @@ function startOnlineRace(params: RaceParams, own: RaceState | null): void {
 const ownState = (): RaceState | null => (ownRacing ? (loop?.state() ?? null) : null);
 
 /**
- * This page's own online race is over (spec 014 FR-001, FR-005): its result counts for the best,
- * and the drive stops with the room's clock, so an ended race is not stepped for ever. Anyone but
- * the winner waits on the result screen for the others.
+ * This page's own online race is over (spec 014 FR-001, FR-005): its result counts for the best.
+ * The winner's car stops where it is until the standings, which follow at once; anyone else reads
+ * the notice over the view of the player now followed (FR-002).
  */
 function onOwnEnd(end: End): void {
   ownRacing = false;
   ownEnd = end;
   saveOwnEnd(end);
+  if (end.kind === 'won') {
+    holdPicture();
+    return;
+  }
+  startWatching();
+  notice = {
+    texts: noticeTexts(end, newBest, settings.language),
+    until: performance.now() + NOTICE_MS,
+  };
+}
+
+/** The race on screen stays as it is: an ended race's clock must not step it for ever. */
+function holdPicture(): void {
   const state = loop?.state();
   if (state) loop?.setDrive({ state, path: racePath, step: (current) => current });
-  if (end.kind === 'won') return;
-  feed({ kind: 'raceEnded' });
-  showResult();
-  resultDom?.show(true);
+}
+
+/** From now on the view follows another player at the room's tick (FR-003, research R12). */
+function startWatching(): void {
+  if (!stage || !loop || raceStart === null) return;
+  const start = raceStart;
+  watch = { number: null, seen: null };
+  stage.setCarShown(false);
+  loop.setDrive({
+    state: ownEnd === null ? start : (loop.state() ?? start),
+    path: racePath,
+    step: (current) => current,
+    // The frame's own moment, so the followed ghost does not shake against the camera.
+    clock: () => session.raceClock(frameNow),
+    at: (asked) => {
+      const tick = Math.max(asked, start.tick);
+      return watchRace(start, tick, watchedCar(tick, start));
+    },
+  });
+  scoreboardStale = true;
+  touchStale = true;
+}
+
+function stopWatching(): void {
+  watch = null;
+  notice = null;
+}
+
+/** The speed and the overtakes left of a ghost's player: from their away car or their last status. */
+function carOfGhost({ kept, status }: GhostState): { speed: number; left: number } {
+  if (kept !== null) return { speed: kept.latest.car.speed, left: kept.latest.day?.left ?? 0 };
+  return { speed: status?.speed ?? 0, left: status?.left ?? 0 };
+}
+
+/**
+ * The followed player's car at `tick`, as their ghost is placed; with no word of them yet, the car
+ * drawn last moved on, or the race's first one.
+ */
+function watchedCar(tick: number, start: RaceState): WatchedCar {
+  const ghost = watch?.number == null ? undefined : session.ghosts().get(watch.number);
+  const place = ghost ? session.placeOf(ghost, tick, frameNow) : null;
+  if (watch && ghost && place) {
+    const { speed, left } = carOfGhost(ghost);
+    watch.seen = { tick, ...place, speed, left, crash: false };
+    return { place, speed, left };
+  }
+  const seen = watch?.seen ?? statusOf(start);
+  return { place: ghostPlace(seen, tick), speed: seen.speed, left: seen.left };
+}
+
+/** The other racing players in the scoreboard's order, whom a watching page can follow. */
+const othersRacing = (): number[] =>
+  shownRows.rows.filter((row) => row.racing && !row.own).map((row) => row.number);
+
+/** The watching view's keys and buttons, which wait for the notice to go; Esc does not. */
+function watchInput(action: WatchAction | null): void {
+  if (watch === null || action === null || !onlineRaceOnTop()) return;
+  if (action === 'menu') {
+    // First, while the race on top is still a room's.
+    feed({ kind: 'leaveOnline' });
+    leaveOnline();
+    openTitle();
+  } else if (notice === null) {
+    watch.number = followNext(othersRacing(), watch.number, action === 'next' ? 1 : -1);
+  }
 }
 
 function saveOwnEnd(end: End): void {
@@ -859,7 +1018,8 @@ function saveTableEnd(): void {
 function openStandings(): void {
   ownRacing = false;
   saveTableEnd();
-  resultDom?.show(false);
+  if (onlineRace) holdPicture();
+  stopWatching();
   onlineDom?.hide();
   standingsOn = true;
   renderStandings();
@@ -1014,7 +1174,7 @@ interface GhostFrame {
 }
 let ghostFrames: GhostFrame[] = [];
 
-/** The marker area: below the horizon, clear of the scoreboard and the touch brake button. */
+/** What the markers keep clear of: the scoreboard and the touch brake button. */
 function markerAvoid(): Box[] {
   const avoid: Box[] = [];
   if (scoreboard?.isShown()) {
@@ -1033,22 +1193,129 @@ function markerAvoid(): Box[] {
   return avoid;
 }
 
+/** The race's table for the rows, with this page's own end also before the room has it. */
+function raceEntries(): readonly Entry[] {
+  const you = session.you();
+  return (session.entries() ?? []).map((entry) =>
+    entry.n === you && entry.end === null && ownEnd && ownEnd.kind !== 'won'
+      ? { ...entry, end: ownEnd }
+      : entry,
+  );
+}
+
+type PlacedCar = WatchedCar & { readonly distance: number };
+
+/** Every player's car at `tick`: the others' as their ghosts, this page's own moved on to it. */
+function carsAt(tick: number, own: RaceState | null): Map<number, PlacedCar> {
+  const cars = new Map<number, PlacedCar>();
+  for (const ghost of session.ghosts().values()) {
+    const place = session.placeOf(ghost, tick, frameNow);
+    if (place) cars.set(ghost.number, { place, distance: place.distance, ...carOfGhost(ghost) });
+  }
+  const you = session.you();
+  if (own !== null && you !== null) {
+    const status = statusOf(own);
+    const place = ghostPlace(status, tick);
+    cars.set(you, { place, distance: place.distance, speed: status.speed, left: status.left });
+  }
+  return cars;
+}
+
+/**
+ * The rows of every player, the notice and the watching view's bar (FR-002 to FR-004) at `tick`;
+ * returns their boxes, for the markers to keep clear of.
+ */
+function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: RaceState): Box[] {
+  if (!watchDom) return [];
+  const { language } = settings;
+  const text = TEXT[language];
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const { horizonY } = touchArea;
+  const unheard = { distance: start.car.distance, left: start.day?.target ?? 0 };
+  const rows = playerRows(raceEntries(), cars, unheard, session.you(), language).map((row) => ({
+    ...row,
+    color: hexOf(playerColor(row.number)),
+  }));
+  shownRows = { rows, tick };
+  const rowsBox = watchDom.setRows(
+    rows,
+    (width) => rowsLayout(viewport, horizonY, width, rows.length),
+    rowsStale,
+  );
+  rowsStale = false;
+
+  if (notice && frameNow >= notice.until) notice = null;
+  shownNotice = notice && {
+    texts: notice.texts,
+    rect: noticeLayout(viewport, horizonY, rowsBox),
+  };
+  watchDom.setNotice(shownNotice);
+
+  shownWatch = null;
+  if (watch) {
+    watch.number = followed(othersRacing(), watch.number);
+    const row = rows.find((r) => r.number === watch?.number);
+    if (row && notice === null && scoreboard) {
+      const { number, nickname, color } = row;
+      shownWatch = {
+        number,
+        nickname,
+        color,
+        text: text.watching.replace('{nickname}', nickname),
+        tick,
+        place: watchedCar(tick, start).place,
+        layout: watchLayout(viewport, scoreboard.view().rect),
+      };
+    }
+  }
+  watchDom.setBar(
+    shownWatch && {
+      ...shownWatch,
+      previous: text.previousPlayer,
+      next: text.nextPlayer,
+      menu: text.menu,
+    },
+  );
+  return [
+    ...(rowsBox ? [rowsBox] : []),
+    ...(shownNotice ? [shownNotice.rect] : []),
+    ...(shownWatch ? Object.values(shownWatch.layout) : []),
+  ];
+}
+
+/** No room's race on top: no rows, notice or watching view. */
+function hideWatch(): void {
+  shownRows = { rows: [], tick: 0 };
+  shownNotice = null;
+  shownWatch = null;
+  watchDom?.hide();
+}
+
 /** The online part of each frame: statuses, away cars, the countdown, the ghosts and markers. */
 function updateOnline(): void {
   const now = performance.now();
-  const state = onlineRace ? (loop?.state() ?? null) : null;
+  frameNow = now;
   session.frame(now, ownState());
+  // Read after the session, which may have ended this page's race.
+  const state = onlineRace ? (loop?.state() ?? null) : null;
   renderOnline(now);
   onlineDom?.setCountdown(onlineRaceOnTop() ? session.countdown(now) : null);
   const room = session.room();
-  if (!onlineRaceOnTop() || state === null || room === null || !raceShown()) {
+  const start = raceStart;
+  if (!onlineRaceOnTop() || state === null || start === null || room === null || !raceShown()) {
+    hideWatch();
     ghostFrames = [];
     stage?.setGhosts([]);
     onlineDom?.setLabels([]);
     onlineDom?.setMarkers([]);
     return;
   }
-  const tick = Math.floor(session.raceClock(now) ?? state.tick);
+  // While watching, the moment the loop draws: between the clock's last two whole ticks.
+  const clock = session.raceClock(now) ?? state.tick;
+  const tick = watch ? Math.max(clock - 1, start.tick) : Math.floor(clock);
+  const cars = carsAt(tick, watch ? null : state);
+  const avoid = [...markerAvoid(), ...updateWatch(cars, tick, start)];
+  const viewerDistance = watch ? watchedCar(tick, start).place.distance : state.car.distance;
   const frames: GhostFrame[] = [];
   const draws: GhostDraw[] = [];
   const labelPoints = stage?.ghostLabels() ?? [];
@@ -1056,10 +1323,10 @@ function updateOnline(): void {
     const player = room.players.find((p) => p.n === ghost.number);
     if (!player?.racing || ghost.number === session.you()) continue;
     if (ghost.kept !== null && ghost.kept.latest.result !== null) continue;
-    const place = session.placeOf(ghost, tick, now);
-    if (place === null) continue;
+    const place = cars.get(ghost.number)?.place;
+    if (!place) continue;
     const stale = ghostStale(ghost, now);
-    const gap = gapOf(place.distance, state.car.distance);
+    const gap = gapOf(place.distance, viewerDistance);
     const drawn = inDrawnStretch(gap) && draws.length < 7;
     const opacity = stale ? STALE_OPACITY : GHOST_OPACITY;
     const color = playerColor(ghost.number);
@@ -1105,7 +1372,7 @@ function updateOnline(): void {
       height: window.innerHeight,
       horizonY: touchArea.horizonY,
       margin: 12,
-      avoid: markerAvoid(),
+      avoid,
     },
   );
   const markers: (Marker | null)[] = marked.map((f, i) => {
@@ -1150,6 +1417,34 @@ function standingsSnapshot(): OnlineSnapshot['standings'] {
     rows: view.rows.map((row) => ({ ...row, rect: { ...row.rect } })),
     rematchOffered: screen.rematch,
     rect: { ...view.rect },
+  };
+}
+
+/** The rows, the watching view and the notice as drawn last (spec 014's contract). */
+function watchSnapshot(now: number): Pick<OnlineSnapshot, 'rows' | 'watching' | 'notice'> {
+  const rects = watchDom?.rowRects() ?? [];
+  return {
+    rows: shownRows.rows.map((row, i) => ({
+      ...row,
+      tick: shownRows.tick,
+      rect: rects[i] ?? { x: 0, y: 0, width: 0, height: 0 },
+      textPx: MIN_ROW_PX,
+    })),
+    watching: shownWatch && {
+      number: shownWatch.number,
+      nickname: shownWatch.nickname,
+      text: shownWatch.text,
+      color: shownWatch.color,
+      tick: shownWatch.tick,
+      distance: shownWatch.place.distance,
+      offset: shownWatch.place.offset,
+      ...shownWatch.layout,
+    },
+    notice: shownNotice && {
+      ...shownNotice.texts,
+      msLeft: Math.max(0, (notice?.until ?? now) - now),
+      rect: { ...shownNotice.rect },
+    },
   };
 }
 
@@ -1212,6 +1507,7 @@ function onlineSnapshot(): DebugSnapshot['online'] {
     messages: session.stats(),
     race: raceTableSnapshot(room),
     standings: standingsSnapshot(),
+    ...watchSnapshot(now),
   };
 }
 
@@ -1332,6 +1628,15 @@ if (stage && !flags.race) {
   standingsDom = createStandingsDom(document.body);
   menuDom.setLabels(settings);
   onlineDom = createOnline();
+  watchDom = createWatchDom(document.body, {
+    previous: () => watchInput('previous'),
+    next: () => watchInput('next'),
+    menu: () => watchInput('menu'),
+  });
+  // Fresh presses only: a steering key held since before the elimination switches nothing.
+  window.addEventListener('keydown', (event) => {
+    if (!event.repeat) watchInput(watchKey(event.code));
+  });
   onlineDom.setLanguage(settings.language);
   showBest();
   menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight);
@@ -1387,6 +1692,7 @@ if (stage) {
     touch.relayout(turned);
     touchStale = true;
     tipStale = true;
+    rowsStale = true;
     if (!menuDom) return;
     if (standingsOn) renderStandings();
     else if (screen.screen === 'result') showResult();

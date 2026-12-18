@@ -165,7 +165,7 @@ export interface Session {
   setPath(path: RoadPath | null): void;
   /** The page was hidden or shown; `own` as in `frame`. */
   setHidden(hidden: boolean, own: RaceState | null): void;
-  /** A ghost's place at the viewer's tick, blended; records it as drawn. */
+  /** A ghost's place at the viewer's tick (fractional while watching), blended; records it as drawn. */
   placeOf(ghost: GhostState, tick: number, now: number): Place | null;
   stats(): { sent: number; received: number; statusRate: number; maxStatusBytes: number };
 }
@@ -499,8 +499,14 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   function placeOf(ghost: GhostState, tick: number, now: number): Place | null {
     let place: Place | null = null;
     if (ghost.kept !== null) {
-      const { car } = ghost.kept.latest;
-      place = { distance: car.distance, offset: car.offset, heading: car.heading };
+      // Stepped at whole ticks: moved by its speed for the part of a tick a watching page draws at.
+      const { car, tick: at } = ghost.kept.latest;
+      const part = Math.min(1, Math.max(-1, tick - at));
+      place = {
+        distance: car.distance + (car.speed * part * TICK_MS) / 1000,
+        offset: car.offset,
+        heading: car.heading,
+      };
     } else if (ghost.status !== null) {
       // A stale status is not moved on past its 0.5 s.
       const base = ghostPlace(ghost.status, tick);

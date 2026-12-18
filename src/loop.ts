@@ -29,6 +29,12 @@ export interface Drive {
    * frames' time, so nothing pauses it and a page shown again catches up; `pause` does not apply.
    */
   clock?(): number | null;
+  /**
+   * The race at the whole tick `tick`, for a clocked drive that is only watched (spec 014, research
+   * R12): the loop then steps nothing and draws between the states of the clock's last two whole
+   * ticks, as it draws a race. Before the race's first tick it answers that tick's state.
+   */
+  at?(tick: number): RaceState;
 }
 
 /**
@@ -215,7 +221,10 @@ export function createLoop(options: LoopOptions): Loop {
       const target = drive.clock();
       if (target !== null && current !== undefined) {
         const whole = Math.floor(target);
-        if (whole > current.tick) tick(whole - current.tick);
+        if (drive.at) {
+          previous = drive.at(whole - 1);
+          current = drive.at(whole);
+        } else if (whole > current.tick) tick(whole - current.tick);
         drawAt(whole === current.tick ? Math.min(target - whole, 1) : 1);
       } else {
         drawAt(1);
