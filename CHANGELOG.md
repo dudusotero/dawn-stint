@@ -1,5 +1,34 @@
 # Changelog
 
+## v0.11.0
+
+Dawn Stint now has online play. You can open a private room for 2 to 8 players, share its code or link, and race everyone on your own copy of the same road, seeing the others as ghosts. Whoever misses the day's target is out and watches the rest, the last one racing wins, and the host can start a rematch.
+
+### What you can do
+
+- Open a private room with Play together, type a nickname and share the 4-letter code or the link; friends join with the code or by opening the link. Two to eight players fit, the host starts the race once two are in, and a 3 s countdown begins it (#12; PRs #66, #67, #68).
+- Pick a nickname of 1 to 12 letters, digits and single spaces. It is saved on the device, and an offensive word is swapped for "Driver N".
+- Race the same road, traffic, weather and day as everyone in the room, each on your own copy, and see the others as glowing ghosts in their own colours, also at night and in fog. A player far ahead or behind shows as a marker with the distance.
+- Keep racing when something goes wrong: an online race never pauses, and a player who locks the phone, switches tab or loses the connection keeps racing with no input and can come back until the car is eliminated.
+- Be out when you miss the day's target at a sunrise: a notice shows for 4 s how far you got, and then you watch the race starting with the leader. The left and right arrow keys, A and D, or two buttons on screen follow another player, and Menu or Esc leaves the room.
+- Win by being the last one racing, which decides the race at once; if the last ones go out at the same sunrise, the greatest distance wins. Everyone then sees the same standings.
+- Start a rematch from the standings: the host presses Rematch and the same room races again on another road, with everyone in it, also players who arrived during the race. Online results count for your best result too.
+- Read a scoreboard row for every player during an online race: the place, the nickname, and the overtakes left in the day, or the day a player went out.
+- Keep everything else: the offline game is unchanged, the same seed and keys still give the same race, and the game has the same sounds, look and controls as v0.10.0.
+
+### Not there yet
+
+After a page reload during an online race the race has no sound (#69), pausing or leaving a race (#46), a public list of open rooms, and sounds for the menu buttons. Known and accepted: a player who keeps tapping to drive when the standings open can press Rematch or Menu after the first 0.7 s.
+
+### Under the hood
+
+- Online play is built in three slices: rooms, nicknames and ghosts (#12, part 12a; PR #66), elimination, standings and rematch (part 12b, slice 1; PR #67), and the out notice, watching and the scoreboard of every player with the README (part 12b, slice 2; PR #68). The specs are PRs #64 and #65.
+- The relay is a Durable Object (`Room`, one per code) in the game's own Worker `dawn-stint`, with its `v1` migration, and it keeps nothing on disk: a room lives in memory and goes when its players do. This is the first production deploy that includes it, so the release applies the migration.
+- The relay holds no game rule. Each race has one table of who raced and how each player's race ended, sent whole to every page, so every page shows the same standings; the winner and the order come from one pure function (`raceOutcome` in `src/net/standings.ts`). The new messages are bounded and checked on the page and in the relay.
+- `src/core` is unchanged: the road, traffic, weather and day clock remain functions of the seed and the race time, and an online race is a clocked drive that the loop steps to the room's tick.
+- Pull request previews now use Worker Previews (`wrangler preview`), because version previews cannot carry a Durable Object; `pnpm preview:online` serves the game with the relay in Wrangler's local emulator for QA.
+- With `?debug=1` the snapshot reports `online`, the table in `race`, `standings`, `rows`, `watching` and `notice`, and `?room=<CODE>` opens a room's lobby.
+
 ## v0.10.0
 
 Dawn Stint now has sound in the race. The engine, the wind, the tyres, the barrier and the crash are heard while you drive, and an ambience follows the hour of the day. Every sound is generated in code with Web Audio, so the game has no new audio file.
