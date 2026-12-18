@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.12.1
+
+A fix release for online races. After a page reload, the race sounds were missing for the whole race, even after a click or a key press. Now the first key press or touch brings them back.
+
+### What you can do
+
+- Hear the race again after a reload in an online race: the first key press or touch brings the sounds at the levels of that moment, everything for a driver and the ambience alone for a watcher (#69; PR #77, spec PR #75).
+- Hear the race too when you were invited and your first press comes after the race has started; before, that race stayed silent.
+- Keep everything else: the offline game, the seed's races, the look and the other sounds are unchanged. Nothing that happened before the press is played late.
+
+### Not there yet
+
+Pausing a single-player race (#46, in planning) and sounds for the menu buttons.
+
+### Under the hood
+
+- The page had remembered that the race's sounds had started although no press had yet created the audio they need, so it never asked for them again. The flag in `src/main.ts` is gone: the page asks on every frame a race is shown, and `src/audio/race-audio.ts`, the only place that knows whether the sounds are on, starts them when they are not.
+- A new test file, `tests/audio/race-sounds.test.ts`, has one test per acceptance scenario with a stand-in for the browser's audio. Spec 016 is in `specs/016-reload-race-sounds/`.
+- `src/core` and the relay are unchanged. PR #76 only adds a spec (pausing a race) and changes nothing a player sees.
+
 ## v0.12.0
 
 Dawn Stint's online rooms can now be open to everyone, and players can talk with eight quick messages. The host can open a room, a list under Play together shows the open rooms to join, and a message shows beside the sender's nickname in the lobby, the race and while watching. This is the last slice of the 13-slice roadmap.
