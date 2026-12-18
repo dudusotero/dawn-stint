@@ -3,10 +3,11 @@
  * the seat key kept in the tab's history, the room as last received, the room's race clock, the
  * statuses sent 10 times a second, the away state sent on hide, and every other player's ghost: their
  * latest status, or their away car stepped here with no input (`stepRace`, the same rules every page
- * runs). It decides no rule of the race; it only feeds the drive and the drawing.
+ * runs). It tells the room how this page's race and the away cars' ended and takes the race's table
+ * as the relay sends it (spec 014): the rules of both are in `standings.ts`. It decides no rule of
+ * the race; it only feeds the drive and the drawing.
  */
 import { DAY_TICKS } from '../core/day-clock';
-import { hasControl } from '../core/crash';
 import type { InputCommand, RaceState } from '../core/race';
 import type { RoadPath } from '../core/road-path';
 import { CODE_LENGTH, CODE_LETTERS } from './room';
@@ -17,9 +18,11 @@ import {
   byteLength,
   encodeClient,
   parseServer,
+  statusOf,
   type ClientMessage,
   type JoinErrorCode,
   type RaceParams,
+  type RaceStart,
   type RoomView,
   type ServerMessage,
   type Status,
@@ -36,6 +39,16 @@ import {
   type Correction,
   type Place,
 } from './ghost';
+import {
+  endFor,
+  keep,
+  ownMove,
+  raceOutcome,
+  type End,
+  type Entry,
+  type Kept,
+  type Report,
+} from './standings';
 
 export const NEUTRAL: InputCommand = Object.freeze({ steer: 0, brake: false });
 const TICK_MS = 1000 / 60;
@@ -57,10 +70,8 @@ export interface GhostState {
   correction: Correction;
   /** The place drawn last, for the next correction. */
   drawn: Place | null;
-  /** The player's car stepped here while they are away, or null. */
-  away: RaceState | null;
-  /** The end of the away car was told to the room. */
-  endSent: boolean;
+  /** The player's car stepped here while they are away, its sunrises kept, or null. */
+  kept: Kept | null;
 }
 
 export interface SessionHooks {
@@ -73,6 +84,17 @@ export interface SessionHooks {
    * `elapsedMs` since tick 0, and the player's own away state if the relay kept one.
    */
   resumed(params: RaceParams, elapsedMs: number, own: RaceState | null): void;
+  /**
+   * This page's own race is over, by its own report (also while the socket is closed) or by the
+   * room's table; once per race. After a `'won'` end only the standings are to come.
+   */
+  ended(end: End): void;
+  /** Every player's race has ended and this page took part: the standings; once per race. */
+  finished(): void;
+  /** Seated in a race under way that this player is already out of, with no race here (a reload). */
+  watching(): void;
+  /** The room's race is not this page's: it raced an earlier one, or its number was given away. */
+  dropped(): void;
   /** Join refused, or the seat taken by another page. */
   refused(reason: JoinErrorCode | 'replaced'): void;
 }
@@ -111,8 +133,10 @@ export interface Session {
   readonly room: () => RoomView | null;
   readonly you: () => number | null;
   readonly code: () => string | null;
-  readonly race: () => RaceParams | null;
+  readonly race: () => RaceStart | null;
   readonly ghosts: () => ReadonlyMap<number, GhostState>;
+  /** The table of the room's current or last race as last received, or null. */
+  readonly entries: () => readonly Entry[] | null;
   /** This page is hidden in its race (its car runs with no input). */
   readonly isAway: () => boolean;
   /** Opens the room `code` (`create` for a new one) with `nickname`. */
@@ -124,14 +148,17 @@ export interface Session {
   raceClock(now: number): number | null;
   /** Seconds left in the countdown (3, 2, 1), or null. */
   countdown(now: number): number | null;
-  /** Called on every frame: statuses, the away cars, coming back. */
-  frame(now: number, own: RaceState | null, ownRacing: boolean): void;
+  /**
+   * Called on every frame: statuses, the away cars, coming back, the ends. `own` is this page's own
+   * race while it runs, null once it has ended.
+   */
+  frame(now: number, own: RaceState | null): void;
+  /** A state of this page's own race: its first one, then each tick's. */
+  noteOwn(state: RaceState): void;
   /** The road of the room's race, for stepping the away cars. */
   setPath(path: RoadPath | null): void;
-  /** The page was hidden or shown during its race. */
+  /** The page was hidden or shown; `own` as in `frame`. */
   setHidden(hidden: boolean, own: RaceState | null): void;
-  /** This page's own race ended. */
-  ended(): void;
   /** A ghost's place at the viewer's tick, blended; records it as drawn. */
   placeOf(ghost: GhostState, tick: number, now: number): Place | null;
   stats(): { sent: number; received: number; statusRate: number; maxStatusBytes: number };
@@ -145,16 +172,22 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   let code: string | null = null;
   let nickname = '';
   let seat = '';
-  let race: RaceParams | null = null;
-  /** `performance.now()` of tick 0 of the room's race. */
-  let startAt = 0;
+  /** The room's current or last race. */
+  let race: RaceStart | null = null;
+  /** `performance.now()` of tick 0 of the room's race; null for a race met after its end. */
+  let startAt: number | null = null;
   let path: RoadPath | null = null;
   let away = false;
   let comingBack = false;
-  /** This page's own car as last seen in the room's race, for an `away` sent after a reconnect. */
-  let latest: RaceState | null = null;
-  /** This page's own race has ended by the rules. */
-  let ownEnded = false;
+  /** This page's own car in the room's race: its first state, its sunrises and its last one. */
+  let kept: Kept | null = null;
+  /** This page shows the room's race: racing in it, out of it or on its standings. */
+  let tookPart = false;
+  /** The hooks `ended` and `finished` ran for the race. */
+  let endTold = false;
+  let finishTold = false;
+  /** Ends and `back` sent on this connection, so that each is sent once (`sendOnce`). */
+  const told = new Set<string>();
   let left = false;
   let attempt = 0;
   let retry: ReturnType<typeof setTimeout> | null = null;
@@ -187,28 +220,114 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         arrivedAt: 0,
         correction: NO_CORRECTION,
         drawn: null,
-        away: null,
-        endSent: false,
+        kept: null,
       };
       ghosts.set(number, ghost);
     }
     return ghost;
   }
 
+  /** The table of the page's race, or null before the room has sent it. */
+  function table(): readonly Entry[] | null {
+    return room?.race && room.race.id === race?.id ? room.race.entries : null;
+  }
+
+  const mine = () => room?.players.find((p) => p.n === you);
+
+  const hasEnd = (number: number): boolean =>
+    (table()?.find((entry) => entry.n === number)?.end ?? null) !== null;
+
+  /** Forgets the race before: the car, the ghosts and everything told (research R7). */
+  function setRace(next: RaceStart | null, tickZero: number | null): void {
+    race = next;
+    startAt = tickZero;
+    kept = null;
+    tookPart = false;
+    endTold = false;
+    finishTold = false;
+    away = false;
+    comingBack = false;
+    told.clear();
+    ghosts.clear();
+  }
+
+  /** A sample of the race's clock: it can only come late, so the earliest one holds (research R5). */
+  function correctClock(now: number, elapsed: number | null): void {
+    if (elapsed !== null && startAt !== null) startAt = Math.min(startAt, now - elapsed);
+  }
+
+  /** A new table: an end taken back may be told again, and an ended player has no ghost. */
+  function setRoom(next: RoomView): void {
+    const before = table();
+    room = next;
+    for (const entry of table() ?? []) {
+      if (entry.end !== null) ghosts.delete(entry.n);
+      else if (before?.find((e) => e.n === entry.n)?.end) {
+        told.delete(`e${entry.n}`);
+        if (entry.n === you) told.delete('back');
+      }
+    }
+  }
+
   function setAwayCar(number: number, state: unknown): void {
-    if (number === you || race === null) return;
+    if (number === you || race === null || hasEnd(number)) return;
     const car = awayRace(state, race);
     if (car === null) return;
-    const ghost = ghostOf(number);
-    ghost.away = car;
-    ghost.endSent = false;
+    ghostOf(number).kept = keep(null, car);
+    told.delete(`e${number}`);
   }
 
   /** The player of `ghost` drives again: their statuses place it from the next one on. */
   function dropAwayCar(ghost: GhostState): void {
-    ghost.away = null;
+    ghost.kept = null;
     ghost.status = null;
     ghost.drawn = null;
+  }
+
+  function sendOnce(key: string, message: ClientMessage): void {
+    if (told.has(key) || socket === null || socket.readyState !== WebSocket.OPEN) return;
+    told.add(key);
+    send(message);
+  }
+
+  const sendEnd = (n: number, end: Report): void => sendOnce(`e${n}`, { t: 'e', n, end });
+
+  /** This page's own race is over: `end` as it told it, or as the table has it. */
+  function ownEnd(end: End): void {
+    away = false;
+    comingBack = false;
+    if (endTold) return;
+    endTold = true;
+    hooks.ended(end);
+  }
+
+  /**
+   * Compares the table with the cars this page runs (research R2, R3): tells the ends it knows and
+   * the room does not, takes back a proxy's end for a car that still races, and stops its own race
+   * when the table has settled it.
+   */
+  function settle(): void {
+    const entries = table();
+    if (you !== null && kept !== null) {
+      const move = ownMove(entries ?? [], you, kept, away);
+      if (move.do === 'report') {
+        sendEnd(you, move.end);
+        ownEnd({ ...move.end, own: true });
+      } else if (move.do === 'reclaim') {
+        sendOnce('back', { t: 'back' });
+      } else if (move.do === 'stop') {
+        ownEnd(move.end);
+      }
+    }
+    if (entries === null) return;
+    for (const ghost of ghosts.values()) {
+      const end = ghost.kept && endFor(entries, ghost.number, ghost.kept);
+      if (end) sendEnd(ghost.number, end);
+    }
+    if (finishTold || !mine()?.raced || raceOutcome(entries).phase !== 'finished') return;
+    finishTold = true;
+    tookPart = true;
+    hooks.finished();
   }
 
   /**
@@ -217,76 +336,86 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
    * A page shown but still catching up says nothing: `frame` sends its `back` once it has.
    */
   function tellAgain(markedAway: boolean): void {
-    if (ownEnded) {
-      if (you !== null) send({ t: 'ended', n: you });
-    } else if (away && !comingBack) {
+    if (away && !comingBack) {
       // Also when marked away: the state the room keeps may be of an earlier time away.
-      if (latest !== null) send({ t: 'away', state: latest });
+      const state = kept?.latest;
+      if (state && state.result === null) send({ t: 'away', state });
     } else if (!away && markedAway) {
       send({ t: 'back' });
     }
   }
 
+  /** Seated: the room's race goes on here, starts here from the car the others stepped, or is not this page's. */
+  function onWelcome(message: Extract<ServerMessage, { t: 'welcome' }>, now: number): void {
+    const { elapsed } = message;
+    const hadRace = tookPart;
+    const fresh = message.race !== null && message.race.id !== race?.id;
+    if (fresh) setRace(message.race, elapsed === null ? null : now - elapsed);
+    attempt = 0;
+    you = message.you;
+    connection = 'open';
+    setRoom(message.room);
+    correctClock(now, elapsed);
+    const seated = mine();
+    if (message.race === null || !seated?.raced) {
+      if (hadRace) {
+        setRace(race, startAt);
+        hooks.dropped();
+      }
+    }
+    // Whoever came back while this page was disconnected is no longer stepped here.
+    for (const ghost of ghosts.values()) {
+      if (ghost.kept !== null && !(String(ghost.number) in message.away)) dropAwayCar(ghost);
+    }
+    if (message.race === null || elapsed === null) return;
+    for (const [n, state] of Object.entries(message.away)) setAwayCar(Number(n), state);
+    if (!seated?.raced) return;
+    if (tookPart) {
+      if (seated.racing) tellAgain(seated.away);
+      return;
+    }
+    tookPart = true;
+    if (!seated.racing) {
+      hooks.watching();
+      return;
+    }
+    const state = awayRace(message.away[String(message.you)], message.race);
+    // Back on the car the others have been stepping: catch up with no input, then drive.
+    away = state !== null;
+    comingBack = away;
+    hooks.resumed(message.race, elapsed, state);
+  }
+
   function onMessage(message: ServerMessage): void {
     const now = performance.now();
     switch (message.t) {
-      case 'welcome': {
-        attempt = 0;
-        you = message.you;
-        room = message.room;
-        connection = 'open';
-        const mine = message.room.players.find((p) => p.n === message.you);
-        if (message.race !== null && message.elapsed !== null) {
-          const fresh = race === null || race.seed !== message.race.seed;
-          race = message.race;
-          if (fresh) {
-            ghosts.clear();
-            startAt = now - message.elapsed;
-            latest = null;
-            ownEnded = false;
-          }
-          for (const [n, state] of Object.entries(message.away)) setAwayCar(Number(n), state);
-          if (mine?.racing && fresh) {
-            const state = awayRace(message.away[String(message.you)], message.race);
-            // Back on the car the others have been stepping: catch up with no input, then drive.
-            away = state !== null;
-            comingBack = away;
-            hooks.resumed(message.race, message.elapsed, state);
-          } else if (mine?.racing) {
-            tellAgain(mine.away);
-          }
+      case 'welcome':
+        onWelcome(message, now);
+        settle();
+        hooks.changed();
+        return;
+      case 'room':
+        setRoom(message.room);
+        if (message.room.race?.id === race?.id) correctClock(now, message.elapsed);
+        for (const player of message.room.players) {
+          if (!player.racing) ghosts.delete(player.n);
         }
-        // Whoever came back while this page was disconnected is no longer stepped here.
-        for (const ghost of ghosts.values()) {
-          if (ghost.away !== null && !(String(ghost.number) in message.away)) dropAwayCar(ghost);
-        }
+        settle();
+        hooks.changed();
+        return;
+      case 'start': {
+        const { id, seed, target, day } = message;
+        setRace({ id, seed, target, day }, now + message.in);
+        nextStatus = now + message.in;
+        tookPart = true;
+        hooks.started({ seed, target, day }, message.in);
         hooks.changed();
         return;
       }
-      case 'room':
-        room = message.room;
-        if (room.phase === 'lobby') {
-          ghosts.clear();
-        }
-        for (const player of room.players) {
-          if (!player.racing) ghosts.delete(player.n);
-        }
-        hooks.changed();
-        return;
-      case 'start':
-        race = { seed: message.seed, target: message.target, day: message.day };
-        startAt = now + message.in;
-        nextStatus = startAt;
-        latest = null;
-        ownEnded = false;
-        ghosts.clear();
-        hooks.started(race, message.in);
-        hooks.changed();
-        return;
       case 's': {
-        if (message.n === you) return;
+        if (message.n === you || hasEnd(message.n)) return;
         const ghost = ghostOf(message.n);
-        if (ghost.away !== null) return;
+        if (ghost.kept !== null) return;
         const tick = message.status.tick;
         const next = ghostPlace(message.status, tick);
         const before = ghost.drawn && ghost.status ? placeOf(ghost, tick, now) : null;
@@ -323,6 +452,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     socket = ws;
     ws.addEventListener('open', () => {
       if (socket !== ws) return;
+      told.clear();
       send({ t: 'hello', create, nick: nickname, seat });
     });
     ws.addEventListener('message', (event) => {
@@ -355,15 +485,15 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   }
 
   function raceClock(now: number): number | null {
-    if (race === null || now < startAt) return null;
+    if (race === null || startAt === null || now < startAt) return null;
     const startTick = race.day === null ? 0 : (race.day - 1) * DAY_TICKS;
     return startTick + (now - startAt) / TICK_MS;
   }
 
   function placeOf(ghost: GhostState, tick: number, now: number): Place | null {
     let place: Place | null = null;
-    if (ghost.away !== null) {
-      const car = ghost.away.car;
+    if (ghost.kept !== null) {
+      const { car } = ghost.kept.latest;
       place = { distance: car.distance, offset: car.offset, heading: car.heading };
     } else if (ghost.status !== null) {
       // A stale status is not moved on past its 0.5 s.
@@ -374,6 +504,10 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     return place;
   }
 
+  function noteOwn(state: RaceState): void {
+    kept = keep(kept, state);
+  }
+
   return {
     connection: () => connection,
     room: () => room,
@@ -381,6 +515,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     code: () => code,
     race: () => race,
     ghosts: () => ghosts,
+    entries: table,
     isAway: () => away,
     connect(next, create, name) {
       if (retry !== null) clearTimeout(retry);
@@ -394,8 +529,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       seat = seatKeyFor(next);
       room = null;
       you = null;
-      race = null;
-      ghosts.clear();
+      setRace(null, null);
       open(create);
       hooks.changed();
     },
@@ -410,9 +544,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       room = null;
       you = null;
       code = null;
-      race = null;
-      away = false;
-      ghosts.clear();
+      setRace(null, null);
       try {
         history.replaceState(null, '');
       } catch {
@@ -425,75 +557,63 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     },
     raceClock,
     countdown(now) {
-      if (race === null || now >= startAt) return null;
+      if (race === null || startAt === null || now >= startAt) return null;
       return Math.ceil((startAt - now) / 1000);
     },
-    frame(now, own, ownRacing) {
-      if (own !== null) latest = own;
+    frame(now, own) {
+      if (own !== null) noteOwn(own);
       const clock = raceClock(now);
-      if (clock === null) return;
+      if (clock === null) {
+        settle();
+        return;
+      }
       const tick = Math.floor(clock);
+      // The others' away cars, stepped with no input to the room's tick (research R5, R6).
+      for (const ghost of path === null ? [] : ghosts.values()) {
+        if (ghost.kept === null || path === null) continue;
+        // Capped per frame, and dropped if the rules throw on it (FR-007).
+        ghost.kept = stepAwayCar(ghost.kept, tick, path);
+        if (ghost.kept === null) ghosts.delete(ghost.number);
+      }
+      settle();
+      if (own === null || endTold) return;
       // Coming back: once the drive has caught up with the clock, the player drives again.
-      if (comingBack && own !== null && tick - own.tick <= CAUGHT_UP_TICKS) {
+      if (comingBack && tick - own.tick <= CAUGHT_UP_TICKS) {
         comingBack = false;
         away = false;
+        told.add('back');
         send({ t: 'back' });
         nextStatus = now;
       }
       // Statuses, 10 a second, only while this page's race runs and it is shown.
-      if (ownRacing && own !== null && own.result === null && !away && now >= nextStatus) {
-        send({
-          t: 's',
-          status: {
-            tick: own.tick,
-            distance: own.car.distance,
-            offset: own.car.offset,
-            speed: own.car.speed,
-            heading: own.car.heading,
-            left: own.day?.left ?? 0,
-            crash: !hasControl(own.crash, own.tick),
-          },
-        });
+      if (own.result === null && !away && now >= nextStatus) {
+        send({ t: 's', status: statusOf(own) });
         nextStatus = now - nextStatus > 3 * STATUS_MS ? now + STATUS_MS : nextStatus + STATUS_MS;
       }
-      // The others' away cars, stepped with no input to the room's tick (research R5, R6).
-      if (path === null) return;
-      for (const ghost of ghosts.values()) {
-        if (ghost.away === null) continue;
-        // Capped per frame, and dropped if the rules throw on it (FR-007).
-        const car = stepAwayCar(ghost.away, tick, path);
-        if (car === null) {
-          ghosts.delete(ghost.number);
-          continue;
-        }
-        ghost.away = car;
-        if (car.result !== null && !ghost.endSent) {
-          ghost.endSent = true;
-          send({ t: 'ended', n: ghost.number });
-        }
-      }
     },
+    noteOwn,
     setPath(next) {
       path = next;
     },
     setHidden(hidden, own) {
-      if (hidden) {
-        if (own === null || own.result !== null) return;
-        latest = own;
-        // Hidden again before it caught up: the others still step the same car.
-        comingBack = false;
-        if (away) return;
-        away = true;
-        send({ t: 'away', state: own });
-      } else if (away) {
-        comingBack = true;
+      if (!hidden) {
+        if (away) comingBack = true;
+        // Shown again with the connection lost: no waiting for the next try (research R3).
+        if (retry !== null) {
+          clearTimeout(retry);
+          retry = null;
+          open(false);
+        }
+        return;
       }
-    },
-    ended() {
-      ownEnded = true;
-      away = false;
+      if (own === null || own.result !== null || endTold) return;
+      noteOwn(own);
+      // Hidden again before it caught up: the others still step the same car.
       comingBack = false;
-      if (you !== null) send({ t: 'ended', n: you });
+      if (away) return;
+      away = true;
+      told.delete('back');
+      send({ t: 'away', state: own });
     },
     placeOf,
     stats() {
@@ -506,7 +626,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
 
 /** Whether `ghost` is dimmed: not away and no status for 0.5 s. */
 export function ghostStale(ghost: GhostState, now: number): boolean {
-  return ghost.away === null && ghost.status !== null && isStale(ghost.arrivedAt, now);
+  return ghost.kept === null && ghost.status !== null && isStale(ghost.arrivedAt, now);
 }
 
 export { STALE_MS };

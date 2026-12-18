@@ -12,6 +12,7 @@ import {
   admit,
   encodeServer,
   isAwayState,
+  statusOf,
   parseClient,
   type ClientMessage,
   type RoomView,
@@ -20,13 +21,16 @@ import {
 import {
   COUNTDOWN_MS,
   advance,
+  comeBack,
   createRoom,
   elapsedOf,
-  endRace,
   expire,
+  isTimely,
   join,
   leave,
   lose,
+  noteStatus,
+  reportEnd,
   setAway,
   start,
   type Room as RoomState,
@@ -81,7 +85,13 @@ export class Room {
         connected: s.connected,
         away: s.away,
         racing: s.racing,
+        raced: s.raced,
       })),
+      // Seat keys and last statuses stay here.
+      race: room.race && {
+        id: room.race.id,
+        entries: room.race.entries.map(({ n, nick, end }) => ({ n, nick, end })),
+      },
     };
   }
 
@@ -111,7 +121,9 @@ export class Room {
     const settled = advance(expire(next, now), now);
     const changed = settled !== this.room;
     this.room = settled;
-    if (changed) this.broadcast({ t: 'room', room: this.view(settled) });
+    if (changed) {
+      this.broadcast({ t: 'room', room: this.view(settled), elapsed: elapsedOf(settled, now) });
+    }
     this.schedule();
   }
 
@@ -194,6 +206,7 @@ export class Room {
       if (seat.awayState !== null) away[String(seat.number)] = JSON.parse(seat.awayState);
     }
     const race = next.race && {
+      id: next.race.id,
       seed: next.race.seed,
       target: next.race.target,
       day: next.race.day,
@@ -202,11 +215,20 @@ export class Room {
       t: 'welcome',
       you: joined.number,
       room: this.view(next),
-      elapsed: next.phase === 'lobby' ? null : elapsedOf(next, now),
+      elapsed: elapsedOf(next, now),
       race,
       away,
     });
-    this.broadcast({ t: 'room', room: this.view(next) }, session);
+    // Where the others are, also one whose page is silent now (its connection dropped).
+    for (const entry of next.race?.entries ?? []) {
+      const seat = next.seats.find((s) => s.number === entry.n);
+      if (entry.last === null || entry.n === joined.number || !seat?.racing || seat.away) continue;
+      this.send(session, { t: 's', n: entry.n, status: entry.last });
+    }
+    this.broadcast(
+      { t: 'room', room: this.view(next), elapsed: elapsedOf(next, now) },
+      session,
+    );
     this.schedule();
   }
 
@@ -220,16 +242,19 @@ export class Room {
     }
     switch (message.t) {
       case 's':
-        if (seat.racing && room.phase === 'race') {
-          this.broadcast({ t: 's', n: number, status: message.status }, session);
-        }
+        if (!seat.racing || room.phase !== 'race' || room.race === null) return;
+        if (!isTimely(room.race, message.status.tick, now)) return;
+        // Kept without telling the pages: nothing they show changes.
+        this.room = noteStatus(room, number, message.status);
+        this.broadcast({ t: 's', n: number, status: message.status }, session);
         return;
       case 'start': {
         const started = start(room, number, message, now);
-        if (started === null) return;
+        if (started === null || started.race === null) return;
         this.broadcast({
           t: 'start',
           in: COUNTDOWN_MS,
+          id: started.race.id,
           seed: message.seed,
           target: message.target,
           day: message.day,
@@ -237,29 +262,28 @@ export class Room {
         this.set(started);
         return;
       }
-      case 'away':
+      case 'away': {
         // Only a state of this room's race goes on to the others (FR-007).
         if (!seat.racing || room.race === null) return;
-        if (!isAwayState(message.state, room.race.seed)) return;
-        this.broadcast({ t: 'away', n: number, state: message.state }, session);
-        this.set(setAway(room, number, JSON.stringify(message.state)));
-        return;
-      case 'back':
-        if (!seat.away) return;
-        this.broadcast({ t: 'back', n: number }, session);
-        this.set(setAway(room, number, null));
-        return;
-      case 'ended': {
-        const ended = room.seats.find((s) => s.number === message.n);
-        if (!ended || !ended.racing) return;
-        // A page tells its own end, or that of an away car it steps (research R6).
-        if (message.n !== number && !ended.away) return;
-        this.set(endRace(room, message.n));
+        const state = message.state;
+        if (!isAwayState(state, room.race.seed) || !isTimely(room.race, state.tick, now)) return;
+        this.broadcast({ t: 'away', n: number, state }, session);
+        this.set(setAway(room, number, JSON.stringify(state), statusOf(state)));
         return;
       }
+      case 'back': {
+        const back = comeBack(room, number);
+        if (back === null) return;
+        this.broadcast({ t: 'back', n: number }, session);
+        this.set(back);
+        return;
+      }
+      case 'e':
+        this.set(reportEnd(room, number, message.n, message.end, now));
+        return;
       case 'leave':
         this.close(session, CLOSE_LEFT);
-        this.set(leave(room, number));
+        this.set(leave(room, number, now));
         return;
       case 'hello':
         return;

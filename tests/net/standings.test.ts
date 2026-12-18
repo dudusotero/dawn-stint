@@ -1,0 +1,225 @@
+import { describe, expect, it } from 'vitest';
+import { DAY_TICKS } from '../../src/core/day-clock';
+import { createRace, stepRace, type RaceState } from '../../src/core/race';
+import { createRoadPath } from '../../src/core/road-path';
+import { stepAwayCar } from '../../src/net/ghost';
+import { encodeClient, parseClient } from '../../src/net/protocol';
+import { NEUTRAL } from '../../src/net/session';
+import {
+  compareEnds,
+  dayOut,
+  daysOf,
+  endFor,
+  keep,
+  ownMove,
+  raceOutcome,
+  rowOrder,
+  stateAt,
+  type End,
+  type Entry,
+  type Kept,
+} from '../../src/net/standings';
+
+const out = (day: number, distance = 0, own = true): End => ({
+  kind: 'out',
+  tick: day * DAY_TICKS,
+  distance,
+  overtakes: 0,
+  own,
+});
+const won = (tick: number): End => ({ kind: 'won', tick, distance: 5, overtakes: 3, own: true });
+const released = (tick: number, distance = 0): End => ({
+  kind: 'released',
+  tick,
+  distance,
+  overtakes: null,
+  own: false,
+});
+const table = (...ends: (End | null)[]): Entry[] =>
+  ends.map((end, i) => ({ n: i + 1, nick: `P${i + 1}`, end }));
+
+const BASE = createRace(7);
+const state = (tick: number, distance = tick / 2): RaceState => ({
+  ...BASE,
+  tick,
+  car: { ...BASE.car, distance },
+});
+/** The state of a car that missed the target at the end of `day`. */
+const missed = (day: number, distance = 100.004): RaceState => ({
+  ...state(day * DAY_TICKS, distance),
+  result: { days: day - 1, distance, overtakes: 2, endTick: day * DAY_TICKS },
+});
+const keptOf = (...states: RaceState[]): Kept =>
+  states.reduce<Kept | null>((kept, s) => keep(kept, s), null) as Kept;
+
+describe('days and order (spec 014 FR-005)', () => {
+  it('counts the days completed and the day out, also from day 6', () => {
+    expect(daysOf(out(1))).toBe(0);
+    expect(daysOf(out(6))).toBe(5);
+    expect(dayOut(out(6))).toBe(6);
+    expect(daysOf(won(6 * DAY_TICKS))).toBe(6);
+    expect(dayOut(released(DAY_TICKS + 5))).toBe(2);
+  });
+
+  it('is open with two racing, closing with one, at the latest of the others’ ends', () => {
+    expect(raceOutcome(table(null, null, out(1)))).toEqual({ phase: 'open' });
+    expect(raceOutcome(table(out(1), null, out(2)))).toEqual({
+      phase: 'closing',
+      last: 2,
+      tick: 2 * DAY_TICKS,
+    });
+  });
+
+  it('orders the winner first, then the later day, the distance and the lower number (US3-3)', () => {
+    const entries = table(out(1, 10), out(2, 50), won(DAY_TICKS * 2), out(2, 70), out(1, 10));
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [3, 4, 2, 1, 5] });
+  });
+
+  it('gives the greatest distance the win when everyone goes out at one sunrise (US3-2)', () => {
+    expect(raceOutcome(table(out(1, 10), out(1, 30), out(1, 20)))).toEqual({
+      phase: 'finished',
+      order: [2, 3, 1],
+    });
+  });
+
+  it('puts a last player whose seat was released first: they went out on the latest day', () => {
+    const entries = table(out(1, 900), released(DAY_TICKS + 400, 5));
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [2, 1] });
+    expect(compareEnds(entries[0]!, entries[1]!)).toBeGreaterThan(0);
+  });
+
+  it('lists the racing players by distance, then the ended ones', () => {
+    const entries = table(out(1, 10), null, null, out(2, 5), null);
+    const distances = new Map([
+      [2, 100],
+      [3, 300],
+      [5, 100],
+    ]);
+    expect(rowOrder(entries, distances)).toEqual([3, 2, 5, 4, 1]);
+  });
+});
+
+describe('kept states (research R4)', () => {
+  it('keeps the first state, the last 3 sunrises and the latest', () => {
+    const kept = keptOf(
+      state(5),
+      ...[1, 2, 3, 4].map((d) => state(d * DAY_TICKS)),
+      state(4 * DAY_TICKS + 9),
+      state(8),
+    );
+    expect(kept.first.tick).toBe(5);
+    expect(kept.sunrises.map((s) => s.tick / DAY_TICKS)).toEqual([2, 3, 4]);
+    expect(kept.latest.tick).toBe(4 * DAY_TICKS + 9);
+  });
+
+  it('reads the lowest kept tick at or after the one asked for', () => {
+    const kept = keptOf(state(5), state(DAY_TICKS), state(DAY_TICKS + 70));
+    expect(stateAt(kept, 0).tick).toBe(5);
+    expect(stateAt(kept, DAY_TICKS).tick).toBe(DAY_TICKS);
+    expect(stateAt(kept, DAY_TICKS + 1).tick).toBe(DAY_TICKS + 70);
+  });
+});
+
+describe('what a page reports (research R2)', () => {
+  it('the last one racing wins at the tick the others went out (US3-1)', () => {
+    const kept = keptOf(state(0), state(DAY_TICKS, 6000.126), state(DAY_TICKS + 30));
+    expect(endFor(table(null, out(1)), 1, kept)).toEqual({
+      kind: 'won',
+      tick: DAY_TICKS,
+      distance: 6000.13,
+      overtakes: 0,
+    });
+    // Not before its own clock reaches that tick, nor with another still racing.
+    expect(endFor(table(null, out(1)), 1, keptOf(state(0), state(DAY_TICKS - 1)))).toBeNull();
+    expect(endFor(table(null, out(1), null), 1, kept)).toBeNull();
+  });
+
+  it('a last one who misses the target on that very tick is out', () => {
+    expect(endFor(table(null, out(1)), 1, keptOf(state(0), missed(1)))).toEqual({
+      kind: 'out',
+      tick: DAY_TICKS,
+      distance: 100,
+      overtakes: 2,
+    });
+  });
+
+  it('a car past the deciding sunrise uses the state kept there, also once out later', () => {
+    const kept = keptOf(state(0), state(DAY_TICKS, 6000), missed(2));
+    expect(endFor(table(null, out(1)), 1, kept)).toMatchObject({ kind: 'won', tick: DAY_TICKS });
+  });
+
+  it('a race decided in the countdown is won at its first tick', () => {
+    expect(endFor(table(null, released(0)), 1, keptOf(state(0, 0)))).toEqual({
+      kind: 'won',
+      tick: 0,
+      distance: 0,
+      overtakes: 0,
+    });
+  });
+
+  it('is never past the bounds the relay accepts', () => {
+    const base = state(DAY_TICKS, 1e6);
+    const wild = { ...base, overtakes: { ...base.overtakes, count: 0x7fffffff } };
+    const end = endFor(table(null, out(1)), 1, keptOf(wild));
+    expect(end).toMatchObject({ distance: 7300, overtakes: 100_000 });
+    expect(parseClient(encodeClient({ t: 'e', n: 1, end: end! }))).not.toBeNull();
+  });
+
+  it('nothing for an ended or unknown entry', () => {
+    expect(endFor(table(out(1), null), 1, keptOf(missed(1)))).toBeNull();
+    expect(endFor(table(null, null), 5, keptOf(missed(1)))).toBeNull();
+  });
+
+  it('a car carried with no input gives the same end on two pages (US1-5)', () => {
+    const path = createRoadPath(25);
+    const start = createRace(25, { target: 3, startDay: 6, path });
+    const entries = table(null, null);
+    // One page steps it every few ticks, the other catches up in large steps.
+    let direct: RaceState = start;
+    while (direct.result === null) direct = stepRace(direct, NEUTRAL, path);
+    let proxy: Kept | null = keep(null, start);
+    for (let tick = start.tick; proxy && proxy.latest.result === null; tick += 600) {
+      proxy = stepAwayCar(proxy, tick, path);
+    }
+    const end = endFor(entries, 2, proxy as Kept);
+    expect(end).toMatchObject({ kind: 'out', tick: 6 * DAY_TICKS });
+    expect(endFor(entries, 2, keptOf(start, direct))).toEqual(end);
+  });
+});
+
+describe('what a page does about its own car (research R3)', () => {
+  const racing = keptOf(state(0), state(DAY_TICKS), state(DAY_TICKS + 10));
+  const early = keptOf(state(0), state(DAY_TICKS - 10));
+  const ended = keptOf(state(0), missed(1));
+  const proxys = out(1, 50, false);
+
+  it('with no end in the table: races, or reports its own', () => {
+    expect(ownMove(table(null, null), 1, racing, false)).toEqual({ do: 'race' });
+    expect(ownMove(table(null, null), 1, ended, false)).toMatchObject({
+      do: 'report',
+      end: { kind: 'out', tick: DAY_TICKS },
+    });
+    expect(ownMove([], 1, ended, false)).toMatchObject({ do: 'report' });
+  });
+
+  it('over a proxy’s end while the race is open: its own word', () => {
+    const open = table(proxys, null, null);
+    expect(ownMove(open, 1, early, false)).toEqual({ do: 'race' });
+    expect(ownMove(open, 1, ended, false)).toMatchObject({ do: 'report', end: { distance: 100 } });
+    expect(ownMove(open, 1, racing, true)).toEqual({ do: 'race' });
+    expect(ownMove(open, 1, racing, false)).toEqual({ do: 'reclaim' });
+  });
+
+  it('once the race is decided: the table’s end', () => {
+    expect(ownMove(table(proxys, null), 1, racing, false)).toEqual({ do: 'stop', end: proxys });
+    expect(ownMove(table(proxys, won(DAY_TICKS)), 1, ended, false)).toEqual({
+      do: 'stop',
+      end: proxys,
+    });
+  });
+
+  it('its own or a release’s end: stops', () => {
+    expect(ownMove(table(out(1), null, null), 1, ended, false)).toMatchObject({ do: 'stop' });
+    expect(ownMove(table(released(9), null, null), 1, racing, false)).toMatchObject({ do: 'stop' });
+  });
+});
