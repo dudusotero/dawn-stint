@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.14.1
+
+A fix release for online rematches. A player who was out of a race, watched it with the tab hidden and came back during the rematch heard only the ambience for that whole rematch. Now they hear their own car again.
+
+### What you can do
+
+- Hear your own car in an online rematch after watching with the tab hidden: the engine, the wind, the tyres and the cues are back (#78; PR #92, spec PR #87).
+- Keep everything else: the offline game, the races, the look and the other sounds are unchanged. Events that happened while the tab was hidden are counted, not played late.
+
+### Not there yet
+
+Sounds for the menu buttons.
+
+### Under the hood
+
+- `setUpOnlineRace` in `src/main.ts` stops the race's sounds, since a hidden page draws no frame between two races, and the first frame of the new race begins its own (spec 019).
+- PR #91 only adds a spec (a natural engine sound) and changes nothing a player sees.
+
 ## v0.14.0
 
 Snow and fog now come and go gradually instead of switching on, which answers the feedback on v0.13.0 that the weather changed too suddenly.
