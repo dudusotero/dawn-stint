@@ -3,92 +3,20 @@ import { RACE_SOUND_KEYS, SOUNDS, type RaceSoundKey } from '../../src/assets/man
 import { createAudio } from '../../src/audio/audio';
 import { createRace, stepRace, type InputCommand, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
+import { FakeContext, type FakeGain, type FakeSource } from './fake-audio';
 
-/** A value as last set, whatever way it was scheduled. */
-class FakeParam {
-  value = 1;
-  cancelScheduledValues() {}
-  setValueAtTime(value: number) {
-    this.value = value;
-  }
-  setTargetAtTime(value: number) {
-    this.value = value;
-  }
-}
-
-class FakeNode {
-  target: unknown = null;
-  connect(target: unknown) {
-    this.target = target;
-  }
-  disconnect() {
-    this.target = null;
-  }
-}
-
-class FakeGain extends FakeNode {
-  gain = new FakeParam();
-}
-
-class FakeSource extends FakeNode {
-  buffer: unknown = null;
-  loop = false;
-  playbackRate = new FakeParam();
-  started = 0;
-  stopped = false;
-  start() {
-    this.started += 1;
-  }
-  stop() {
-    this.stopped = true;
-  }
-}
-
-/** The browser's audio: suspended until `resume()`, counting every source it is asked to play. */
-class FakeContext {
-  static all: FakeContext[] = [];
-  state = 'suspended';
-  currentTime = 0;
-  destination = new FakeNode();
-  buffers: unknown[] = [];
-  sources: FakeSource[] = [];
-  constructor() {
-    FakeContext.all.push(this);
-  }
-  resume() {
-    this.state = 'running';
-    return Promise.resolve();
-  }
-  suspend() {
-    this.state = 'suspended';
-    return Promise.resolve();
-  }
-  createGain() {
-    return new FakeGain();
-  }
-  createAnalyser() {
-    return Object.assign(new FakeNode(), { fftSize: 0, getFloatTimeDomainData: () => {} });
-  }
-  createBuffer(_channels: number, length: number) {
-    const samples = new Float32Array(length);
-    const buffer = { getChannelData: () => samples };
-    this.buffers.push(buffer);
-    return buffer;
-  }
-  createBufferSource() {
-    const source = new FakeSource();
-    this.sources.push(source);
-    return source;
-  }
-  /** The race sound a source plays: the buffers are made in the keys' order. */
-  keyOf(source: FakeSource): RaceSoundKey {
-    return RACE_SOUND_KEYS[this.buffers.indexOf(source.buffer)]!;
-  }
-}
+/** The sounds `synth.ts` makes: their buffers are made first, in the keys' order. */
+const SYNTH_KEYS = RACE_SOUND_KEYS.filter((key) => key !== 'sound.engine');
+/** The race sound a source plays: what comes after the synth's buffers is the engine's. */
+const keyOf = (context: FakeContext, source: FakeSource): RaceSoundKey =>
+  SYNTH_KEYS[context.buffers.indexOf(source.buffer!)] ?? 'sound.engine';
 
 const LOOPS = RACE_SOUND_KEYS.filter(
   (key) => !['sound.crash', 'sound.target', 'sound.dayTurn'].includes(key),
 );
+/** The engine is a set of 8 loops and the flutter that plays them. */
+const ENGINE_SOURCES = 9;
+const STARTED = LOOPS.length - 1 + ENGINE_SOURCES;
 const NONE: InputCommand = { steer: 0, brake: false };
 /** With no input: crashes at ticks 1125 and 1333, the target of 3 met at 4956 (the spec's SC-002). */
 const SEED = 41;
@@ -155,29 +83,52 @@ function openPage({ muted = false } = {}) {
     race: () => race,
     sounds: () => audio.state().race,
     started: () => sources().length,
-    /** The looping sounds that are on, one entry per copy. */
+    /** The looping sounds that are on, one entry per copy; the engine's set of sources is one. */
     loops: () =>
-      FakeContext.all.flatMap((c) =>
-        c.sources.filter((s) => s.loop && s.started === 1 && !s.stopped).map((s) => c.keyOf(s)),
-      ),
-    /** The looping sounds whose gain is above 0, with it. */
-    heard: () =>
-      Object.fromEntries(
-        FakeContext.all.flatMap((c) =>
-          c.sources
-            .filter((s) => s.loop && !s.stopped && (s.target as FakeGain).gain.value > 0)
-            .map((s) => [c.keyOf(s), (s.target as FakeGain).gain.value]),
-        ),
-      ),
-    engineRate: () =>
-      FakeContext.all.flatMap((c) => c.sources.filter((s) => c.keyOf(s) === 'sound.engine')).at(-1)
-        ?.playbackRate.value,
+      FakeContext.all.flatMap((c) => {
+        const keys = c.sources
+          .filter((s) => s.loop && s.started === 1 && !s.stopped)
+          .map((s) => keyOf(c, s));
+        const engines = keys.filter((key) => key === 'sound.engine').length / ENGINE_SOURCES;
+        const others = keys.filter((key) => key !== 'sound.engine');
+        return [...Array<RaceSoundKey>(engines).fill('sound.engine'), ...others];
+      }),
+    /** The looping sounds whose gain is above 0, with it; the engine's is the one its loops share. */
+    heard: () => {
+      const levels = FakeContext.all.flatMap((c) => {
+        const sounds = c.sources.filter((s) => s.loop && !s.stopped);
+        return sounds.flatMap((s) => {
+          const key = keyOf(c, s);
+          const own = s.target as FakeGain;
+          // The last of the engine's set is a loop, whose own gain leads to the engine's.
+          const gain = key === 'sound.engine' ? (own.target as FakeGain) : own;
+          return key === 'sound.engine' && s !== sounds[ENGINE_SOURCES - 1]
+            ? []
+            : [[key, gain.gain.value] as const];
+        });
+      });
+      return Object.fromEntries(levels.filter(([, level]) => level > 0));
+    },
     cues: () =>
-      FakeContext.all.flatMap((c) => c.sources.filter((s) => !s.loop).map((s) => c.keyOf(s))),
+      FakeContext.all.flatMap((c) => c.sources.filter((s) => !s.loop).map((s) => keyOf(c, s))),
   };
 }
 
 type Page = ReturnType<typeof openPage>;
+
+/** Spec 020's rule for a race that cannot be stepped. */
+function expectEngineFits(engine: { gear: number; revs: number }, speed: number): void {
+  const gears = [
+    { low: 0, high: 12, revs: 440 },
+    { low: 8, high: 22, revs: 245 },
+    { low: 18, high: 33, revs: 160 },
+    { low: 29, high: 40, revs: 98 },
+  ];
+  const gear = gears[engine.gear - 1]!;
+  expect(speed).toBeGreaterThanOrEqual(gear.low);
+  expect(speed).toBeLessThanOrEqual(gear.high);
+  expect(Math.abs(engine.revs - speed * gear.revs)).toBeLessThan(400);
+}
 
 /** The driver's sounds at the race's current tick, in daylight: reported and on their way out. */
 function expectDriverSounds(page: Page): void {
@@ -186,10 +137,9 @@ function expectDriverSounds(page: Page): void {
   expect(speed).toBeGreaterThan(5);
   expect(sounds).toMatchObject({ on: true, tick: page.race().tick });
   expect(sounds.engine.playing).toBe(true);
-  expect(sounds.engine.pitch).toBeCloseTo(1 + speed / 40, 10);
-  expect(sounds.engine.level).toBeCloseTo(0.25 + (0.25 * speed) / 40, 10);
+  expectEngineFits(sounds.engine, speed);
+  expect(sounds.engine.level).toBeGreaterThan(0.16);
   expect(sounds.wind.playing).toBe(true);
-  expect(page.engineRate()).toBeCloseTo(1 + speed / 40, 3);
   expect(page.heard()).toMatchObject({
     'sound.engine': expect.closeTo(sounds.engine.level, 3) as number,
     'sound.wind': expect.closeTo(sounds.wind.level, 3) as number,
@@ -229,7 +179,7 @@ describe('spec 016, US1: the driver hears the race again', () => {
       page.runTo(page.race().tick + 20);
     }
     expect(page.loops()).toEqual(LOOPS);
-    expect(page.started()).toBe(LOOPS.length);
+    expect(page.started()).toBe(STARTED);
     expect(page.sounds()).toMatchObject({ events: { crash: 0 }, played: { crash: 0 } });
     page.runTo(5000);
     expect(page.cues()).toEqual(['sound.target']);
@@ -238,7 +188,7 @@ describe('spec 016, US1: the driver hears the race again', () => {
       played: { crash: 0, target: 1 },
       lastEvent: { kind: 'target', tick: 4956 },
     });
-    expect(page.started()).toBe(LOOPS.length + 1);
+    expect(page.started()).toBe(STARTED + 1);
   });
 
   it('US1-3: plays them too on a page open since the lobby whose first press comes in the race', () => {
@@ -259,7 +209,11 @@ describe('spec 016, US1: the driver hears the race again', () => {
     expect(page.started()).toBe(0);
     page.frame();
     expect(page.loops()).toEqual(LOOPS);
-    expect(page.sounds()).toMatchObject({ on: true, tick: 0, engine: { playing: true, pitch: 1 } });
+    expect(page.sounds()).toMatchObject({
+      on: true,
+      tick: 0,
+      engine: { playing: true, gear: 1, revs: 850, load: 0.22 },
+    });
     page.runTo(1400);
     expect(page.sounds()).toMatchObject({ events: { crash: 2 }, played: { crash: 2 } });
     expect(page.loops()).toEqual(LOOPS);
@@ -318,7 +272,7 @@ describe('spec 016, US2: the watcher hears the hour again', () => {
 });
 
 describe('spec 017: a paused race', () => {
-  it('US3-2: falls silent with a cue under way, then goes on with its counts and its pitch', () => {
+  it('US3-2: falls silent with a cue under way, then goes on with its counts and its engine', () => {
     const page = openPage();
     page.press();
     page.frame();
@@ -327,6 +281,7 @@ describe('spec 017: a paused race', () => {
     const cueGain = FakeContext.all[0]!.sources.find((s) => !s.loop)!.target as FakeGain;
     expect(cueGain.gain.value).toBeGreaterThan(0);
 
+    const { gear, revs, load } = page.sounds()!.engine;
     for (let i = 0; i < 3; i++) page.hold();
     expect(page.loops()).toEqual([]);
     expect(cueGain.gain.value).toBe(0);
@@ -335,12 +290,13 @@ describe('spec 017: a paused race', () => {
 
     page.frame();
     expectDriverSounds(page);
+    expect(page.sounds()!.engine).toMatchObject({ gear, revs, load });
     expect(cueGain.gain.value).toBeGreaterThan(0);
     expect(page.cues()).toEqual(['sound.crash']);
     expect(page.sounds()).toMatchObject({ events: { crash: 1 }, played: { crash: 1 } });
     // The loops still fading out when the race goes on are cut: never two engines.
     expect(FakeContext.all[0]!.sources.filter((s) => s.loop && s.target !== null)).toHaveLength(
-      LOOPS.length,
+      STARTED,
     );
     page.runTo(1400);
     expect(page.sounds()).toMatchObject({ events: { crash: 2 }, played: { crash: 2 } });

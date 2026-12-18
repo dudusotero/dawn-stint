@@ -1,7 +1,7 @@
 /**
  * The race's sounds as numbers (spec 012, research R2 to R4, data-model.md): from one race state, the
- * debug day offset, the volume and the mute, every sound's level and the engine's pitch; and the
- * events between two consecutive race states. Pure: no Web Audio, no clock. It reads the rules' state
+ * debug day offset, the volume and the mute, every sound's level but the engine's, which depends on the
+ * ticks before (spec 020, `engine-drive.ts`); and the events between two consecutive race states. Pure: no Web Audio, no clock. It reads the rules' state
  * and never changes it; nothing in the core imports it.
  */
 import { TOP_SPEED } from '../core/car';
@@ -18,8 +18,6 @@ export type TyreKind = DryTyreKind | 'snow';
 export const AMBIENCE_PHASES: readonly DayPhase[] = ['sunrise', 'daylight', 'dusk', 'night'];
 
 /** Levels at volume 100% (research R3). */
-export const ENGINE_IDLE = 0.25;
-export const ENGINE_FULL = 0.5;
 export const WIND_FULL = 0.35;
 /** Below this speed (m/s) the wind is silent: a dead zone for the first ticks after rest. */
 export const WIND_DEAD_ZONE = 1;
@@ -38,7 +36,6 @@ export const AMBIENCE_FADE_TICKS = 360;
 export const CUE_LEVELS = { crash: 0.7, target: 0.5, dayTurn: 0.5 } as const;
 
 export interface RaceMix {
-  readonly engine: { readonly pitch: number; readonly level: number };
   readonly wind: number;
   /**
    * The snow's level and the clear road's sound, which trade places with the snow's cover (spec 018
@@ -75,11 +72,6 @@ export function masterGainFor(volume: number, muted: boolean): number {
 /** The level a sound is heard at: its own level times the master gain (`(volume / 100)²`, 0 muted). */
 export function reportedLevel(level: number, volume: number, muted: boolean): number {
   return level * masterGainFor(volume, muted);
-}
-
-/** The engine's pitch: ×1.0 at rest, ×2.0 at top speed, linear (FR-002). */
-export function enginePitch(speed: number): number {
-  return 1 + clampSpeed(speed) / TOP_SPEED;
 }
 
 function clampSpeed(speed: number): number {
@@ -153,11 +145,9 @@ const SILENT_AMBIENCE: Readonly<Record<DayPhase, number>> = Object.freeze({
 export function raceMix(state: RaceState, dayOffset: number, watched = false): RaceMix {
   const speed = clampSpeed(state.car.speed);
   const share = speed / TOP_SPEED;
-  const pitch = enginePitch(speed);
   const { phase, dayTick } = timeOfDay(state.tick, dayOffset);
   if (watched || state.result !== null) {
     return {
-      engine: { pitch, level: 0 },
       wind: 0,
       tyres: NO_TYRES,
       scrape: 0,
@@ -168,7 +158,6 @@ export function raceMix(state: RaceState, dayOffset: number, watched = false): R
   const dryKind = dryTyreKind(speed, state.car.surface, brake);
   const windShare = speed <= WIND_DEAD_ZONE ? 0 : (speed - WIND_DEAD_ZONE) / (TOP_SPEED - 1);
   return {
-    engine: { pitch, level: ENGINE_IDLE + (ENGINE_FULL - ENGINE_IDLE) * share },
     wind: WIND_FULL * windShare * windShare,
     tyres: tyreMix(dryKind, share, snowCover(state.weather, state.tick)),
     scrape: state.car.surface === 'barrier' && speed > 0 ? SCRAPE_FULL * (0.4 + 0.6 * share) : 0,

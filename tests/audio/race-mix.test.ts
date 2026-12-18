@@ -3,7 +3,6 @@ import {
   AMBIENCE_FULL,
   AMBIENCE_PHASES,
   ambienceLevels,
-  enginePitch,
   raceEvents,
   raceMix,
   reportedLevel,
@@ -51,22 +50,13 @@ function run(seed: number, options: RaceOptions = {}) {
 const ON_ROAD = (path: RoadPath) => (r: RaceState) => autopilotCommand(r.car, path);
 
 describe('SC-001: the pure mappings', () => {
-  it('pitches the engine from 1.0 to 2.0 and never lowers the engine or the wind as the speed rises', () => {
-    expect(enginePitch(0)).toBe(1);
-    expect(enginePitch(20)).toBe(1.5);
-    expect(enginePitch(40)).toBe(2);
+  it('never lowers the wind as the speed rises', () => {
     const base = createRace(1);
-    let engine = -1;
     let wind = -1;
     for (let speed = 0; speed <= TOP_SPEED; speed += 0.5) {
       const mix = raceMix({ ...base, car: { ...base.car, speed } }, 0);
-      if (speed === 0) {
-        expect(mix.wind).toBe(0);
-        expect(mix.engine.level).toBeGreaterThan(0);
-      }
-      expect(mix.engine.level).toBeGreaterThanOrEqual(engine);
+      if (speed === 0) expect(mix.wind).toBe(0);
       expect(mix.wind).toBeGreaterThanOrEqual(wind);
-      engine = mix.engine.level;
       wind = mix.wind;
     }
   });
@@ -180,10 +170,9 @@ describe('SC-001: the pure mappings', () => {
 });
 
 describe('US1: the car sounds like it drives', () => {
-  it('scenario 1: from rest to top speed the engine goes from pitch 1 to 2 and the wind from 0 up', () => {
+  it('scenario 1: from rest to top speed the wind rises from 0', () => {
     const r = run(1);
     const start = raceMix(r.state(), 0);
-    expect(start.engine.pitch).toBe(1);
     expect(start.wind).toBe(0);
     expect(start.tyres.kind).toBe('none');
     let wind = 0;
@@ -191,23 +180,17 @@ describe('US1: the car sounds like it drives', () => {
       const mix = raceMix(r.step(NONE), 0);
       expect(mix.wind).toBeGreaterThanOrEqual(wind);
       wind = mix.wind;
-      if (r.state().tick === 135) expect(mix.engine.pitch).toBeCloseTo(1.5, 2);
     }
     const top = raceMix(r.state(), 0);
-    expect(top.engine.pitch).toBeCloseTo(2, 2);
     expect(top.wind).toBeGreaterThan(0);
   });
 
-  it('scenario 2: braking lowers the pitch with the speed and the tyres squeal above 8 m/s', () => {
+  it('scenario 2: under the brake the tyres squeal above 8 m/s', () => {
     const r = run(1);
     r.steps(270, NONE);
-    let pitch = 2;
     for (let i = 0; i < 60; i++) {
       const state = r.step(BRAKE);
       const mix = raceMix(state, 0);
-      expect(mix.engine.pitch).toBeCloseTo(1 + state.car.speed / 40, 10);
-      expect(mix.engine.pitch).toBeLessThanOrEqual(pitch);
-      pitch = mix.engine.pitch;
       expect(mix.tyres.kind).toBe(state.car.speed > 8 ? 'asphalt' : 'none');
     }
     expect(raceMix(r.state(), 0).tyres.kind).toBe('asphalt');
@@ -281,7 +264,7 @@ describe('US2: every event has its own sound', () => {
     expect(r.count('dayTurn')).toBe(0);
     expect(r.count('end')).toBe(1);
     const mix = raceMix(r.state(), 0);
-    expect(mix.engine.level + mix.wind + mix.tyres.level + mix.scrape).toBe(0);
+    expect(mix.wind + mix.tyres.level + mix.scrape).toBe(0);
     for (const phase of AMBIENCE_PHASES) expect(mix.ambience.levels[phase]).toBe(0);
   });
 });
@@ -323,7 +306,7 @@ describe('US4: volume and mute hold for every sound', () => {
     const r = run(1);
     r.steps(270, NONE);
     const mix = raceMix(r.state(), 0);
-    for (const level of [mix.engine.level, mix.wind, mix.ambience.levels.sunrise]) {
+    for (const level of [mix.wind, mix.ambience.levels.sunrise]) {
       expect(reportedLevel(level, 30, false)).toBeCloseTo(
         0.09 * reportedLevel(level, 100, false),
         10,
@@ -336,7 +319,7 @@ describe('US4: volume and mute hold for every sound', () => {
     r.steps(925, NONE);
     expect(r.count('crash')).toBe(1);
     const mix = raceMix(r.state(), 0);
-    for (const level of [mix.engine.level, mix.wind, mix.ambience.levels.sunrise]) {
+    for (const level of [mix.wind, mix.ambience.levels.sunrise]) {
       expect(reportedLevel(level, 80, true)).toBe(0);
     }
   });
@@ -351,9 +334,7 @@ describe('a watched race (spec 014 FR-002)', () => {
       car: { ...base.car, speed: TOP_SPEED, surface: 'barrier' as const },
     };
     const watched = raceMix(state, 0, true);
-    expect([watched.engine.level, watched.wind, watched.tyres.level, watched.scrape]).toEqual([
-      0, 0, 0, 0,
-    ]);
+    expect([watched.wind, watched.tyres.level, watched.scrape]).toEqual([0, 0, 0]);
     expect(watched.ambience).toEqual(raceMix(state, 0).ambience);
     expect(watched.ambience.levels[watched.ambience.inForce]).toBeGreaterThan(0);
   });
