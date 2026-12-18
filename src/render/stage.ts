@@ -318,6 +318,12 @@ export interface Stage {
    * placed, never created: their meshes exist from load.
    */
   setGhosts(list: readonly GhostDraw[]): void;
+  /**
+   * Whether the player's own car is drawn, with its lamps, dust and tracks (spec 014 research R12):
+   * hidden while another player is watched. The headlight beam stays. Creates no GPU resource; the
+   * next draw shows it.
+   */
+  setCarShown(on: boolean): void;
   /** Each ghost slot's label point (0.6 m above the car) in CSS px as last drawn, or null. */
   ghostLabels(): readonly ({ readonly x: number; readonly y: number } | null)[];
   /** The fog as last drawn (a fresh object). */
@@ -431,6 +437,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   let drawnSky: SkyState = skyAt(0);
   let layout: BackdropLayout | undefined;
   let car: Object3D | undefined;
+  let carShown = true;
   let loadedCar: LoadedCar | undefined;
   let ready = false;
   // The last pose, rewritten in place by `draw`.
@@ -576,7 +583,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     vehicles.shade(keyDirection, drawnSky.light.key.strength, drawnSky.shadows.visibility);
     landscape.shade(keyDirection, drawnSky.light.key.strength, drawnSky.shadows.visibility);
     dustTrail.update(
-      livelyState,
+      carShown ? livelyState : undefined,
       pose.tick,
       samples,
       {
@@ -618,7 +625,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     beam.intensity = nightNow * BEAM.peak * beamUnit;
 
     lamps.begin();
-    lamps.add(cx, cz, yaw, length, width, height, nightNow, pose.brakeLights, true);
+    if (carShown) {
+      lamps.add(cx, cz, yaw, length, width, height, nightNow, pose.brakeLights, true);
+    }
     const drawn = vehicles.drawnVehicles();
     const places = vehicles.places();
     for (let i = 0; i < drawn.length; i++) {
@@ -1126,6 +1135,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     (loaded) => {
       loadedCar = loaded;
       car = loaded.object;
+      car.visible = carShown;
       draw(pose);
       ready = true;
     },
@@ -1176,6 +1186,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     fog,
     setGhosts(list) {
       ghostList = list;
+    },
+    setCarShown(on) {
+      carShown = on;
+      if (car) car.visible = on;
     },
     ghostLabels() {
       return ghosts.places().map((place) => {

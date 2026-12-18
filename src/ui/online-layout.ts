@@ -1,7 +1,8 @@
 /**
  * Where an online race's own panels go, in CSS px (spec 014; research R14). Pure. The standings:
  * the buttons side by side at the bottom and the panel above them, centred in both orientations,
- * with room for the heading, 8 rows, the best line and the trophy line.
+ * with room for the heading, 8 rows, the best line and the trophy line. Over the race: the rows of
+ * every player under the horizon at the left edge, the out notice and the bar of the watching view.
  */
 import {
   FONT_SHARE,
@@ -14,6 +15,7 @@ import {
   PANEL_PAD_PX,
   type Rect,
 } from './menu-layout';
+import { EDGE, SWEEP_MARGIN, type Box, type Viewport } from './scoreboard-layout';
 
 /** The smallest text of the standings' rows. */
 export const MIN_ROW_PX = 14;
@@ -67,5 +69,93 @@ export function standingsLayout(width: number, height: number): StandingsLayout 
     buttons: { rematch: at(left), menu: at(left + panelWidth - half) },
     textPx,
     fontPx: Math.min(MAX_FONT_PX, Math.round(buttonHeight * FONT_SHARE)),
+  };
+}
+
+/** A row of the scoreboard of every player, and its text. */
+export const ROW_PX = 18;
+/** Above the first row and below the last one. */
+export const ROWS_PAD_PX = 4;
+/** Room between the horizon and what lies under it. */
+const UNDER_HORIZON_PX = 8;
+
+/** The panel of `count` rows, `width` wide as its texts need (spec 014 FR-004). */
+export function rowsLayout(
+  viewport: Viewport,
+  horizonY: number,
+  width: number,
+  count: number,
+): Rect {
+  return {
+    x: EDGE,
+    y: Math.round(horizonY) + UNDER_HORIZON_PX,
+    width: Math.min(width, viewport.width - 2 * EDGE),
+    height: count * ROW_PX + 2 * ROWS_PAD_PX,
+  };
+}
+
+export const NOTICE_HEIGHT_PX = 100;
+export const MAX_NOTICE_PX = 400;
+
+/** The out notice: in the middle under the horizon, under the rows on a portrait screen (FR-002). */
+export function noticeLayout(viewport: Viewport, horizonY: number, rows: Rect | null): Rect {
+  const landscape = viewport.width >= viewport.height;
+  const width = Math.min(MAX_NOTICE_PX, viewport.width - 2 * EDGE);
+  return {
+    x: Math.round((viewport.width - width) / 2),
+    y:
+      landscape || rows === null
+        ? Math.round(horizonY) + UNDER_HORIZON_PX
+        : rows.y + rows.height + SWEEP_MARGIN,
+    width,
+    height: NOTICE_HEIGHT_PX,
+  };
+}
+
+export interface WatchLayout {
+  /** "Watching Ana", over the buttons. */
+  readonly label: Rect;
+  readonly previous: Rect;
+  readonly next: Rect;
+  readonly menu: Rect;
+}
+
+const WATCH_LABEL_PX = 24;
+const WATCH_MENU_PX = 96;
+const MAX_WATCH_LABEL_PX = 320;
+
+/**
+ * The watching view's bar at the bottom (FR-003): centred on a portrait screen, where the scoreboard
+ * is higher up, else in the wider room beside the scoreboard.
+ */
+export function watchLayout(viewport: Viewport, scoreboard: Box): WatchLayout {
+  const { width, height } = viewport;
+  let left = 0;
+  let right = width;
+  if (width >= height) {
+    if (width - scoreboard.right >= scoreboard.left) left = scoreboard.right;
+    else right = scoreboard.left;
+  }
+  const middle = (left + right) / 2;
+  const top = height - EDGE - MIN_BUTTON_PX;
+  const total = 2 * MIN_BUTTON_PX + WATCH_MENU_PX + 2 * GAP_PX;
+  const x = Math.round(middle - total / 2);
+  const button = (at: number, wide: number): Rect => ({
+    x: at,
+    y: top,
+    width: wide,
+    height: MIN_BUTTON_PX,
+  });
+  const labelWidth = Math.min(MAX_WATCH_LABEL_PX, right - left - 2 * EDGE);
+  return {
+    label: {
+      x: Math.round(middle - labelWidth / 2),
+      y: top - SWEEP_MARGIN - WATCH_LABEL_PX,
+      width: labelWidth,
+      height: WATCH_LABEL_PX,
+    },
+    previous: button(x, MIN_BUTTON_PX),
+    next: button(x + MIN_BUTTON_PX + GAP_PX, MIN_BUTTON_PX),
+    menu: button(x + 2 * (MIN_BUTTON_PX + GAP_PX), WATCH_MENU_PX),
   };
 }

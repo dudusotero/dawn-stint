@@ -458,4 +458,19 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     p.wait(2000);
     expect(FakeSocket.all).toHaveLength(2);
   });
+
+  it('places an away car between two ticks for a watching page, one tick at most (research R12)', () => {
+    const p = page();
+    p.frame();
+    const car = { ...p.own().car, speed: 30, distance: 50 };
+    FakeSocket.last.receive({ t: 'away', n: 1, state: { ...p.own(), car } });
+    const ghost = p.session.ghosts().get(1)!;
+    const at = ghost.kept!.latest.tick;
+    const distance = (tick: number) =>
+      p.session.placeOf(ghost, tick, performance.now())?.distance ?? Number.NaN;
+    expect(distance(at)).toBe(50);
+    expect(distance(at - 0.5)).toBeCloseTo(49.75, 9);
+    expect(distance(at - 1)).toBeCloseTo(49.5, 9);
+    expect(distance(at + 40)).toBeCloseTo(50.5, 9);
+  });
 });

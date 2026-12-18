@@ -202,4 +202,33 @@ describe('the game loop', () => {
     frame(60_016);
     expect(loop.state()?.tick).toBe(3602);
   });
+
+  it('draws a watched race between the clock’s last two whole ticks and steps nothing (spec 014 FR-003)', () => {
+    const drawn: CarPose[] = [];
+    const recording = { ...stage, draw: (pose: CarPose) => void drawn.push({ ...pose }) };
+    const asked: number[] = [];
+    let steps = 0;
+    const base = countingDrive();
+    const at = (tick: number): RaceState => {
+      asked.push(tick);
+      return { ...base.state, tick, car: { ...base.state.car, distance: tick * 2 } };
+    };
+    const step = (state: RaceState) => {
+      steps += 1;
+      return state;
+    };
+    let clock = 500.25;
+    const loop = createLoop({ stage: recording, drive: { ...base, step, at, clock: () => clock } });
+    loop.start();
+    frame(0);
+    expect(asked).toEqual([499, 500]);
+    expect(drawn[drawn.length - 1]).toMatchObject({ tick: 499.25, distance: 998.5 });
+    expect(loop.state()?.tick).toBe(500);
+    // A page shown again after a minute asks for two ticks, as on every frame.
+    clock = 4100.5;
+    frame(60_000);
+    expect(asked.slice(2)).toEqual([4099, 4100]);
+    expect(drawn[drawn.length - 1]?.tick).toBe(4099.5);
+    expect(steps).toBe(0);
+  });
 });

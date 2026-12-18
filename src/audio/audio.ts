@@ -54,6 +54,8 @@ export interface Audio {
   raceBegin(state: RaceState): void;
   /** After every race tick, with the states before and after it: its events count. */
   raceTick(before: RaceState, after: RaceState): void;
+  /** The race is only watched, at `state`: its ambience alone goes on (spec 014 FR-002). */
+  raceWatch(state: RaceState): void;
   /** Once per frame while the race is shown, with the sky's debug day offset. */
   raceFrame(dayOffset: number): void;
   /** No race is shown (result, title): the race's sounds fade and stop. */
@@ -338,6 +340,10 @@ export function createAudio(options: AudioOptions): Audio {
 
     raceTick(before, after) {
       race?.tick(before, after);
+    },
+
+    raceWatch(state) {
+      race?.watch(state);
     },
 
     raceFrame(dayOffset) {

@@ -102,6 +102,14 @@ export interface Text {
   /** In Rematch's place: to the other players, and to a host with nobody else connected. */
   readonly waitRematch: string;
   readonly waitAlone: string;
+  /** The notice of the player's own elimination (spec 014 FR-002). */
+  readonly outNotice: string;
+  /** An eliminated player's row on the scoreboard of every player (FR-004). */
+  readonly outRow: string;
+  /** The watching view's label, and the names of its two arrow buttons (FR-003). */
+  readonly watching: string;
+  readonly previousPlayer: string;
+  readonly nextPlayer: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -178,6 +186,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     rematch: 'Rematch',
     waitRematch: 'Waiting for the host',
     waitAlone: 'Waiting for players · room {code}',
+    outNotice: 'Out on day {n}',
+    outRow: 'Out · day {n}',
+    watching: 'Watching {nickname}',
+    previousPlayer: 'Previous player',
+    nextPlayer: 'Next player',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -252,6 +265,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     rematch: 'Revanche',
     waitRematch: 'Aguardando o anfitrião',
     waitAlone: 'Aguardando jogadores · sala {code}',
+    outNotice: 'Eliminado no dia {n}',
+    outRow: 'Fora · dia {n}',
+    watching: 'Assistindo {nickname}',
+    previousPlayer: 'Jogador anterior',
+    nextPlayer: 'Próximo jogador',
   },
 };
 

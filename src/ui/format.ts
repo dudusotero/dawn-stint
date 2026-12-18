@@ -6,7 +6,7 @@
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
 import { shownNickname } from '../net/nickname';
-import { daysOf, raceOutcome, type Entry } from '../net/standings';
+import { dayOut, daysOf, raceOutcome, rowOrder, type End, type Entry } from '../net/standings';
 import { TEXT, type Language } from './text';
 import { hasTrophy } from './trophy';
 
@@ -164,5 +164,71 @@ export function standingsTexts(
     best: best ? bestLine(best, language) : '',
     newBest: newBest ? text.newBest : '',
     trophy: own && hasTrophy(daysOf(own)) ? text.trophy : '',
+  };
+}
+
+/** A row of an online race's scoreboard of every player (spec 014 FR-004). */
+export interface PlayerRow {
+  readonly place: number;
+  readonly number: number;
+  readonly nickname: string;
+  /** The overtakes left in their day, or "Out · day 2". */
+  readonly text: string;
+  readonly racing: boolean;
+  /** The viewer's own row. */
+  readonly own: boolean;
+  readonly distance: number;
+}
+
+/**
+ * The scoreboard's rows, seen by player `you`: the racing players by distance, then the eliminated
+ * ones (`rowOrder`). `cars` holds where each racing player is and their overtakes left; `start` is
+ * for one not heard from yet.
+ */
+export function playerRows(
+  entries: readonly Entry[],
+  cars: ReadonlyMap<number, { readonly distance: number; readonly left: number }>,
+  start: { readonly distance: number; readonly left: number },
+  you: number | null,
+  language: Language,
+): PlayerRow[] {
+  const text = TEXT[language];
+  const carOf = (n: number) => cars.get(n) ?? start;
+  const distances = new Map(entries.map(({ n }) => [n, carOf(n).distance]));
+  return rowOrder(entries, distances).flatMap((number, i) => {
+    const entry = entries.find((e) => e.n === number);
+    if (!entry) return [];
+    const { end, nick } = entry;
+    return {
+      place: i + 1,
+      number,
+      nickname: shownNickname(nick, number, you, text.driver),
+      text: end ? text.outRow.replace('{n}', String(dayOut(end))) : String(carOf(number).left),
+      racing: end === null,
+      own: number === you,
+      distance: end ? end.distance : carOf(number).distance,
+    };
+  });
+}
+
+/** The out notice's texts (spec 014 FR-002). */
+export interface NoticeTexts {
+  /** "Out on day 2". */
+  readonly text: string;
+  /** "Days completed: 1". */
+  readonly days: string;
+  /** "Distance: 12.3 km". */
+  readonly distance: string;
+  /** "New best!" when this result set it, else ''. */
+  readonly newBest: string;
+}
+
+export function noticeTexts(end: End, newBest: boolean, language: Language): NoticeTexts {
+  const text = TEXT[language];
+  return {
+    text: text.outNotice.replace('{n}', String(dayOut(end))),
+    days: `${text.daysCompleted}: ${daysOf(end)}`,
+    distance: `${text.distance}: ${distanceText(end.distance, language)}`,
+    newBest: newBest ? text.newBest : '',
   };
 }

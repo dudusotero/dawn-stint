@@ -226,7 +226,9 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
     return NOTHING(open({ ...state, online: true }, 'online'));
   }
   if (input.kind === 'leaveOnline') {
-    return NOTHING(state.screen === 'online' ? open({ ...state, online: false }, 'title') : state);
+    // Also from a room's race: the Menu and Esc of a player who watches it (spec 014 FR-003).
+    const inRoom = state.screen === 'online' || (state.screen === 'race' && state.online);
+    return NOTHING(inRoom ? open({ ...state, online: false }, 'title') : state);
   }
   if (input.kind === 'onlineRace') {
     return NOTHING(

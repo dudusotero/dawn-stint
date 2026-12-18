@@ -536,4 +536,13 @@ describe('Play together (spec 013)', () => {
     const lobby = reduceScreen(createScreenState(), { kind: 'openOnline' }).state;
     expect(reduceScreen(lobby, { kind: 'raceEnded' }).state.screen).toBe('result');
   });
+
+  it('leaves a room’s race for the title, and never a race played alone (spec 014 US4-3)', () => {
+    const online = reduceScreen(createScreenState(), { kind: 'openOnline' }).state;
+    const race = reduceScreen(online, { kind: 'onlineRace' }).state;
+    const left = reduceScreen(race, { kind: 'leaveOnline' }).state;
+    expect([left.screen, left.online]).toEqual(['title', false]);
+    const alone = { ...race, online: false };
+    expect(reduceScreen(alone, { kind: 'leaveOnline' }).state.screen).toBe('race');
+  });
 });

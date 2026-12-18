@@ -123,20 +123,21 @@ const SILENT_AMBIENCE: Readonly<Record<DayPhase, number>> = Object.freeze({
 
 /**
  * The race's sounds at the state's tick, at volume 100% (data-model.md `RaceMix`). `dayOffset` is the
- * debug day offset the sky also uses. An ended race is silent.
+ * debug day offset the sky also uses. An ended race is silent; a watched one (`watched`, spec 014)
+ * keeps the ambience alone.
  */
-export function raceMix(state: RaceState, dayOffset: number): RaceMix {
+export function raceMix(state: RaceState, dayOffset: number, watched = false): RaceMix {
   const speed = clampSpeed(state.car.speed);
   const share = speed / TOP_SPEED;
   const pitch = enginePitch(speed);
   const { phase, dayTick } = timeOfDay(state.tick, dayOffset);
-  if (state.result !== null) {
+  if (watched || state.result !== null) {
     return {
       engine: { pitch, level: 0 },
       wind: 0,
       tyres: { kind: 'none', level: 0 },
       scrape: 0,
-      ambience: { inForce: phase, levels: SILENT_AMBIENCE },
+      ambience: { inForce: phase, levels: watched ? ambienceLevels(dayTick) : SILENT_AMBIENCE },
     };
   }
   const brake = state.lastCommand.brake && hasControl(state.crash, state.tick);

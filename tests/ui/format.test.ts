@@ -4,6 +4,8 @@ import {
   bestLine,
   daysText,
   distanceText,
+  noticeTexts,
+  playerRows,
   resultRows,
   scoreboardTexts,
   speedKmh,
@@ -141,4 +143,58 @@ describe('the standings (spec 014 FR-006)', () => {
   ) {
     return { place, number, nickname, days, distance, winner, own };
   }
+});
+
+describe('the scoreboard of every player (spec 014 FR-004)', () => {
+  const out = (day: number, distance: number) =>
+    ({ kind: 'out', tick: day * DAY_TICKS, distance, overtakes: 0, own: true }) as const;
+  const entries: Entry[] = [
+    { n: 1, nick: 'Ana', end: null },
+    { n: 2, nick: 'Bia', end: out(1, 5000) },
+    { n: 3, nick: 'Caio', end: null },
+    { n: 4, nick: 'Davi', end: out(2, 400) },
+  ];
+  const cars = new Map([
+    [1, { distance: 9000, left: 7 }],
+    [3, { distance: 9100, left: 0 }],
+  ]);
+  const start = { distance: 0, left: 60 };
+  const shown = (language: 'en' | 'pt') =>
+    playerRows(entries, cars, start, 1, language).map((r) => [
+      r.place,
+      r.nickname,
+      r.text,
+      r.racing,
+      r.own,
+    ]);
+
+  it('has the racing players by distance, then the others with the day they went out (US2-1, US2-2)', () => {
+    expect(shown('en')).toEqual([
+      [1, 'Caio', '0', true, false],
+      [2, 'Ana', '7', true, true],
+      [3, 'Davi', 'Out · day 2', false, false],
+      [4, 'Bia', 'Out · day 1', false, false],
+    ]);
+    expect(shown('pt')[3]?.[2]).toBe('Fora · dia 1');
+  });
+
+  it('shows the day’s target for a player not heard from yet', () => {
+    const rows = playerRows(entries.slice(0, 1), new Map(), start, 2, 'en');
+    expect(rows[0]).toMatchObject({ text: '60', distance: 0, own: false });
+  });
+
+  it('tells the eliminated player their day, days and distance (US1-2)', () => {
+    expect(noticeTexts(out(2, 7200), true, 'en')).toEqual({
+      text: 'Out on day 2',
+      days: 'Days completed: 1',
+      distance: 'Distance: 10.0 km',
+      newBest: 'New best!',
+    });
+    expect(noticeTexts(out(1, 7200), false, 'pt')).toEqual({
+      text: 'Eliminado no dia 1',
+      days: 'Dias completos: 0',
+      distance: 'Distância: 10,0 km',
+      newBest: '',
+    });
+  });
 });

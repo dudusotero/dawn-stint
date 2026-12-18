@@ -89,6 +89,11 @@ export interface RaceAudio {
   begin(state: RaceState): void;
   /** Called after every tick of the race with the states before and after it. */
   tick(before: RaceState, after: RaceState): void;
+  /**
+   * The race on screen is only watched from now on, at `state` (spec 014 FR-002): the ambience goes
+   * on alone and no cue plays, until the next `begin`.
+   */
+  watch(state: RaceState): void;
   /** Once per frame while the race is shown: the gains follow the last tick; queued cues play once. */
   frame(dayOffset: number): void;
   /** The race's screen is left: the gains fade and the sources stop a second later. */
@@ -125,6 +130,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
 
   let latest: RaceState | null = null;
   let on = false;
+  let watched = false;
   let dayOffset = 0;
   const queued = new Set<CueKind>();
   let events = zeroCounts<EventKind>(['crash', 'barrier', 'target', 'dayTurn']);
@@ -224,6 +230,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       writtenRate = 1;
       latest = state;
       on = true;
+      watched = false;
       queued.clear();
       events = zeroCounts<EventKind>(['crash', 'barrier', 'target', 'dayTurn']);
       played = zeroCounts<CueKind>(['crash', 'target', 'dayTurn']);
@@ -241,11 +248,17 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       }
     },
 
+    watch(state) {
+      latest = state;
+      watched = true;
+      queued.clear();
+    },
+
     frame(offset) {
       dayOffset = offset;
       if (!on || latest === null) return;
-      const mix = raceMix(latest, dayOffset);
-      const ended = latest.result !== null;
+      const mix = raceMix(latest, dayOffset, watched);
+      const ended = watched || latest.result !== null;
       for (const [key, level] of targets(mix)) write(key, level, ended ? FADE_S : FOLLOW_S);
       const rate = mix.engine.pitch;
       const engine = sources.get('sound.engine');
@@ -268,8 +281,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
 
     view(running, volume, muted) {
       if (latest === null) return null;
-      const live = on && latest.result === null;
-      const mix = raceMix(latest, dayOffset);
+      const live = on && (watched || latest.result === null);
+      const mix = raceMix(latest, dayOffset, watched);
       const voice = (level: number): Voice => {
         const heard = live ? reportedLevel(level, volume, muted) : 0;
         return { playing: running && heard > 0, level: heard };

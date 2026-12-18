@@ -308,3 +308,20 @@ describe('US4: volume and mute hold for every sound', () => {
     }
   });
 });
+
+describe('a watched race (spec 014 FR-002)', () => {
+  it('keeps the ambience of the hour and silences everything else', () => {
+    const base = createRace(7);
+    const state = {
+      ...base,
+      tick: 6000,
+      car: { ...base.car, speed: TOP_SPEED, surface: 'barrier' as const },
+    };
+    const watched = raceMix(state, 0, true);
+    expect([watched.engine.level, watched.wind, watched.tyres.level, watched.scrape]).toEqual([
+      0, 0, 0, 0,
+    ]);
+    expect(watched.ambience).toEqual(raceMix(state, 0).ambience);
+    expect(watched.ambience.levels[watched.ambience.inForce]).toBeGreaterThan(0);
+  });
+});
