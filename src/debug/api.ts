@@ -778,7 +778,12 @@ export type RaceSoundKeySnapshot =
 export interface RaceSoundSnapshot {
   readonly on: boolean;
   readonly tick: number;
-  readonly engine: VoiceSnapshot & { readonly pitch: number };
+  /** The revs per minute, the gear (1 to 4) and the load (0 to 1) of `tick` (spec 020 FR-008). */
+  readonly engine: VoiceSnapshot & {
+    readonly revs: number;
+    readonly gear: number;
+    readonly load: number;
+  };
   readonly wind: VoiceSnapshot;
   /** The louder of the two tyre sounds (the snow's when equal), and each of them (spec 018 FR-005). */
   readonly tyres: VoiceSnapshot & {

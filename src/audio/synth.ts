@@ -7,6 +7,9 @@
  */
 import type { RaceSoundKey } from '../assets/manifest';
 
+/** The race's sounds made here; the engine has its own module, `engine-sound.ts` (spec 020). */
+export type SynthKey = Exclude<RaceSoundKey, 'sound.engine'>;
+
 /** The sample rate the sounds are rendered at; the context resamples them. */
 export const SYNTH_RATE = 24000;
 
@@ -38,25 +41,6 @@ function normalize(out: Float32Array, peak = 0.9): Float32Array {
 function bell(i: number, n: number): number {
   const x = i / n;
   return Math.sin(Math.PI * x) ** 2;
-}
-
-/** The engine: 1 s of a 45 Hz four-stroke hum, 45 whole cycles, pitched by `playbackRate`. */
-function engine(rate: number): Float32Array {
-  const n = rate;
-  const out = new Float32Array(n);
-  const f = 45;
-  const rnd = noise(11);
-  let lp = 0;
-  for (let i = 0; i < n; i++) {
-    const t = i / rate;
-    let v = 0;
-    for (let k = 1; k <= 8; k++) v += Math.sin(TAU * f * k * t + k * 0.7) / k;
-    // The firing pulses: two a cycle, a little uneven.
-    const pulse = 0.6 + 0.4 * Math.sin(TAU * f * 2 * t) + 0.1 * Math.sin(TAU * 15 * t);
-    lp += pole(900, rate) * (rnd() - lp);
-    out[i] = v * pulse + lp * 0.6;
-  }
-  return normalize(out, 0.8);
 }
 
 /** Filtered noise with a slow swell of `swells` whole cycles over `seconds`. */
@@ -293,8 +277,7 @@ function dayTurn(rate: number): Float32Array {
   return normalize(out, 0.8);
 }
 
-const RENDERERS: Readonly<Record<RaceSoundKey, (rate: number) => Float32Array>> = {
-  'sound.engine': engine,
+const RENDERERS: Readonly<Record<SynthKey, (rate: number) => Float32Array>> = {
   'sound.wind': wind,
   'sound.tyres.asphalt': squeal,
   'sound.tyres.shoulder': rumble,
@@ -310,6 +293,6 @@ const RENDERERS: Readonly<Record<RaceSoundKey, (rate: number) => Float32Array>> 
 };
 
 /** The sound of `key` rendered at `rate` samples a second. */
-export function renderSound(key: RaceSoundKey, rate = SYNTH_RATE): Float32Array {
+export function renderSound(key: SynthKey, rate = SYNTH_RATE): Float32Array {
   return RENDERERS[key](rate);
 }

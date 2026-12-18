@@ -174,7 +174,7 @@ Each day the target grows, the traffic gets denser and the curves get tighter an
 
 ### User Story 9 - Sounds (priority P3)
 
-During the race there is no music. The player hears the engine, which changes pitch with the speed, the wind, the tires on asphalt, on the shoulder and on snow, the crash, the scrape on the barrier, and the ambience of each hour: birds at dawn, crickets at night. The target met and the turn of the day each have a sound cue. There is a volume control and a mute. Music is left for the start screen and the result screen, in a later stage.
+During the race there is no music. The player hears the engine, which revs up, changes gear and settles with the speed, the wind, the tires on asphalt, on the shoulder and on snow, the crash, the scrape on the barrier, and the ambience of each hour: birds at dawn, crickets at night. The target met and the turn of the day each have a sound cue. There is a volume control and a mute. Music is left for the start screen and the result screen, in a later stage.
 
 **Independent test**: play a day with sound and check each event and each ambience; play muted and see that nothing plays.
 

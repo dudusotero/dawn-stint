@@ -30,7 +30,8 @@ interface Snapshot {
       readonly on: boolean;
       /** The race tick these levels belong to (the last tick the race ran). */
       readonly tick: number;
-      readonly engine: Voice & { readonly pitch: number };   // 1 + speed / 40
+      // Spec 020 replaced `pitch`: see ../../020-engine-sound/contracts/debug-api.md.
+      readonly engine: Voice & { readonly revs: number; readonly gear: number; readonly load: number };
       readonly wind: Voice;
       readonly tyres: Voice & { readonly kind: 'asphalt' | 'shoulder' | 'snow' | 'none' };
       readonly scrape: Voice;
