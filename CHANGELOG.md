@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.15.0
+
+The car's engine now sounds like an ordinary four-cylinder road car instead of one looped hum. It answers the owner's feedback on v0.13.0 that the engine was very bad and not natural at all.
+
+### What you can do
+
+- Hear the engine rev up and change gear three times on the way to top speed, letting go for a moment at each change, and settle at a calmer note at top speed (#83; PR #95, spec PR #91).
+- Hear it drop at once under the brake, going quiet and dull while it steps down through the gears, and pick up again from second gear after a crash.
+- Hear the difference between accelerating, holding a steady speed and coming off the throttle, with no audible loop, so top speed, where you spend most of a race, does not tire the ear.
+- Keep everything else: the volume, the mute, the pause, a hidden tab and the watching view of an online race work as before, and no other sound changes.
+
+### Not there yet
+
+Sounds for the menu buttons. The engines of the other two samples the owner liked (a deep V8 and a sporty six-cylinder) are kept for the car choice (#85). Known and accepted: the one wait before the first race is longer, because the engine's sounds are prepared once per page. The reviewer measured medians of 187 ms against 118 ms on a desktop, and 733 ms against 265 ms with Chromium's CPU slowed 4 times, which is only an indication for a slow phone.
+
+### Under the hood
+
+- Spec 020 is built in one slice (#83, slice 1/1; PR #95, spec PR #91, `specs/020-engine-sound/`). The engine is made in code, with no new file or dependency: `renderEngine` in `src/audio/engine-sound.ts` renders 8 short loops once per page, and `engineMix` gives each loop's share from the revs and the load, all played from one signal so they never drift apart. The gear, the revs and the load come from the pure `stepEngine` in `src/audio/engine-drive.ts`, stepped beside the race once per tick: nothing in `src/core` changed or reads them.
+- Everything that tells one engine from another is one `EngineCharacter` block of data, so another engine needs only its own block.
+- With `?debug=1`, `audio.race.engine` reports `revs`, `gear` and `load` in place of `pitch`. The criteria this replaces in specs 012, 016, 017 and 019 are marked, and `docs/game-design.md`, `README.md` and `CLAUDE.md` follow the new engine.
+- PR #94 only adds a spec (achievements, kept on the device) and PR #96 only changes the constitution (1.1.0, saved data includes achievements); neither changes anything a player sees.
+
 ## v0.14.1
 
 A fix release for online rematches. A player who was out of a race, watched it with the tab hidden and came back during the rematch heard only the ambience for that whole rematch. Now they hear their own car again.
