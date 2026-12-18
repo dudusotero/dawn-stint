@@ -48,8 +48,8 @@ None: no dependency, binding, migration or asset is added.
 ## Phase 5: Slice 1 polish
 
 - [x] T015 The snapshot's `online.race` and `online.standings` in `src/main.ts` and `src/debug/api.ts` (contracts/debug-api.md)
-- [ ] T016 [P] `CLAUDE.md`: the Architecture's `src/net/`, `worker/` and `src/ui/` entries (the race table, `raceOutcome`, the standings, Rematch; "Back to the room" goes) and the online line of "Debug and test mode" with this spec's contract
-- [ ] T017 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 1 to 4 once with `pnpm preview:online`
+- [x] T016 [P] `CLAUDE.md`: the Architecture's `src/net/`, `worker/` and `src/ui/` entries (the race table, `raceOutcome`, the standings, Rematch; "Back to the room" goes) and the online line of "Debug and test mode" with this spec's contract
+- [x] T017 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`, then quickstart steps 1 to 4 once with `pnpm preview:online`
 
 ---
 

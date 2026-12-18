@@ -51,8 +51,8 @@ type Outcome =
 |---|---|---|---|
 | none | any | `endFor` gives an end | `report` it |
 | none | any | else | `race` |
-| a proxy's | open | `latest.tick` before the end's tick | `race` |
 | a proxy's | open | has a result | `report` it (replaces the proxy's) |
+| a proxy's | open | `latest.tick` before the end's tick | `race` |
 | a proxy's | open | still racing, `away` | `race` (12a's `back` follows once it has caught up) |
 | a proxy's | open | still racing, not `away` | `reclaim` (sends `back`) |
 | a proxy's | closing or finished | any | `stop` with the table's end |
@@ -76,10 +76,11 @@ type Outcome =
 - `startTickOf(race)`: `(day ?? 1) − 1` days of `DAY_TICKS`. `roomTick(race, now)`: `startTickOf(race) + floor((now − startAt) × 60 / 1000)`, at least `startTickOf(race)` and at most `MAX_AWAY_TICK`. `isOpen(race)`: two or more entries with no end.
 - `canStart`: phase `lobby`, the host, 2 or more **connected** seats. `start`: an entry per connected seat; `raced = racing = connected`; `id = races + 1`.
 - `advance(room, now)`: as today, but race → lobby **keeps `race`**. `elapsedOf` is null in the lobby.
+- `isTimely(race, tick, now)`: `startTick ≤ tick ≤ roomTick + 60`; the relay also drops a status or an away state outside it.
 - `noteStatus(room, n, status)`: sets `entry.last`. `setAway` with a state sets it too, from the state's tick and car.
 - `reportEnd(room, from, n, end, now): Room`, replacing `endRace`; returns the same room when refused. Accepted when entry `n` exists, `startTick ≤ end.tick ≤ roomTick + 60` (an `'out'` strictly after `startTick`), a `'won'` only when the race is not open, and either
   - `from === n`, the seat is `raced`, and the entry has no end, or a proxy's end while the race is open; or
-  - `from !== n`, seat `n` is away, and the entry has no end.
+  - `from !== n`, seat `n` is away, the entry has no end, and the end is not before the last tick that player's own page was still racing on (`entry.last.tick`; for an `'out'` strictly after it).
 
   It sets the end (`own: from === n`) and the seat's `racing` and `away` to false, `awayState` to null.
 - `comeBack(room, n): Room | null`: an away seat → as `setAway(room, n, null)`; a `raced` seat whose entry has a proxy's end (`own: false`, `kind: 'out'`) while the race is open → the end null, `racing` true; else null.
