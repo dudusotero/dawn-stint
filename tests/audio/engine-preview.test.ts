@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SOUNDS } from '../../src/assets/manifest';
 import { createAudio, MUSIC_DUCKED } from '../../src/audio/audio';
-import { FakeContext } from './fake-audio';
+import { FakeContext, type FakeNode } from './fake-audio';
 
 /** The car screen's sounds on the stand-in, with no theme; `later` takes the preparation's steps. */
 function carScreen(later: (task: () => void) => void = (task) => task()) {
@@ -21,6 +21,12 @@ function carScreen(later: (task: () => void) => void = (task) => task()) {
     preview: () => audio.state().preview,
     /** The sources that were not told to stop. */
     playing: () => context.sources.filter((s) => s.started > 0 && !s.stopped).length,
+    /** The nodes that lead to the output. */
+    connected: () => {
+      const nodes = new Set<FakeNode>([context.destination]);
+      for (const node of nodes) for (const input of node.inputs) nodes.add(input);
+      return nodes.size;
+    },
     /** Frames for `seconds`, calling `each` after every one. */
     run(seconds: number, each: () => void = () => {}) {
       const until = frames + Math.round(seconds * 60);
@@ -75,6 +81,21 @@ describe('the engine heard on the car screen (spec 022 FR-003)', () => {
     expect(playing()).toBe(one);
     expect(preview()).toMatchObject({ engine: 'engine.six', gear: 1, seconds: 0 });
     expect(audio.state().musicLevel).toBe(MUSIC_DUCKED);
+  });
+
+  it('leaves nothing connected of the engines that ended, step after step (US1-2)', () => {
+    const { audio, connected, run } = carScreen();
+    const before = connected();
+    audio.previewEngine('engine.four');
+    const one = connected();
+    expect(one).toBeGreaterThan(before);
+    for (const engine of ['engine.eight', 'engine.six', 'engine.four', 'engine.eight'] as const) {
+      audio.previewEngine(engine);
+      run(0.4);
+      expect(connected()).toBe(one);
+    }
+    run(6);
+    expect(connected()).toBe(before);
   });
 
   it.each(['stopPreview', 'suspendForHidden'] as const)(

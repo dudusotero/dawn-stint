@@ -237,7 +237,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-005**: On the shoulder, the speed MUST drop little by little to a low floor and recover on returning to the road.
 - **FR-006**: Beyond the shoulder there MUST be a barrier on both sides that the car does not go through; scraping it takes speed away.
 - **FR-007**: The game MUST NOT have items, boost, fuel or anything to collect.
-- **FR-008**: The first version MUST have a single car for the player; future choices of car and color change only the look, never the speed or the handling.
+- **FR-008**: The player MUST be able to choose one of three cars on the title screen, all free from the start, by seeing each one and hearing its engine. The choice changes only the look and the engine's sound, never the speed, the handling or the size in a crash; a future choice of color changes only the look.
 
 ### Road
 
@@ -263,7 +263,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-031**: During the race the screen MUST show: day, overtakes left (or target met), total distance, speed and the day's progress.
 - **FR-032**: At the end of a day with the target met, the next day MUST begin without interruption; without the target met, the race MUST end.
 - **FR-033**: The result of a race MUST be the number of completed days and, as the tie-breaker, the distance; there is no separate score. The result screen also shows the total overtakes, the device's record and the options to race again and to go back to the start.
-- **FR-034**: The game MUST save on the device the best result, the language, the nickname, the preferences for sound, effects and the side of the controls, and the achievements earned, and nothing else.
+- **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects and the side of the controls, and the achievements earned, and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
 - **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
 - **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the eleven kept on the device (`specs/021-achievements/spec.md`).
@@ -350,7 +350,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - The horizon is ahead of the car, and the sun sets and rises on that same horizon, so that the player sees both moments. It is a license the game takes, not astronomy.
 - The camera is high, with perspective, and the horizon comes from the curvature of the ground. This shows less road ahead than a low camera would; on a phone in portrait the tall screen makes up for it, and the game's speed is tuned to what is visible.
 - Rain may come later, as another weather condition.
-- App stores, oncoming traffic as a separate mode, a choice of car and color, a ghost of the player's own record, a ranking and gamepad support are ideas for later; none of them is in this document.
+- App stores, oncoming traffic as a separate mode, a choice of color, a ghost of the player's own record, a ranking and gamepad support are ideas for later; none of them is in this document.
 
 ## 8. Starting values (to be tuned by playing)
 
@@ -396,7 +396,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - No items, boost, fuel or damage.
 - Days of about 3 minutes, a race of 5 to 15 minutes; the race ends on the day the target is not met.
 - Result: completed days and, as the tie-breaker, distance.
-- A single car in the first version; no tutorial, with two tips in the first race.
+- Three cars to choose from since the owner's decision in issue #85, each with its own engine and all driving the same; the first version had a single one. No tutorial, with two tips in the first race.
 
 **Horizon and weather**
 
@@ -471,7 +471,7 @@ Every third-party piece comes in with its license checked on the source page on 
 | Tests | Vitest (rules) and Playwright (the game in the browser, by Web QA) | |
 | Code quality | ESLint and Prettier | |
 | Packages | pnpm and Node.js | |
-| Online | WebSocket with a relay on Cloudflare Workers (Durable Object) | Only the ghosts' positions, the rooms and the quick messages travel |
+| Online | WebSocket with a relay on Cloudflare Workers (Durable Object) | Only the ghosts' positions, each player's choice of car, the rooms and the quick messages travel |
 | Hosting | Cloudflare Workers (static files), with a preview per PR | |
 | Integration and publishing | GitHub Actions; publishing only on a release approved by the owner | |
 | Security | CodeQL, Dependabot alerts, weekly audit | |

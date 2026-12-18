@@ -68,7 +68,7 @@ export function createEnginePreview(deps: {
       gain.disconnect();
     } else {
       params.write(gain.gain, 0, CUT_FADE_S);
-      voice.stop(context.currentTime + CUT_END_S);
+      voice.stop(context.currentTime + CUT_END_S, () => gain.disconnect());
     }
   }
 

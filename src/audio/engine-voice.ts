@@ -42,8 +42,8 @@ export interface EngineVoice {
   set(state: EngineState): void;
   /** The engine's level at `state`, before the volume. */
   level(state: EngineState): number;
-  /** The loops' sources end at `at`. */
-  stop(at: number): void;
+  /** The loops' sources end at `at`, and then `ended` is called. */
+  stop(at: number, ended?: () => void): void;
   /** Off at once. */
   cut(): void;
 }
@@ -74,7 +74,10 @@ export function startEngineVoice(
       drive.connect(source.playbackRate);
     }
     source.connect(target);
-    source.onended = () => source.disconnect();
+    source.onended = () => {
+      source.disconnect();
+      target.disconnect();
+    };
     source.start(at);
     sources.push(source);
   }
@@ -107,8 +110,15 @@ export function startEngineVoice(
       weigh(next, (param, weight) => write(param, weight, FOLLOW_S));
     },
     level: (next) => engineMix(engine, next.revs, next.load).level,
-    stop(end) {
+    stop(end, ended) {
       for (const source of sources) source.stop(end);
+      if (!ended) return;
+      const flutter = sources[0]!;
+      flutter.onended = () => {
+        flutter.disconnect();
+        revs.disconnect();
+        ended();
+      };
     },
     cut() {
       for (const source of sources) {

@@ -6,7 +6,7 @@ One WebSocket per page: `wss://<game address>/relay/rooms/<CODE>` (`ws://` local
 
 | Message | When | Limit |
 |---|---|---|
-| `{"t":"hello","create":bool,"nick":string,"seat":string}` | first message after open | 200 bytes |
+| `{"t":"hello","create":bool,"nick":string,"seat":string}`, and `"car":string` since spec 022 | first message after open | 200 bytes |
 | `{"t":"start","seed":u32,"target":1..150\|null,"day":1..20\|null}` | the host presses Start | 200 bytes |
 | `["s",tick,distance,offset,speed,heading,left,crash]` | 10 a second while its race runs and the page is visible | 100 bytes |
 | `{"t":"away","state":RaceState}` | the page is hidden during its race, or reconnects while hidden | 8 192 bytes |
