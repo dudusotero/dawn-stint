@@ -233,7 +233,7 @@ describe('the snow and the fog', () => {
   it.each(spans)(
     '%s: a crash or a tick off the road on its first or last tick loses it',
     (id, span) => {
-        const race = createRace(1, { traffic: false });
+      const race = createRace(1, { traffic: false });
       for (const spoil of spoilers)
         for (const [tick, kept] of [
           [span.from - 1, true],
@@ -254,7 +254,7 @@ describe('the snow and the fog', () => {
           }
           expect(earned, `${id} ${tick}`).toEqual(kept ? [id] : []);
         }
-      },
+    },
   );
 
   it('a fog that ends at the sunrise is earned one tick before it, also when the race ends there', () => {
