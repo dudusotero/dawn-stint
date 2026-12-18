@@ -33,7 +33,7 @@ interface Snapshot {
   };
   readonly result?: {
     // … spec 007's fields …
-    /** The trophy line as drawn, or null when the race completed fewer than 5 days. */
+    /** Removed by spec 021 (achievements). The trophy line as drawn, or null when the race completed fewer than 5 days. */
     readonly trophy: { readonly text: string; readonly rect: Rect } | null;
   } | null;
   readonly titleBest: {

@@ -32,4 +32,4 @@
 ## Notes
 
 - The exact rules are given in race ticks because the issue asks for each achievement at the moment its condition is met; seeds, URL flags and screen sizes in the success criteria are the project's way of verifying (constitution III and V).
-- The plan waits for the constitution amendment (spec, Assumptions).
+- The plan waited for the constitution amendment, merged in PR #96 (spec, Assumptions).

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { standingsLayout } from '../../src/ui/online-layout';
+import { achievementsLayout } from '../../src/ui/achievements-layout';
 import { TEXT, LANGUAGES, type Text } from '../../src/ui/text';
 import type { ButtonId } from '../../src/ui/screens';
 import {
@@ -21,7 +22,15 @@ const SIZES: [number, number][] = [
   [667, 375],
   [568, 320],
 ];
-const SCREENS: MenuScreen[] = ['first', 'title', 'options', 'result', 'pause', 'giveUp'];
+const SCREENS: MenuScreen[] = [
+  'first',
+  'title',
+  'options',
+  'result',
+  'pause',
+  'giveUp',
+  'achievements',
+];
 /** The sizes spec 006 checks with the touch controls on (the options' fifth row). */
 const TOUCH_SIZES = new Set(['1280x720', '390x844', '844x390']);
 /** Width of a heavy system sans-serif, wider than Barlow Condensed (research R7). */
@@ -32,6 +41,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   start: ['start'],
   play: ['play'],
   together: ['together'],
+  achievements: ['achievements'],
   options: ['options'],
   language: ['languageName'],
   volumeDown: [],
@@ -51,6 +61,7 @@ const EXPECTED: Record<ButtonId, string[]> = {
   start: ['Start', 'Começar'],
   play: ['Play', 'Jogar'],
   together: ['Play together', 'Jogar juntos'],
+  achievements: ['Achievements', 'Conquistas'],
   options: ['Options', 'Opções'],
   language: ['English', 'Português'],
   volumeDown: ['−'],
@@ -160,6 +171,51 @@ describe.each(SIZES)('menuLayout at %d × %d', (width, height) => {
     });
   });
 });
+
+describe('the title and the list of achievements (spec 021 FR-007)', () => {
+  const rowsOf = (width: number, height: number) =>
+    new Set(Object.values(menuLayout('title', width, height).buttons).map((rect) => rect!.y)).size;
+
+  it('takes at most four rows at 390 × 844 and three at 844 × 390, with room to pair one more', () => {
+    expect(rowsOf(390, 844)).toBe(4);
+    expect(rowsOf(844, 390)).toBe(3);
+    // The sixth cell of the two columns is free.
+    expect(Object.keys(menuLayout('title', 844, 390).buttons)).toHaveLength(5);
+  });
+
+  it.each([
+    [1280, 720, 2],
+    [390, 844, 1],
+    [844, 390, 2],
+  ])('shows the eleven rows, the heading and Back at once at %d × %d', (width, height, columns) => {
+    const safe = { left: 0, top: 0, right: width, bottom: height };
+    const layout = achievementsLayout(width, height, safe);
+    const { heading, list, back, rowPx, namePx, conditionPx } = layout;
+    expect(layout.columns).toBe(columns);
+    expect(list.height).toBeGreaterThanOrEqual(Math.ceil(11 / columns) * rowPx);
+    expect(rowPx).toBeGreaterThanOrEqual(namePx * 1.15 + conditionPx * 1.2);
+    expect(Math.min(namePx - 16, conditionPx - 14)).toBeGreaterThanOrEqual(0);
+    for (const r of [heading, list, back]) {
+      expect(Math.min(r.x, r.y)).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width).toBeLessThanOrEqual(width);
+      expect(r.y + r.height).toBeLessThanOrEqual(height);
+    }
+    expect(heading.y + heading.height).toBeLessThanOrEqual(list.y);
+    expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
+    expect(menuLayout('achievements', width, height).buttons).toEqual({ back });
+  });
+
+  it('leaves Back in sight and scrolls the rows on a small screen (375 × 480)', () => {
+    const layout = achievementsLayout(375, 480, { left: 0, top: 0, right: 375, bottom: 480 });
+    expect(layout.list.height).toBeLessThan(11 * layout.rowPx);
+    const { list, back } = layout;
+    expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
+    expect(layout.back.y + layout.back.height).toBeLessThanOrEqual(480);
+  });
+});
+
+/** How far the highlighted Back, 6 px up and tilted by 3°, reaches over its place. */
+const litRise = (back: Rect): number => 6 + (back.width / 2) * Math.sin(Math.PI / 60);
 
 describe('the options screen with touch (spec 006)', () => {
   it('adds the sides button before Back and keeps the other screens as they were', () => {

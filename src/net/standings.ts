@@ -3,6 +3,7 @@
  * shared by the relay and the pages, and the pure rules only pages import. The relay keeps the
  * table and knows no rule; every page gets the winner and the order from `raceOutcome`.
  */
+import type { AchievementId } from '../core/achievements';
 import { DAY_TICKS } from '../core/day-clock';
 import type { RaceState } from '../core/race';
 import { AWAY_DISTANCE_SLACK, MAX_OVERTAKES, reachAt } from './protocol';
@@ -78,6 +79,18 @@ export function raceOutcome(entries: readonly Entry[]): Outcome {
   const won = (entry: Entry): number => (entry.end?.kind === 'won' ? 0 : 1);
   const order = [...entries].sort((a, b) => won(a) - won(b) || compareEnds(a, b));
   return { phase: 'finished', order: order.map((entry) => entry.n) };
+}
+
+/**
+ * The achievements player `n` has from the race's table (spec 021 FR-001): one for a race that ended
+ * at a sunrise or by winning, one more for its winner. A seat the room released has neither.
+ */
+export function onlineEarned(entries: readonly Entry[], n: number | null): AchievementId[] {
+  const end = entries.find((entry) => entry.n === n)?.end;
+  if (!end || end.kind === 'released') return [];
+  const outcome = raceOutcome(entries);
+  const won = outcome.phase === 'finished' && outcome.order[0] === n;
+  return won ? ['onlineFinish', 'onlineWin'] : ['onlineFinish'];
 }
 
 /** Sunrise states kept: a report can come at most 360 s (two sunrises) after its tick. */

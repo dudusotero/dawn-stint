@@ -9,7 +9,6 @@ import { shownNickname } from '../net/nickname';
 import type { QuickId, Said } from '../net/quick';
 import { dayOut, daysOf, raceOutcome, rowOrder, type End, type Entry } from '../net/standings';
 import { QUICK_TEXT, TEXT, type Language } from './text';
-import { hasTrophy } from './trophy';
 
 /** The speedometer reads the car's speed in metres per second times this: 200 km/h at 40 m/s. */
 export const SPEEDOMETER_FACTOR = 5;
@@ -127,8 +126,6 @@ export interface StandingsTexts {
   readonly best: string;
   /** "New best!" when this race set it, else ''. */
   readonly newBest: string;
-  /** The trophy line for the viewer's own 5 days or more, else ''. */
-  readonly trophy: string;
 }
 
 /**
@@ -158,13 +155,11 @@ export function standingsTexts(
       own: number === you,
     };
   });
-  const own = entries.find((e) => e.n === you)?.end;
   return {
     heading: text.wins.replace('{nickname}', rows[0]?.nickname ?? ''),
     rows,
     best: best ? bestLine(best, language) : '',
     newBest: newBest ? text.newBest : '',
-    trophy: own && hasTrophy(daysOf(own)) ? text.trophy : '',
   };
 }
 

@@ -170,7 +170,7 @@ Each day the target grows, the traffic gets denser and the curves get tighter an
 1. **Given** day 1, **When** a new player plays, **Then** they can meet the target within a few attempts.
 2. **Given** the following days, **When** the day turns over, **Then** the target, the traffic density and the sharpness of the curves rise according to a table, up to a cap.
 3. **Given** any day, **When** there is traffic, **Then** no vehicle changes lane.
-4. **Given** a player setting a record of days, **When** they complete 5 days, **Then** the game recognizes the feat with a trophy on the result screen.
+4. **Given** a player setting a record of days, **When** they complete 5 days, **Then** the game recognizes the feat with an achievement, "Dawn trophy", announced at that sunrise and kept on the device with the others.
 
 ### User Story 9 - Sounds (priority P3)
 
@@ -263,10 +263,10 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-031**: During the race the screen MUST show: day, overtakes left (or target met), total distance, speed and the day's progress.
 - **FR-032**: At the end of a day with the target met, the next day MUST begin without interruption; without the target met, the race MUST end.
 - **FR-033**: The result of a race MUST be the number of completed days and, as the tie-breaker, the distance; there is no separate score. The result screen also shows the total overtakes, the device's record and the options to race again and to go back to the start.
-- **FR-034**: The game MUST save on the device the best result, the language, the nickname and the preferences for sound, effects and the side of the controls, and nothing else.
+- **FR-034**: The game MUST save on the device the best result, the language, the nickname, the preferences for sound, effects and the side of the controls, and the achievements earned, and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
 - **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
-- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives a trophy on the result screen.
+- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the eleven kept on the device (`specs/021-achievements/spec.md`).
 
 ### Horizon, day cycle and weather
 
@@ -369,7 +369,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Fog | one stretch of 15 to 25 s per day, during the night; it thickens over the about 8 s before the stretch and lifts over its last 8 s or so |
 | Camera | Tilt 58° (90° would be straight down) and rotation 12° about the vertical axis, the same at every screen size, as in the camera sketch the owner approved. Distance 52 m from the camera to its aim point, a spot on the road 6 m ahead of the car, from square to wide landscape screens; in portrait it grows to about 71 m (52 m × (height / width)^0.4) so that the road's full width fits. Vertical field of view about 36° to 42° (35.8° at 390 × 844, 42.2° at square and wider), solved per aspect so that the horizon line sits at 17.5% of the screen height from the top. The ground bends with a radius of 50 m along the camera's heading, which puts the horizon 48 to 52 m ahead of the car. The sketch's "distance 52" and "curvature 11" had no units: the distance became metres unchanged, while the curvature had no unit to keep, so the build states the bend as a radius and chose 50 m because, with the sketch's tilt and rotation, it puts the horizon in the 15% to 20% band at every aspect between a portrait and a landscape phone while keeping the car, the road's full width and the sun on screen (first feature, `specs/001-base-scene`). |
 | Horizon | 15% to 20% of the screen height |
-| Trophy | 5 completed days |
+| Trophy (the achievement "Dawn trophy") | 5 completed days |
 | Online room | 2 to 8 players; 3 s countdown |
 | Nickname | up to 12 characters |
 

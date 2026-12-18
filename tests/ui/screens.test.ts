@@ -44,19 +44,15 @@ function titleScreen(): ScreenState {
   return run(createScreenState(), [keyDown('Enter'), keyUp('Enter'), time(1000)]).state;
 }
 
-function optionsScreen(): ScreenState {
-  const title = titleScreen();
-  // Play, Play together, Options (spec 013 added Play together second).
-  return run(title, [
-    keyDown('ArrowDown'),
-    keyUp('ArrowDown'),
-    keyDown('ArrowDown'),
-    keyUp('ArrowDown'),
-    keyDown('Enter'),
-    keyUp('Enter'),
-    time(2000),
-  ]).state;
+/** The screen of the title's button `downs` places after Play, opened by Enter. */
+function fromTitle(downs: number): ScreenState {
+  const moves = Array.from({ length: downs }, () => [keyDown('ArrowDown'), keyUp('ArrowDown')]);
+  return run(titleScreen(), [...moves.flat(), keyDown('Enter'), keyUp('Enter'), time(2000)]).state;
 }
+
+// Play, Play together, Achievements, Options (specs 013 and 021 added the two in the middle).
+const achievementsScreen = (): ScreenState => fromTitle(2);
+const optionsScreen = (): ScreenState => fromTitle(3);
 
 describe('the first screen (SC-001)', () => {
   it('never changes on time alone', () => {
@@ -252,6 +248,7 @@ describe('the highlight on the menu screens', () => {
           start: 'openTitle',
           play: 'play',
           together: 'together',
+          achievements: 'openAchievements',
           options: 'openOptions',
           language: 'toggleLanguage',
           volumeDown: 'volumeDown',
@@ -692,5 +689,44 @@ describe('the pause (spec 017)', () => {
     const again = { ...resumed, racing: true };
     expect(run(again, [{ kind: 'pause', by: 'button' }]).actions).toEqual([]);
     expect(run(again, [keyDown('Escape')]).actions).toEqual(['pause']);
+  });
+});
+
+describe('the achievements screen (spec 021 US2, plan D15)', () => {
+  it('opens from the title, third, with Back alone, and Back or Escape returns (US2-1, US2-2)', () => {
+    expect(buttonsOf('title')).toEqual(['play', 'together', 'achievements', 'options', 'language']);
+    const list = achievementsScreen();
+    expect(list).toMatchObject({ screen: 'achievements', highlighted: 'back', paused: false });
+    const escaped = run(list, [keyDown('Escape')]);
+    expect([escaped.state.screen, escaped.actions]).toEqual(['title', ['back']]);
+    const pressed = run(list, [keyDown('Enter'), time(list.now + 200)]);
+    expect([pressed.state.screen, pressed.actions]).toEqual(['title', ['back']]);
+  });
+
+  it('keeps Back highlighted while the arrows scroll the rows', () => {
+    const { state, actions } = run(achievementsScreen(), [
+      keyDown('ArrowDown'),
+      keyUp('ArrowDown'),
+      keyDown('ArrowUp'),
+    ]);
+    expect([state.screen, state.highlighted, actions]).toEqual(['achievements', 'back', []]);
+  });
+
+  it('a second tap does nothing on the list nor on the title that follows it', () => {
+    const title = titleScreen();
+    const tap = (button: ButtonId) => [
+      pointer('down', button, 'touch'),
+      pointer('up', button, 'touch'),
+    ];
+    const opened = run(title, [...tap('achievements'), time(title.now + PRESS_ACTION_MS)]).state;
+    expect(opened.screen).toBe('achievements');
+    const twice = run(opened, [time(opened.now + 200), ...tap('back'), time(opened.now + 900)]);
+    expect([twice.state.screen, twice.actions]).toEqual(['achievements', []]);
+    const t = twice.state.now;
+    const back = run(twice.state, [...tap('back'), time(t + PRESS_ACTION_MS)]).state;
+    expect(back.screen).toBe('title');
+    const onTitle = run(back, [time(t + 300), ...tap('options'), time(t + 1500)]);
+    expect([onTitle.state.screen, onTitle.actions]).toEqual(['title', []]);
+    expect(run(onTitle.state, [...tap('play'), time(t + 2000)]).actions).toEqual(['play']);
   });
 });

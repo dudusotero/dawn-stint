@@ -26,9 +26,16 @@ const MENU_SCREENS: readonly MenuScreen[] = [
   'result',
   'pause',
   'giveUp',
+  'achievements',
 ];
 /** The screens with no logo: their texts are in its place, or below the horizon. */
-const NO_LOGO: ReadonlySet<MenuScreen | null> = new Set([null, 'result', 'pause', 'giveUp']);
+const NO_LOGO: ReadonlySet<MenuScreen | null> = new Set([
+  null,
+  'result',
+  'pause',
+  'giveUp',
+  'achievements',
+]);
 
 /** The logo's font size as a share of its plate's height, and at most its width over this. */
 const LOGO_FONT_SHARE = 0.55;
@@ -331,6 +338,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       start: text.start,
       play: text.play,
       together: text.together,
+      achievements: text.achievements,
       options: text.options,
       language: TEXT[OTHER[settings.language]].languageName,
       volumeDown: '−',

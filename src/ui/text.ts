@@ -1,3 +1,5 @@
+import type { AchievementId } from '../core/achievements';
+
 /** Every player-facing string, in each language the game speaks (constitution, Technical Constraints). */
 export const LANGUAGES = ['en', 'pt'] as const;
 export type Language = (typeof LANGUAGES)[number];
@@ -56,8 +58,6 @@ export interface Text {
   readonly distance: string;
   readonly best: string;
   readonly newBest: string;
-  /** The result screen's trophy line for 5 days or more (spec 011 FR-005). */
-  readonly trophy: string;
   readonly raceAgain: string;
   readonly menu: string;
   /** The title screen's best result; `{days}` and `{km}` are `oneDay`/`manyDays` and `km`. */
@@ -129,6 +129,9 @@ export interface Text {
   readonly resume: string;
   readonly giveUp: string;
   readonly askGiveUp: string;
+  /** The title's button and the list's heading, and its count: `{n}` is how many are earned (spec 021). */
+  readonly achievements: string;
+  readonly achievementsCount: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -167,7 +170,6 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     distance: 'Distance',
     best: 'Best',
     newBest: 'New best!',
-    trophy: 'Trophy! 5 days completed',
     raceAgain: 'Race again',
     menu: 'Menu',
     bestLine: 'Best: {days} · {km}',
@@ -224,6 +226,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     resume: 'Resume',
     giveUp: 'Give up',
     askGiveUp: 'Give up this race?',
+    achievements: 'Achievements',
+    achievementsCount: '{n} of 11',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -260,7 +264,6 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     distance: 'Distância',
     best: 'Recorde',
     newBest: 'Novo recorde!',
-    trophy: 'Troféu! 5 dias completos',
     raceAgain: 'Correr de novo',
     menu: 'Menu',
     bestLine: 'Recorde: {days} · {km}',
@@ -317,6 +320,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     resume: 'Continuar',
     giveUp: 'Desistir',
     askGiveUp: 'Desistir desta corrida?',
+    achievements: 'Conquistas',
+    achievementsCount: '{n} de 11',
   },
 };
 
@@ -344,6 +349,59 @@ export const QUICK_TEXT: Readonly<
     'Valeu!',
     'Boa sorte!',
   ],
+};
+
+/** Each achievement's name and what it asks for (spec 021 FR-001). */
+export const ACHIEVEMENT_TEXT: Readonly<
+  Record<
+    Language,
+    Readonly<Record<AchievementId, { readonly name: string; readonly condition: string }>>
+  >
+> = {
+  en: {
+    day1: { name: 'First sunrise', condition: 'Complete 1 day' },
+    days5: { name: 'Dawn trophy', condition: 'Complete 5 days in one race' },
+    days10: { name: 'Endless road', condition: 'Complete 10 days in one race' },
+    cleanDay: { name: 'Not a scratch', condition: 'Complete a day without a crash' },
+    snow: {
+      name: 'Steady on snow',
+      condition: 'Cross the snow without a crash or the shoulder',
+    },
+    fog: { name: 'Eyes in the fog', condition: 'Cross the fog without a crash or the shoulder' },
+    overtakes100: { name: 'A hundred behind', condition: 'Make 100 overtakes in one race' },
+    beforeSunset: { name: 'Done by sunset', condition: "Meet the day's target before sunset" },
+    lastSeconds: {
+      name: 'Just in time',
+      condition: 'Meet the target in the last 10 s before sunrise',
+    },
+    onlineFinish: { name: 'In good company', condition: 'Finish an online race' },
+    onlineWin: { name: 'Last car rolling', condition: 'Win an online race' },
+  },
+  pt: {
+    day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
+    days5: { name: 'Troféu da alvorada', condition: 'Complete 5 dias em uma corrida' },
+    days10: { name: 'Estrada sem fim', condition: 'Complete 10 dias em uma corrida' },
+    cleanDay: { name: 'Nem um arranhão', condition: 'Complete um dia sem bater' },
+    snow: {
+      name: 'Firme na neve',
+      condition: 'Atravesse a neve sem bater nem ir ao acostamento',
+    },
+    fog: {
+      name: 'Olhos na neblina',
+      condition: 'Atravesse a neblina sem bater nem ir ao acostamento',
+    },
+    overtakes100: { name: 'Cem para trás', condition: 'Faça 100 ultrapassagens em uma corrida' },
+    beforeSunset: {
+      name: 'Antes do pôr do sol',
+      condition: 'Cumpra a meta do dia antes do pôr do sol',
+    },
+    lastSeconds: {
+      name: 'Em cima da hora',
+      condition: 'Cumpra a meta nos últimos 10 s antes do amanhecer',
+    },
+    onlineFinish: { name: 'Em boa companhia', condition: 'Termine uma corrida online' },
+    onlineWin: { name: 'Último carro rodando', condition: 'Vença uma corrida online' },
+  },
 };
 
 /**

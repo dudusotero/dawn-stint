@@ -10,6 +10,13 @@ import {
   SLIDE_RATE,
   steerShare,
 } from './core/car';
+import {
+  earnedByDays,
+  trackRace,
+  trackTick,
+  type AchievementId,
+  type Tracking,
+} from './core/achievements';
 import { DAY_TICKS, offsetForShare, timeOfDay } from './core/day-clock';
 import { hasControl, isProtected } from './core/crash';
 import { relationOf } from './core/overtakes';
@@ -38,6 +45,7 @@ import {
 } from './core/road-path';
 import {
   installDebugApi,
+  type AchievementsSnapshot,
   type DebugControls,
   type DebugSnapshot,
   type OnlineSnapshot,
@@ -73,7 +81,15 @@ import {
   savedRoom,
   type GhostState,
 } from './net/session';
-import { dayOut, daysOf, raceOutcome, rematchView, type End, type Entry } from './net/standings';
+import {
+  dayOut,
+  daysOf,
+  onlineEarned,
+  raceOutcome,
+  rematchView,
+  type End,
+  type Entry,
+} from './net/standings';
 import {
   followNext,
   followed,
@@ -101,7 +117,19 @@ import {
   type ScreenState,
 } from './ui/screens';
 import { loadSettings, saveSettings, type SettingsStorage } from './save/settings-store';
+import { createAchievementsStore } from './save/achievements-store';
 import { loadBest, saveBest, type BestResult } from './save/best-store';
+import { createAchievementsDom, type AchievementsDom } from './ui/achievements-dom';
+import { MIN_ITEM_PX, achievementsLayout } from './ui/achievements-layout';
+import {
+  NO_AWARDS,
+  AWARD_MS,
+  addAwards,
+  awardLayout,
+  stepAwards,
+  type AwardPlace,
+} from './ui/award';
+import { createAwardDom, type AwardDom } from './ui/award-dom';
 import {
   bestLine,
   noticeTexts,
@@ -132,7 +160,7 @@ import { hasTrophy } from './ui/trophy';
 import { tipAt, tipLayout, tipText } from './ui/tips';
 import { createTipsDom, type TipsDom } from './ui/tips-dom';
 import { stepVolume, type Settings } from './ui/settings';
-import { TEXT } from './ui/text';
+import { ACHIEVEMENT_TEXT, TEXT } from './ui/text';
 import { createTouchDom, type TouchDom } from './ui/touch-dom';
 import { brakeRect, ringOverhang, type Rect, type TouchArea } from './ui/touch-layout';
 
@@ -162,6 +190,13 @@ let settings: Settings = loadSettings(storage, navigator.languages);
 document.documentElement.lang = settings.language;
 /** The best result kept on the device, or for the visit where storage is blocked (spec 007 FR-006). */
 let best: BestResult | null = loadBest(storage);
+/** The achievements earned on the device; what the saved best already gives comes in silence (spec 021). */
+const achievements = createAchievementsStore(storage);
+if (best) achievements.earn(earnedByDays(best.days));
+/** What the achievements' rules remember of the race this page drives, or null with none. */
+let tracking: Tracking | null = null;
+/** The notices waiting and the one showing. */
+let awards = NO_AWARDS;
 /** The tips are due on the race on top: no race had ended on the device when it started (FR-004). */
 let tipsDue = false;
 
@@ -331,10 +366,18 @@ let resultDom: ResultDom | undefined;
 let tipsDom: TipsDom | undefined;
 /** Set on resize and when a race starts: the tip is laid out again in the next frame. */
 let tipStale = true;
+/** A tip is on screen: an achievement's notice waits for it. */
+let tipOn = false;
+let awardDom: AwardDom | undefined;
+let achievementsDom: AchievementsDom | undefined;
+/** The list of achievements is on screen. */
+let achievementsOn = false;
 /** Whether the race on top set a new best, for the result screen's mark. */
 let newBest = false;
 /** Set on resize and when the race starts: the scoreboard is laid out in the next race frame. */
 let scoreboardStale = true;
+/** The car's sweep on screen, as the scoreboard was laid out for it last. */
+let raceSweep: Box = { x: 0, y: 0, width: 0, height: 0 };
 let screen: ScreenState = createScreenState();
 /** The menu clock now: the loop's summed frame time, 0 until the title screen opens. */
 let menuNow = 0;
@@ -495,6 +538,8 @@ function startRace(): void {
   if (!stage || !loop) return;
   const { race: next, path: nextPath } = newRace();
   racePath = nextPath;
+  tracking = trackRace(next);
+  awards = NO_AWARDS;
   loop.setDrive(raceDrive(next, racePath, controls, raceTick));
   startDay();
   stage.setPath(racePath);
@@ -506,9 +551,81 @@ function startRace(): void {
   tipStale = true;
 }
 
-/** Every race tick's events reach the race's sounds (spec 012 FR-004). */
+/**
+ * Every tick of a race this page drives reaches the race's sounds (spec 012 FR-004) and the
+ * achievements' rules (spec 021 FR-002), which read it and change nothing of it.
+ */
 function raceTick(before: RaceState, after: RaceState): void {
   audio?.raceTick(before, after);
+  if (tracking === null) return;
+  const step = trackTick(tracking, before, after);
+  tracking = step.tracking;
+  earn(step.earned);
+}
+
+/** Saves what was just earned, at once, and announces what is new (spec 021 FR-003, FR-004). */
+function earn(ids: readonly AchievementId[]): void {
+  if (ids.length > 0) awards = addAwards(awards, achievements.earn(ids));
+}
+
+/** What the room's table gives this player once their own race is over (spec 021 FR-002). */
+function earnOnline(): void {
+  const you = session.you();
+  if (ownRacing || !session.room()?.players.find((p) => p.n === you)?.raced) return;
+  earn(onlineEarned(session.entries() ?? [], you));
+}
+
+/** Where an achievement's notice can show now, or null while it has to wait (spec 021 FR-004). */
+function awardPlace(): AwardPlace | null {
+  if (awards.queue.length === 0 || isHidden()) return null;
+  if (screen.screen === 'result') return standingsOn ? 'standings' : 'result';
+  if (screen.screen !== 'race' || !raceShown() || tipOn || notice !== null) return null;
+  return watch ? 'watch' : 'race';
+}
+
+/** The notice's box for its `width`, beside the road or in the out notice's place (FR-005). */
+function awardRect(width: number): Box {
+  if (watch) {
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    const { x, y, ...out } = noticeLayout(viewport, touchArea.horizonY, shownRowsBox);
+    return { x: Math.round(x + (out.width - width) / 2), y, width, height: out.height };
+  }
+  const avoid: Box[] = [];
+  const brake = brakeBox();
+  if (brake) avoid.push(toRect(brake));
+  const button = onlineRace ? raceQuick?.view().button : touchArea.pause;
+  if (touchOn && button) avoid.push(button);
+  const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
+  return awardLayout(touchArea, width, raceSweep, board, avoid);
+}
+
+/** The achievements' notices on each frame, one at a time (spec 021 FR-004, FR-005). */
+function updateAward(): void {
+  awards = stepAwards(awards, menuNow, awardPlace());
+  const { place, queue } = awards;
+  const id = place === null ? undefined : queue[0];
+  const name = id ? ACHIEVEMENT_TEXT[settings.language][id].name : '';
+  awardDom?.set(place === 'race' || place === 'watch' ? name : '', awardRect);
+  resultDom?.setAward(place === 'result' ? name : '');
+  standingsDom?.setAward(place === 'standings' ? name : '');
+}
+
+/** Opens or closes the list of achievements with its screen (spec 021 FR-007). */
+function updateAchievementsScreen(): void {
+  const on = screen.screen === 'achievements';
+  if (on === achievementsOn) return;
+  achievementsOn = on;
+  if (on) {
+    layoutAchievements();
+    achievementsDom?.open(achievements.earned(), settings.language);
+  } else {
+    achievementsDom?.close();
+  }
+}
+
+function layoutAchievements(): void {
+  const { innerWidth, innerHeight } = window;
+  achievementsDom?.layout(achievementsLayout(innerWidth, innerHeight, touchArea.safe));
 }
 
 /**
@@ -566,6 +683,8 @@ function giveUpRace(): void {
 /** The title screen's drive, camera and theme (the first screen's Start, and Menu after a race). */
 function openTitle(): void {
   if (!stage || !loop) return;
+  tracking = null;
+  awards = NO_AWARDS;
   const drive = titleDriveOf(createTitleDrive(seed));
   stage.setPath(drive.path);
   stage.setTraffic(null);
@@ -592,7 +711,6 @@ function showResult(): void {
     heading: text.raceOver,
     rows: resultRows(ended, best, settings.language),
     newBest: newBest ? text.newBest : '',
-    trophy: hasTrophy(ended.days) ? text.trophy : '',
   });
   const { panel, textPx } = menuLayout('result', window.innerWidth, window.innerHeight);
   if (panel) resultDom.layout(panel, textPx);
@@ -604,6 +722,7 @@ function saveIfBest(result: BestResult): void {
   newBest = true;
   best = result;
   saveBest(storage, best);
+  earn(earnedByDays(best.days));
   showBest();
 }
 
@@ -688,6 +807,7 @@ function act(action: MenuAction): void {
       return;
     case 'askGiveUp':
     case 'openOptions':
+    case 'openAchievements':
     case 'back':
       return;
     case 'toggleLanguage':
@@ -734,6 +854,7 @@ function feed(input: MenuInput): void {
   const step = reduceScreen({ ...screen, racing: canPause() }, input);
   screen = step.state;
   if (screen.screen !== 'race' && screen.screen !== 'online') lastMenu = screen.screen;
+  updateAchievementsScreen();
   if (step.cue) cue(step.cue);
   if (step.action) act(step.action);
   // The first screen has no loop: draw the menu's change at once, also the title screen's first frame.
@@ -760,7 +881,9 @@ function updateScoreboard(): void {
   }
   if (scoreboardStale) {
     touchStale = true;
-    scoreboard.layout(window.innerWidth, window.innerHeight, stage.view().carSweep, brakeBox());
+    const { carSweep } = stage.view();
+    raceSweep = toRect(carSweep);
+    scoreboard.layout(window.innerWidth, window.innerHeight, carSweep, brakeBox());
     scoreboardStale = false;
   }
 }
@@ -770,6 +893,7 @@ function updateTip(): void {
   if (!tipsDom || !loop) return;
   const state = loop.state();
   const id = raceShown() && state ? tipAt(state.tick, tipsDue) : null;
+  tipOn = id !== null;
   if (id === null || !state) {
     tipsDom.set(null, '');
     return;
@@ -826,6 +950,8 @@ let shownRows: { readonly rows: readonly ShownRow[]; readonly tick: number } = {
   rows: [],
   tick: 0,
 };
+/** The rows' box on screen, or null with none. */
+let shownRowsBox: Box | null = null;
 let shownNotice: { readonly texts: NoticeTexts; readonly rect: Box } | null = null;
 let shownWatch: {
   readonly number: number;
@@ -867,6 +993,7 @@ function showList(on: boolean): void {
 const session = createSession({
   changed: () => {
     if (listOn && session.room() !== null) showList(false);
+    earnOnline();
     renderStandings();
   },
   started: (params) => startOnlineRace(params, null),
@@ -980,6 +1107,8 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   };
   const race = createRace(raceSeed, options);
   raceStart = race;
+  tracking = null;
+  awards = NO_AWARDS;
   onlineRace = true;
   ownRacing = false;
   ownEnd = null;
@@ -1021,6 +1150,7 @@ function startOnlineRace(params: RaceParams, own: RaceState | null): void {
   if (start === null) return;
   const race = own ?? start;
   ownRacing = true;
+  tracking = trackRace(race);
   session.noteOwn(race);
   loop?.setDrive(onlineDrive(race, racePath));
   // A page already hidden gets no event for it: its car runs with no input from the first tick, or
@@ -1040,6 +1170,7 @@ function onOwnEnd(end: End): void {
   ownRacing = false;
   ownEnd = end;
   saveOwnEnd(end);
+  earnOnline();
   if (end.kind === 'won') {
     holdPicture();
     return;
@@ -1153,6 +1284,7 @@ function saveTableEnd(): void {
 function openStandings(): void {
   ownRacing = false;
   saveTableEnd();
+  earnOnline();
   if (onlineRace) holdPicture();
   stopWatching();
   onlineDom?.hide();
@@ -1452,6 +1584,7 @@ function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: 
     (width) => rowsLayout(viewport, horizonY, width, rows.length),
     rowsStale,
   );
+  shownRowsBox = rowsBox;
   rowsStale = false;
 
   if (notice && frameNow >= notice.until) notice = null;
@@ -1496,6 +1629,7 @@ function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: 
 /** No room's race on top: no rows, notice or watching view. */
 function hideWatch(): void {
   shownRows = { rows: [], tick: 0 };
+  shownRowsBox = null;
   shownNotice = null;
   shownWatch = null;
   watchDom?.hide();
@@ -1781,6 +1915,8 @@ document.addEventListener('visibilitychange', () => {
   if (isHidden()) {
     handoverHidden = true;
     feed({ kind: 'pause', by: 'hidden' });
+    // A notice nobody sees starts again, whole, once the page is back (spec 021 FR-004).
+    awards = stepAwards(awards, menuNow, null);
   }
 });
 
@@ -1899,6 +2035,7 @@ if (hasWebGL2()) {
           updateScoreboard();
           updateTip();
           updateTouch();
+          updateAward();
         },
       });
     }
@@ -1917,6 +2054,8 @@ if (stage && !flags.race) {
   menuDom = createMenuDom(menuRoot);
   resultDom = createResultDom(document.body);
   standingsDom = createStandingsDom(document.body);
+  awardDom = createAwardDom(document.body);
+  achievementsDom = createAchievementsDom(document.body);
   menuDom.setLabels(settings);
   onlineDom = createOnline();
   watchDom = createWatchDom(document.body, {
@@ -1929,6 +2068,9 @@ if (stage && !flags.race) {
   window.addEventListener('keydown', (event) => {
     const { code, repeat, ctrlKey, altKey, metaKey } = event;
     if (!repeat) watchInput(watchKey(code));
+    // Back is the list's only button, so the arrows scroll its rows (spec 021 FR-007).
+    if (achievementsOn && (code === 'ArrowDown' || code === 'ArrowUp'))
+      achievementsDom?.scroll(code === 'ArrowDown' ? MIN_ITEM_PX : -MIN_ITEM_PX);
     const typing = isTyping(event.target);
     const id = quickKey({ code, repeat, ctrlKey, altKey, metaKey, typing });
     if (id !== null) say(id);
@@ -1998,6 +2140,7 @@ if (stage) {
     // Resizing the overlay clears it: keep the title's copied frame through the cross-fade.
     if (handoverFrame.phase !== 'crossfade') fitHandover();
     menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight, touchArea);
+    layoutAchievements();
     if (screen.screen === 'first') {
       drawn.redraw();
       menuDom.update(screen, menuNow, reducedMotion);
@@ -2013,6 +2156,29 @@ if (stage) {
 function daySnapshot(tick: number) {
   const { share, seconds, phase, day } = timeOfDay(tick, dayOffset);
   return { share, seconds, phase, day, offsetShare: dayOffset / DAY_TICKS };
+}
+
+/** The snapshot's `achievements` block (spec 021's contract). */
+function achievementsSnapshot(): AchievementsSnapshot {
+  const { place, queue, since } = awards;
+  const id = queue[0];
+  const line = place === 'result' ? resultDom : place === 'standings' ? standingsDom : null;
+  const rect = line ? line.awardRect() : (awardDom?.rect() ?? null);
+  const shown = place !== null && id !== undefined && rect !== null;
+  return {
+    earned: achievements.earned(),
+    notice: shown
+      ? {
+          id,
+          text: ACHIEVEMENT_TEXT[settings.language][id].name,
+          place,
+          msLeft: Math.max(0, AWARD_MS - (menuNow - since)),
+          rect,
+        }
+      : null,
+    waiting: queue.length - (shown ? 1 : 0),
+    list: achievementsDom?.view() ?? null,
+  };
 }
 
 /** The snapshot's audio block where no audio is created (`?race=1`). */
@@ -2070,13 +2236,15 @@ if (flags.debug) {
     const state = loop.state() ?? race;
     const onRace = scene === 'race';
     const onResult = scene === 'result';
-    const titleOn = (scene === 'title' || scene === 'options') && !screen.paused;
+    const titleOn =
+      (scene === 'title' || scene === 'options' || scene === 'achievements') && !screen.paused;
     return {
       scene,
       seed: raceSeed,
       language,
       online: onlineSnapshot(),
       best: best && { ...best },
+      achievements: achievementsSnapshot(),
       ready: stage.isReady(),
       settings: { ...settings },
       touch: {
@@ -2135,7 +2303,6 @@ if (flags.debug) {
               newBest,
               newBestText: view.newBest,
               rect: view.rect,
-              trophy: view.trophyRect && { text: view.trophy, rect: view.trophyRect },
             };
           })(),
         }),

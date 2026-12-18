@@ -112,17 +112,15 @@ describe('the standings (spec 014 FR-006)', () => {
     expect(ana?.rows.map((r) => r.own)).toEqual([false, false, true]);
   });
 
-  it('shows the viewer’s own best, new best and trophy (US3-5)', () => {
+  it('shows the viewer’s own best and new best (US3-5)', () => {
     expect(standingsTexts(entries, 3, best, true, 'pt')).toMatchObject({
       heading: 'Bia venceu!',
       best: 'Recorde: 6 dias · 20,0 km',
       newBest: 'Novo recorde!',
-      trophy: 'Troféu! 5 dias completos',
     });
     expect(standingsTexts(entries, 1, null, false, 'pt')).toMatchObject({
       best: '',
       newBest: '',
-      trophy: '',
     });
   });
 
