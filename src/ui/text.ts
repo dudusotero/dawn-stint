@@ -93,6 +93,17 @@ export interface Text {
   readonly replaced: string;
   readonly connecting: string;
   readonly unreachable: string;
+  /** Open rooms (spec 015): the list's button, the host's switch and the state everyone reads. */
+  readonly openRooms: string;
+  readonly openSwitch: string;
+  readonly roomOpen: string;
+  readonly roomPrivate: string;
+  /** The list with no room, and without a connection. */
+  readonly noOpenRooms: string;
+  readonly listFailed: string;
+  /** A room of the list: `{code}`, and `{n}` its players. */
+  readonly roomEntry: string;
+  readonly roomEntryFull: string;
   /** Another player's offensive nickname; `{n}` is their number. */
   readonly driver: string;
   /** The standings of an online race (spec 014): the heading, the winner's mark and the button. */
@@ -180,6 +191,14 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     replaced: 'This room is open in another tab',
     connecting: 'Connecting…',
     unreachable: 'Cannot reach the room, trying again…',
+    openRooms: 'Open rooms',
+    openSwitch: 'Open to everyone',
+    roomOpen: 'Open room',
+    roomPrivate: 'Private room',
+    noOpenRooms: 'No open rooms right now',
+    listFailed: 'Cannot load the list, trying again…',
+    roomEntry: '{code} · {n}/8',
+    roomEntryFull: '{code} · Full',
     driver: 'Driver {n}',
     wins: '{nickname} wins!',
     winner: 'Winner',
@@ -259,6 +278,14 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     replaced: 'Esta sala está aberta em outra aba',
     connecting: 'Conectando…',
     unreachable: 'Sem conexão com a sala, tentando de novo…',
+    openRooms: 'Salas abertas',
+    openSwitch: 'Aberta a todos',
+    roomOpen: 'Sala aberta',
+    roomPrivate: 'Sala privada',
+    noOpenRooms: 'Nenhuma sala aberta agora',
+    listFailed: 'Não foi possível carregar a lista, tentando de novo…',
+    roomEntry: '{code} · {n}/8',
+    roomEntryFull: '{code} · Cheia',
     driver: 'Piloto {n}',
     wins: '{nickname} venceu!',
     winner: 'Vencedor',

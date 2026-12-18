@@ -108,6 +108,7 @@ function page() {
         raced: entries.some((e) => e.n === p.n),
       })),
       race: { id, entries },
+      open: false,
     };
   };
   /** The relay sends the room with this table. */
@@ -142,6 +143,7 @@ function page() {
         seed: SEED,
         players: [player(1, '1' in away), you],
         race: { id: 1, entries: RACING },
+        open: false,
       },
       elapsed: performance.now() - startedAt,
       race: RACE,
@@ -208,6 +210,7 @@ const RACING_ROOM: RoomView = {
   seed: SEED,
   players: [player(1), player(2)],
   race: { id: 1, entries: RACING },
+  open: false,
 };
 
 describe('a connection back in the running race (spec 013 FR-006)', () => {
@@ -472,5 +475,16 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     expect(distance(at - 0.5)).toBeCloseTo(49.75, 9);
     expect(distance(at - 1)).toBeCloseTo(49.5, 9);
     expect(distance(at + 40)).toBeCloseTo(50.5, 9);
+  });
+});
+
+describe('an open room (spec 015 research R2)', () => {
+  it('answers the sign of life at once, also while hidden, and sends the switch', () => {
+    const p = page();
+    p.session.setHidden(true, p.own());
+    const before = FakeSocket.last.sent.length;
+    FakeSocket.last.receive({ t: 'p' });
+    p.session.setOpen(true);
+    expect(FakeSocket.last.sent.slice(before)).toEqual(['["p"]', '["o",1]']);
   });
 });

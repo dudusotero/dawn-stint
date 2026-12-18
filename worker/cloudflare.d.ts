@@ -8,7 +8,7 @@ interface DurableObjectId {
 }
 
 interface DurableObjectStub {
-  fetch(request: Request): Promise<Response>;
+  fetch(request: Request | string): Promise<Response>;
 }
 
 interface DurableObjectNamespace {
@@ -18,9 +18,16 @@ interface DurableObjectNamespace {
 
 interface DurableObjectState {
   readonly id: DurableObjectId;
+  /**
+   * Takes a socket that outlives the object's sleep: its events come to the class's
+   * `webSocketMessage`, `webSocketClose` and `webSocketError` instead of listeners.
+   */
+  acceptWebSocket(socket: WorkerWebSocket): void;
+  /** The sockets taken by `acceptWebSocket` and still connected. */
+  getWebSockets(): WorkerWebSocket[];
 }
 
-/** The server side of a socket accepted by the Worker (not hibernated). */
+/** The server side of a socket: `accept()` and its listeners, or `acceptWebSocket`. */
 interface WorkerWebSocket {
   accept(): void;
   send(message: string): void;

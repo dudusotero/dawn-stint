@@ -116,6 +116,7 @@ export function menuLayout(
   height: number,
   touch = false,
   online = false,
+  open = false,
 ): MenuLayout {
   const landscape = width >= height;
   const margin = clamp(Math.min(width, height) * 0.04, 12, 32);
@@ -154,8 +155,8 @@ export function menuLayout(
   const wideX = landscape ? margin : (width - wideWidth) / 2;
 
   if (screen === 'result' && online) {
-    // The standings, and the wait for them: Rematch and Menu side by side (spec 014).
-    const { panel, buttons, textPx, fontPx: font } = standingsLayout(width, height);
+    // The standings: Rematch and Menu side by side (spec 014), and the host's switch (spec 015).
+    const { panel, buttons, textPx, fontPx: font } = standingsLayout(width, height, open);
     return { logo: null, buttons, volume: null, fontPx: font, best: null, panel, textPx };
   }
 

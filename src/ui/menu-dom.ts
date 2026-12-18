@@ -59,6 +59,8 @@ export interface MenuDom {
    * the volume's value shows the volume, the mute button the sound's state.
    */
   setLabels(settings: Settings): void;
+  /** The state the standings' switch shows: the room is open to everyone (spec 015). */
+  setSwitch(on: boolean): void;
   rects(): MenuRects;
   /**
    * The title screen's best-result line, or null for none (spec 007 FR-006), with the trophy mark
@@ -121,10 +123,11 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     // Every button a screen can show; the options' sides button is shown only with touch on.
     for (const id of new Set([
       ...buttonsOf(screen, true),
-      ...buttonsOf(screen, true, true, true),
+      ...buttonsOf(screen, true, true, true, true),
     ])) {
       const button = item(root, 'menu-button');
-      button.element.setAttribute('role', 'button');
+      button.element.setAttribute('role', id === 'open' ? 'switch' : 'button');
+      if (id === 'open') button.element.classList.add('is-switch');
       button.element.dataset['screen'] = screen;
       button.element.dataset['button'] = id;
       ofScreen.set(id, button);
@@ -149,13 +152,14 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   let touch = false;
   let online = false;
   let rematch = false;
+  let open = false;
 
   /** The buttons of the screen drawn now, in their order, without those it does not show. */
   function buttonsOfShown(): Map<ButtonId, Item> {
     const ofScreen = shown === null ? undefined : buttons.get(shown);
     const result = new Map<ButtonId, Item>();
     if (shown === null || ofScreen === undefined) return result;
-    for (const id of buttonsOf(shown, touch, online, rematch)) {
+    for (const id of buttonsOf(shown, touch, online, rematch, open)) {
       const button = ofScreen.get(id);
       if (button) result.set(id, button);
     }
@@ -165,7 +169,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function layout(screen: MenuScreen, width: number, height: number): void {
     size = { width, height };
     placed = screen;
-    const rects: MenuLayout = menuLayout(screen, width, height, touch, online);
+    const rects: MenuLayout = menuLayout(screen, width, height, touch, online, open);
     root.style.setProperty('--menu-font', `${rects.fontPx}px`);
     root.style.setProperty('--text-px', `${rects.textPx}px`);
     if (rects.best) place(best.element, rects.best);
@@ -205,8 +209,9 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function update(state: ScreenState, nowMs: number, reducedMotion: boolean): void {
     const sinceOpen = nowMs - state.openedAt;
     let leavingMs: number | null = null;
-    if (state.online !== online) {
+    if (state.online !== online || state.open !== open) {
       online = state.online;
+      open = state.open;
       if (placed !== null) layout(placed, size.width, size.height);
       if (shown !== null) show(shown);
     }
@@ -295,6 +300,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       raceAgain: text.raceAgain,
       rematch: text.rematch,
       menu: text.menu,
+      open: text.openSwitch,
     };
     for (const ofScreen of buttons.values())
       for (const [id, button] of ofScreen) {
@@ -356,5 +362,10 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     best.element.hidden = shown !== 'title' || text === null;
   }
 
-  return { layout, setTouch, update, setLabels, rects, settled, setBest };
+  function setSwitch(on: boolean): void {
+    for (const ofScreen of buttons.values())
+      ofScreen.get('open')?.element.setAttribute('aria-checked', String(on));
+  }
+
+  return { layout, setTouch, update, setLabels, setSwitch, rects, settled, setBest };
 }

@@ -96,7 +96,7 @@ describe('a race’s ends (spec 014 research R11)', () => {
       parseServer(
         JSON.stringify({
           t: 'room',
-          room: { code: 'ABCD', phase: 'race', host: 1, seed: 1, players: [], race },
+          room: { code: 'ABCD', phase: 'race', host: 1, seed: 1, players: [], race, open: false },
           elapsed: 1,
         }),
       );
@@ -219,7 +219,11 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       seed: null,
       players: [{ n: 1, nick: 'Ana', connected: true, away: false, racing: false, raced: true }],
       race: TABLE,
+      open: true,
     };
+    expect(
+      parseServer(JSON.stringify({ t: 'room', room: { ...room, open: 1 }, elapsed: null })),
+    ).toBeNull();
     for (const elapsed of [null, -3000, 5000]) {
       const message = { t: 'room', room, elapsed };
       expect(parseServer(JSON.stringify(message))).toEqual(message);
@@ -249,6 +253,28 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     });
     expect(parseServer('{"t":"error","code":"full"}')).toEqual({ t: 'error', code: 'full' });
     expect(parseServer('{"t":"error","code":"other"}')).toBeNull();
+  });
+
+  it('the switch and the sign of life, only in their exact text (spec 015)', () => {
+    for (const message of [{ t: 'p' }, { t: 'o', open: true }, { t: 'o', open: false }] as const) {
+      expect(parseClient(encodeClient(message))).toEqual(message);
+    }
+    expect(encodeClient({ t: 'o', open: true })).toBe('["o",1]');
+    expect(parseServer(encodeServer({ t: 'p' }))).toEqual({ t: 'p' });
+    for (const bad of [
+      '[ "p"]',
+      '["p"] ',
+      '["p",1]',
+      '["o", 1]',
+      '["o"]',
+      '["o",2]',
+      '["o",true]',
+      '["o",1,1]',
+      '{"t":"p"}',
+      '{"t":"o","open":true}',
+    ]) {
+      expect(parseClient(bad), bad).toBeNull();
+    }
   });
 
   it('admits only the game’s own origin', () => {
@@ -283,5 +309,21 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect(admitted).toBe(RATE_LIMIT);
     const end = { kind: 'out', tick: 10_800, distance: 6000, overtakes: 5 } as const;
     expect(admit(rate, encodeClient({ t: 'e', n: 2, end }), 400).ok).toBe(true);
+  });
+
+  it('a burst of any kind leaves the others through (spec 015 research R7)', () => {
+    const texts = {
+      statuses: encodeClient({ t: 's', status: STATUS }),
+      others: '{"t":"back"}',
+      switches: '["o",1]',
+      signs: '["p"]',
+    };
+    for (const [kind, text] of Object.entries(texts)) {
+      const { admitted, rate } = burst(text);
+      expect(admitted, kind).toBe(kind === 'switches' || kind === 'signs' ? 5 : RATE_LIMIT);
+      for (const other of Object.values(texts)) {
+        expect(admit(rate, other, 400).ok, `${other} after ${kind}`).toBe(other !== text);
+      }
+    }
   });
 });

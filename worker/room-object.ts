@@ -2,8 +2,11 @@
  * The relay's Durable Object (spec 013 FR-008; research R1): one per room code, holding the room in
  * memory for its life and nothing in storage or logs. It applies the pure room rules of
  * `src/net/room.ts`, forwards each racing player's status and away state to the others, and drops
- * malformed, oversized and too-frequent messages. It holds no game rule.
+ * malformed, oversized and too-frequent messages. While its switch is on it asks its pages for a sign
+ * of life and tells the list of open rooms that it is there (spec 015 research R1, R2). It holds no
+ * game rule.
  */
+import { BEAT_MS, isListed } from '../src/net/open-rooms';
 import { normalizeNickname, isValidNickname } from '../src/net/nickname';
 import {
   CLOSE_LEFT,
@@ -34,9 +37,11 @@ import {
   noteStatus,
   reportEnd,
   setAway,
+  setOpen,
   start,
   type Room as RoomState,
 } from '../src/net/room';
+import { listStub } from './list-object';
 
 interface Session {
   readonly socket: WorkerWebSocket;
@@ -55,6 +60,18 @@ export class Room {
   private room: RoomState | null = null;
   private readonly sessions = new Set<Session>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  private readonly lists: DurableObjectNamespace;
+  /** One stub, so that the list gets the reports in order; dropped when a call fails. */
+  private list: DurableObjectStub | null = null;
+  /** The players last told to the list: 0 for "not on it", null when unknown. */
+  private told: number | null = 0;
+  /** Ms of the last message of any seated page. */
+  private heardAt = 0;
+  private beat: ReturnType<typeof setInterval> | null = null;
+
+  constructor(_state: DurableObjectState, env: { readonly LIST: DurableObjectNamespace }) {
+    this.lists = env.LIST;
+  }
 
   async fetch(request: Request): Promise<Response> {
     const code = new URL(request.url).pathname.split('/').pop() ?? '';
@@ -94,6 +111,7 @@ export class Room {
         id: room.race.id,
         entries: room.race.entries.map(({ n, nick, end }) => ({ n, nick, end })),
       },
+      open: room.open,
     };
   }
 
@@ -127,9 +145,28 @@ export class Room {
       this.broadcast({ t: 'room', room: this.view(settled), elapsed: elapsedOf(settled, now) });
     }
     this.schedule();
+    this.tellList();
   }
 
-  /** A 1 s timer while something waits on time: a countdown, or a lost seat's hold. */
+  /** Tells the list this room's players when they changed, or anyway at a beat while on it. */
+  private tellList(beat = false): void {
+    const room = this.room;
+    if (room === null) return;
+    const players = isListed(room, this.heardAt, Date.now()) ? room.seats.length : 0;
+    if (players === this.told && !(beat && players > 0)) return;
+    this.told = players;
+    const list = (this.list ??= listStub(this.lists));
+    list.fetch(`https://list/report?code=${room.code}&players=${players}`).catch(() => {
+      // Told again at the next beat or change.
+      if (this.list === list) this.list = null;
+      this.told = null;
+    });
+  }
+
+  /**
+   * A 1 s timer while something waits on time: a countdown, or a lost seat's hold; and the beat of
+   * an open room, which asks every page for a sign of life.
+   */
   private schedule(): void {
     const room = this.room;
     const waiting =
@@ -142,6 +179,16 @@ export class Room {
     } else if (!waiting && this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    const beats = room !== null && room.open && room.seats.length > 0;
+    if (beats && this.beat === null) {
+      this.beat = setInterval(() => {
+        this.broadcast({ t: 'p' });
+        this.tellList(true);
+      }, BEAT_MS);
+    } else if (!beats && this.beat !== null) {
+      clearInterval(this.beat);
+      this.beat = null;
     }
   }
 
@@ -174,6 +221,7 @@ export class Room {
       else this.onHello(session, message);
       return;
     }
+    this.heardAt = now;
     this.onSeated(session, session.number, message, now);
   }
 
@@ -202,6 +250,7 @@ export class Room {
     session.number = joined.number;
     this.clearHello(session);
     const now = Date.now();
+    this.heardAt = now;
     const next = advance(expire(joined.room, now), now);
     this.room = next;
     const away: Record<string, unknown> = {};
@@ -230,6 +279,7 @@ export class Room {
     }
     this.broadcast({ t: 'room', room: this.view(next), elapsed: elapsedOf(next, now) }, session);
     this.schedule();
+    this.tellList();
   }
 
   private onSeated(session: Session, number: number, message: ClientMessage, now: number): void {
@@ -280,6 +330,13 @@ export class Room {
       }
       case 'e':
         this.set(reportEnd(room, number, message.n, message.end, now));
+        return;
+      case 'o':
+        this.set(setOpen(room, number, message.open));
+        return;
+      case 'p':
+        // A room that had gone silent is back on the list.
+        this.tellList();
         return;
       case 'leave':
         this.close(session, CLOSE_LEFT);

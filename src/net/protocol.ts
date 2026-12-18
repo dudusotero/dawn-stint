@@ -27,6 +27,8 @@ const MAX_AWAY_HEADING = 1.5;
 export const MESSAGE_LIMIT = 200;
 /** A page sending more than this many statuses, or other messages, in a second has the rest dropped. */
 export const RATE_LIMIT = 30;
+/** The same for the switch and for the signs of life (spec 015 research R7). */
+export const SMALL_RATE_LIMIT = 5;
 /** Statuses a second while a race runs. */
 export const STATUS_PER_SECOND = 10;
 
@@ -63,6 +65,10 @@ export type ClientMessage =
   | { readonly t: 'back' }
   /** Player `n`'s race ended: the page's own number, or an away car it steps (spec 014). */
   | { readonly t: 'e'; readonly n: number; readonly end: Report }
+  /** The host's switch "Open to everyone" (spec 015). */
+  | { readonly t: 'o'; readonly open: boolean }
+  /** The answer to the relay's `p`: this page is alive. */
+  | { readonly t: 'p' }
   | { readonly t: 'leave' };
 
 export interface RoomPlayer {
@@ -95,6 +101,8 @@ export interface RoomView {
   readonly players: readonly RoomPlayer[];
   /** The current or last race; null before the first. */
   readonly race: RaceTable | null;
+  /** Open to everyone (spec 015). */
+  readonly open: boolean;
 }
 
 export type ServerMessage =
@@ -112,6 +120,8 @@ export type ServerMessage =
   | { readonly t: 's'; readonly n: number; readonly status: Status }
   | { readonly t: 'away'; readonly n: number; readonly state: unknown }
   | { readonly t: 'back'; readonly n: number }
+  /** Is anyone there? Sent while the room is open; a page answers at once (spec 015 R2). */
+  | { readonly t: 'p' }
   | { readonly t: 'error'; readonly code: JoinErrorCode };
 
 export type JoinErrorCode = 'no-room' | 'full' | 'taken' | 'nickname';
@@ -309,7 +319,14 @@ function raceParams(value: Record<string, unknown>): RaceParams | null {
   return { seed, target: target as number | null, day: day as number | null };
 }
 
+/** The small messages of spec 015, read only in exactly this text (research R7). */
+const SIGN = '["p"]';
+const SWITCH_ON = '["o",1]';
+const SWITCH_OFF = '["o",0]';
+
 export function encodeClient(message: ClientMessage): string {
+  if (message.t === 'p') return SIGN;
+  if (message.t === 'o') return message.open ? SWITCH_ON : SWITCH_OFF;
   if (message.t === 's') return JSON.stringify(['s', ...statusFields(message.status)]);
   if (message.t === 'e') {
     const { kind, tick, distance, overtakes } = message.end;
@@ -334,6 +351,8 @@ function limitOf(text: string): number {
 /** A page's message as the relay reads it, or null. */
 export function parseClient(text: string): ClientMessage | null {
   if (text.length > AWAY_LIMIT || byteLength(text) > limitOf(text)) return null;
+  if (text === SIGN) return { t: 'p' };
+  if (text === SWITCH_ON || text === SWITCH_OFF) return { t: 'o', open: text === SWITCH_ON };
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -378,6 +397,7 @@ export function parseClient(text: string): ClientMessage | null {
 }
 
 export function encodeServer(message: ServerMessage): string {
+  if (message.t === 'p') return SIGN;
   if (message.t === 's') return JSON.stringify(['s', message.n, ...statusFields(message.status)]);
   return JSON.stringify(message);
 }
@@ -422,7 +442,7 @@ function raceStart(value: Record<string, unknown>): RaceStart | null {
 
 function roomFrom(value: unknown): RoomView | null {
   if (!isRecord(value)) return null;
-  const { code, phase, host, seed, players } = value;
+  const { code, phase, host, seed, players, open } = value;
   if (typeof code !== 'string' || !isRoomCode(code)) return null;
   if (phase !== 'lobby' && phase !== 'countdown' && phase !== 'race') return null;
   if (host !== null && !isInt(host, 1, 8)) return null;
@@ -439,6 +459,7 @@ function roomFrom(value: unknown): RoomView | null {
   }
   const race = value.race === null ? null : tableFrom(value.race);
   if (race === null && value.race !== null) return null;
+  if (typeof open !== 'boolean') return null;
   return {
     code,
     phase,
@@ -446,11 +467,13 @@ function roomFrom(value: unknown): RoomView | null {
     seed: seed as number | null,
     players: list,
     race,
+    open,
   };
 }
 
 /** A relay's message as the page reads it, or null. */
 export function parseServer(text: string): ServerMessage | null {
+  if (text === SIGN) return { t: 'p' };
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -512,22 +535,37 @@ export function originAllowed(origin: string | null, requestUrl: string): boolea
   }
 }
 
-/** The times of a page's messages kept in the last second, its statuses apart from the rest. */
+/** The times of a page's messages kept in the last second, each kind apart. */
 export interface Rate {
   readonly statuses: readonly number[];
   readonly others: readonly number[];
+  readonly switches: readonly number[];
+  readonly signs: readonly number[];
 }
 
-export const NO_MESSAGES: Rate = { statuses: [], others: [] };
+export const NO_MESSAGES: Rate = { statuses: [], others: [], switches: [], signs: [] };
+
+const LIMITS: Readonly<Record<keyof Rate, number>> = {
+  statuses: RATE_LIMIT,
+  others: RATE_LIMIT,
+  switches: SMALL_RATE_LIMIT,
+  signs: SMALL_RATE_LIMIT,
+};
+
+function kindOf(text: string): keyof Rate {
+  if (text.startsWith('["s",')) return 'statuses';
+  if (text === SIGN) return 'signs';
+  return text === SWITCH_ON || text === SWITCH_OFF ? 'switches' : 'others';
+}
 
 /**
- * The 30-a-second cap (FR-008): whether one more message `text` at `now` is allowed, read before it
- * is parsed. Statuses have a count of their own: after a network stall they arrive all at once, and
- * must not push out the `e`, `away` or `back` behind them, which a page sends only once.
+ * The caps a second (FR-008): whether one more message `text` at `now` is allowed, read before it is
+ * parsed. Each kind has a count of its own: after a network stall statuses or signs of life arrive
+ * all at once, and must not push out the `e`, `away`, `back` or `o` behind them, sent only once.
  */
 export function admit(rate: Rate, text: string, now: number): { ok: boolean; rate: Rate } {
-  const kind = text.startsWith('["s",') ? 'statuses' : 'others';
+  const kind = kindOf(text);
   const recent = rate[kind].filter((t) => now - t < 1000);
-  const ok = recent.length < RATE_LIMIT;
+  const ok = recent.length < LIMITS[kind];
   return { ok, rate: { ...rate, [kind]: ok ? [...recent, now] : recent } };
 }

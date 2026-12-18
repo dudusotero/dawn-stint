@@ -263,6 +263,7 @@ describe('the highlight on the menu screens', () => {
           raceAgain: 'raceAgain',
           rematch: 'rematch',
           menu: 'menu',
+          open: 'open',
         };
         expect(due.action, button).toBe(expected[button]);
         expect(reduceScreen(due.state, time(state.now + 1000)).action, button).toBeNull();
@@ -478,7 +479,7 @@ describe('Play together (spec 013)', () => {
     state = reduceScreen(state, { kind: 'rematch', offered }).state;
     return reduceScreen(state, { kind: 'raceEnded' }).state;
   };
-  const shown = (s: ScreenState) => buttonsOf(s.screen, s.touch, s.online, s.rematch);
+  const shown = (s: ScreenState) => buttonsOf(s.screen, s.touch, s.online, s.rematch, s.open);
 
   it('the standings offer Rematch, which waits for the countdown to open the race (spec 014)', () => {
     const opened = onlineResult(true);
@@ -489,6 +490,26 @@ describe('Play together (spec 013)', () => {
     expect(pressed.actions).toEqual(['rematch']);
     expect(pressed.state.screen).toBe('result');
     expect(reduceScreen(pressed.state, { kind: 'onlineRace' }).state.screen).toBe('race');
+  });
+
+  it('the standings offer the host the switch, also alone, with Rematch still first (spec 015)', () => {
+    const withSwitch = (rematch: boolean) =>
+      run(
+        reduceScreen(reduceScreen(onlineResult(rematch), { kind: 'open', offered: true }).state, {
+          kind: 'raceEnded',
+        }).state,
+        [time(ONLINE_RESULT_GUARD_MS)],
+      ).state;
+    const alone = withSwitch(false);
+    expect([shown(alone), alone.highlighted]).toEqual([['menu', 'open'], 'menu']);
+    const state = withSwitch(true);
+    expect([shown(state), state.highlighted]).toEqual([['rematch', 'menu', 'open'], 'rematch']);
+    const tap = [pointer('down', 'open', 'touch', 3), pointer('up', 'open', 'touch', 3)];
+    const pressed = run(state, [...tap, time(5000)]);
+    expect([pressed.actions, pressed.state.screen]).toEqual([['open'], 'result']);
+    const gone = reduceScreen(pressed.state, { kind: 'open', offered: false }).state;
+    expect(gone.highlighted).toBe('menu');
+    expect(run(gone, [...tap, time(9000)]).actions).toEqual([]);
   });
 
   it('without Rematch only Menu is there, also where Rematch would be', () => {
