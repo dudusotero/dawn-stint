@@ -11,7 +11,7 @@ Additions to `__dawn.snapshot()` with `?debug=1` (FR-008). Every other field kee
 | `car.loaded` | The cars whose models have arrived |
 | `car.screen` | On `car`, else null: `name`, `rect` and `fontPx` of the name as drawn. Its buttons `previousCar`, `nextCar` and `back` are in `menu.buttons`, like the title's new `car` |
 | `settings.car` | The saved choice |
-| `audio.preview` | The engine heard on the car screen, or null: `engine`, `seconds` since it started, `revs`, `gear`, and `playing` and `level` as for the race's voices, after the volume and the mute |
+| `audio.preview` | The engine heard on the car screen, or null: `engine`, `seconds` since its loops started (0, with a `level` of 0, for the 0.05 s they are scheduled ahead), `revs`, `gear`, and `playing` and `level` as for the race's voices, after the volume and the mute |
 | `audio.musicLevel` | The music's share of its own level as last set: 1, or 0.25 during a preview |
 | `online.room.players[].car` | Each player's car as the room's list gives it |
 | `online.ghosts[].car` | The player's car, and `drawnCar` the one their ghost is drawn with now (null when it is not drawn) |

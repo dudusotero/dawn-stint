@@ -6,7 +6,13 @@
 import type { EngineKey } from '../assets/manifest';
 import { ACCELERATION, TICKS_PER_SECOND, TOP_SPEED } from '../core/car';
 import { settledEngine, stepEngine, type EngineState } from './engine-drive';
-import { FOLLOW_S, startEngineVoice, type EngineVoice, type ParamWriter } from './engine-voice';
+import {
+  FOLLOW_S,
+  START_AHEAD_S,
+  startEngineVoice,
+  type EngineVoice,
+  type ParamWriter,
+} from './engine-voice';
 import type { Engines, ReadyEngine } from './engines';
 
 /** From rest to top speed, and the fade after it. */
@@ -27,7 +33,7 @@ export interface EnginePreview {
   frame(): void;
   /** The engine ends, or never starts; `cut` at once, for a hidden page. */
   stop(cut: boolean): void;
-  /** The engine heard now, its level before the volume, or null. */
+  /** The engine heard now, its level before the volume (0 until its loops start), or null. */
   view(): null | {
     readonly engine: EngineKey;
     readonly seconds: number;
@@ -50,6 +56,7 @@ export function createEnginePreview(deps: {
     readonly engine: ReadyEngine;
     readonly voice: EngineVoice;
     readonly gain: GainNode;
+    /** When the loops start on the context's clock, a little ahead of the call. */
     readonly startAt: number;
     tick: number;
     state: EngineState;
@@ -79,7 +86,7 @@ export function createEnginePreview(deps: {
     gain.gain.value = 0;
     gain.connect(bus);
     const state = settledEngine(engine.character, 0);
-    const startAt = context.currentTime;
+    const startAt = context.currentTime + START_AHEAD_S;
     const voice = startEngineVoice(context, params, engine, null, gain, startAt, state);
     now = { key, engine, voice, gain, startAt, tick: 0, state, level: 0 };
     deps.sounding(true);
@@ -120,9 +127,9 @@ export function createEnginePreview(deps: {
     view: () =>
       now && {
         engine: now.key,
-        seconds: context.currentTime - now.startAt,
+        seconds: Math.max(0, context.currentTime - now.startAt),
         state: now.state,
-        level: now.level,
+        level: context.currentTime < now.startAt ? 0 : now.level,
       },
   };
 }

@@ -799,6 +799,8 @@ function act(action: MenuAction): void {
       session.setOpen(!(session.room()?.open ?? false));
       return;
     case 'play':
+      // Asks again for the car's model when its request failed (spec 022 FR-008).
+      stage?.setCar(chosenCar());
       audio?.fadeOutTheme();
       audio?.racePrepare();
       startHandover();

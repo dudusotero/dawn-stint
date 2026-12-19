@@ -27,6 +27,6 @@ A message over its limit, malformed, or past the 30th of the last second from th
 | `{"t":"away","n":n,"state":RaceState}` / `{"t":"back","n":n}` | player n hidden / back |
 | `{"t":"error","code":"no-room"\|"full"\|"taken"\|"nickname"}` | join refused; the socket is closed after it |
 
-`Room` as sent: `{"code","phase":"lobby"|"countdown"|"race","host":n|null,"seed":u32|null,"players":[{"n","nick","connected","away","racing"}]}` (nicknames as typed; each page applies the word list for its viewer).
+`Room` as sent: `{"code","phase":"lobby"|"countdown"|"race","host":n|null,"seed":u32|null,"players":[{"n","nick","connected","away","racing","car"}]}` (`car` since spec 022, always one the game knows; nicknames as typed; each page applies the word list for its viewer).
 
 Close codes: 4000 protocol error, 4001 replaced by another page with the same seat key (the page does not reconnect), 4002 left.

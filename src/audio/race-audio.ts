@@ -18,7 +18,13 @@ import {
 import type { DayPhase } from '../core/day-clock';
 import type { RaceState } from '../core/race';
 import { characterOf, settledEngine, stepEngine, type EngineState } from './engine-drive';
-import { FOLLOW_S, startEngineVoice, type EngineVoice, type ParamWriter } from './engine-voice';
+import {
+  FOLLOW_S,
+  START_AHEAD_S,
+  startEngineVoice,
+  type EngineVoice,
+  type ParamWriter,
+} from './engine-voice';
 import type { Engines } from './engines';
 import {
   AMBIENCE_PHASES,
@@ -64,8 +70,6 @@ const AMBIENCE_KEYS: Readonly<Record<DayPhase, RaceSoundKey>> = {
 
 /** How fast a gain falls (s) at the end and at a stop, slower than `FOLLOW_S`. */
 const FADE_S = 0.1;
-/** The engine's loops start this much later (s), so that the audio thread starts them together. */
-const START_AHEAD_S = 0.05;
 /** The sources stop this long after the fade starts. */
 const STOP_AFTER_S = 1;
 

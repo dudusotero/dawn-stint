@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SOUNDS } from '../../src/assets/manifest';
 import { createAudio, MUSIC_DUCKED } from '../../src/audio/audio';
+import { START_AHEAD_S } from '../../src/audio/engine-voice';
 import { FakeContext, type FakeNode } from './fake-audio';
 
 /** The car screen's sounds on the stand-in, with no theme; `later` takes the preparation's steps. */
@@ -45,13 +46,20 @@ describe('the engine heard on the car screen (spec 022 FR-003)', () => {
     FakeContext.all = [];
     vi.stubGlobal('AudioContext', FakeContext);
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it('pulls away from rest through three changes up to top speed and fades, in 5 s (US1-1)', () => {
     const { audio, preview, playing, run } = carScreen();
     expect(audio.state()).toMatchObject({ preview: null, musicLevel: 1 });
     audio.previewEngine('engine.eight');
+    // The loops start together a little later, and nothing is heard until then.
+    expect(preview()).toMatchObject({ seconds: 0, level: 0, playing: false });
+    run(START_AHEAD_S);
     expect(preview()).toMatchObject({ engine: 'engine.eight', gear: 1, revs: 700, playing: true });
+    expect(preview()!.seconds).toBeLessThan(0.01);
     expect(audio.state().musicLevel).toBe(MUSIC_DUCKED);
     const gears = [1];
     let last = preview()!;
@@ -119,7 +127,20 @@ describe('the engine heard on the car screen (spec 022 FR-003)', () => {
     expect(preview()).toMatchObject({ engine: 'engine.four', playing: false, level: 0 });
   });
 
-  it('prepares an engine a loop at a time and once, and the last one asked for sounds', () => {
+  it('prepares the loops that fit in one task together, so a slow picture does not delay it', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    const tasks: (() => void)[] = [];
+    const { audio, preview } = carScreen((task) => tasks.push(task));
+    audio.previewEngine('engine.eight');
+    tasks.shift()!();
+    expect(tasks).toHaveLength(0);
+    expect(preview()!.engine).toBe('engine.eight');
+  });
+
+  it('gives way after a long loop, prepares once, and the last one asked for sounds', () => {
+    // Every look at the clock is a second after the one before: one loop fills a task.
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => (now += 1000));
     const tasks: (() => void)[] = [];
     const { audio, context, preview } = carScreen((task) => tasks.push(task));
     const work = () => {

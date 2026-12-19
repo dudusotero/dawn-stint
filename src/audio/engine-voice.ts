@@ -9,6 +9,8 @@ import type { ReadyEngine } from './engines';
 
 /** How fast a gain follows its level (s). */
 export const FOLLOW_S = 0.03;
+/** An engine's loops start this much later (s), so that the audio thread starts them together. */
+export const START_AHEAD_S = 0.05;
 /** How fast the engine's note follows its revs (s): they are already smooth, so only a little. */
 const REVS_FOLLOW_S = 0.005;
 

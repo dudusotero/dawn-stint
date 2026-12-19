@@ -1,7 +1,8 @@
 /**
- * The engines' loops, prepared on demand and kept for the page (spec 022 FR-008): one loop per task,
- * so that the picture never waits for a whole engine, and the engine asked for last goes first. The
- * samples live in the context's buffers only.
+ * The engines' loops, prepared on demand and kept for the page (spec 022 FR-008): a few loops per
+ * task, so that the picture never waits long and a slow picture, which each task has to wait for, does
+ * not hold the engine back (FR-003). The engine asked for last goes first. The samples live in the
+ * context's buffers only.
  */
 import type { EngineKey } from '../assets/manifest';
 import { characterOf, type EngineCharacter } from './engine-drive';
@@ -12,6 +13,9 @@ import {
   type EngineBank,
   type EngineLoop,
 } from './engine-sound';
+
+/** A task starts no further loop once it has run for this long (ms). */
+const TASK_MS = 25;
 
 /** An engine ready to play: what `engineMix` needs, and the loops' buffers in the same order. */
 export interface ReadyEngine {
@@ -70,9 +74,11 @@ export function createEngines(
     const { key, then } = wanted;
     let engine = ready.get(key);
     if (!engine) {
+      const until = performance.now() + TASK_MS;
       const steps = underWay.get(key) ?? renderEngineSteps(characterOf(key));
       underWay.set(key, steps);
-      const step = steps.next();
+      let step = steps.next();
+      while (!step.done && performance.now() < until) step = steps.next();
       if (step.done) engine = finish(key, step.value);
     }
     if (engine) {
