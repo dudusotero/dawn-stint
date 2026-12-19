@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.17.0
+
+You can now choose your car. Three are on offer on the title screen, each with its own look and its own engine sound (#85; PR #102, spec PR #98).
+
+### What you can do
+
+- Choose one of three cars from the new Car button on the title screen: Early Riser, Heavyweight and Violet Hour. Each has its own look and its own engine sound, and you hear it rev on the car screen.
+- Drive any of them the same way: all three drive exactly alike, so the choice is about taste, not advantage.
+- Keep your choice: it is saved on the device and is there the next time you play.
+- See each online player's own car: every ghost is the car its player chose.
+- See the traffic's orange sedan and flat truck in wine red, so your first car is now the only orange vehicle on the road.
+- Open Options with a double tap on a phone without it closing again at once.
+
+### Known limit
+
+Right after this release, a page cannot join an online room that was opened on the previous version: it stays on "Connecting…". Leave it and open a new room.
+
+### Under the hood
+
+- Spec 022 is built in one slice (#85, slice 1/1; PR #102, spec PR #98, `specs/022-choose-car/`). The car is presentation only: nothing in `src/core/` knows it.
+- The relay now keeps each seat's car, sent once in `hello` and forwarded in the room's list. Constitution 1.2.0 (PR #99) allows it.
+- The saved data gains the chosen car in the settings.
+- The luxurious sports car model is the third car's asset (#88).
+
 ## v0.16.0
 
 The game now has eleven achievements. Each one is announced beside the road the moment it is earned, a new Achievements button on the title screen lists them all, and they are kept on the device (#86; PR #100, spec PR #94).
