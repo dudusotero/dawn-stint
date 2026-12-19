@@ -120,6 +120,12 @@ body {
     linear-gradient(162deg, #34418a 0 46%, #26306a 46% 100%);
 }
 
+/* The car screen's arrows: the glyph alone fills its button. */
+.menu-button[data-button$='Car'] {
+  font-size: calc(2 * var(--menu-font, 20px));
+  line-height: 1;
+}
+
 /* The highlighted button turns to the sunrise's facets. */
 .menu-button.is-highlighted {
   color: #1d2550;
@@ -135,8 +141,8 @@ body {
   background: linear-gradient(to top, #b9bec4 0 2px, transparent 2px);
 }
 
-/* The pause's heading and the question before giving up (spec 017 FR-004), over their buttons. */
-.menu-pause {
+/* The pause's heading and question (spec 017 FR-004) and the car's name (spec 022), with their buttons. */
+.menu-plate {
   font-size: var(--text-px, 24px);
   color: #ffd4a3;
   background: linear-gradient(to top, #ffb067 0 3px, transparent 3px), rgba(29, 37, 80, 0.82);

@@ -12,7 +12,7 @@ The game's look starts from Kenney's asset kits (kenney.nl), which are released 
 
 ### Kenney Car Kit 3.1
 
-`public/models/kenney-car-kit/`: nine vehicle models (`sedan-sports`, `sedan`, `hatchback-sports`, `suv`, `taxi`, `van`, `truck`, `delivery` and `delivery-flat`), the texture they share (`Textures/colormap.png`) and the kit's `License.txt`. Made by Kenney and downloaded from https://kenney.nl/assets/car-kit on 2026-12-16; that day the page gave the license as CC0 (Creative Commons Zero, https://creativecommons.org/publicdomain/zero/1.0/), and the kit's `License.txt` says the same. The models and the texture are the files of the kit's `Models/GLB format` folder, unchanged; `License.txt` differs only in its line endings. The other pieces of the kit are not in the repository. CC0 asks for no credit; Kenney is credited here anyway.
+`public/models/kenney-car-kit/`: nine vehicle models (`sedan-sports`, `sedan`, `hatchback-sports`, `suv`, `taxi`, `van`, `truck`, `delivery` and `delivery-flat`), the texture they share (`Textures/colormap.png`) and the kit's `License.txt`. Made by Kenney and downloaded from https://kenney.nl/assets/car-kit on 2026-12-16; that day the page gave the license as CC0 (Creative Commons Zero, https://creativecommons.org/publicdomain/zero/1.0/), and the kit's `License.txt` says the same. The models and the texture are the files of the kit's `Models/GLB format` folder, unchanged; `License.txt` differs only in its line endings. The other pieces of the kit are not in the repository. The game draws two of the kit's paints in other colours while it runs, on a copy of the texture in memory: the green of `truck`, the player's pickup, in pink, and the orange of `sedan` and `delivery-flat` in wine red; the files stay as they are. CC0 asks for no credit; Kenney is credited here anyway.
 
 ### Kenney Nature Kit 2.1
 
@@ -28,7 +28,7 @@ The game's look starts from Kenney's asset kits (kenney.nl), which are released 
 
 ### Sports car
 
-`public/models/dawn-stint/sports-car.glb`: an original low-poly sports car drawn by code for this project in December 2026 and approved by the owner on 2026-12-18. It contains no third-party asset and copies no real car; it is under the same license as the rest of the game.
+`public/models/dawn-stint/sports-car.glb`: an original low-poly sports car drawn by code for this project in December 2026 and approved by the owner on 2026-12-18. It contains no third-party asset and copies no real car; it is under the same license as the rest of the game. It is one of the three cars a player can choose, Violet Hour.
 
 ## Title theme
 

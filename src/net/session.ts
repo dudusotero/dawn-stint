@@ -8,6 +8,7 @@
  * messages and keeps each player's latest for its 4 s (spec 015, `quick.ts`). It decides no rule of
  * the race; it only feeds the drive and the drawing.
  */
+import type { CarId } from '../assets/cars';
 import { DAY_TICKS } from '../core/day-clock';
 import type { InputCommand, RaceState } from '../core/race';
 import type { RoadPath } from '../core/road-path';
@@ -159,8 +160,8 @@ export interface Session {
   readonly entries: () => readonly Entry[] | null;
   /** This page is hidden in its race (its car runs with no input). */
   readonly isAway: () => boolean;
-  /** Opens the room `code` (`create` for a new one) with `nickname`. */
-  connect(code: string, create: boolean, nickname: string): void;
+  /** Opens the room `code` (`create` for a new one) with `nickname` and the player's car. */
+  connect(code: string, create: boolean, nickname: string, car: CarId): void;
   /** Leaves the room for good. */
   leave(): void;
   start(params: RaceParams): void;
@@ -199,6 +200,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   let you: number | null = null;
   let code: string | null = null;
   let nickname = '';
+  let car: CarId | null = null;
   let seat = '';
   /** The room's current or last race. */
   let race: RaceStart | null = null;
@@ -487,7 +489,8 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   }
 
   function open(create: boolean): void {
-    if (code === null) return;
+    if (code === null || car === null) return;
+    const hello = { t: 'hello', create, nick: nickname, seat, car } as const;
     connection = 'connecting';
     const url = new URL(`relay/rooms/${code}`, base);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -496,7 +499,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     ws.addEventListener('open', () => {
       if (socket !== ws) return;
       told.clear();
-      send({ t: 'hello', create, nick: nickname, seat });
+      send(hello);
     });
     ws.addEventListener('message', (event) => {
       if (socket !== ws || typeof event.data !== 'string') return;
@@ -566,7 +569,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     ghosts: () => ghosts,
     entries: table,
     isAway: () => away,
-    connect(next, create, name) {
+    connect(next, create, name, chosen) {
       if (retry !== null) clearTimeout(retry);
       retry = null;
       socket?.close(CLOSE_LEFT);
@@ -575,6 +578,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       attempt = 0;
       code = next;
       nickname = name;
+      car = chosen;
       seat = seatKeyFor(next);
       room = null;
       you = null;

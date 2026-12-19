@@ -8,9 +8,13 @@
 import titleThemeUrl from './audio/title-theme.mp3?url';
 import displayFontUrl from './fonts/barlow-condensed/barlow-condensed-800-italic.woff2?url';
 import textFontUrl from './fonts/barlow-condensed/barlow-condensed-600.woff2?url';
+import { swatch } from './palette';
+
+/** The player's cars (spec 022), which `cars.ts` names. */
+export type CarVisualKey = 'car.earlyRiser' | 'car.heavyweight' | 'car.violetHour';
 
 export type VisualKey =
-  | 'car.player'
+  | CarVisualKey
   | 'vehicle.car'
   | 'vehicle.van'
   | 'vehicle.truck'
@@ -22,6 +26,21 @@ export type VisualKey =
   | 'scenery.building'
   | 'road.barrier';
 
+/**
+ * One paint of a Kenney vehicle drawn in another colour (spec 022 FR-005, `repaint.ts`); the kit's
+ * files stay as they are. In the kit's texture each paint is a cell, a vertical gradient.
+ */
+export interface Repaint {
+  /** The cell's column and row in the texture's grid of 16 × 4. */
+  readonly cell: readonly [column: number, row: number];
+  /** The kit's colours of the cell's first and last rows. */
+  readonly kit: readonly [first: number, last: number];
+  /** The texture's row (of 512) that most of the paint is drawn from: `color` is that row's. */
+  readonly mainRow: number;
+  /** `0xRRGGBB` (sRGB). */
+  readonly color: number;
+}
+
 export type AssetSource =
   | {
       readonly kind: 'gltf';
@@ -29,6 +48,7 @@ export type AssetSource =
       readonly url: string;
       /** Uniform scale applied to the model. */
       readonly scale: number;
+      readonly repaint?: Repaint;
     }
   | {
       /** Models of which each vehicle shows one; the render fits each to the rules' footprint. */
@@ -40,6 +60,8 @@ export type AssetSource =
        * or 'x' (fences, signs and houses, which stand side-on to the road). Vehicles use 'z'.
        */
       readonly alongAxis?: 'x' | 'z';
+      /** The models drawn with one paint in another colour, by address. */
+      readonly repaints?: Readonly<Record<string, Repaint>>;
     }
   | { readonly kind: 'code'; readonly builder: 'barrier' };
 
@@ -53,25 +75,56 @@ function landscapeSet(alongAxis: 'x' | 'z', ...paths: string[]): AssetSource {
   return Object.freeze({ kind: 'gltf-set', urls: Object.freeze(paths), alongAxis });
 }
 
-function gltfSet(...names: string[]): AssetSource {
+function gltfSet(names: readonly string[], orange?: string): AssetSource {
   return Object.freeze({
     kind: 'gltf-set',
     urls: Object.freeze(names.map((name) => `${CAR_KIT}${name}.glb`)),
+    ...(orange && { repaints: Object.freeze({ [`${CAR_KIT}${orange}.glb`]: WINE_RED }) }),
   });
 }
 
+/**
+ * The kit's orange on the traffic, in wine red: today's car is the only orange vehicle on the road
+ * (the owner's decision, issue #85). A colour of the models, like the kit's own, not of the palette.
+ */
+const WINE_RED: Repaint = Object.freeze<Repaint>({
+  cell: [13, 1],
+  kit: [0xff6d40, 0xcf534f],
+  mainRow: 140,
+  color: 0x7e1022,
+});
+
 export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
-  // Kenney Car Kit `sedan-sports` (CC0) is 1.3 m wide; 1.5 × 1.3 = 1.95 m, the core car width.
-  'car.player': Object.freeze({
+  // The player's cars (spec 022), each scaled to the core car's width of 1.95 m. Kenney Car Kit
+  // `sedan-sports` (CC0) is 1.3 m wide.
+  'car.earlyRiser': Object.freeze({
     kind: 'gltf',
-    url: 'models/kenney-car-kit/sedan-sports.glb',
+    url: `${CAR_KIT}sedan-sports.glb`,
+    scale: 1.5,
+  }),
+  // The kit's pickup, 1.5 m wide; its green is the traffic's hatchback's, so it is drawn in rose.
+  'car.heavyweight': Object.freeze({
+    kind: 'gltf',
+    url: `${CAR_KIT}truck.glb`,
+    scale: 1.3,
+    repaint: Object.freeze<Repaint>({
+      cell: [7, 1],
+      kit: [0x60ca8b, 0x198268],
+      mainRow: 204,
+      color: swatch('rose'),
+    }),
+  }),
+  // The game's own sports car, 1.3 m wide (CREDITS.md).
+  'car.violetHour': Object.freeze({
+    kind: 'gltf',
+    url: 'models/dawn-stint/sports-car.glb',
     scale: 1.5,
   }),
   // The traffic, from the same Kenney Car Kit (CC0); `delivery` and `delivery-flat` play the
   // truck (the kit's `truck` is a pickup).
-  'vehicle.car': gltfSet('sedan', 'hatchback-sports', 'taxi', 'suv'),
-  'vehicle.van': gltfSet('van'),
-  'vehicle.truck': gltfSet('delivery', 'delivery-flat'),
+  'vehicle.car': gltfSet(['sedan', 'hatchback-sports', 'taxi', 'suv'], 'sedan'),
+  'vehicle.van': gltfSet(['van']),
+  'vehicle.truck': gltfSet(['delivery', 'delivery-flat'], 'delivery-flat'),
   // The landscape (spec 010): Kenney Nature Kit 2.1, City Kit (Roads) 2.2 and City Kit (Suburban)
   // 2.0, all CC0; each model is fitted to its object's footprint and height in the rules.
   'scenery.tree': landscapeSet(
@@ -91,6 +144,21 @@ export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
     `${SUBURBAN_KIT}building-type-i.glb`,
   ),
   'road.barrier': Object.freeze({ kind: 'code', builder: 'barrier' }),
+});
+
+/** The engines of the player's cars (spec 022 FR-006), which `cars.ts` names. */
+export type EngineKey = 'engine.four' | 'engine.eight' | 'engine.six';
+
+/** An engine made by code from a block of data of `src/audio/engine-drive.ts`. */
+export interface EngineSource {
+  readonly kind: 'code';
+  readonly character: 'A' | 'B' | 'C';
+}
+
+export const ENGINES: Readonly<Record<EngineKey, EngineSource>> = Object.freeze({
+  'engine.four': Object.freeze({ kind: 'code', character: 'A' }),
+  'engine.eight': Object.freeze({ kind: 'code', character: 'B' }),
+  'engine.six': Object.freeze({ kind: 'code', character: 'C' }),
 });
 
 /** The race's sounds (spec 012 FR-007). */

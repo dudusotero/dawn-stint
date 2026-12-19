@@ -5,15 +5,22 @@
  * from an input listener (research R1, rule 4); a sound that cannot be fetched or decoded leaves the
  * game silent, with one warning and nothing thrown.
  */
-import { SOUNDS, type SoundKey, type SoundSource } from '../assets/manifest';
+import { SOUNDS, type EngineKey, type SoundKey, type SoundSource } from '../assets/manifest';
 import type { RaceState } from '../core/race';
+import { createEnginePreview, type EnginePreview } from './engine-preview';
+import { createParamWriter } from './engine-voice';
+import { createEngines, type Later } from './engines';
 import { createRaceAudio, type RaceAudio, type RaceSoundView } from './race-audio';
-import { masterGainFor } from './race-mix';
+import { masterGainFor, reportedLevel } from './race-mix';
 
 /** The music's fade at Play's action, in seconds. */
 export const MUSIC_FADE_S = 0.8;
 /** The source is stopped this long after the fade starts (a little after the ramp ends). */
 export const MUSIC_STOP_S = 0.85;
+/** The music's share of its level while an engine is heard on the car screen (spec 022 FR-003). */
+export const MUSIC_DUCKED = 0.25;
+/** How fast it goes there and back (time constant): within 0.5 s. */
+const DUCK_S = 0.1;
 
 export type ContextStatus = 'none' | 'suspended' | 'running';
 /** The sounds of the menus, which `cue()` and `lastCue` deal with. */
@@ -33,6 +40,20 @@ export interface AudioState {
   readonly output: { readonly rms: number } | null;
   /** The race's sounds (spec 012); null before the page's first race. */
   readonly race: RaceSoundView | null;
+  /** The engine heard on the car screen (spec 022), or null. */
+  readonly preview: EnginePreviewView | null;
+  /** The music's share of its own level as last set: 1, or `MUSIC_DUCKED` during a preview. */
+  readonly musicLevel: number;
+}
+
+/** The snapshot's `audio.preview` (specs/022-choose-car/contracts/debug-api.md). */
+export interface EnginePreviewView {
+  readonly engine: EngineKey;
+  readonly seconds: number;
+  readonly revs: number;
+  readonly gear: number;
+  readonly playing: boolean;
+  readonly level: number;
 }
 
 export interface Audio {
@@ -66,6 +87,16 @@ export interface Audio {
    * `cut` at once, on a page that is hidden.
    */
   raceHold(cut: boolean): void;
+  /** The engine of the player's car, for the next race's sounds (spec 022 FR-006). */
+  setEngine(key: EngineKey): void;
+  /** A race is about to begin: its engine is made ready. */
+  racePrepare(): void;
+  /** The car screen shows a car: its engine pulls away from rest, in place of the one before. */
+  previewEngine(key: EngineKey): void;
+  /** Once per frame on every menu screen: the preview goes on. */
+  previewFrame(): void;
+  /** The car screen is left. */
+  stopPreview(): void;
   /** No race is shown (result, title): the race's sounds fade and stop. */
   raceStop(): void;
   state(): AudioState;
@@ -76,6 +107,10 @@ export interface AudioOptions {
   readonly muted: boolean;
   /** For tests or a later asset swap; defaults to the manifest. */
   readonly sounds?: Readonly<Record<SoundKey, SoundSource>>;
+  /** The engine of the player's car, until `setEngine`. */
+  readonly engine: EngineKey;
+  /** For tests: how an engine's preparation gives way to the page between its loops. */
+  readonly later?: Later;
 }
 
 export { masterGainFor };
@@ -131,6 +166,9 @@ export function createAudio(options: AudioOptions): Audio {
   let analyser: AnalyserNode | null = null;
   let samples: Float32Array<ArrayBuffer> | null = null;
   let race: RaceAudio | null = null;
+  let preview: EnginePreview | null = null;
+  let engine = options.engine;
+  let musicLevel = 1;
 
   let themeStatus: ThemeStatus = 'not-fetched';
   let themeBuffer: AudioBuffer | null = null;
@@ -256,7 +294,10 @@ export function createAudio(options: AudioOptions): Audio {
     masterGain = context.createGain();
     musicGain = context.createGain();
     cueGain = context.createGain();
-    musicGain.connect(masterGain);
+    // The music's own gain is its fade at Play; this one turns it down under a preview.
+    const duckGain = context.createGain();
+    musicGain.connect(duckGain);
+    duckGain.connect(masterGain);
     cueGain.connect(masterGain);
     // The analyser passes the output through and measures it for the snapshot.
     analyser = context.createAnalyser();
@@ -266,10 +307,25 @@ export function createAudio(options: AudioOptions): Audio {
     analyser.connect(context.destination);
     applyMasterGain();
     const ctx = context;
+    const engines = createEngines(ctx, options.later);
+    const params = createParamWriter(ctx);
+    preview = createEnginePreview({
+      context: ctx,
+      bus: masterGain,
+      engines,
+      params,
+      sounding(on) {
+        musicLevel = on ? MUSIC_DUCKED : 1;
+        params.write(duckGain.gain, musicLevel, DUCK_S);
+      },
+    });
     race = createRaceAudio({
       context: ctx,
       bus: masterGain,
       sounds,
+      engine,
+      engines,
+      params,
       audible: () => ctx.state === 'running' && masterGainFor(volume, muted) > 0,
       decode: (url) => fetchAndDecode(ctx, url),
       warn: warnOnce,
@@ -337,7 +393,30 @@ export function createAudio(options: AudioOptions): Audio {
       node.start();
     },
 
+    setEngine(key) {
+      engine = key;
+      race?.setEngine(key);
+    },
+
+    racePrepare() {
+      race?.prepare();
+    },
+
+    previewEngine(key) {
+      preview?.play(key);
+    },
+
+    previewFrame() {
+      preview?.frame();
+    },
+
+    stopPreview() {
+      preview?.stop(false);
+    },
+
     suspendForHidden() {
+      // The context stops before a fade could pass, and goes on from there at the next press.
+      preview?.stop(true);
       if (context === null || context.state !== 'running') return;
       context.suspend().catch((error: unknown) => warnOnce('audio could not be suspended', error));
     },
@@ -368,6 +447,8 @@ export function createAudio(options: AudioOptions): Audio {
 
     state() {
       const ctx = contextStatus();
+      const heard = preview?.view() ?? null;
+      const level = heard ? reportedLevel(heard.level, volume, muted) : 0;
       return {
         context: ctx,
         music: musicStatusFor(ctx, source !== null, fading),
@@ -376,6 +457,15 @@ export function createAudio(options: AudioOptions): Audio {
         cueCount,
         output: outputLevel(),
         race: race?.view(ctx === 'running', volume, muted) ?? null,
+        preview: heard && {
+          engine: heard.engine,
+          seconds: heard.seconds,
+          revs: heard.state.revs,
+          gear: heard.state.gear,
+          playing: ctx === 'running' && level > 0,
+          level,
+        },
+        musicLevel,
       };
     },
   };

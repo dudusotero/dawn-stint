@@ -2,33 +2,30 @@
  * The race's sounds on the one audio context (spec 012, research R5): a gain node per sound and the
  * sounds' buffers, created once on the first race; one looping source per continuous sound for each
  * race, stopped when the race's sounds stop; the cues as one-shot sources that disconnect when they
- * end. The engine is a set of loops instead (spec 020): all play together, every one at the rate that
- * gives the engine's revs, and the gear, the revs and the load are stepped here with the race's ticks.
- * The levels come from the race's last tick (`race-mix.ts`, `engine-sound.ts`) and are written once per
+ * end. The engine is a set of loops instead (spec 020, `engine-voice.ts`), the car's own (spec 022): it
+ * joins the other sounds when it is ready, and its gear, revs and load are stepped here with the
+ * race's ticks.
+ * The levels come from the race's last tick (`race-mix.ts`, the engine's voice) and are written once per
  * frame, only when they change. It reads the race and never changes it.
  */
 import {
   RACE_SOUND_KEYS,
+  type EngineKey,
   type RaceSoundKey,
   type SoundKey,
   type SoundSource,
 } from '../assets/manifest';
 import type { DayPhase } from '../core/day-clock';
 import type { RaceState } from '../core/race';
+import { characterOf, settledEngine, stepEngine, type EngineState } from './engine-drive';
 import {
-  ENGINE_A,
-  settledEngine,
-  stepEngine,
-  type EngineCharacter,
-  type EngineState,
-} from './engine-drive';
-import {
-  ENGINE_RATE,
-  FLUTTER_RATE,
-  engineMix,
-  renderEngine,
-  type EngineBank,
-} from './engine-sound';
+  FOLLOW_S,
+  START_AHEAD_S,
+  startEngineVoice,
+  type EngineVoice,
+  type ParamWriter,
+} from './engine-voice';
+import type { Engines } from './engines';
 import {
   AMBIENCE_PHASES,
   CUE_LEVELS,
@@ -71,13 +68,8 @@ const AMBIENCE_KEYS: Readonly<Record<DayPhase, RaceSoundKey>> = {
   night: 'sound.ambience.night',
 };
 
-/** How fast a gain follows its level (s); the end's fade and the stop's are slower. */
-const FOLLOW_S = 0.03;
+/** How fast a gain falls (s) at the end and at a stop, slower than `FOLLOW_S`. */
 const FADE_S = 0.1;
-/** How fast the engine's note follows its revs (s): they are already smooth, so only a little. */
-const REVS_FOLLOW_S = 0.005;
-/** The engine's loops start this much later (s), so that the audio thread starts them together. */
-const START_AHEAD_S = 0.05;
 /** The sources stop this long after the fade starts. */
 const STOP_AFTER_S = 1;
 
@@ -113,6 +105,10 @@ export interface RaceSoundView {
 }
 
 export interface RaceAudio {
+  /** The player's car has this engine: heard from the next `begin` on, and made ready by `prepare`. */
+  setEngine(key: EngineKey): void;
+  /** A race is about to begin: its engine is made ready, a little at a time (spec 022 FR-008). */
+  prepare(): void;
   /**
    * The race on screen, at `state`, sounds from now on: the counts are reset, or go on after a
    * `hold`, and a source per continuous sound starts. Does nothing while the sounds are on.
@@ -144,8 +140,10 @@ export interface RaceAudioDeps {
   /** Where every race sound goes (the master gain applies the volume and the mute). */
   readonly bus: AudioNode;
   readonly sounds: Readonly<Record<SoundKey, SoundSource>>;
-  /** The car's engine; the game ships engine A only (spec 020 FR-006). */
-  readonly engine?: EngineCharacter;
+  /** The engine of the player's car, until `setEngine`. */
+  readonly engine: EngineKey;
+  readonly engines: Engines;
+  readonly params: ParamWriter;
   /** Whether a cue would be heard now: the context runs and the master gain is above 0. */
   readonly audible: () => boolean;
   readonly decode: (url: string) => Promise<AudioBuffer>;
@@ -157,20 +155,18 @@ function zeroCounts<K extends string>(keys: readonly K[]): Record<K, number> {
 }
 
 export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
-  const { context, bus, sounds, engine: character = ENGINE_A } = deps;
+  const { context, bus, sounds, engines } = deps;
+  const { write, put } = deps.params;
   const buffers = new Map<RaceSoundKey, AudioBuffer>();
   const files = new Map<RaceSoundKey, AudioBuffer>();
   const gains = new Map<RaceSoundKey, GainNode>();
   let sources: AudioBufferSourceNode[] = [];
-  /** The value last written to each param. */
-  const written = new Map<AudioParam, number>();
-  /** The engine's loops, their buffers and a gain for each, into the gain of `sound.engine`. */
-  let bank: EngineBank | null = null;
-  let engineBuffers: AudioBuffer[] = [];
-  let flutterBuffer: AudioBuffer | null = null;
-  let engineGains: GainNode[] = [];
-  /** The gain whose value is the engine's revs, for the sources now on. */
-  let revsGain: GainNode | null = null;
+  /** The engine of the player's car, and the one of the race on now. */
+  let chosen = deps.engine;
+  let character = characterOf(chosen);
+  /** The engine's loops, into the gain of `sound.engine`; null until they are ready. */
+  let voice: EngineVoice | null = null;
+  let fadingVoice: EngineVoice | null = null;
   /** Loops stopped but still fading out, and the cues under way. */
   const fading = new Set<AudioBufferSourceNode>();
   const cues = new Set<AudioBufferSourceNode>();
@@ -191,8 +187,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   let played = zeroCounts<CueKind>(['crash', 'target', 'dayTurn']);
   let lastEvent: RaceSoundView['lastEvent'] = null;
 
-  function bufferFor(samples: Float32Array, rate: number): AudioBuffer {
-    const buffer = context.createBuffer(1, samples.length, rate);
+  function bufferFor(samples: Float32Array): AudioBuffer {
+    const buffer = context.createBuffer(1, samples.length, SYNTH_RATE);
     buffer.getChannelData(0).set(samples);
     return buffer;
   }
@@ -201,7 +197,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     if (built) return;
     built = true;
     for (const key of RACE_SOUND_KEYS) {
-      if (key !== 'sound.engine') buffers.set(key, bufferFor(renderSound(key), SYNTH_RATE));
+      if (key !== 'sound.engine') buffers.set(key, bufferFor(renderSound(key)));
       const gain = context.createGain();
       gain.gain.value = 0;
       gain.connect(bus);
@@ -217,14 +213,6 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     for (const kind of Object.keys(CUE_KEYS) as CueKind[]) {
       gains.get(CUE_KEYS[kind])!.gain.value = CUE_LEVELS[kind];
     }
-    bank = renderEngine(character);
-    engineBuffers = bank.loops.map((loop) => bufferFor(loop.samples, ENGINE_RATE));
-    flutterBuffer = bufferFor(bank.flutter, FLUTTER_RATE);
-    engineGains = bank.loops.map(() => {
-      const gain = context.createGain();
-      gain.connect(gains.get('sound.engine')!);
-      return gain;
-    });
   }
 
   function drop(nodes: Set<AudioBufferSourceNode>): void {
@@ -264,65 +252,51 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       }
     }
     sources = [];
+    // A second release, at the next begin, keeps the voice already fading for `dropFading`.
+    if (voice === null) return;
+    voice.stop(at);
+    fadingVoice?.cut();
+    fadingVoice = voice;
+    voice = null;
   }
 
-  function write(param: AudioParam, value: number, follow: number): void {
-    if (Math.abs((written.get(param) ?? 0) - value) < 1e-4) return;
-    written.set(param, value);
-    param.cancelScheduledValues(context.currentTime);
-    param.setTargetAtTime(value, context.currentTime, follow);
+  /** Ends at once what `release` left fading. */
+  function dropFading(): void {
+    drop(fading);
+    fadingVoice?.cut();
+    fadingVoice = null;
   }
 
-  /** Writes a param at once, with no way to it. */
-  function put(param: AudioParam, value: number): void {
-    written.set(param, value);
-    param.cancelScheduledValues(context.currentTime);
-    param.setValueAtTime(value, context.currentTime);
-  }
-
-  /** A looping source from `at` on; `drive`, when given, is its whole playback rate. */
-  function startLoop(buffer: AudioBuffer, target: AudioNode, at: number, drive?: AudioNode): void {
+  /** A looping source from now on. */
+  function startLoop(buffer: AudioBuffer, target: AudioNode): void {
     const source = context.createBufferSource();
     source.buffer = buffer;
     source.loop = true;
-    if (drive) {
-      source.playbackRate.value = 0;
-      drive.connect(source.playbackRate);
-    }
     source.connect(target);
-    source.start(at);
+    source.start(context.currentTime);
     sources.push(source);
   }
 
-  /**
-   * Starts the engine's loops at one time, all played by one signal: the flutter, around 1, times the
-   * revs, divided by each loop's own revs, so that they never drift apart. A file is one loop at the
-   * revs of top speed.
-   */
-  function startEngine(at: number): void {
-    const { loops, topRevs } = bank!;
-    const file = files.get('sound.engine');
-    const out = gains.get('sound.engine')!;
-    const revs = context.createGain();
-    startLoop(flutterBuffer!, revs, at);
-    const play = (buffer: AudioBuffer, target: AudioNode, ownRevs: number): void => {
-      const rate = context.createGain();
-      rate.gain.value = 1 / ownRevs;
-      revs.connect(rate);
-      startLoop(buffer, target, at, rate);
-    };
-    if (file) play(file, out, topRevs);
-    else loops.forEach((loop, i) => play(engineBuffers[i]!, engineGains[i]!, loop.revs));
-    revsGain = revs;
-    put(revs.gain, engine!.revs);
-    const { weights } = engineMix(bank!, engine!.revs, engine!.load);
-    weights.forEach((weight, i) => put(engineGains[i]!.gain, weight));
+  /** The race's engine joins its other sounds as soon as it is ready. */
+  function startEngine(): void {
+    engines.want(chosen, (ready) => {
+      if (!on || voice !== null || engine === null) return;
+      voice = startEngineVoice(
+        context,
+        deps.params,
+        ready,
+        files.get('sound.engine') ?? null,
+        gains.get('sound.engine')!,
+        context.currentTime + START_AHEAD_S,
+        engine,
+      );
+    });
   }
 
   /** The engine's level at the last tick: silent while the race is watched and after its end. */
   function engineLevel(): number {
-    if (bank === null || engine === null || watched || latest?.result !== null) return 0;
-    return engineMix(bank, engine.revs, engine.load).level;
+    if (voice === null || engine === null || watched || latest?.result !== null) return 0;
+    return voice.level(engine);
   }
 
   function targets(mix: RaceMix): Map<RaceSoundKey, number> {
@@ -356,25 +330,33 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   }
 
   return {
+    setEngine(key) {
+      chosen = key;
+    },
+
+    prepare() {
+      engines.want(chosen, () => {});
+    },
+
     begin(state) {
       if (on) return;
       build();
       release(context.currentTime);
       // Loops still fading out share the gains that rise again now.
-      drop(fading);
+      dropFading();
       silenceCues(false);
+      character = characterOf(chosen);
       if (!held || engine === null) engine = settledEngine(character, state.car.speed);
-      const now = context.currentTime;
       put(gains.get('sound.engine')!.gain, 0);
-      startEngine(now + START_AHEAD_S);
       for (const key of LOOPS) {
         const gain = gains.get(key)!;
         put(gain.gain, 0);
-        startLoop(bufferOf(key), gain, now);
+        startLoop(bufferOf(key), gain);
       }
       latest = state;
       on = true;
       watched = false;
+      startEngine();
       queued.clear();
       if (held) {
         // The paused race goes on: its counts too, and the engine as it was.
@@ -417,11 +399,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       for (const [key, level] of targets(mix)) {
         write(gains.get(key)!.gain, level, ended ? FADE_S : FOLLOW_S);
       }
-      if (engine !== null && revsGain !== null) {
-        write(revsGain.gain, engine.revs, REVS_FOLLOW_S);
-        const { weights } = engineMix(bank!, engine.revs, engine.load);
-        weights.forEach((weight, i) => write(engineGains[i]!.gain, weight, FOLLOW_S));
-      }
+      if (engine !== null) voice?.set(engine);
       for (const kind of queued) playCue(kind);
       queued.clear();
     },
@@ -432,7 +410,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       held = true;
       silenceCues(true);
       if (cut) {
-        drop(fading);
+        dropFading();
         drop(cues);
       }
     },

@@ -17,10 +17,13 @@ export type ScreenId =
   | 'pause'
   | 'giveUp'
   /** The list of achievements, from the title screen (spec 021). */
-  | 'achievements';
+  | 'achievements'
+  /** The choice of a car, from the title screen (spec 022). */
+  | 'car';
 export type ButtonId =
   | 'start'
   | 'play'
+  | 'car'
   | 'together'
   | 'achievements'
   | 'options'
@@ -30,6 +33,8 @@ export type ButtonId =
   | 'mute'
   | 'effects'
   | 'sides'
+  | 'previousCar'
+  | 'nextCar'
   | 'back'
   | 'raceAgain'
   | 'rematch'
@@ -103,7 +108,7 @@ export interface ScreenState {
   readonly racing: boolean;
   /** A paused race lies under this screen: the pause, the question, or Options opened from it. */
   readonly paused: boolean;
-  /** This screen is one of the pause's or the achievements', or followed one: see `TAP_GUARD_MS`. */
+  /** This screen or the one before it is one of the pause's or opens from the title: see `TAP_GUARD_MS`. */
   readonly tapGuard: boolean;
 }
 
@@ -113,6 +118,9 @@ export type MenuAction =
   | 'together'
   | 'openOptions'
   | 'openAchievements'
+  | 'openCar'
+  | 'previousCar'
+  | 'nextCar'
   | 'toggleLanguage'
   | 'volumeDown'
   | 'volumeUp'
@@ -146,14 +154,15 @@ export const PRESS_ACTION_MS = 100;
 export const ONLINE_RESULT_GUARD_MS = 700;
 /**
  * The second tap of a double tap lands on whatever has just appeared under the finger: on the
- * pause's screens, on the achievements', and on the one that follows them, a pointer press that
- * starts sooner than this after it opened does nothing (spec 017, plan D8; spec 021, plan D15).
+ * pause's screens, on those opened from the title, and on the one that follows them, a pointer press
+ * that starts sooner than this after it opened does nothing (spec 017, plan D8; spec 022 FR-002).
  */
 export const TAP_GUARD_MS = 400;
+const FROM_TITLE: ReadonlySet<ScreenId> = new Set(['options', 'achievements', 'car']);
 
 const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   first: ['start'],
-  title: ['play', 'together', 'achievements', 'options', 'language'],
+  title: ['play', 'car', 'together', 'achievements', 'options', 'language'],
   options: ['language', 'volumeDown', 'volumeUp', 'mute', 'effects', 'back'],
   race: [],
   result: ['raceAgain', 'menu'],
@@ -161,6 +170,7 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   pause: ['resume', 'options', 'giveUp'],
   giveUp: ['back', 'giveUp'],
   achievements: ['back'],
+  car: ['previousCar', 'nextCar', 'back'],
 };
 
 /**
@@ -186,6 +196,7 @@ const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
 const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   start: 'openTitle',
   play: 'play',
+  car: 'openCar',
   together: 'together',
   achievements: 'openAchievements',
   options: 'openOptions',
@@ -195,6 +206,8 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   mute: 'toggleMute',
   effects: 'toggleEffects',
   sides: 'toggleSides',
+  previousCar: 'previousCar',
+  nextCar: 'nextCar',
   back: 'back',
   raceAgain: 'raceAgain',
   rematch: 'rematch',
@@ -214,6 +227,7 @@ const OPENS: Partial<Record<MenuAction, ScreenId>> = {
   play: 'race',
   openOptions: 'options',
   openAchievements: 'achievements',
+  openCar: 'car',
   back: 'title',
   raceAgain: 'race',
   menu: 'title',
@@ -341,7 +355,7 @@ function offer(state: ScreenState, button: 'rematch' | 'open', offered: boolean)
   };
 }
 
-/** Opens `screen` with its first button highlighted, remembering the keys held now. */
+/** Opens `screen` with its first button highlighted (Next on the car screen), remembering the keys held now. */
 function open(state: ScreenState, screen: ScreenId): ScreenState {
   const paused =
     screen === 'pause' || screen === 'giveUp' || (screen === 'options' && state.paused);
@@ -349,10 +363,9 @@ function open(state: ScreenState, screen: ScreenId): ScreenState {
     ...state,
     screen,
     paused,
-    tapGuard:
-      paused || state.paused || screen === 'achievements' || state.screen === 'achievements',
+    tapGuard: paused || state.paused || FROM_TITLE.has(screen) || FROM_TITLE.has(state.screen),
     openedAt: state.now,
-    highlighted: shownButtons({ ...state, screen })[0] ?? null,
+    highlighted: screen === 'car' ? 'nextCar' : (shownButtons({ ...state, screen })[0] ?? null),
     highlightedAt: state.now,
     pressed: null,
     armed: null,
@@ -375,9 +388,10 @@ function onTime(state: ScreenState, ms: number): ScreenStep {
  * Starts a press of `button`. A press still waiting for its action is not lost: when its button
  * keeps the screen (language, volume, mute) its action is given now and the new press starts, so
  * no animation makes the player wait to press again (FR-003); when it changes the screen the new
- * press is dropped, since its screen is about to go.
+ * press is dropped, since its screen is about to go. The button takes the highlight, unless
+ * `highlighted` says who has it: the car screen's arrows move none.
  */
-function press(state: ScreenState, button: ButtonId): ScreenStep {
+function press(state: ScreenState, button: ButtonId, highlighted = button): ScreenStep {
   const pending = state.pressed;
   let flushed: MenuAction | null = null;
   if (pending !== null && !pending.acted) {
@@ -387,8 +401,8 @@ function press(state: ScreenState, button: ButtonId): ScreenStep {
   return {
     state: {
       ...state,
-      highlighted: button,
-      highlightedAt: state.highlighted === button ? state.highlightedAt : state.now,
+      highlighted,
+      highlightedAt: state.highlighted === highlighted ? state.highlightedAt : state.now,
       pressed: { button, at: state.now, acted: false },
     },
     action: flushed,
@@ -433,7 +447,8 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
     case 'result':
     case 'pause':
     case 'giveUp':
-    case 'achievements': {
+    case 'achievements':
+    case 'car': {
       if (isGuarded(tracked) && (code === 'Escape' || PRESS_KEYS.has(code)))
         return NOTHING(tracked);
       const waiting = tracked.pressed !== null && !tracked.pressed.acted;
@@ -455,6 +470,10 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
         return tracked.highlighted === null
           ? NOTHING(tracked)
           : press(tracked, tracked.highlighted);
+      }
+      if (tracked.screen === 'car' && (code === 'ArrowLeft' || code === 'ArrowRight')) {
+        const step = code === 'ArrowLeft' ? 'previousCar' : 'nextCar';
+        return press(tracked, step, tracked.highlighted ?? step);
       }
       const shift = tracked.down.includes('ShiftLeft') || tracked.down.includes('ShiftRight');
       const previous = PREVIOUS_KEYS.has(code) || (code === 'Tab' && shift);

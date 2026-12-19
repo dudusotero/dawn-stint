@@ -1,10 +1,11 @@
 /**
- * The other players of an online room as ghosts (spec 013 FR-004; research R12): the player car's
- * model in each player's colour, unlit (so the night does not darken it), translucent, with a soft
- * additive glow on the ground, and bent with no fog (so the fog does not hide it). Seven clones and
- * their glows are created at load and parked under the ground, drawn from the first frame, so no
- * program, geometry or texture is created when the first ghost appears. They cast no shadow and no
- * rule reads them.
+ * The other players of an online room as ghosts (spec 013 FR-004; research R12): the model of each
+ * player's car (spec 022 FR-007) in their colour, unlit (so the night does not darken it), translucent, with a soft
+ * additive glow on the ground, and bent with no fog (so the fog does not hide it). The seven glows are
+ * created at load and seven clones of a model when it arrives, sharing the geometries of the car
+ * driven. Each slot always shows one model, parked under the ground while unused, so no program,
+ * geometry or texture is created when a ghost appears or changes car. They cast no shadow and no rule
+ * reads them.
  */
 import {
   AdditiveBlending,
@@ -19,8 +20,7 @@ import {
   Vector3,
   type Object3D,
 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ASSETS } from '../assets/manifest';
+import type { CarId } from '../assets/cars';
 import { applyBend, type BendUniforms } from './bend';
 import type { CentreLineSamples } from '../core/road-path';
 import { pointAt, type RoadPoint } from './props';
@@ -40,16 +40,22 @@ export interface GhostDraw {
   /** `0xRRGGBB` (sRGB). */
   readonly color: number;
   readonly opacity: number;
+  /** The player's car; another one is drawn until its model arrives. */
+  readonly car: CarId;
 }
 
 export interface Ghosts {
   readonly group: Group;
+  /** The model of `car` has arrived: every slot can show it from now on. Called before it is posed. */
+  add(car: CarId, model: Object3D): void;
   /** Places `list` (at most `MAX_GHOSTS`) on the road of `samples`; parks the rest. */
   update(list: readonly GhostDraw[], samples: CentreLineSamples): void;
   /** Each slot's world position (around the floating origin), or null when not drawn. */
   places(): readonly (Vector3 | null)[];
   /** Each slot's opacity as drawn. */
   opacities(): readonly number[];
+  /** The car each slot is drawn with, or null when it is not drawn. */
+  cars(): readonly (CarId | null)[];
 }
 
 /** A round soft glow: white in the middle, fading to nothing at the edge. */
@@ -84,6 +90,10 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
   const drawn: (Vector3 | null)[] = [];
   const vectors: Vector3[] = [];
   const opacity: number[] = [];
+  /** Each slot's clones by car, the one it shows, and the car drawn now. */
+  const clones: Map<CarId, Object3D>[] = [];
+  const shown: (CarId | null)[] = [];
+  const cars: (CarId | null)[] = [];
   for (let i = 0; i < MAX_GHOSTS; i++) {
     const body = new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
     applyBend(body, uniforms, { fog: 'none' });
@@ -108,37 +118,42 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
     drawn.push(null);
     vectors.push(new Vector3());
     opacity.push(0);
+    clones.push(new Map());
+    shown.push(null);
+    cars.push(null);
   }
 
-  const source = ASSETS['car.player'];
-  if (source.kind === 'gltf') {
-    new GLTFLoader()
-      .loadAsync(`${import.meta.env.BASE_URL}${source.url}`)
-      .then((gltf) => {
-        const model = gltf.scene;
-        model.scale.setScalar(source.scale);
-        slots.forEach((slot, i) => {
-          const clone: Object3D = model.clone();
-          clone.traverse((node) => {
-            if (!(node instanceof Mesh)) return;
-            node.material = bodies[i] as MeshBasicMaterial;
-            node.castShadow = false;
-            node.receiveShadow = false;
-            node.frustumCulled = false;
-            node.renderOrder = 3;
-          });
-          slot.add(clone);
-        });
-      })
-      .catch((error: unknown) => {
-        console.warn('The ghost model could not be loaded.', error);
-      });
+  /** Slot `i` shows `car`, or goes on with the one it has while that model is not here. */
+  function show(i: number, car: CarId): void {
+    const models = clones[i] as Map<CarId, Object3D>;
+    const now = shown[i] ?? null;
+    if (now === car || !models.has(car)) return;
+    if (now !== null) (models.get(now) as Object3D).visible = false;
+    (models.get(car) as Object3D).visible = true;
+    shown[i] = car;
   }
 
   const point: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
 
   return {
     group,
+    add(car, model) {
+      slots.forEach((slot, i) => {
+        const clone = model.clone();
+        clone.visible = false;
+        clone.traverse((node) => {
+          if (!(node instanceof Mesh)) return;
+          node.material = bodies[i] as MeshBasicMaterial;
+          node.castShadow = false;
+          node.receiveShadow = false;
+          node.frustumCulled = false;
+          node.renderOrder = 3;
+        });
+        slot.add(clone);
+        (clones[i] as Map<CarId, Object3D>).set(car, clone);
+        if (shown[i] === null) show(i, car);
+      });
+    },
     update(list, samples) {
       for (let i = 0; i < MAX_GHOSTS; i++) {
         const slot = slots[i] as Group;
@@ -147,6 +162,7 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
           slot.position.set(0, PARKED_Y, 0);
           drawn[i] = null;
           opacity[i] = 0;
+          cars[i] = null;
           continue;
         }
         const x = point.x + ghost.offset * point.cos;
@@ -161,9 +177,12 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
         glow.opacity = ghost.opacity * GLOW_OPACITY_SHARE;
         drawn[i] = (vectors[i] as Vector3).set(x, 0, z);
         opacity[i] = ghost.opacity;
+        show(i, ghost.car);
+        cars[i] = shown[i] ?? null;
       }
     },
     places: () => drawn,
     opacities: () => opacity,
+    cars: () => cars,
   };
 }

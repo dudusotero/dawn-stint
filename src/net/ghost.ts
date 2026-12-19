@@ -4,11 +4,12 @@
  * that shrinks to 0 over 200 ms when a new status disagrees with the place drawn. Presentation
  * only: no rule reads a ghost.
  */
+import { playerColor } from '../assets/palette';
 import { createRace, stepRace, type InputCommand, type RaceState } from '../core/race';
 import { DAY_TICKS } from '../core/day-clock';
 import { dayTarget } from '../core/days';
 import type { RoadPath } from '../core/road-path';
-import { isAwayState, type RaceParams, type Status } from './protocol';
+import { isAwayState, type RaceParams, type RoomPlayer, type Status } from './protocol';
 import { keep, type Kept } from './standings';
 
 export const TICKS_PER_SECOND = 60;
@@ -85,6 +86,47 @@ export function gapOf(ghostDistance: number, viewerDistance: number): number {
 
 export function inDrawnStretch(gap: number): boolean {
   return gap >= -DRAWN_STRETCH.behind && gap <= DRAWN_STRETCH.ahead;
+}
+
+/** A ghost of the room's race as the viewer's page shows it. */
+export interface ShownGhost<G> {
+  readonly ghost: G;
+  /** Who it is, with the car and the number its drawing follows (spec 022 FR-007). */
+  readonly player: RoomPlayer;
+  readonly place: Place;
+  /** The player's colour in the room. */
+  readonly color: number;
+  readonly gap: number;
+  /** On the drawn stretch, else told by a marker. */
+  readonly drawn: boolean;
+}
+
+/**
+ * The ghosts to show, in the order of their numbers: everyone still racing but the page's own player
+ * `you`, the followed player included while `you` watches. `viewer` is the distance of the car the
+ * page looks at, and at most `max` are drawn.
+ */
+export function ghostsToShow<G extends { readonly number: number; readonly kept: Kept | null }>(
+  ghosts: Iterable<G>,
+  players: readonly RoomPlayer[],
+  cars: ReadonlyMap<number, { readonly place: Place }>,
+  you: number | null,
+  viewer: number,
+  max: number,
+): ShownGhost<G>[] {
+  let draws = 0;
+  return [...ghosts]
+    .sort((a, b) => a.number - b.number)
+    .flatMap((ghost) => {
+      const player = players.find((p) => p.n === ghost.number);
+      const place = cars.get(ghost.number)?.place;
+      if (!player?.racing || ghost.number === you || !place) return [];
+      if (ghost.kept !== null && ghost.kept.latest.result !== null) return [];
+      const gap = gapOf(place.distance, viewer);
+      const drawn = inDrawnStretch(gap) && draws < max;
+      if (drawn) draws += 1;
+      return [{ ghost, player, place, color: playerColor(ghost.number), gap, drawn }];
+    });
 }
 
 /**

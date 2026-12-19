@@ -1,8 +1,10 @@
 /**
  * The player's settings as plain data (data-model.md Settings, research R10): the language, the
- * volume, the mute and the brake's side on touch (spec 006 FR-004). Pure: the storage adapter (`src/save/settings-store.ts`) reads and writes the
+ * volume, the mute, the brake's side on touch (spec 006 FR-004), the effects, the nickname and the
+ * car. Pure: the storage adapter (`src/save/settings-store.ts`) reads and writes the
  * text these functions parse and give.
  */
+import { CAR_IDS, carOr, type CarId } from '../assets/cars';
 import { isValidNickname, normalizeNickname } from '../net/nickname';
 import { LANGUAGES, pickLanguage, type Language } from './text';
 
@@ -17,6 +19,8 @@ export interface Settings {
   readonly reduceEffects: boolean;
   /** The nickname for online rooms (spec 013 FR-001), '' until one is typed. */
   readonly nickname: string;
+  /** The player's car (spec 022 FR-004). */
+  readonly car: CarId;
 }
 
 export type BrakeSide = 'left' | 'right';
@@ -27,7 +31,7 @@ const MAX_VOLUME = 100;
 
 /**
  * A first visit's settings: the browser's language, volume 80, the sound on, the brake on the left,
- * full effects.
+ * full effects, the first car.
  */
 export function defaultSettings(browserLanguages: readonly string[]): Settings {
   return {
@@ -37,6 +41,7 @@ export function defaultSettings(browserLanguages: readonly string[]): Settings {
     brakeSide: 'left',
     reduceEffects: false,
     nickname: '',
+    car: CAR_IDS[0],
   };
 }
 
@@ -78,6 +83,7 @@ export function parseSettings(raw: string | null, browserLanguages: readonly str
       typeof fields.nickname === 'string' && isValidNickname(normalizeNickname(fields.nickname))
         ? normalizeNickname(fields.nickname)
         : '',
+    car: carOr(fields.car),
   };
 }
 
@@ -89,6 +95,7 @@ export function serializeSettings(settings: Settings): string {
     brakeSide: settings.brakeSide,
     reduceEffects: settings.reduceEffects,
     nickname: settings.nickname,
+    car: settings.car,
   });
 }
 

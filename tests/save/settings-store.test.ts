@@ -29,6 +29,7 @@ describe('settings store', () => {
       brakeSide: 'right',
       reduceEffects: true,
       nickname: '',
+      car: 'heavyweight',
     };
     saveSettings(storage, saved);
     expect([...storage.items.keys()]).toEqual([SETTINGS_KEY]);
@@ -43,6 +44,7 @@ describe('settings store', () => {
       brakeSide: 'left',
       reduceEffects: false,
       nickname: '',
+      car: 'earlyRiser',
     };
     expect(loadSettings(memoryStorage(), ['pt-BR'])).toEqual(defaults);
     expect(loadSettings({ getItem: throwing, setItem: throwing }, ['pt-BR'])).toEqual(defaults);
@@ -60,6 +62,7 @@ describe('settings store', () => {
       brakeSide: 'left',
       reduceEffects: false,
       nickname: '',
+      car: 'earlyRiser',
     };
     expect(() => saveSettings({ getItem: throwing, setItem: throwing }, settings)).not.toThrow();
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();

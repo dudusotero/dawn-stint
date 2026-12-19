@@ -1,6 +1,7 @@
 /** Offline recordings of the race's sounds and the measures of spec 020 (SC-002 and SC-003). */
-import { SOUNDS } from '../../src/assets/manifest';
-import type { EngineCharacter } from '../../src/audio/engine-drive';
+import { SOUNDS, type EngineKey } from '../../src/assets/manifest';
+import { createParamWriter } from '../../src/audio/engine-voice';
+import { createEngines } from '../../src/audio/engines';
 import { createRaceAudio, type RaceAudio } from '../../src/audio/race-audio';
 import { createRace, type RaceState } from '../../src/core/race';
 import { FakeContext, type FakeNode } from './fake-audio';
@@ -36,14 +37,17 @@ export function raceAt(tick: number, speed: number, brake = false): RaceState {
 }
 
 /** The race's sounds on the stand-in, straight to its output. */
-export function soundDesk(engine?: EngineCharacter) {
+export function soundDesk(engine: EngineKey = 'engine.four') {
   const context = new FakeContext();
   void context.resume();
+  const real = context as unknown as AudioContext;
   const audio: RaceAudio = createRaceAudio({
-    context: context as unknown as AudioContext,
+    context: real,
     bus: context.destination as unknown as AudioNode,
     sounds: SOUNDS,
     engine,
+    engines: createEngines(real, (task) => task()),
+    params: createParamWriter(real),
     audible: () => true,
     decode: () => Promise.reject(new Error('no file')),
     warn: () => {},
@@ -62,7 +66,7 @@ export interface Recording {
 /** Records `states`, one race tick and one frame each 1/60 s. */
 export function record(
   states: readonly RaceState[],
-  { engine, dayOffset = 0 }: { engine?: EngineCharacter; dayOffset?: number } = {},
+  { engine, dayOffset = 0 }: { engine?: EngineKey; dayOffset?: number } = {},
 ): Recording {
   const { context, audio } = soundDesk(engine);
   const n = Math.round((states.length - 1) * DT * RATE);

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CAR_IDS } from '../../src/assets/cars';
 import {
   defaultSettings,
   parseSettings,
@@ -15,6 +16,7 @@ describe('defaultSettings', () => {
       brakeSide: 'left',
       reduceEffects: false,
       nickname: '',
+      car: 'earlyRiser',
     });
     expect(defaultSettings(['en-US'])).toEqual({
       language: 'en',
@@ -23,6 +25,7 @@ describe('defaultSettings', () => {
       brakeSide: 'left',
       reduceEffects: false,
       nickname: '',
+      car: 'earlyRiser',
     });
   });
 });
@@ -38,6 +41,7 @@ describe('parseSettings', () => {
       brakeSide: 'right',
       reduceEffects: true,
       nickname: '',
+      car: 'earlyRiser',
     } as const;
     expect(parseSettings(serializeSettings(saved), browser)).toEqual(saved);
     expect(parseSettings('{"language":"en","volume":0,"muted":false}', ['pt-BR'])).toEqual({
@@ -47,6 +51,7 @@ describe('parseSettings', () => {
       brakeSide: 'left',
       reduceEffects: false,
       nickname: '',
+      car: 'earlyRiser',
     });
   });
 
@@ -73,6 +78,17 @@ describe('parseSettings', () => {
     expect(parseSettings(serializeSettings(on), browser)).toEqual(on);
   });
 
+  it('keeps each car, and reads none or an unknown one as the first, the rest as saved (spec 022)', () => {
+    const kept = { ...defaultSettings(browser), language: 'pt', volume: 30 } as const;
+    for (const car of CAR_IDS)
+      expect(parseSettings(serializeSettings({ ...kept, car }), browser)).toEqual({ ...kept, car });
+    for (const car of [undefined, null, 'spaceship', 'Heavyweight', 2, true, ['heavyweight'], {}])
+      expect(parseSettings(JSON.stringify({ ...kept, car }), browser)).toEqual({
+        ...kept,
+        car: 'earlyRiser',
+      });
+  });
+
   it('gives the defaults for nothing saved and for broken text', () => {
     const defaults = defaultSettings(browser);
     for (const raw of [null, '', '{', 'not json', '[1,2]', '42', 'null', '"pt"']) {
@@ -88,6 +104,7 @@ describe('parseSettings', () => {
       brakeSide: 'right',
       reduceEffects: true,
       nickname: '',
+      car: 'violetHour',
     };
     const bad: Record<string, unknown[]> = {
       language: ['es', 'PT', 1, null],
@@ -95,6 +112,7 @@ describe('parseSettings', () => {
       muted: ['true', 1, null],
       brakeSide: ['RIGHT', 0, null],
       reduceEffects: ['true', 1, null],
+      car: ['spaceship', 2, null],
     };
     const defaults = defaultSettings(browser);
     for (const [field, values] of Object.entries(bad)) {

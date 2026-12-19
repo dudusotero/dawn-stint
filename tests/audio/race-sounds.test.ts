@@ -26,6 +26,8 @@ function openPage({ muted = false } = {}) {
   const audio = createAudio({
     volume: 100,
     muted,
+    engine: 'engine.four',
+    later: (task) => task(),
     sounds: { ...SOUNDS, 'sound.theme': { kind: 'audio', url: null } },
   });
   const path = createRoadPath(SEED);
@@ -97,12 +99,13 @@ function openPage({ muted = false } = {}) {
     heard: () => {
       const levels = FakeContext.all.flatMap((c) => {
         const sounds = c.sources.filter((s) => s.loop && !s.stopped);
+        const lastEngine = sounds.filter((s) => keyOf(c, s) === 'sound.engine').at(-1);
         return sounds.flatMap((s) => {
           const key = keyOf(c, s);
           const own = s.target as FakeGain;
           // The last of the engine's set is a loop, whose own gain leads to the engine's.
           const gain = key === 'sound.engine' ? (own.target as FakeGain) : own;
-          return key === 'sound.engine' && s !== sounds[ENGINE_SOURCES - 1]
+          return key === 'sound.engine' && s !== lastEngine
             ? []
             : [[key, gain.gain.value] as const];
         });

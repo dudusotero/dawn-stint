@@ -13,7 +13,7 @@ import {
   type Object3D,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { ASSETS, type VisualKey } from '../assets/manifest';
+import { ASSETS, type Repaint, type VisualKey } from '../assets/manifest';
 import { curvatureAt, type CentreLineSamples, type RoadPath } from '../core/road-path';
 import {
   VEHICLE_SIZE,
@@ -24,6 +24,7 @@ import {
 } from '../core/traffic';
 import { applyBend, type BendUniforms } from './bend';
 import { pointAt, type RoadPoint } from './props';
+import { repaintModel } from './repaint';
 import type { Vec3 } from './framing';
 import { TRAFFIC_DRAW_WINDOW, VEHICLE_POOL_PER_MODEL } from './traffic-window';
 import { shadowOpacity, vehicleShadow, type ShadowShape } from './vehicle-shadow';
@@ -119,11 +120,15 @@ const KEYS: Readonly<Record<VehicleKind, VisualKey>> = {
 /** Clones waiting for their first draw stand this far below the ground. */
 const PARKED_Y = -1000;
 
-function urlsOf(kind: VehicleKind): readonly string[] {
+function setOf(kind: VehicleKind) {
   const source = ASSETS[KEYS[kind]];
   if (source.kind !== 'gltf-set') throw new Error(`${KEYS[kind]} must be a glTF set`);
-  return source.urls;
+  return source;
 }
+
+const urlsOf = (kind: VehicleKind): readonly string[] => setOf(kind).urls;
+const repaintOf = (kind: VehicleKind, url: string): Repaint | undefined =>
+  setOf(kind).repaints?.[url];
 
 /** The most vehicles drawn at once: every clone of every model of the manifest. */
 export const MAX_DRAWN_VEHICLES =
@@ -222,6 +227,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
   async function load(kind: VehicleKind, index: number, url: string): Promise<void> {
     const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}${url}`);
     const scene = gltf.scene;
+    repaintModel(scene, repaintOf(kind, url));
     scene.traverse((node) => {
       if (!(node instanceof Mesh)) return;
       // The vehicles' shadows are their own meshes (`shade`), not the key light's shadow map.

@@ -108,6 +108,7 @@ export class Room {
         away: s.away,
         racing: s.racing,
         raced: s.raced,
+        car: s.car,
       })),
       // Seat keys and last statuses stay here.
       race: room.race && {
@@ -239,7 +240,8 @@ export class Room {
       this.close(session, CLOSE_PROTOCOL);
       return;
     }
-    const joined = join(room ?? this.room, { seat: hello.seat, nickname, create: hello.create });
+    const { seat, car, create } = hello;
+    const joined = join(room ?? this.room, { seat, nickname, car, create });
     if (!joined.ok) {
       this.send(session, { t: 'error', code: joined.error });
       this.close(session, CLOSE_PROTOCOL);

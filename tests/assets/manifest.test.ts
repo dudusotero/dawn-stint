@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ASSETS, FONTS, SOUNDS, type VisualKey } from '../../src/assets/manifest';
+import { swatch } from '../../src/assets/palette';
+import { ENGINE_A, ENGINE_B, ENGINE_C, characterOf } from '../../src/audio/engine-drive';
+import { ASSETS, ENGINES, FONTS, SOUNDS, type VisualKey } from '../../src/assets/manifest';
 import { ROAD_LAYOUT, startCarPlace } from '../../src/core/road';
 
 // Vite lists the files that exist, with their exact names and case.
@@ -14,7 +16,9 @@ const SEDAN_SPORTS_WIDTH = 1.3;
 describe('asset manifest', () => {
   it('has a source for every key', () => {
     const keys: VisualKey[] = [
-      'car.player',
+      'car.earlyRiser',
+      'car.heavyweight',
+      'car.violetHour',
       'vehicle.car',
       'vehicle.van',
       'vehicle.truck',
@@ -30,12 +34,36 @@ describe('asset manifest', () => {
     for (const key of keys) expect(ASSETS[key]).toBeDefined();
   });
 
-  it('points the player car to sedan-sports.glb in the car kit folder', () => {
-    const car = ASSETS['car.player'];
+  it('points the first car to sedan-sports.glb in the car kit folder', () => {
+    const car = ASSETS['car.earlyRiser'];
     expect(car.kind).toBe('gltf');
     if (car.kind !== 'gltf') return;
     expect(car.url).toBe('models/kenney-car-kit/sedan-sports.glb');
     expect(CAR_KIT_FILES).toContain(`/public/${car.url}`);
+  });
+
+  it('points the other cars to the pickup in rose and the game’s own sports car (spec 022)', () => {
+    const own = Object.keys(import.meta.glob('/public/models/dawn-stint/*.glb'));
+    expect(ASSETS['car.heavyweight']).toMatchObject({
+      url: 'models/kenney-car-kit/truck.glb',
+      scale: 1.3,
+      repaint: { color: swatch('rose') },
+    });
+    expect(CAR_KIT_FILES).toContain('/public/models/kenney-car-kit/truck.glb');
+    expect(ASSETS['car.violetHour']).toMatchObject({
+      url: 'models/dawn-stint/sports-car.glb',
+      scale: 1.5,
+    });
+    expect(own).toContain('/public/models/dawn-stint/sports-car.glb');
+    for (const key of ['car.earlyRiser', 'car.violetHour'] as const)
+      expect(ASSETS[key]).not.toHaveProperty('repaint');
+  });
+
+  it('names an engine of its own for each car (spec 022 FR-006)', () => {
+    expect(Object.keys(ENGINES)).toEqual(['engine.four', 'engine.eight', 'engine.six']);
+    expect(characterOf('engine.four')).toBe(ENGINE_A);
+    expect(characterOf('engine.eight')).toBe(ENGINE_B);
+    expect(characterOf('engine.six')).toBe(ENGINE_C);
   });
 
   it('points every traffic model to a file of the car kit, case kept', () => {
@@ -61,9 +89,9 @@ describe('asset manifest', () => {
     }
   });
 
-  it('scales the car to the core car width', () => {
-    const car = ASSETS['car.player'];
-    if (car.kind !== 'gltf') throw new Error('car.player must be a gltf model');
+  it('scales the first car to the core car width', () => {
+    const car = ASSETS['car.earlyRiser'];
+    if (car.kind !== 'gltf') throw new Error('car.earlyRiser must be a gltf model');
     expect(SEDAN_SPORTS_WIDTH * car.scale).toBeCloseTo(startCarPlace(ROAD_LAYOUT).width, 10);
     expect(startCarPlace(ROAD_LAYOUT).width).toBe(1.95);
   });
