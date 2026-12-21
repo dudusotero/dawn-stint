@@ -183,6 +183,29 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
       start: after.tick,
       end: after.tick + 900,
     });
-    expect(after.car.distance).toBeLessThan(TRAP.place - reach + 1e-6);
+    // Pushed aside toward the road, never held behind the parked car (review of PR #122).
+    expect(after.car.offset).toBeCloseTo(
+      TRAP_OFFSET + (CAR.width + trapVehicle(TRAP).width) / 2 + 0.3,
+    );
+  });
+
+  it('lets a square hit on the trap car from the shoulder drive on past it, no bust after the protection (review of PR #122: seed 5, day 2)', () => {
+    for (const offset of [TRAP_OFFSET, -7.4, -5.6]) {
+      const placed = beforeTrap(30, { before: 40, offset });
+      const { path } = placed;
+      let race = placed.race;
+      let crashes = 0;
+      // Before the fix the car was held 4.02 m behind the parked car and busted 60 ticks after the hit.
+      while (race.car.distance < TRAP.place + 30) {
+        const next = stepRace(race, NONE, path);
+        if (next.crash.last !== race.crash.last) crashes++;
+        race = next;
+        expect(race.result).toBeNull();
+      }
+      expect(crashes).toBe(1);
+      expect(race.crash.last?.vehicleId).toBe(TRAP_ID + 2);
+      expect(race.police.pursuit?.vehicleId).toBe(TRAP_ID + 2);
+      expect(race.tick).toBeGreaterThan((race.crash.last?.protectedUntil ?? 0) + 30);
+    }
   });
 });
