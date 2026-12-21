@@ -200,7 +200,7 @@ function slotBase(
 // Lane changes (spec 025)
 // ---------------------------------------------------------------------------------------------
 
-/** Race time is cut into windows of 36 s, five to a day; each visit lies inside one window. */
+/** Race time is cut into windows of 30 s, six to a day; each visit lies inside one window. */
 export const CHANGE_WINDOW_TICKS = 1800;
 /** Ticks of a race day (`DAY_TICKS` of `day-clock.ts`, tested; not imported, see `difficulty.ts`). */
 const DAY_TICKS = 10800;
