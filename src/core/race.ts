@@ -26,6 +26,15 @@ import {
 } from './days';
 import { DAY_DISTANCE } from './difficulty';
 import { COUNT_WINDOW, createOvertakes, updateOvertakes, type OvertakeState } from './overtakes';
+import {
+  afterCrash,
+  bustsAt,
+  createPoliceState,
+  fineTraps,
+  trapVehicle,
+  trapsBetween,
+  type PoliceState,
+} from './police';
 import { headingAt, type RoadPath } from './road-path';
 import { trafficBetween, trafficPlan, type TrafficPlan } from './traffic';
 import { snowCover, weatherPlan, type WeatherPlan } from './weather';
@@ -53,8 +62,10 @@ export interface RaceState {
   overtakes: OvertakeState;
   /** The day and its target; null for a race with no target that never ends (the title drive's). */
   day: DayState | null;
-  /** Null while the race runs; set on the sunrise that ends it, after which nothing changes. */
+  /** Null while the race runs; set on the tick that ends it, after which nothing changes. */
   result: RaceResult | null;
+  /** The police pursuit and the speed traps' fines (spec 026). */
+  police: PoliceState;
 }
 
 /** Metres around the car searched for contact: the longest half-lengths plus a tick's travel. */
@@ -121,6 +132,7 @@ export function createRace(seed: number, options: RaceOptions = {}): RaceState {
     overtakes: createOvertakes(near, car),
     day: options.target === false ? null : firstDay(first, options.target),
     result: null,
+    police: createPoliceState(),
   };
 }
 
@@ -141,14 +153,26 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
   const cover = snowCover(state.weather, tick);
   const stepped = stepCar(state.car, effective, previousSteer, path, cover);
   let car = stepped;
-  let { crash, overtakes } = state;
+  let { crash, overtakes, police } = state;
+  let day = state.day;
 
   const plan = state.traffic;
   if (plan !== null) {
     const d = car.distance;
     const now = trafficBetween(plan, tick, d - CONTACT_WINDOW, d + CONTACT_WINDOW);
     const before = trafficBetween(plan, state.tick, d - CONTACT_WINDOW - 1, d + CONTACT_WINDOW + 1);
-    const contact = resolveContact(state.car, car, before, now, path);
+    // The speed traps' parked police cars are solid (spec 026 FR-005): for the contact only, never
+    // part of the traffic, the count or the status.
+    const traps = trapsBetween(state.seed, d - CONTACT_WINDOW - 1, d + CONTACT_WINDOW + 1).map(
+      trapVehicle,
+    );
+    const contact = resolveContact(
+      state.car,
+      car,
+      traps.length === 0 ? before : [...before, ...traps],
+      traps.length === 0 ? now : [...now, ...traps],
+      path,
+    );
     car = contact.car;
     if (contact.touched !== null && !isProtected(crash, tick)) {
       const crashed = applyCrash(crash, car, tick, contact.touched.id, path);
@@ -163,6 +187,20 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
         ...crashed.crash,
         last: { ...last, speedBefore: stepped.speed, speedAfter: speed },
       };
+      // A crash during a pursuit busts the player: the race ends on this tick, before its count
+      // and its sunrise (spec 026 FR-002).
+      if (bustsAt(police, tick) && day !== null) {
+        const ended = { tick, day, car, overtakes };
+        return {
+          ...state,
+          tick,
+          car,
+          lastCommand: next,
+          crash,
+          result: resultNow(ended, 'busted'),
+        };
+      }
+      police = afterCrash(police, contact.touched, tick);
     }
     const near = trafficBetween(
       plan,
@@ -173,9 +211,9 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
     overtakes = updateOvertakes(overtakes, near, car);
   }
 
-  // The day's count from this tick's passes, then the turn of the day at sunrise: the overtakes
-  // counted on the sunrise tick count for the day that ends (spec 007 research R2, R3).
-  let day = state.day;
+  // The day's count from this tick's passes, then the speed traps' fines, then the turn of the day
+  // at sunrise: the overtakes counted on the sunrise tick count for the day that ends (spec 007
+  // research R2, R3; spec 026 research R2).
   let result: RaceResult | null = null;
   if (day !== null) {
     day = countDay(
@@ -183,6 +221,19 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
       overtakes.passes - state.overtakes.passes,
       overtakes.passedBy - state.overtakes.passedBy,
     );
+    if (plan !== null) {
+      const fined = fineTraps(
+        police,
+        day,
+        state.seed,
+        state.car.distance,
+        car.distance,
+        car.speed,
+        tick,
+      );
+      police = fined.police;
+      day = fined.day as DayState;
+    }
     if (tick % DAY_TICKS === 0) {
       if (day.met) {
         day = startDay(day.number + 1, day.firstTarget);
@@ -203,6 +254,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
     overtakes,
     day,
     result,
+    police,
   };
 }
 

@@ -1236,3 +1236,48 @@ body {
     linear-gradient(#f2f3f5 0 0) 50% calc(50% + 8px) / 22px 4px no-repeat,
     linear-gradient(162deg, rgba(52, 65, 138, 0.82) 0 46%, rgba(38, 48, 106, 0.82) 46%);
 }
+
+/*
+ * The police (spec 026): the speed trap's fine notice beside the scoreboard, placed by
+ * src/ui/fine-layout.ts, and the text of a speed trap's sign laid over its board, a white plate with
+ * a red ring and dark text like a speed limit sign, so it reads by day, at night and in fog.
+ */
+.fine-notice {
+  position: fixed;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  pointer-events: none;
+  white-space: nowrap;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  color: #f2f3f5;
+  background: linear-gradient(to top, #ff6b5e 0 3px, transparent 3px), rgba(29, 37, 80, 0.88);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+.trap-sign {
+  position: fixed;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(-50%, -50%);
+  padding: 0.15em 0.4em;
+  pointer-events: none;
+  white-space: nowrap;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  line-height: 1;
+  color: #1d2550;
+  background: #f2f3f5;
+  border: 0.18em solid #ff6b5e;
+  border-radius: 0.3em;
+}
+
+.fine-notice[hidden],
+.trap-sign[hidden] {
+  display: none;
+}

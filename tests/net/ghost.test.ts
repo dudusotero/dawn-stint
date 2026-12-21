@@ -203,12 +203,17 @@ describe('away states (spec 013 FR-007)', () => {
     expect(path.segments.length).toBeLessThan(15_000);
   });
 
-  it('accept every state of an honest race as it is: crashes, slides, the snow and late days', () => {
+  it('accept every state of an honest race as it is: crashes, slides, the snow, late days and pursuits', () => {
+    let pursuits = 0;
     for (const params of [
-      { seed: 7, target: null, day: null },
-      { seed: 3, target: 1, day: null },
+      // Seeds 7 and 3 of day 1 are busted early by the police (spec 026); seeds 4 and 13 drive
+      // their days, and seed 4 on day 20 and seed 7 on day 2 have pursuits under way.
+      { seed: 4, target: null, day: null },
+      { seed: 13, target: 1, day: null },
       { seed: 11, target: null, day: 20 },
+      { seed: 4, target: null, day: 20 },
       { seed: 5, target: 1, day: 2 },
+      { seed: 7, target: 1, day: 2 },
     ]) {
       const path = createRoadPath(params.seed);
       let state = createRace(params.seed, {
@@ -230,11 +235,13 @@ describe('away states (spec 013 FR-007)', () => {
         if (state.crash.controlUntil >= state.tick) seen.crash += 1;
         if (state.car.slideTo !== null) seen.slide += 1;
         if (state.car.surface === 'barrier') seen.barrier += 1;
+        if (state.police.pursuit !== null) pursuits += 1;
         state = stepRace(state, command, path);
       }
       expect(seen.crash).toBeGreaterThan(0);
       expect(seen.slide).toBeGreaterThan(0);
     }
+    expect(pursuits).toBeGreaterThan(0);
   });
 
   it('accept a car at top speed all the way to the 100th day', () => {

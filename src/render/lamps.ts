@@ -34,7 +34,24 @@ export const LAMP_COLOURS = Object.freeze({
   /** A turn signal (spec 025): the palette's amber when lit, a dark amber when not. */
   signalOff: hex(0x5a3a12),
   signalOn: hex(swatch('amber')),
+  /**
+   * A police light bar (spec 026): its red and blue halves when lit, and the bar's dark grey. Light,
+   * like the other lamps, so not in the palette (which is full at 32 swatches).
+   */
+  policeRed: hex(0xff2b2b),
+  policeBlue: hex(0x2f6bff),
+  lightBarDark: hex(0x30323a),
 });
+
+/** A light bar half's colour: its own colour when `lit`, else the bar's dark grey. */
+export function lightBarColour(
+  half: 'red' | 'blue',
+  lit: boolean,
+  out: { r: number; g: number; b: number },
+): Rgb {
+  if (!lit) return copy(LAMP_COLOURS.lightBarDark, out);
+  return copy(half === 'red' ? LAMP_COLOURS.policeRed : LAMP_COLOURS.policeBlue, out);
+}
 
 const SIGNAL_SIZE = { width: 0.22, height: 0.12 } as const;
 /** How far in from the footprint's front and rear a signal lamp stands, on the side. */

@@ -147,6 +147,8 @@ export interface RaceSnapshot {
   readonly roadDay: number;
   /** The curves that start within 2000 m ahead of the car (spec 011 FR-007). */
   readonly curvesAhead: readonly (CurveSnapshot & { readonly sharpestRadius: number })[];
+  /** The police pursuit and the speed traps (spec 026). */
+  readonly police: PoliceRaceSnapshot;
   readonly status: 'running' | 'ended';
   /** Null while running. */
   readonly result: null | {
@@ -155,6 +157,8 @@ export interface RaceSnapshot {
     readonly distance: number;
     readonly overtakes: number;
     readonly endTick: number;
+    /** How the race ended (spec 026): at a sunrise, or busted by the police. */
+    readonly reason: 'sunrise' | 'busted';
   };
 }
 
@@ -226,6 +230,67 @@ export interface ScoreboardSnapshot {
 }
 
 /** A vehicle of the last frame, with its model and drawn footprint (spec 005) and its night (spec 008). */
+/** The police of the race (spec 026 contract). */
+export interface PoliceRaceSnapshot {
+  /** The latest pursuit, kept after its end, or null. */
+  readonly pursuit: null | {
+    /** The hit police car's id (a trap car's id is 2²⁶ + its road day). */
+    readonly vehicleId: number;
+    readonly start: number;
+    /** start + 900. */
+    readonly end: number;
+    /** Ticks left while under way, else 0. */
+    readonly ticksLeft: number;
+    /** start ≤ tick < end and the race not busted by it. */
+    readonly underWay: boolean;
+  };
+  /** The next trap ahead of the car's centre (null on a race with no traffic). */
+  readonly nextTrap: null | {
+    readonly roadDay: number;
+    readonly place: number;
+    readonly signPlace: number;
+    /** place − the car's distance. */
+    readonly ahead: number;
+    readonly limit: number;
+  };
+  readonly fines: number;
+  readonly lastFine: null | {
+    readonly tick: number;
+    readonly roadDay: number;
+    readonly added: number;
+  };
+}
+
+/** A rectangle in CSS px. */
+export interface PoliceRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The police as drawn (spec 026 contract). */
+export interface PoliceSnapshot {
+  readonly pursuer: {
+    readonly shown: boolean;
+    readonly gap: number;
+    readonly rect: PoliceRect | null;
+  };
+  /** Ids of the drawn vehicles whose light bar flashes now (the pursuer is −1). */
+  readonly flashing: readonly number[];
+  readonly trapCar: { readonly shown: boolean; readonly rect: PoliceRect | null };
+  readonly sign: {
+    readonly shown: boolean;
+    readonly rect: PoliceRect | null;
+    /** "Radar 120". */
+    readonly text: string;
+    /** CSS px of the text as drawn. */
+    readonly textPx: number;
+    /** The label's opacity: 1, less in fog, never below 0.5. */
+    readonly opacity: number;
+  };
+}
+
 export interface DrawnVehicleSnapshot {
   readonly id: number;
   readonly kind: 'car' | 'van' | 'truck';
@@ -237,6 +302,8 @@ export interface DrawnVehicleSnapshot {
   readonly wheels: LivelySnapshot['wheels'];
   readonly lean: number;
   readonly lateralAccel: number;
+  /** A police car's light bar now (spec 026): its lit half, or dark; null for any other. */
+  readonly lightBar: 'red' | 'blue' | 'dark' | null;
   /** Any part of its drawn footprint lies in the beam's sector (30 m, ±30° from the nose). */
   readonly inBeam: boolean;
   /** 'lamps' when the night share is at least 0.5 and it is not in the beam, else 'full'. */
@@ -692,7 +759,10 @@ export interface OnlineSnapshot {
       readonly number: number;
       readonly nickname: string;
       readonly color: string;
-      readonly status: 'racing' | 'eliminated' | 'winner';
+      /** `busted` for a player busted by the police (spec 026). */
+      readonly status: 'racing' | 'eliminated' | 'busted' | 'winner';
+      /** How their race ended, or null while racing (spec 026). */
+      readonly endKind: 'out' | 'busted' | 'won' | 'released' | null;
       /** The day they went out; null while racing and for the winner. */
       readonly day: number | null;
       readonly days: number | null;
@@ -713,6 +783,8 @@ export interface OnlineSnapshot {
       readonly days: string;
       readonly distance: string;
       readonly winner: string;
+      /** What `winner` marks (spec 026). */
+      readonly mark: 'winner' | 'busted' | '';
       readonly own: boolean;
       readonly rect: RectSnapshot;
     }[];
@@ -921,7 +993,9 @@ export type RaceSoundKeySnapshot =
   | 'sound.ambience.sunrise'
   | 'sound.ambience.daylight'
   | 'sound.ambience.dusk'
-  | 'sound.ambience.night';
+  | 'sound.ambience.night'
+  | 'sound.siren'
+  | 'sound.fine';
 
 /** The race's sounds at the race's last tick (spec 012 FR-008). */
 export interface RaceSoundSnapshot {
@@ -948,15 +1022,24 @@ export interface RaceSoundSnapshot {
     readonly dusk: VoiceSnapshot;
     readonly night: VoiceSnapshot;
   };
+  /** The police siren (spec 026). */
+  readonly siren: VoiceSnapshot;
   readonly events: {
     readonly crash: number;
     readonly barrier: number;
     readonly target: number;
     readonly dayTurn: number;
+    /** Speed trap fines (spec 026). */
+    readonly fine: number;
   };
-  readonly played: { readonly crash: number; readonly target: number; readonly dayTurn: number };
+  readonly played: {
+    readonly crash: number;
+    readonly target: number;
+    readonly dayTurn: number;
+    readonly fine: number;
+  };
   readonly lastEvent: null | {
-    readonly kind: 'crash' | 'barrier' | 'target' | 'dayTurn';
+    readonly kind: 'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine';
     readonly tick: number;
   };
   readonly sources: Readonly<Record<RaceSoundKeySnapshot, 'file' | 'generated'>>;
@@ -1093,6 +1176,14 @@ export interface DebugSnapshot {
     readonly car: boolean;
     readonly vehicles: number;
     readonly longest: number;
+  };
+  /** The police as drawn, on every screen that draws a race (spec 026); null with no traffic. */
+  readonly police?: PoliceSnapshot | null;
+  /** The speed trap's fine notice while it shows (spec 026). */
+  readonly fineNotice?: null | {
+    readonly text: string;
+    readonly rect: PoliceRect;
+    readonly ticksLeft: number;
   };
 }
 

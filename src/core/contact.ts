@@ -5,7 +5,9 @@
  * - side (their stretches along the road overlapped): pushed back across the road to the side the
  *   car was on, `SIDE_BUMP` clear of the vehicle, never past the barrier, turned to the road;
  * - from behind: kept just behind the vehicle;
- * - from ahead (a faster vehicle reached it): carried just ahead at least at the vehicle's speed.
+ * - from ahead (a faster vehicle reached it): carried just ahead at least at the vehicle's speed;
+ * - a parked vehicle (speed 0, spec 026's trap car) never holds the car behind it: from any side the
+ *   car is pushed aside toward the road's centre, so it can drive on past it.
  *
  * Footprints are rectangles in the road frame (along × across); the car's heading is ignored.
  */
@@ -81,10 +83,11 @@ export function resolveContact(
   const placeBefore = before?.place ?? touched.place - touched.speed / 60;
   let kind: ContactKind;
   let next: CarState;
-  if (Math.abs(previousCar.distance - placeBefore) < alongReach(touched) - EPSILON) {
+  const parked = touched.speed === 0;
+  if (parked || Math.abs(previousCar.distance - placeBefore) < alongReach(touched) - EPSILON) {
     kind = 'side';
     const centre = vehicleOffset(touched);
-    const side = previousCar.offset >= centre ? 1 : -1;
+    const side = parked ? (centre > 0 ? -1 : 1) : previousCar.offset >= centre ? 1 : -1;
     const pushed = centre + side * (acrossReach(touched) + SIDE_BUMP);
     const offset = Math.min(BARRIER_CONTACT, Math.max(-BARRIER_CONTACT, pushed));
     next = {
@@ -144,18 +147,20 @@ function candidatesFor(
 ): CarState[] {
   const placeBefore = placeBeforeOf(vehicle, vehiclesBefore);
   const candidates: CarState[] = [];
+  // A parked vehicle is passed beside it, never followed (spec 026).
+  const along = vehicle.speed !== 0;
   // Each along place is tried at the stepped car's place across and at the previous tick's, which
   // was clear then: a car wedged beside one vehicle and behind another stays in its lane.
   const across = [
     { offset: car.offset, surface: car.surface },
     { offset: previousCar.offset, surface: previousCar.surface },
   ];
-  if (previousCar.distance <= placeBefore) {
+  if (along && previousCar.distance <= placeBefore) {
     for (const place of across) {
       candidates.push({ ...car, ...place, distance: vehicle.place - alongReach(vehicle) });
     }
   }
-  if (previousCar.distance >= placeBefore) {
+  if (along && previousCar.distance >= placeBefore) {
     for (const place of across) {
       candidates.push({
         ...car,

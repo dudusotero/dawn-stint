@@ -25,6 +25,7 @@ import { isBetterResult, resultNow } from './core/days';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
 import { PHASE_AT } from './core/lane-change';
+import { nextTrap, pursuitUnderWay } from './core/police';
 import { CHANGE_WINDOW_TICKS, changesInWindow, trafficBetween } from './core/traffic';
 import {
   dayOf,
@@ -82,6 +83,7 @@ import {
   onlineEarned,
   raceOutcome,
   rematchView,
+  winnerOf,
   type End,
   type Entry,
 } from './net/standings';
@@ -125,6 +127,9 @@ import {
   type AwardPlace,
 } from './ui/award';
 import { createAwardDom, type AwardDom } from './ui/award-dom';
+import { createFineDom, type FineDom } from './ui/fine-dom';
+import { fineLayout, fineTicksLeft } from './ui/fine-layout';
+import { createTrapSignDom, type TrapSignDom } from './ui/trap-sign-dom';
 import {
   bestLine,
   noticeTexts,
@@ -373,8 +378,61 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
     difficulty: state.day && { ...difficulty(state.day.number), target: state.day.target },
     roadDay: roadDayAt(car.distance),
     curvesAhead: curvesAhead(road, car.distance),
+    police: policeRaceSnapshot(state),
     status: state.result === null ? 'running' : 'ended',
     result: state.result && { ...state.result },
+  };
+}
+
+/** The race's police in the snapshot (spec 026's contract). */
+function policeRaceSnapshot(state: RaceState): RaceSnapshot['police'] {
+  const { pursuit, fines, lastFine } = state.police;
+  const busted = state.result?.reason === 'busted';
+  const underWay = !busted && pursuitUnderWay(pursuit, state.tick);
+  const trap = state.traffic === null ? null : nextTrap(state.seed, state.car.distance);
+  return {
+    pursuit: pursuit && {
+      ...pursuit,
+      ticksLeft: underWay ? pursuit.end - state.tick : 0,
+      underWay,
+    },
+    nextTrap: trap && { ...trap, ahead: trap.place - state.car.distance },
+    fines,
+    lastFine: lastFine && { ...lastFine },
+  };
+}
+
+/** The police as drawn (spec 026's contract), or null on a drive with no traffic. */
+function policeSnapshot(drawn: Stage): DebugSnapshot['police'] {
+  const state = loop?.state();
+  if (!state || state.traffic === null) return null;
+  const view = drawn.police();
+  const rect = (r: { left: number; top: number; right: number; bottom: number } | null) =>
+    r && { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
+  const label = trapSignDom?.view() ?? null;
+  return {
+    pursuer: { ...view.pursuer, rect: rect(view.pursuer.rect) },
+    flashing: [...view.flashing],
+    trapCar: { shown: view.trapCar.shown, rect: rect(view.trapCar.rect) },
+    sign: {
+      shown: label !== null,
+      rect: label && { ...label.rect },
+      text: label?.text ?? TEXT[settings.language].radarSign,
+      textPx: label?.textPx ?? 0,
+      opacity: label?.opacity ?? 1,
+    },
+  };
+}
+
+/** The fine's notice as drawn (spec 026's contract). */
+function fineNoticeSnapshot(): DebugSnapshot['fineNotice'] {
+  const view = fineDom?.view() ?? null;
+  const state = loop?.state();
+  if (!view || !state) return null;
+  return {
+    text: view.text,
+    rect: { ...view.rect },
+    ticksLeft: fineTicksLeft(state.police.lastFine, state.tick),
   };
 }
 
@@ -389,6 +447,9 @@ let tipStale = true;
 /** A tip is on screen: an achievement's notice waits for it. */
 let tipOn = false;
 let awardDom: AwardDom | undefined;
+/** The police (spec 026): the fine's notice and the text of a speed trap's sign. */
+let fineDom: FineDom | undefined;
+let trapSignDom: TrapSignDom | undefined;
 let achievementsDom: AchievementsDom | undefined;
 /** The list of achievements is on screen. */
 let achievementsOn = false;
@@ -632,6 +693,43 @@ function updateAward(): void {
   standingsDom?.setAward(place === 'standings' ? name : '');
 }
 
+/** The fine notice's box for its `width`, beside the scoreboard (spec 026 FR-006). */
+function fineRect(width: number): Box {
+  const avoid: Box[] = [];
+  const brake = brakeBox();
+  if (brake) avoid.push(toRect(brake));
+  const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
+  for (const button of buttons) if (touchOn && button) avoid.push(button);
+  const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
+  return fineLayout(touchArea, width, raceSweep, board, avoid, awardDom?.rect() ?? null);
+}
+
+/** The sign's text shows while its board is this near, metres ahead of the car's centre. */
+const SIGN_LABEL_AHEAD = 60;
+
+/**
+ * The police on each frame (spec 026): the fine's notice for 180 ticks of the race from the fine,
+ * on the player's own race only, and the text of a speed trap's sign over its board as last drawn,
+ * kept below the horizon line.
+ */
+function updatePolice(): void {
+  if (!stage || !loop) return;
+  const state = loop.state();
+  const onRace = raceShown() && state !== undefined;
+  const text = TEXT[settings.language];
+  const left = onRace && !watch ? fineTicksLeft(state.police.lastFine, state.tick) : 0;
+  fineDom?.set(left > 0 ? text.speeding : '', fineRect);
+  const sign = onRace ? stage.police().sign : null;
+  const near = sign !== null && sign.ahead >= 0 && sign.ahead <= SIGN_LABEL_AHEAD;
+  let board = near ? sign.rect : null;
+  if (board !== null) {
+    // The board's top may rise over the horizon line: the text keeps under it.
+    const top = Math.max(board.top, touchArea.horizonY + 2);
+    board = { ...board, top, bottom: Math.max(board.bottom, top + 1) };
+  }
+  trapSignDom?.set(text.radarSign, board, sign?.fog ?? 0);
+}
+
 /** Opens or closes the list of achievements with its screen (spec 021 FR-007). */
 function updateAchievementsScreen(): void {
   const on = screen.screen === 'achievements';
@@ -742,7 +840,8 @@ function showResult(): void {
   if (!resultDom || !ended || !best) return;
   const text = TEXT[settings.language];
   resultDom.set({
-    heading: text.raceOver,
+    // A race busted by the police says so (spec 026 FR-002).
+    heading: ended.reason === 'busted' ? text.busted : text.raceOver,
     rows: resultRows(ended, best, settings.language),
     newBest: newBest ? text.newBest : '',
   });
@@ -1919,7 +2018,7 @@ function raceTableSnapshot(room: RoomView | null): OnlineSnapshot['race'] {
   if (!room?.race) return null;
   const { id, entries } = room.race;
   const outcome = raceOutcome(entries);
-  const winner = outcome.phase === 'finished' ? outcome.order[0] : undefined;
+  const winner = winnerOf(entries);
   const you = session.you();
   return {
     id,
@@ -1929,7 +2028,15 @@ function raceTableSnapshot(room: RoomView | null): OnlineSnapshot['race'] {
       number: n,
       nickname: shownNickname(nick, n, you, TEXT[settings.language].driver),
       color: hexOf(playerColor(n)),
-      status: n === winner ? 'winner' : end === null ? 'racing' : 'eliminated',
+      status:
+        n === winner
+          ? 'winner'
+          : end === null
+            ? 'racing'
+            : end.kind === 'busted'
+              ? 'busted'
+              : 'eliminated',
+      endKind: end?.kind ?? null,
       day: end === null || n === winner ? null : dayOut(end),
       days: end && daysOf(end),
       distance: end && end.distance,
@@ -2199,6 +2306,8 @@ if (hasWebGL2()) {
     stage.draw({ tick: race.tick, distance, offset, heading, shake: -1, brakeLights: false });
     scoreboard = createScoreboard(document.body);
     tipsDom = createTipsDom(document.body);
+    trapSignDom = createTrapSignDom(document.body);
+    fineDom = createFineDom(document.body);
     touchDom = createTouchDom(document.body);
     touchArea = measureTouchArea();
     if (flags.race) {
@@ -2213,6 +2322,7 @@ if (hasWebGL2()) {
           updateScoreboard();
           updateTip();
           updateTouch();
+          updatePolice();
         },
       });
       loop.start();
@@ -2235,6 +2345,7 @@ if (hasWebGL2()) {
           updateTouch();
           updateRaceMenu();
           updateAward();
+          updatePolice();
         },
       });
     }
@@ -2571,6 +2682,8 @@ if (flags.debug) {
       lively: stage.lively(),
       dust: stage.dust(),
       trail: stage.trail(),
+      police: policeSnapshot(stage),
+      fineNotice: fineNoticeSnapshot(),
     };
   };
   installDebugApi(read, controls);

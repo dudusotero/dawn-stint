@@ -1,3 +1,4 @@
+import { trapsBetween } from './police';
 import { createRng, nextFloat, nextInt, type Rng } from './rng';
 import type { RoadLayout } from './road';
 
@@ -45,7 +46,26 @@ export interface LandscapeItem {
   readonly quarterTurns: number;
   /** Which model of the kind's set it shows (the render takes it modulo the set's size). */
   readonly variant: number;
+  /** A speed trap's "Radar 120" sign (spec 026), at its road day; absent on every other object. */
+  readonly trapDay?: number;
 }
+
+/**
+ * A speed trap's sign (spec 026 FR-005, research R7): the blank road sign of the `scenery.sign` set
+ * (its second model, so `variant` 1), on the right, its nearest part 1.75 m beyond the barrier's
+ * outer face, `SIGN_BEFORE` metres before the trap. The furniture of the right side gives way to it.
+ * It is 1 m high, so that it lies wholly below the horizon line from 15 to 35 m ahead of the car
+ * (FR-005, tests/render/police-lamps.test.ts); a taller board pokes above it near 35 m.
+ */
+export const TRAP_SIGN = Object.freeze({
+  along: 2.2,
+  across: 0.45,
+  height: 1.0,
+  beyond: 1.75,
+  variant: 1,
+});
+/** Metres kept clear along the road on each side of the trap sign's footprint. */
+const TRAP_SIGN_CLEAR = 0.5;
 
 /**
  * The window drawn around the car, metres of road distance: 30 m behind to 90 m ahead, and to 120 m
@@ -219,9 +239,41 @@ function pushInRange(out: LandscapeItem[], item: LandscapeItem | null, from: num
   if (item !== null && item.s >= from && item.s < to) out.push(item);
 }
 
+/** The trap signs whose centre lies in `[from, to)` (spec 026). */
+function trapSigns(seed: number, layout: RoadLayout, from: number, to: number): LandscapeItem[] {
+  const offset = -(outerFace(layout) + TRAP_SIGN.beyond + TRAP_SIGN.across / 2);
+  return trapsBetween(seed, from - SIGN_REACH, to + SIGN_REACH)
+    .filter((trap) => trap.signPlace >= from && trap.signPlace < to)
+    .map((trap) => ({
+      kind: 'sign',
+      s: trap.signPlace,
+      offset,
+      along: TRAP_SIGN.along,
+      across: TRAP_SIGN.across,
+      height: TRAP_SIGN.height,
+      quarterTurns: 0,
+      variant: TRAP_SIGN.variant,
+      trapDay: trap.roadDay,
+    }));
+}
+
+/** The traps searched around a window so that a sign 300 m before its trap is found. */
+const SIGN_REACH = 400;
+
+/** True when `item`, an object of the right side's furniture band, meets one of the trap `signs`. */
+function meetsSign(item: LandscapeItem, signs: readonly LandscapeItem[]): boolean {
+  if (item.offset >= 0 || item.kind === 'tree' || item.kind === 'rock') return false;
+  if (item.kind === 'building') return false;
+  return signs.some(
+    (sign) => Math.abs(item.s - sign.s) < (item.along + sign.along) / 2 + TRAP_SIGN_CLEAR,
+  );
+}
+
 /**
  * The landscape objects whose centre `s` lies in `[from, to)`, sorted by `s`; with `kinds`
- * 'buildings' only the buildings, with 'near' every other kind, with 'all' both.
+ * 'buildings' only the buildings, with 'near' every other kind, with 'all' both. With `traps` (a
+ * race with traffic, spec 026) the speed traps' signs stand among them and the furniture of the
+ * right side gives way to them.
  */
 export function landscapeBetween(
   seed: number,
@@ -229,6 +281,7 @@ export function landscapeBetween(
   from: number,
   to: number,
   kinds: 'all' | 'near' | 'buildings' = 'all',
+  traps = false,
 ): LandscapeItem[] {
   const items: LandscapeItem[] = [];
   const sides = [1, -1] as const;
@@ -240,7 +293,10 @@ export function landscapeBetween(
     for (let slot = Math.floor(from / FURNITURE_SLOT); slot * FURNITURE_SLOT < to; slot++) {
       for (const side of sides) furnitureSlot(seed, layout, slot, side, furniture);
     }
-    for (const item of furniture) pushInRange(items, item, from, to);
+    // A sign just outside the window still clears its neighbours inside it.
+    const signs = traps ? trapSigns(seed, layout, from - FURNITURE_SLOT, to + FURNITURE_SLOT) : [];
+    for (const item of furniture) if (!meetsSign(item, signs)) pushInRange(items, item, from, to);
+    for (const sign of signs) pushInRange(items, sign, from, to);
   }
   if (kinds !== 'near') {
     for (let slot = Math.floor(from / BUILDING_SLOT); slot * BUILDING_SLOT < to; slot++) {
@@ -252,10 +308,15 @@ export function landscapeBetween(
 }
 
 /** The landscape drawn around the car at road distance `anchor`: `SCENERY_WINDOW`. */
-export function landscapeWindow(seed: number, layout: RoadLayout, anchor: number): LandscapeItem[] {
+export function landscapeWindow(
+  seed: number,
+  layout: RoadLayout,
+  anchor: number,
+  traps = false,
+): LandscapeItem[] {
   const from = anchor - SCENERY_WINDOW.behind;
   return [
-    ...landscapeBetween(seed, layout, from, anchor + SCENERY_WINDOW.ahead, 'near'),
+    ...landscapeBetween(seed, layout, from, anchor + SCENERY_WINDOW.ahead, 'near', traps),
     ...landscapeBetween(seed, layout, from, anchor + SCENERY_WINDOW.buildingsAhead, 'buildings'),
   ].sort((a, b) => a.s - b.s || a.offset - b.offset);
 }
@@ -274,7 +335,8 @@ export function beyondBarrier(item: LandscapeItem, layout: RoadLayout): number {
 export const LANDSCAPE_CAPACITY: Readonly<Record<LandscapeKind, number>> = Object.freeze({
   tree: 24,
   rock: 24,
-  sign: 22,
+  // One more for a speed trap's sign (spec 026), which may stand where a pole stood.
+  sign: 23,
   pole: 22,
   fence: 44,
   building: 10,

@@ -7,8 +7,11 @@
  */
 import type { RaceSoundKey } from '../assets/manifest';
 
-/** The race's sounds made here; the engine has its own module, `engine-sound.ts` (spec 020). */
-export type SynthKey = Exclude<RaceSoundKey, 'sound.engine'>;
+/**
+ * The race's sounds made here; the engine has its own module, `engine-sound.ts` (spec 020), and the
+ * siren its own, `siren.ts` (spec 026), at its own rate.
+ */
+export type SynthKey = Exclude<RaceSoundKey, 'sound.engine' | 'sound.siren'>;
 
 /** The sample rate the sounds are rendered at; the context resamples them. */
 export const SYNTH_RATE = 24000;
@@ -277,6 +280,14 @@ function dayTurn(rate: number): Float32Array {
   return normalize(out, 0.8);
 }
 
+/** A speed trap's fine (spec 026 FR-007): two short notes going down (0.3 s). */
+function fine(rate: number): Float32Array {
+  const out = new Float32Array(Math.round(rate * 0.3));
+  note(out, rate, 0, 880, 0.14);
+  note(out, rate, 0.13, 660, 0.17);
+  return normalize(out, 0.8);
+}
+
 const RENDERERS: Readonly<Record<SynthKey, (rate: number) => Float32Array>> = {
   'sound.wind': wind,
   'sound.tyres.asphalt': squeal,
@@ -290,6 +301,7 @@ const RENDERERS: Readonly<Record<SynthKey, (rate: number) => Float32Array>> = {
   'sound.ambience.daylight': daylight,
   'sound.ambience.dusk': dusk,
   'sound.ambience.night': night,
+  'sound.fine': fine,
 };
 
 /** The sound of `key` rendered at `rate` samples a second. */

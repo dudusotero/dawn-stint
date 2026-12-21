@@ -122,6 +122,7 @@ function poseBetween(
     heading: number;
     shake: number;
     brakeLights: boolean;
+    pursuit: RaceState['police']['pursuit'];
   };
   pose.tick = previous.tick + (current.tick - previous.tick) * t;
   pose.distance = a.distance + (b.distance - a.distance) * t;
@@ -133,6 +134,8 @@ function poseBetween(
   pose.shake = crash !== null && !control ? pose.tick - crash.tick : -1;
   // The current tick's brake lights (spec 008 FR-005): its command braked and the car had control.
   pose.brakeLights = brakeLightsOn(current.lastCommand.brake, control);
+  // The police pursuit (spec 026), drawn from the drawn tick.
+  pose.pursuit = current.police.pursuit;
   // The lively details between the two ticks (spec 010): the tick before's values at t = 0.
   if (lively) {
     const view = out.lively as {
@@ -179,6 +182,7 @@ export function createLoop(options: LoopOptions): Loop {
     heading: 0,
     shake: -1,
     brakeLights: false,
+    pursuit: null,
     lively: { speed: 0, rolled: 0, lean: 0, lateralAccel: 0, state: undefined },
   };
 

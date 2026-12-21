@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { DAY_DISTANCE } from '../../src/core/difficulty';
+import { SIGN_BEFORE, trapsBetween } from '../../src/core/police';
 import { ROAD_LAYOUT } from '../../src/core/road';
 import {
   BUILDING_BAND,
@@ -129,5 +131,56 @@ describe('the landscape (spec 010 SC-001)', { timeout: 60_000 }, () => {
     expect(landscapeBetween(1, ROAD_LAYOUT, 0, 300)).not.toEqual(
       landscapeBetween(2, ROAD_LAYOUT, 0, 300),
     );
+  });
+});
+
+describe('the speed traps’ signs in the landscape (spec 026 FR-005)', { timeout: 60_000 }, () => {
+  const TRAP_ROAD = 4 * DAY_DISTANCE;
+
+  it('stands one sign per trap, on the right in the furniture band, and keeps every footprint apart', () => {
+    for (const seed of SEEDS.slice(0, 20)) {
+      const items = landscapeBetween(seed, ROAD_LAYOUT, 0, TRAP_ROAD, 'all', true);
+      const signs = items.filter((item) => item.trapDay !== undefined);
+      const traps = trapsBetween(seed, 0, TRAP_ROAD + SIGN_BEFORE);
+      expect(signs.map((s) => [s.trapDay, s.s])).toEqual(
+        traps.map((t) => [t.roadDay, t.signPlace]),
+      );
+      for (const sign of signs) {
+        const beyond = beyondBarrier(sign, ROAD_LAYOUT);
+        expect(sign.offset).toBeLessThan(0);
+        expect(sign.height).toBeLessThanOrEqual(MAX_HEIGHT);
+        expect(beyond).toBeGreaterThanOrEqual(FURNITURE_BAND.min - EPS);
+        expect(beyond).toBeLessThanOrEqual(FURNITURE_BAND.max + EPS);
+      }
+      for (let i = 0; i < items.length; i++) {
+        const a = items[i] as LandscapeItem;
+        for (let j = i + 1; j < items.length; j++) {
+          const b = items[j] as LandscapeItem;
+          if (b.s - a.s > 40) break;
+          const apartAlong = Math.abs(a.s - b.s) >= (a.along + b.along) / 2;
+          const apartAcross = Math.abs(a.offset - b.offset) >= (a.across + b.across) / 2;
+          if (!apartAlong && !apartAcross) expect([a, b]).toBe('apart');
+        }
+      }
+      // Away from the signs the landscape is the one of spec 010.
+      const plain = landscapeBetween(seed, ROAD_LAYOUT, 0, TRAP_ROAD);
+      const far = (item: LandscapeItem) => signs.every((sign) => Math.abs(item.s - sign.s) > 20);
+      expect(items.filter(far)).toEqual(plain.filter(far));
+    }
+  });
+
+  it('keeps a window with a sign within each kind capacity', () => {
+    for (const seed of SEEDS.slice(0, 40)) {
+      for (const trap of trapsBetween(seed, 0, TRAP_ROAD)) {
+        for (let anchor = trap.signPlace - 95; anchor < trap.signPlace + 35; anchor += 2.9) {
+          const items = landscapeWindow(seed, ROAD_LAYOUT, anchor, true);
+          for (const kind of LANDSCAPE_KINDS) {
+            const count = items.filter((item) => item.kind === kind).length;
+            if (count > LANDSCAPE_CAPACITY[kind])
+              expect({ seed, anchor, kind, count }).toBe('within');
+          }
+        }
+      }
+    }
   });
 });

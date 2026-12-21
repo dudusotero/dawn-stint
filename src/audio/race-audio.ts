@@ -36,6 +36,7 @@ import {
   type RaceMix,
   type TyreKind,
 } from './race-mix';
+import { SIREN_RATE, renderSiren } from './siren';
 import { SYNTH_RATE, renderSound } from './synth';
 
 /** The continuous sounds but the engine, each a looping source for the whole race. */
@@ -49,14 +50,24 @@ const LOOPS = [
   'sound.ambience.daylight',
   'sound.ambience.dusk',
   'sound.ambience.night',
+  'sound.siren',
 ] as const satisfies readonly RaceSoundKey[];
 
-type CueKind = 'crash' | 'target' | 'dayTurn';
+type CueKind = 'crash' | 'target' | 'dayTurn' | 'fine';
 const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
   crash: 'sound.crash',
   target: 'sound.target',
   dayTurn: 'sound.dayTurn',
+  fine: 'sound.fine',
 };
+const CUE_KINDS = ['crash', 'target', 'dayTurn', 'fine'] as const satisfies readonly CueKind[];
+const EVENT_KINDS = [
+  'crash',
+  'barrier',
+  'target',
+  'dayTurn',
+  'fine',
+] as const satisfies readonly EventKind[];
 const DRY_TYRE_KEYS: Readonly<Record<Exclude<DryTyreKind, 'none'>, RaceSoundKey>> = {
   asphalt: 'sound.tyres.asphalt',
   shoulder: 'sound.tyres.shoulder',
@@ -73,7 +84,7 @@ const FADE_S = 0.1;
 /** The sources stop this long after the fade starts. */
 const STOP_AFTER_S = 1;
 
-export type EventKind = 'crash' | 'barrier' | 'target' | 'dayTurn';
+export type EventKind = 'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine';
 
 interface Voice {
   readonly playing: boolean;
@@ -97,6 +108,8 @@ export interface RaceSoundView {
     readonly dry: Voice & { readonly kind: DryTyreKind };
   };
   readonly scrape: Voice;
+  /** The police siren (spec 026). */
+  readonly siren: Voice;
   readonly ambience: { readonly inForce: DayPhase } & Readonly<Record<DayPhase, Voice>>;
   readonly events: Readonly<Record<EventKind, number>>;
   readonly played: Readonly<Record<CueKind, number>>;
@@ -183,12 +196,12 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   let watched = false;
   let dayOffset = 0;
   const queued = new Set<CueKind>();
-  let events = zeroCounts<EventKind>(['crash', 'barrier', 'target', 'dayTurn']);
-  let played = zeroCounts<CueKind>(['crash', 'target', 'dayTurn']);
+  let events = zeroCounts<EventKind>(EVENT_KINDS);
+  let played = zeroCounts<CueKind>(CUE_KINDS);
   let lastEvent: RaceSoundView['lastEvent'] = null;
 
-  function bufferFor(samples: Float32Array): AudioBuffer {
-    const buffer = context.createBuffer(1, samples.length, SYNTH_RATE);
+  function bufferFor(samples: Float32Array, rate = SYNTH_RATE): AudioBuffer {
+    const buffer = context.createBuffer(1, samples.length, rate);
     buffer.getChannelData(0).set(samples);
     return buffer;
   }
@@ -197,7 +210,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     if (built) return;
     built = true;
     for (const key of RACE_SOUND_KEYS) {
-      if (key !== 'sound.engine') buffers.set(key, bufferFor(renderSound(key)));
+      if (key === 'sound.siren') buffers.set(key, bufferFor(renderSiren(), SIREN_RATE));
+      else if (key !== 'sound.engine') buffers.set(key, bufferFor(renderSound(key)));
       const gain = context.createGain();
       gain.gain.value = 0;
       gain.connect(bus);
@@ -305,6 +319,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       ['sound.wind', mix.wind],
       ['sound.barrier', mix.scrape],
       ['sound.tyres.snow', mix.tyres.snow],
+      ['sound.siren', mix.siren],
     ]);
     const { dry } = mix.tyres;
     for (const kind of Object.keys(DRY_TYRE_KEYS) as (keyof typeof DRY_TYRE_KEYS)[]) {
@@ -363,8 +378,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
         held = false;
         return;
       }
-      events = zeroCounts<EventKind>(['crash', 'barrier', 'target', 'dayTurn']);
-      played = zeroCounts<CueKind>(['crash', 'target', 'dayTurn']);
+      events = zeroCounts<EventKind>(EVENT_KINDS);
+      played = zeroCounts<CueKind>(CUE_KINDS);
       lastEvent = null;
     },
 
@@ -377,7 +392,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
         after.car.speed,
       );
       const found = raceEvents(before, after);
-      for (const kind of ['crash', 'barrier', 'target', 'dayTurn'] as const) {
+      for (const kind of EVENT_KINDS) {
         if (!found[kind]) continue;
         events[kind] += 1;
         lastEvent = { kind, tick: after.tick };
@@ -452,6 +467,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
           dry: { ...voice(mix.tyres.dry.level), kind: live ? mix.tyres.dry.kind : 'none' },
         },
         scrape: voice(mix.scrape),
+        siren: voice(mix.siren),
         ambience: { inForce: mix.ambience.inForce, ...ambience },
         events: { ...events },
         played: { ...played },

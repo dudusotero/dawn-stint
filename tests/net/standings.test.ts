@@ -11,15 +11,18 @@ import {
   daysOf,
   endFor,
   keep,
+  lastRacing,
   onlineEarned,
   ownMove,
   raceOutcome,
   rematchView,
   rowOrder,
   stateAt,
+  winnerOf,
   type End,
   type Entry,
   type Kept,
+  KEPT_RECENT,
 } from '../../src/net/standings';
 
 const out = (day: number, distance = 0, own = true): End => ({
@@ -49,7 +52,7 @@ const state = (tick: number, distance = tick / 2): RaceState => ({
 /** The state of a car that missed the target at the end of `day`. */
 const missed = (day: number, distance = 100.004): RaceState => ({
   ...state(day * DAY_TICKS, distance),
-  result: { days: day - 1, distance, overtakes: 2, endTick: day * DAY_TICKS },
+  result: { days: day - 1, distance, overtakes: 2, endTick: day * DAY_TICKS, reason: 'sunrise' },
 });
 const keptOf = (...states: RaceState[]): Kept =>
   states.reduce<Kept | null>((kept, s) => keep(kept, s), null) as Kept;
@@ -101,6 +104,114 @@ describe('days and order (spec 014 FR-005)', () => {
   });
 });
 
+describe('busted by the police (spec 026 FR-004, SC-006)', () => {
+  const busted = (tick: number, distance = 0, own = true): End => ({
+    kind: 'busted',
+    tick,
+    distance,
+    overtakes: 0,
+    own,
+  });
+
+  it('counts the days before the day under way, also on a sunrise tick, and the day out', () => {
+    expect(daysOf(busted(1004))).toBe(0);
+    expect(dayOut(busted(1004))).toBe(1);
+    expect(daysOf(busted(2 * DAY_TICKS + 500))).toBe(2);
+    expect(dayOut(busted(2 * DAY_TICKS + 500))).toBe(3);
+    // A bust on the sunrise tick comes before the turn: that day is not completed.
+    expect(daysOf(busted(3 * DAY_TICKS))).toBe(2);
+    expect(dayOut(busted(3 * DAY_TICKS))).toBe(3);
+    expect(daysOf(out(3))).toBe(2);
+  });
+
+  it('orders a bust by its day out, then the distance, like the other ends', () => {
+    const entries = table(
+      out(2, 90),
+      busted(2 * DAY_TICKS + 500, 10),
+      out(3, 5),
+      busted(500, 99),
+      won(3 * DAY_TICKS),
+    );
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [5, 2, 3, 1, 4] });
+  });
+
+  it('lets the one still racing at the first of two busts win, though its own bust came first', () => {
+    // Bia is busted at 1004; Ana, still racing, is busted at 1030 before she learns of it, and her
+    // own end reaches the table before her win could: Ana raced alone from 1004, so she wins.
+    const entries = table(busted(1030, 300), busted(1004, 400));
+    expect(lastRacing(entries)).toBe(1);
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [1, 2] });
+    expect(winnerOf(entries)).toBe(1);
+    // In the other order of numbers, and with a third seat released earlier, the same.
+    const three = table(busted(1004, 400), released(500, 0), busted(1030, 300));
+    expect(raceOutcome(three)).toEqual({ phase: 'finished', order: [3, 1, 2] });
+    expect(winnerOf(three)).toBe(3);
+    // Ana's page has nothing more to report: her own end stands.
+    const kept = keptOf(state(0), state(1004), state(1030, 300));
+    expect(ownMove(entries, 1, kept, false)).toMatchObject({ do: 'stop', end: { kind: 'busted' } });
+  });
+
+  it('marks no busted player the winner when two are busted on one tick', () => {
+    const entries = table(busted(1004, 300), busted(1004, 400));
+    expect(lastRacing(entries)).toBeNull();
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [2, 1] });
+    expect(winnerOf(entries)).toBeNull();
+  });
+
+  it('keeps the winner of a won end, and of a sunrise everyone missed', () => {
+    expect(winnerOf(table(won(1004), busted(1004)))).toBe(1);
+    expect(winnerOf(table(out(1, 10), out(1, 30)))).toBe(2);
+    expect(winnerOf(table(null, busted(1004)))).toBeNull();
+  });
+
+  it('lets the last one racing win on the bust’s tick, with no achievement for the busted player', () => {
+    expect(raceOutcome(table(null, busted(1004)))).toEqual({
+      phase: 'closing',
+      last: 1,
+      tick: 1004,
+    });
+    const kept = keptOf(state(0), state(1004, 400), state(1100));
+    expect(endFor(table(null, busted(1004)), 1, kept)).toMatchObject({ kind: 'won', tick: 1004 });
+    const entries = table(won(1004), busted(1004));
+    expect(onlineEarned(entries, 1)).toEqual(['onlineFinish', 'onlineWin']);
+    expect(onlineEarned(entries, 2)).toEqual([]);
+  });
+
+  it('reports a page’s own bust, and its own word over a proxy’s bust while the race is open', () => {
+    const path = createRoadPath(26);
+    let race = createRace(26, { path });
+    while (race.result === null) race = stepRace(race, NEUTRAL, path);
+    expect(race.tick).toBe(1004);
+    const caught = keptOf(createRace(26), race);
+    const report = ownMove(table(null, null), 1, caught, false);
+    expect(report).toMatchObject({
+      do: 'report',
+      end: { kind: 'busted', tick: 1004, overtakes: 0 },
+    });
+    const end = report.do === 'report' ? report.end : null;
+    expect(parseClient(encodeClient({ t: 'e', n: 1, end: end! }))).toEqual({ t: 'e', n: 1, end });
+    const proxys = busted(1004, 397, false);
+    const racing = keptOf(state(0), state(1004), state(1010));
+    expect(ownMove(table(proxys, null, null), 1, racing, false)).toEqual({ do: 'reclaim' });
+    expect(ownMove(table(proxys, null), 1, racing, false)).toEqual({ do: 'stop', end: proxys });
+  });
+
+  it('gives a car carried with no input the same bust on two pages', () => {
+    const path = createRoadPath(25);
+    const start = createRace(25, { target: 3, startDay: 6, path });
+    let direct: RaceState = start;
+    while (direct.result === null) direct = stepRace(direct, NEUTRAL, path);
+    let proxy: Kept | null = keep(null, start);
+    for (let tick = start.tick; proxy && proxy.latest.result === null; tick += 600) {
+      proxy = stepAwayCar(proxy, tick, path);
+    }
+    const end = endFor(table(null, null), 2, proxy as Kept);
+    expect(end).toMatchObject({ kind: 'busted', tick: direct.tick });
+    expect(direct.tick % DAY_TICKS).not.toBe(0);
+    expect(endFor(table(null, null), 2, keptOf(start, direct))).toEqual(end);
+  });
+});
+
 describe('the online achievements (spec 021 FR-001, SC-001)', () => {
   const both = ['onlineFinish', 'onlineWin'];
 
@@ -140,6 +251,15 @@ describe('kept states (research R4)', () => {
     expect(kept.first.tick).toBe(5);
     expect(kept.sunrises.map((s) => s.tick / DAY_TICKS)).toEqual([2, 3, 4]);
     expect(kept.latest.tick).toBe(4 * DAY_TICKS + 9);
+  });
+
+  it('keeps every state of the last 180 ticks (spec 026: a bust in the middle of a day)', () => {
+    const ticks = Array.from({ length: 400 }, (_, i) => DAY_TICKS + i);
+    const kept = keptOf(state(0), ...ticks.map((t) => state(t)));
+    expect(kept.recent.map((s) => s.tick)).toEqual(ticks.slice(-KEPT_RECENT));
+    expect(stateAt(kept, DAY_TICKS + 300).tick).toBe(DAY_TICKS + 300);
+    expect(stateAt(kept, DAY_TICKS + 100).tick).toBe(DAY_TICKS + 220);
+    expect(stateAt(kept, DAY_TICKS).tick).toBe(DAY_TICKS);
   });
 
   it('reads the lowest kept tick at or after the one asked for', () => {
@@ -201,8 +321,9 @@ describe('what a page reports (research R2)', () => {
   });
 
   it('a car carried with no input gives the same end on two pages (US1-5)', () => {
-    const path = createRoadPath(25);
-    const start = createRace(25, { target: 3, startDay: 6, path });
+    // Seed 22: seed 25's car is busted on day 7 (spec 026), the case below.
+    const path = createRoadPath(22);
+    const start = createRace(22, { target: 3, startDay: 6, path });
     const entries = table(null, null);
     // One page steps it every few ticks, the other catches up in large steps.
     let direct: RaceState = start;

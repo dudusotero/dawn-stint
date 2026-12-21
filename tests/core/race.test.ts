@@ -107,9 +107,10 @@ describe('race with traffic (SC-001)', () => {
   const CHECKS = [600, 3600, 10800];
 
   it('has the same traffic at ticks 600, 3 600 and 10 800 whatever the player did', () => {
-    const full = run(3, 'full', 10800);
-    const weave = run(3, 'weave', 10800);
-    const again = run(3, 'full', 10800);
+    // Seed 2: on seed 3 both drives are busted by the police (spec 026) before the sunrise.
+    const full = run(2, 'full', 10800);
+    const weave = run(2, 'weave', 10800);
+    const again = run(2, 'full', 10800);
     expect(again).toEqual(full);
     expect(full.some((s) => s.crash.last !== null)).toBe(true);
     for (let i = 0; i < CHECKS.length; i++) {

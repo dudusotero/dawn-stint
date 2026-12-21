@@ -2,6 +2,7 @@
  * Fitting the traffic's models to the rules' footprints: pure numbers, without Three.js, so unit
  * tests check that the drawn length is the rule length (FR-007). Presentation only.
  */
+import { carModelIndex } from '../core/police';
 
 export interface ModelSize {
   /** Across, metres (the model's x). */
@@ -19,10 +20,11 @@ export function footprintScale(
   return { x, y: x, z: rule.length / model.length };
 }
 
-/** Which of `count` models a vehicle shows: an integer hash of its id (negative ids too). */
+/**
+ * Which of `count` models a vehicle shows: an integer hash of its id (negative ids too). The hash is
+ * the core's (spec 026): for the cars it says which one is a police car, so the drawing and the
+ * rules agree.
+ */
 export function modelIndex(id: number, count: number): number {
-  let h = Math.imul(id | 0, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
-  h ^= h >>> 13;
-  return (h >>> 0) % count;
+  return carModelIndex(id, count);
 }

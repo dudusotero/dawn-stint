@@ -43,8 +43,9 @@ describe('a race started on a later day', () => {
   });
 
   it('ends a day-6 start with no key held at the next sunrise with 5 days completed', () => {
-    const path = createRoadPath(7);
-    let race = createRace(7, { startDay: 6, path });
+    // Seed 4: seed 7's car meets a police car twice on day 6 and is busted (spec 026).
+    const path = createRoadPath(4);
+    let race = createRace(4, { startDay: 6, path });
     for (let i = 0; i < DAY_TICKS; i++) race = stepRace(race, { steer: 0, brake: false }, path);
     expect(race.result).toMatchObject({ days: 5, endTick: 6 * DAY_TICKS });
   });

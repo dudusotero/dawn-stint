@@ -135,7 +135,7 @@ From the second day, once a day, a sign "Radar 120" warns of a police car parked
 ## Notes for the plan
 
 - The build can be two slices: (1) the police identity, the pursuit, Busted (offline and online), the pursuer, the flashing and the siren (User Story 1, SC-001, SC-003, SC-004, SC-006, and the design document); (2) the traps, the sign, the fine, its notice and cue (User Story 2, SC-002, SC-005). Each slice is playable on its own.
-- Spec 025 (lane changes) is not built yet; both features keep the traffic a function of the seed and the race tick, and the trap car stands on the shoulder, outside every lane change.
+- Spec 025 (lane changes) was built first (#119); both features keep the traffic a function of the seed and the race tick, and the trap car stands on the shoulder, outside every lane change.
 - Tests that count the race's looping sounds (specs 012, 016, 019) count one more loop, the siren.
 
 ## Changes to earlier specs

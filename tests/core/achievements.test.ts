@@ -309,11 +309,13 @@ describe('the target before the sunset and in the last seconds', () => {
   });
 
   it('day 10 of SC-004 with no key earns four', () => {
-    const path = createRoadPath(3);
-    const race = createRace(3, { target: 1, startDay: 10, path });
+    // Seed 4: seed 3's car, with no key, runs into a police car twice on day 10 and is busted
+    // (spec 026), so it never reaches the sunrise.
+    const path = createRoadPath(4);
+    const race = createRace(4, { target: 1, startDay: 10, path });
     const { earned } = drive(race, path, DAY_TICKS);
     expect(earned.map((e) => e[1])).toEqual(['beforeSunset', 'day1', 'days5', 'days10']);
-    expect(earned[0]![0]).toBe(97886);
+    expect(earned[0]![0]).toBe(97541);
     expect(earned[3]![0]).toBe(10 * DAY_TICKS);
   });
 });

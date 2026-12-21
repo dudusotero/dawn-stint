@@ -7,6 +7,7 @@ import { carOr, type CarId } from '../assets/cars';
 import { TOP_SPEED } from '../core/car';
 import { hasControl } from '../core/crash';
 import { DAY_TICKS } from '../core/day-clock';
+import { FINE, PURSUIT_TICKS } from '../core/police';
 import type { RaceState } from '../core/race';
 import { isValidNickname } from './nickname';
 import type { QuickId } from './quick';
@@ -246,6 +247,23 @@ function isDay(value: unknown): boolean {
   );
 }
 
+/** The police part of a race (spec 026): exactly its fields, a pursuit 900 ticks long. */
+function isPoliceState(value: unknown): boolean {
+  if (!isRecord(value) || !keysAre(value, ['pursuit', 'fines', 'lastFine'])) return false;
+  if (!isCount(value.fines)) return false;
+  const { pursuit, lastFine } = value;
+  if (pursuit !== null) {
+    if (!isRecord(pursuit) || !keysAre(pursuit, ['vehicleId', 'start', 'end'])) return false;
+    if (!isInt(pursuit.vehicleId, -0x7fffffff, 0x7fffffff) || !isTick(pursuit.start)) return false;
+    if (pursuit.end !== pursuit.start + PURSUIT_TICKS) return false;
+  }
+  if (lastFine === null) return true;
+  if (!isRecord(lastFine) || !keysAre(lastFine, ['tick', 'roadDay', 'added'])) return false;
+  return (
+    isTick(lastFine.tick) && isInt(lastFine.roadDay, 2, 1000) && isInt(lastFine.added, 0, FINE)
+  );
+}
+
 /**
  * Whether `value` is the state of a race still running that a page may be sent (FR-007): every
  * field `stepRace` reads, the car's numbers within what the rules can reach, an integer tick from 0
@@ -266,7 +284,7 @@ export function isAwayState(value: unknown, seed: number | null = null): value i
   if (!isTriple(traffic.laneSpeeds) || !isTriple(traffic.lanePhases)) return false;
   const weather = v.weather;
   if (!isRecord(weather) || weather.seed !== v.seed) return false;
-  return isDay(v.day) && v.result === null;
+  return isDay(v.day) && v.result === null && isPoliceState(v.police);
 }
 
 /** The status of a car in `state`. */
@@ -308,8 +326,8 @@ function statusFrom(values: readonly unknown[]): Status | null {
 
 /**
  * An end with every field checked (research R11), for the message `e` and for the table alike: a
- * tick of a race, a sunrise after the first for `'out'`, a distance reachable by it, and the
- * overtakes missing only for a released seat.
+ * tick of a race, a sunrise after the first for `'out'`, a tick after the first for `'busted'`
+ * (spec 026), a distance reachable by it, and the overtakes missing only for a released seat.
  */
 function endFrom(
   kind: EndKind,
@@ -319,6 +337,7 @@ function endFrom(
 ): Report | null {
   if (!isInt(tick, 0, MAX_AWAY_TICK) || !isReachable(distance, tick)) return null;
   if (kind === 'out' && (tick === 0 || tick % DAY_TICKS !== 0)) return null;
+  if (kind === 'busted' && tick === 0) return null;
   if (kind === 'released') {
     return overtakes === null ? { kind, tick, distance, overtakes: null } : null;
   }
@@ -350,13 +369,21 @@ export function encodeClient(message: ClientMessage): string {
     return JSON.stringify([
       'e',
       message.n,
-      kind === 'won' ? 1 : 0,
+      endKindNumber(kind),
       tick,
       round(distance, 2),
       overtakes ?? 0,
     ]);
   }
   return JSON.stringify(message);
+}
+
+/** The `e` message's kind field: 0 out, 1 won, 2 busted (spec 026). */
+const END_KIND_NUMBERS = ['out', 'won', 'busted'] as const satisfies readonly EndKind[];
+
+/** An end kind's number; a released seat, which no page reports, is sent as 0 as before spec 026. */
+function endKindNumber(kind: EndKind): number {
+  return kind === 'won' ? 1 : kind === 'busted' ? 2 : 0;
 }
 
 function limitOf(text: string): number {
@@ -380,9 +407,9 @@ export function parseClient(text: string): ClientMessage | null {
   }
   if (Array.isArray(data)) {
     if (data[0] === 'e') {
-      const [, n, won, tick, distance, overtakes] = data as unknown[];
-      if (data.length !== 6 || !isInt(n, 1, MAX_PLAYERS) || (won !== 0 && won !== 1)) return null;
-      const end = endFrom(won === 1 ? 'won' : 'out', tick, distance, overtakes);
+      const [, n, kind, tick, distance, overtakes] = data as unknown[];
+      if (data.length !== 6 || !isInt(n, 1, MAX_PLAYERS) || !isInt(kind, 0, 2)) return null;
+      const end = endFrom(END_KIND_NUMBERS[kind]!, tick, distance, overtakes);
       return end && { t: 'e', n, end };
     }
     if (data.length !== 8 || data[0] !== 's') return null;
@@ -441,7 +468,7 @@ function tableFrom(value: unknown): RaceTable | null {
     if (entry.end !== null) {
       if (!isRecord(entry.end)) return null;
       const { kind, tick, distance, overtakes, own } = entry.end;
-      if (kind !== 'out' && kind !== 'won' && kind !== 'released') return null;
+      if (kind !== 'out' && kind !== 'busted' && kind !== 'won' && kind !== 'released') return null;
       const told = endFrom(kind, tick, distance, overtakes);
       if (told === null || typeof own !== 'boolean') return null;
       end = { ...told, own };
