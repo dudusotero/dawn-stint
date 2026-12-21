@@ -26,9 +26,11 @@ The 1983 game is the inspiration for the genre, and it will not be copied. This 
 | An overtake target per day to keep racing | 3D look, models, colors and screen (HUD) |
 | A horizon where the day passes: sunset, night, dawn | The way of showing that horizon: sky, sun, mountains and light in 3D, over a curved ground |
 | Weather that changes visibility and control | A road with random curves, which the reference does not have |
-| A crash does not end the race, it only costs speed (the one exception: a crash during a police pursuit, ours) | Sounds |
+| A crash does not end the race, it only costs speed | Sounds |
 | Pure driving: no items, boost, fuel or damage | Numbers (targets, day length, speeds) and the rules of each phase |
 | | Online elimination mode with ghosts |
+
+One rule on crashes is ours and not the reference's: a crash during a police pursuit ends the race as Busted (FR-004).
 
 Nothing from the original game enters the project: not the name, nor images, sounds, screen colors or the layout of the scoreboard.
 
