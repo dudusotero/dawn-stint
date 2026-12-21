@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.21.0
+
+The police now chase you after a hit, and from day 2 there are speed traps (#111; PR #122, spec PR #118).
+
+### What you can see
+
+- Run into a police car in the traffic and a 15 s pursuit starts: its light bar flashes red and blue, and a police car with lights and a siren follows right behind yours.
+- Crash into any vehicle during those 15 s and you are busted: the race ends at once and the result screen says "Busted!" (in Portuguese, "Preso!"). It counts for your best result like a race given up. Scraping the barrier or driving on the shoulder is no crash.
+- Drive 15 s without a crash and the police drop back, the siren fades and the car you hit drives on.
+- From day 2, each road day has one speed trap: a police car parked on the right shoulder, with a "Radar 120" sign 300 m before it.
+- Pass the trap above 120 km/h on the speedometer and you are fined: 10 more overtakes to make that day (never above the day's target), a short sound and a "+10 Speeding" notice beside the scoreboard. At 120 km/h or less it costs nothing.
+- Online, being busted eliminates you: you see "Busted on day N", then watch, and the standings mark your row "Busted". Pursuits are local to each player's page; every player meets the same traps.
+
+### Known limit
+
+- A game tab opened before this version drops room messages after a player is busted. Players should reload open tabs.
+
+### Under the hood
+
+- Spec 026 is built in one slice (#111, slice 1/1; PR #122, spec PR #118, `specs/026-police-pursuit/`).
+- The traffic still depends only on the seed and race time: the spec 011 fingerprints are unchanged, and the pursuit and the fine are rules of the player's own race.
+- The debug API gains `race.police`, `race.result.reason`, `police` and the siren and fine entries of `audio.race`.
+- The siren and the fine's cue are generated in code; `docs/game-design.md` is updated.
+
 ## v0.20.0
 
 The traffic now changes lanes: cars and vans signal first, then move over (#110; PR #119, spec PR #117).
