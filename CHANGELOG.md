@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.22.0
+
+Four new achievements (#121; PR #125, spec PR #124).
+
+### What you can see
+
+- Clean getaway: last a whole 15 s police pursuit without a crash.
+- By the book: pass 5 speed traps in one race at 120 km/h or less.
+- Emergency convoy: overtake an ambulance, a fire truck and a police car in one race day.
+- Signal reader: 25 overtakes of signalling or lane-changing cars or vans in one race with no crash.
+- They join the eleven already there, are saved on the device like the others and are earned in online races too. Names and conditions are in English and Portuguese.
+- On a short landscape phone screen, the achievements list now scrolls.
+
+### Under the hood
+
+- Spec 027 is built in one slice (#121, slice 1/1; PR #125, spec PR #124, `specs/027-more-achievements/`).
+- The four are read per tick beside the race in `src/core/achievements.ts`, with new vehicle roles in `src/core/roles.ts`; they never enter the race state.
+- The debug snapshot exposes the progress as `achievements.progress`, and each vehicle's `role` in `race.traffic.vehicles`.
+
 ## v0.21.0
 
 The police now chase you after a hit, and from day 2 there are speed traps (#111; PR #122, spec PR #118).
