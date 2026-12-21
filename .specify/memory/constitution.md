@@ -34,10 +34,10 @@ In both flows:
 - PRs are merged into `main` by the Coordinator agent once the Proof of Done (principle V) is met; preview builds and local browser testing are also the factory's responsibility;
 - the ONLY mandatory human gates are:
   - production: publishing the game to its public site, production releases, deploying or changing the online relay, and anything that spends money;
-  - governance: any PR that changes `.specify/memory/constitution.md` is merged by the owner only, so agents can never amend their own rules or remove a gate;
+  - governance: any PR that changes `.specify/memory/constitution.md` is merged only with the owner's approval, by the owner or by the Coordinator right after the owner approves that PR's head commit (Governance), so agents can never amend their own rules or remove a gate;
 - agents escalate to the owner only for product decisions not covered by the spec, `docs/game-design.md` or this constitution, or after exhausting their retry limits.
 
-Bots and agents MUST NOT push directly to `main` (only squash-merge PRs that meet principle V), force-push, delete branches they do not own or branches with open PRs, merge constitution changes, trigger production releases, or change repository settings or secrets.
+Bots and agents MUST NOT push directly to `main` (only squash-merge PRs that meet principle V), force-push, delete branches they do not own or branches with open PRs, merge constitution changes without the owner's approval of that PR's head commit (Governance), trigger production releases, or change repository settings or secrets.
 
 **Rationale**: the owner must not be the bottleneck; autonomy in everything reversible, human control over what reaches players.
 
@@ -98,6 +98,6 @@ During a race the horizon MUST stay on screen, at the top, and the day MUST pass
 
 ## Governance
 
-This constitution supersedes all other project practices. Amendments MUST be made via a PR that includes a Sync Impact Report (in the PR description) and is merged by the owner. Semantic versioning: MAJOR for incompatible removal or redefinition of principles; MINOR for a new or materially expanded principle or section; PATCH for clarifications. Every plan (`/speckit-plan`) MUST pass the Constitution Check, and every PR review MUST verify compliance, sized by principle VI; extra complexity MUST be justified in the plan's Complexity Tracking section.
+This constitution supersedes all other project practices. Amendments MUST be made via a PR that includes a Sync Impact Report (in the PR description) and is merged only with the owner's approval: by the owner, or by the Coordinator right after the owner approves the PR's head commit on its Needs-you item (in Orca or by Telegram). An approval covers only that commit; a later push needs a new approval, and no agent may approve on the owner's behalf or merge by default. Semantic versioning: MAJOR for incompatible removal or redefinition of principles; MINOR for a new or materially expanded principle or section; PATCH for clarifications. Every plan (`/speckit-plan`) MUST pass the Constitution Check, and every PR review MUST verify compliance, sized by principle VI; extra complexity MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-18
+**Version**: 1.3.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-21
