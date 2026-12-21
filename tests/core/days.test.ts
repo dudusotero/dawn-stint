@@ -119,6 +119,7 @@ describe('the turn of the day and the end (FR-002, SC-001)', () => {
       distance: ended.car.distance,
       overtakes: ended.overtakes.count,
       endTick: DAY_TICKS,
+      reason: 'sunrise',
     });
     let later = ended;
     for (let i = 0; i < 120; i++) later = stepRace(later, { steer: 9, brake: true }, path);
@@ -189,6 +190,12 @@ describe('a race given up (spec 017 FR-005)', () => {
       car: { ...race.car, distance: 12345 },
       overtakes: { ...race.overtakes, count: 70 },
     };
-    expect(resultNow(state)).toEqual({ days: 2, distance: 12345, overtakes: 70, endTick: 25000 });
+    expect(resultNow(state)).toEqual({
+      days: 2,
+      distance: 12345,
+      overtakes: 70,
+      endTick: 25000,
+      reason: 'sunrise',
+    });
   });
 });

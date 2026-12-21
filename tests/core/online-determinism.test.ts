@@ -64,7 +64,8 @@ describe('online determinism', () => {
   });
 
   it('a car with no input ends its race by the next sunrise after its state is sent', () => {
-    const seed = 5;
+    // Seed 3: seed 5's car is busted by the police (spec 026) before its sunrise.
+    const seed = 3;
     const path = createRoadPath(seed);
     let race = createRace(seed);
     for (let i = 0; i < 400; i++) race = stepRace(race, NONE, path);

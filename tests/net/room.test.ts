@@ -199,6 +199,26 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
     expect(reportEnd(done, 1, 1, OUT, SUNRISE)).toBe(done);
   });
 
+  it('takes a bust by the police as an out end, its proxy’s report overturned by the player’s own page (spec 026)', () => {
+    const BUSTED: Report = { kind: 'busted', tick: 1004, distance: 397, overtakes: 0 };
+    const at = 3000 + (1004 * 1000) / 60;
+    const proxy = reportEnd(away(racing(3), 2), 1, 2, BUSTED, at);
+    expect(endOf(proxy, 2)).toEqual({ ...BUSTED, own: false });
+    expect(proxy.seats[1]).toMatchObject({ racing: false, away: false, raced: true });
+    // The player's own page says otherwise while two or more race: its word wins.
+    const own = reportEnd(proxy, 2, 2, { ...OUT, distance: 140 }, SUNRISE);
+    expect(endOf(own, 2)).toMatchObject({ kind: 'out', distance: 140, own: true });
+    // `back` takes a proxy's bust away too.
+    expect(endOf(comeBack(proxy, 2)!, 2)).toBeNull();
+    // A bust leaving one player racing decides the race: that player wins on the bust's tick.
+    const two = reportEnd(racing(2), 2, 2, BUSTED, at);
+    expect(endOf(two, 2)).toEqual({ ...BUSTED, own: true });
+    const done = reportEnd(two, 1, 1, { ...WON, tick: 1004 }, at);
+    expect(endOf(done, 1)).toMatchObject({ kind: 'won', tick: 1004 });
+    // A bust at the race's first tick or before it is refused, like an out end.
+    expect(reportEnd(racing(2), 2, 2, { ...BUSTED, tick: 0 }, at)).toEqual(racing(2));
+  });
+
   it('refuses a made-up report', () => {
     const room = racing(3);
     const refused = (from: number, n: number, end: Report, now = SUNRISE, on = room): void =>

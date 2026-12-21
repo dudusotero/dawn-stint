@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BARRIER_CONTACT, STEER_MAX } from '../../src/core/car';
 import { SIDE_BUMP, footprintsOverlap, resolveContact } from '../../src/core/contact';
 import { relationOf } from '../../src/core/overtakes';
+import { createPoliceState } from '../../src/core/police';
 import { autopilotCommand } from '../../src/core/autopilot';
 import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
@@ -156,6 +157,9 @@ describe('swerving into a vehicle alongside (owner decision, side push)', () => 
 describe('squeezed between vehicles in two lanes (review of PR #40)', () => {
   // With no key held, these cars straddle two lanes, held behind a slower vehicle in one while a
   // faster one in the other reaches them from behind: the car must stay ahead of the faster one.
+  // On the way there each of them runs into police cars and would be busted (spec 026), so the
+  // police part of the race is set aside on every tick: the car moves exactly as before.
+  const unpoliced = (race: RaceState): RaceState => ({ ...race, police: createPoliceState() });
   it.each([
     [11, 2757],
     [6, 9964],
@@ -167,14 +171,14 @@ describe('squeezed between vehicles in two lanes (review of PR #40)', () => {
       let race = createRace(seed);
       while (race.tick < at) {
         const previous = race;
-        race = stepRace(race, NONE, path);
+        race = stepRace(unpoliced(race), NONE, path);
         expect(overlapsAny(race)).toBe(false);
         expect(race.car.distance).toBeGreaterThanOrEqual(previous.car.distance);
       }
       const passedBy = race.overtakes.passedBy;
       expect(race.tick).toBe(at);
       for (let i = 0; i < 120; i++) {
-        race = stepRace(race, NONE, path);
+        race = stepRace(unpoliced(race), NONE, path);
         expect(overlapsAny(race)).toBe(false);
       }
       expect(race.overtakes.passedBy).toBe(passedBy);
@@ -203,7 +207,7 @@ describe('squeezed between vehicles in two lanes (review of PR #40)', () => {
             { ...race.car, offset: race.car.offset - line },
             path,
           ).steer;
-          const next = stepRace(race, { steer, brake: t % 500 > 420 }, path);
+          const next = stepRace(unpoliced(race), { steer, brake: t % 500 > 420 }, path);
           expect(overlapsAny(next)).toBe(false);
           // A vehicle wholly behind the car is never found wholly ahead of it at the next tick
           // unless it got there by its own speed (the car going backwards never moves it ahead).

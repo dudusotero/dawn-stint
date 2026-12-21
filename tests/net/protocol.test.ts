@@ -56,12 +56,25 @@ describe('a race’s ends (spec 014 research R11)', () => {
     }
   });
 
+  it('carries a bust by the police as kind 2, on any tick of a race but the first (spec 026 FR-004)', () => {
+    const busted = { kind: 'busted', tick: 1004, distance: 396.93, overtakes: 0 } as const;
+    const text = encodeClient({ t: 'e', n: 3, end: busted });
+    expect(text).toBe('["e",3,2,1004,396.93,0]');
+    expect(byteLength(text)).toBeLessThanOrEqual(STATUS_LIMIT);
+    expect(parseClient(text)).toEqual({ t: 'e', n: 3, end: busted });
+    // A bust on a sunrise tick, before the day turns, is a bust too.
+    expect(parseClient('["e",3,2,10800,7000,5]')).toMatchObject({ end: { kind: 'busted' } });
+    expect(parseClient('["e",3,0,10800,7000,5]')).toMatchObject({ end: { kind: 'out' } });
+    expect(parseClient('["e",3,1,10800,7000,5]')).toMatchObject({ end: { kind: 'won' } });
+  });
+
   it('refuses an end out of its bounds', () => {
     for (const bad of [
       '["e",1,0,10800,100]',
       '["e",1,0,10800,100,0,0]',
       '["e",9,0,10800,100,0]',
-      '["e",1,2,10800,100,0]',
+      '["e",1,3,10800,100,0]',
+      '["e",1,2,0,0,0]',
       '["e",1,0,10801,100,0]',
       '["e",1,0,0,0,0]',
       '["e",1,1,-1,0,0]',
@@ -102,6 +115,12 @@ describe('a race’s ends (spec 014 research R11)', () => {
         }),
       );
     expect(parse(TABLE)).toMatchObject({ room: { race: TABLE } });
+    // A player busted by the police (spec 026) in the middle of a day.
+    const busted = {
+      ...TABLE,
+      entries: [ana, { ...bia, end: { ...bia?.end, kind: 'busted', tick: 1004 } }],
+    };
+    expect(parse(busted)).toMatchObject({ room: { race: busted } });
     for (const bad of [
       undefined,
       {},
@@ -111,6 +130,7 @@ describe('a race’s ends (spec 014 research R11)', () => {
       { ...TABLE, entries: [{ ...ana, nick: '<b>' }] },
       { ...TABLE, entries: [{ n: 1, nick: 'Ana' }] },
       { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, kind: 'lost' } }] },
+      { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, kind: 'busted', tick: 0 } }] },
       { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, tick: 5 } }] },
       { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, distance: 1e9 } }] },
       { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, overtakes: null } }] },
@@ -192,6 +212,13 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     const good = JSON.parse(JSON.stringify(createRace(7))) as Record<string, unknown>;
     expect(isAwayState(good, 7)).toBe(true);
     const car = good.car as Record<string, unknown>;
+    const pursuit = { vehicleId: -5, start: 1546, end: 2446 };
+    const fine = { tick: 12_000, roadDay: 2, added: 10 };
+    const police = { pursuit, fines: 1, lastFine: fine };
+    expect(isAwayState({ ...good, police }, 7)).toBe(true);
+    expect(
+      isAwayState({ ...good, police: { ...police, lastFine: { ...fine, added: 0 } } }, 7),
+    ).toBe(true);
     for (const bad of [
       { ...good, tick: -1_000_000_000 },
       { ...good, tick: MAX_AWAY_TICK + 1 },
@@ -214,6 +241,17 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       { ...good, weather: null },
       { ...good, day: null },
       { ...good, result: { days: 0, distance: 1, overtakes: 0, endTick: 1 } },
+      // The police part (spec 026): exactly its fields, a pursuit 900 ticks long, a fine of 0 to 10.
+      { ...good, police: undefined },
+      { ...good, police: null },
+      { ...good, police: { ...police, extra: 1 } },
+      { ...good, police: { ...police, fines: -1 } },
+      { ...good, police: { ...police, pursuit: { ...pursuit, end: pursuit.start + 901 } } },
+      { ...good, police: { ...police, pursuit: { ...pursuit, vehicleId: 0.5 } } },
+      { ...good, police: { ...police, pursuit: { ...pursuit, siren: true } } },
+      { ...good, police: { ...police, lastFine: { ...fine, added: 11 } } },
+      { ...good, police: { ...police, lastFine: { ...fine, roadDay: 1 } } },
+      { ...good, police: { ...police, lastFine: { tick: 1, roadDay: 2 } } },
     ]) {
       expect(isAwayState(bad)).toBe(false);
       expect(parseClient(JSON.stringify({ t: 'away', state: bad }))).toBeNull();

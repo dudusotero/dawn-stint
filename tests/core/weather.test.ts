@@ -87,7 +87,8 @@ describe('the weather stretches (spec 009 FR-001, SC-001)', () => {
   });
 
   it('keeps the same weather at every tick of a day whatever the inputs, and the traffic unchanged', () => {
-    const seed = 11;
+    // Seed 7: seed 11's cars are busted by the police (spec 026) before the day ends.
+    const seed = 7;
     const pathA = createRoadPath(seed);
     const pathB = createRoadPath(seed);
     let a = createRace(seed);

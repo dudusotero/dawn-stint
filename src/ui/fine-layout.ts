@@ -62,8 +62,14 @@ export function fineLayout(
   const above = board.y - SWEEP_MARGIN - height;
   const under = board.y + board.height + SWEEP_MARGIN;
   const middle = board.x + (board.width - wide) / 2;
-  const rows = [above, under, above - height - SWEEP_MARGIN, under + height + SWEEP_MARGIN];
-  const xs = [board.x, board.x + board.width - wide, middle];
+  // Rows stacked away from the board, nearest first, up to three each way (an award notice may
+  // take the first row under it).
+  const step = height + SWEEP_MARGIN;
+  const rows = [0, 1, 2].flatMap((k) => [above - k * step, under + k * step]);
+  if (award) rows.push(award.y - SWEEP_MARGIN - height, award.y + award.height + SWEEP_MARGIN);
+  // Against the board's edges or its middle, else beside a touch button.
+  const beside = avoid.flatMap((r) => [r.x + r.width + SWEEP_MARGIN, r.x - SWEEP_MARGIN - wide]);
+  const xs = [board.x, board.x + board.width - wide, middle, ...beside];
   for (const y of rows) {
     for (const x of xs) {
       const place = at(x, y);

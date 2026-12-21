@@ -39,7 +39,7 @@ export const CUE_LEVELS = { crash: 0.7, target: 0.5, dayTurn: 0.5, fine: 0.5 } a
  * The siren's level at full (spec 026 FR-007): the lowest step of 0.05 at which the siren alone is
  * at least as loud at the output as the engine alone at top speed (tests/audio/siren.test.ts).
  */
-export const SIREN_LEVEL = 0.5;
+export const SIREN_LEVEL = 0.2;
 /** The siren fades out over the 2 s after a pursuit's clean end. */
 export const SIREN_FADE_TICKS = 120;
 

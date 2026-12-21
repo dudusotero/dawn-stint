@@ -12,7 +12,7 @@ const keyOf = (context: FakeContext, source: FakeSource): RaceSoundKey =>
   SYNTH_KEYS[context.buffers.indexOf(source.buffer!)] ?? 'sound.engine';
 
 const LOOPS = RACE_SOUND_KEYS.filter(
-  (key) => !['sound.crash', 'sound.target', 'sound.dayTurn'].includes(key),
+  (key) => !['sound.crash', 'sound.target', 'sound.dayTurn', 'sound.fine'].includes(key),
 );
 /** The engine is a set of 8 loops and the flutter that plays them. */
 const ENGINE_SOURCES = 9;

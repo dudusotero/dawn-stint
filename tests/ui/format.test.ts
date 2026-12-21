@@ -139,8 +139,30 @@ describe('the standings (spec 014 FR-006)', () => {
     winner = '',
     own = false,
   ) {
-    return { place, number, nickname, days, distance, winner, own };
+    const mark = winner === '' ? '' : place === 1 ? 'winner' : 'busted';
+    return { place, number, nickname, days, distance, winner, mark, own };
   }
+
+  it('marks a row busted by the police where the winner’s is marked (spec 026 FR-004)', () => {
+    // Caio is busted in the middle of day 3: two days completed, behind a winner on day 6.
+    const caught = {
+      kind: 'busted',
+      tick: 2 * DAY_TICKS + 500,
+      distance: 9000,
+      overtakes: 4,
+      own: true,
+    } as const;
+    const withBust: Entry[] = [entries[0]!, entries[1]!, { n: 3, nick: 'Caio', end: caught }];
+    expect(standingsTexts(withBust, 1, null, false, 'en')?.rows).toEqual([
+      row(1, 2, 'Bia', '6 days', '20.0 km', 'Winner'),
+      row(2, 3, 'Caio', '2 days', '12.5 km', 'Busted'),
+      row(3, 1, 'Ana', '0 days', '1.0 km', '', true),
+    ]);
+    expect(standingsTexts(withBust, 1, null, false, 'pt')?.rows[1]).toMatchObject({
+      winner: 'Preso',
+      mark: 'busted',
+    });
+  });
 });
 
 describe('the scoreboard of every player (spec 014 FR-004)', () => {
@@ -196,6 +218,27 @@ describe('the scoreboard of every player (spec 014 FR-004)', () => {
     ]);
     // Davi has left and a newcomer in the lobby has the number 4 now.
     expect(rows(false)[2]).toEqual([4, 'Fora · dia 2', '']);
+  });
+
+  it('says a player busted by the police is out on the day of the bust (spec 026 FR-004)', () => {
+    const caught = { kind: 'busted', tick: 1004, distance: 397, overtakes: 0, own: true } as const;
+    const rows = playerRows(
+      [entries[0]!, { n: 2, nick: 'Bia', end: caught }],
+      cars,
+      start,
+      1,
+      'en',
+    );
+    expect(rows[1]).toMatchObject({ nickname: 'Bia', text: 'Busted · day 1', racing: false });
+    const pt = playerRows([entries[0]!, { n: 2, nick: 'Bia', end: caught }], cars, start, 1, 'pt');
+    expect(pt[1]?.text).toBe('Preso · dia 1');
+    expect(noticeTexts(caught, false, 'en')).toEqual({
+      text: 'Busted on day 1',
+      days: 'Days completed: 0',
+      distance: 'Distance: 0.5 km',
+      newBest: '',
+    });
+    expect(noticeTexts({ ...caught, tick: DAY_TICKS }, false, 'pt').text).toBe('Preso no dia 1');
   });
 
   it('tells the eliminated player their day, days and distance (US1-2)', () => {

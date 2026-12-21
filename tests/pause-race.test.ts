@@ -7,8 +7,11 @@ import { TICK_MS } from '../src/core/ticks';
 import { weatherAt } from '../src/core/weather';
 import { createLoop, raceDrive } from '../src/loop';
 
-/** With these commands: crashes early on day 1 and meets its target of 3. */
-const SEED = 41;
+/**
+ * With these commands: crashes early on day 1 and meets its target of 3. Seed 2: seed 41's car is
+ * busted by the police (spec 026) on day 1.
+ */
+const SEED = 2;
 const END = DAY_TICKS + 600;
 /** A fixed list by tick: a touch to each side and a short brake, again and again. */
 const commandAt = (tick: number): InputCommand => {

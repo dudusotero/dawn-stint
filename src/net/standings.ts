@@ -108,6 +108,12 @@ export function onlineEarned(entries: readonly Entry[], n: number | null): Achie
 
 /** Sunrise states kept: a report can come at most 360 s (two sunrises) after its tick. */
 const KEPT_SUNRISES = 3;
+/**
+ * Recent states kept, one per tick (spec 026): a bust ends another player's race in the middle of a
+ * day, and the page learns it within 1 s, so the last one racing can still read its car at the
+ * bust's tick and win there (FR-004).
+ */
+export const KEPT_RECENT = 180;
 
 /** The states of a car a page keeps, to read it at the tick that decides the race (research R4). */
 export interface Kept {
@@ -115,6 +121,8 @@ export interface Kept {
   readonly first: RaceState;
   /** The last 3 states at a sunrise, oldest first. */
   readonly sunrises: readonly RaceState[];
+  /** The states of the last `KEPT_RECENT` ticks kept, oldest first (the latest among them). */
+  readonly recent: readonly RaceState[];
   readonly latest: RaceState;
 }
 
@@ -122,20 +130,28 @@ export interface Kept {
 export function keep(kept: Kept | null, state: RaceState): Kept {
   const atSunrise = state.tick % DAY_TICKS === 0;
   if (kept === null) {
-    return { first: state, sunrises: atSunrise ? [state] : [], latest: state };
+    return { first: state, sunrises: atSunrise ? [state] : [], recent: [state], latest: state };
   }
   if (state.tick <= kept.latest.tick) return kept;
+  const since = state.tick - KEPT_RECENT;
+  let from = 0;
+  while (from < kept.recent.length && kept.recent[from]!.tick <= since) from++;
+  const recent = [...kept.recent.slice(from), state];
   return {
     first: kept.first,
     sunrises: atSunrise ? [...kept.sunrises, state].slice(-KEPT_SUNRISES) : kept.sunrises,
+    recent,
     latest: state,
   };
 }
 
 /** The kept state with the lowest tick at or after `tick`; the latest one when all are before it. */
 export function stateAt(kept: Kept, tick: number): RaceState {
-  for (const state of [kept.first, ...kept.sunrises]) if (state.tick >= tick) return state;
-  return kept.latest;
+  let found = kept.latest;
+  for (const state of [kept.first, ...kept.sunrises, ...kept.recent]) {
+    if (state.tick >= tick && state.tick < found.tick) found = state;
+  }
+  return found;
 }
 
 /**

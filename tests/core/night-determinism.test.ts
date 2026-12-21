@@ -43,11 +43,12 @@ function playDay(seed: number, offsetShare: number, reduceEffects: boolean): Rac
 
 describe('the night changes no rule (FR-006, SC-001)', () => {
   it('gives deep-equal race states and results at every 600th tick, day offset 0 or 0.8, Reduce effects off or on', () => {
-    const plain = playDay(3, 0, false);
+    // Seed 1: seed 3's weaving car is busted by the police (spec 026) before the day ends.
+    const plain = playDay(1, 0, false);
     expect(plain).toHaveLength(DAY_TICKS / 600);
-    expect(playDay(3, 0.8, false)).toEqual(plain);
-    expect(playDay(3, 0, true)).toEqual(plain);
-    expect(playDay(3, 0.8, true)).toEqual(plain);
+    expect(playDay(1, 0.8, false)).toEqual(plain);
+    expect(playDay(1, 0, true)).toEqual(plain);
+    expect(playDay(1, 0.8, true)).toEqual(plain);
     const last = plain[plain.length - 1] as RaceState;
     expect(last.tick).toBe(DAY_TICKS);
   });
