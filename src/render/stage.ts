@@ -66,7 +66,7 @@ import {
   type SkyState,
 } from './day-sky';
 import { lightDirection, SHADOW_BOX } from './light-geometry';
-import { createProps } from './props';
+import { createProps, pointAt, type RoadPoint } from './props';
 import { createLandscape } from './landscape';
 import { clipHidden, convexHull, convexOverlap, type ScreenPoint } from './landscape-view';
 import { createDustTrail, type TrailView } from './dust-trail';
@@ -84,7 +84,7 @@ import {
   type PlacedVehicle,
   type PoliceDraw,
 } from './vehicles';
-import { flashColour, flashing, pursuerGap } from './police-look';
+import { flashColour, flashing, pursuerGap, pursuerOffset } from './police-look';
 import { createGhosts, type GhostDraw } from './ghosts';
 import { createSnowfall } from './snowfall';
 import {
@@ -112,6 +112,8 @@ export const SKY_COLOR = swatch('night');
 export const PIXEL_RATIO_CAP = 2;
 /** The tallest car's height, about, in metres, for the car's sweep and the ghosts' labels. */
 export const CAR_HEIGHT = 1.65;
+/** The pursuer's height before its model has been drawn once, metres (above the police model's). */
+const PURSUER_HEIGHT = 2;
 
 /** The shadow map's side in texels (spec 004 research R7). */
 const SHADOW_MAP_SIZE = 1024;
@@ -607,7 +609,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       samples,
       landscapeWindow(path.seed, ROAD_LAYOUT, pose.distance, traffic !== null),
     );
-    policeDraw = policeAt();
+    policeDraw = policeAt(samples);
     vehicles.update(traffic, pose.tick, pose.distance, samples, path, policeDraw);
     ghosts.update(ghostList, samples);
     carLively.speed = next.lively?.speed ?? 0;
@@ -699,20 +701,33 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
    * The police to draw at the last pose (spec 026): with traffic only. The pursuit's flashing and
    * its pursuer belong to the player's own car, so they go with it while another player is watched.
    */
-  function policeAt(): PoliceDraw | null {
+  const pursuerPoint: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
+  function policeAt(samples: CentreLineSamples): PoliceDraw | null {
     if (traffic === null) return null;
     const pursuit = carShown ? pose.pursuit : null;
     const gap = pursuerGap(pursuit, pose.tick);
     const flashes = flashing(pursuit, pose.tick);
     pursuerShownGap = gap ?? 0;
+    const place = pose.distance - (gap ?? 0);
     const { behind, ahead } = TRAFFIC_DRAW_WINDOW;
     const trap = trapsBetween(path.seed, pose.distance - behind, pose.distance + ahead)[0];
     return {
       flashingId: flashes && pursuit ? pursuit.vehicleId : null,
       colour: flashColour(pose.tick),
-      pursuer: gap === null ? null : { place: pose.distance - gap, offset: pose.offset, flashes },
+      pursuer: gap === null ? null : { place, offset: pursuerAcross(samples, place), flashes },
       trap: trap ? trapVehicle(trap) : null,
     };
+  }
+
+  /**
+   * The pursuer's place across the road: the car's, eased toward the road's centre while that
+   * would put part of it past a side of the screen (spec 026 FR-003, a portrait screen).
+   */
+  function pursuerAcross(samples: CentreLineSamples, place: number): number {
+    if (!pointAt(samples, place, pursuerPoint)) return pose.offset;
+    const height = vehicles.police().pursuer?.height ?? PURSUER_HEIGHT;
+    const size = { ...VEHICLE_SIZE.car, height };
+    return pursuerOffset(pose.offset, pursuerPoint, size, frame, aspect);
   }
 
   /** Puts the chosen car on the road in place of the one before, once its model is here. */

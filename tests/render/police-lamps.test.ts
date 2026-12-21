@@ -8,12 +8,19 @@ import { LAMP_COLOURS, lightBarColour } from '../../src/render/lamps';
 import {
   DROP_BACK_TICKS,
   FLASH_TICKS,
+  PURSUER_EDGE_MARGIN,
   PURSUER_GAP,
   flashColour,
   flashing,
   lightBarPlaces,
   pursuerGap,
+  pursuerOffset,
+  type CentrePoint,
 } from '../../src/render/police-look';
+import { BARRIER_CONTACT } from '../../src/core/car';
+import { MAX_HEADING_DEG } from '../../src/core/road-path';
+import { difficulty } from '../../src/core/difficulty';
+import { VEHICLE_SIZE } from '../../src/core/traffic';
 
 const PURSUIT = { vehicleId: 2, start: 445, end: 1345 };
 
@@ -119,6 +126,101 @@ describe('the trap sign on screen (spec 026 FR-005)', () => {
               expect(share.x).toBeLessThan(1);
             }
       }
+    }
+  });
+});
+
+describe('the pursuer on screen (spec 026 FR-003, SC-004; review of PR #122)', () => {
+  const DEG = Math.PI / 180;
+  const SIZE = { ...VEHICLE_SIZE.car, height: 2 };
+  const SHARPEST = difficulty(5).sharpestRadius;
+
+  /** The centre line `gap` m behind the car on a curve of `curvature` whose heading at the car is `heading`. */
+  function behind(heading: number, curvature: number, gap: number): CentrePoint {
+    let x = 0;
+    let z = 0;
+    const steps = 800;
+    for (let i = 0; i < steps; i++) {
+      const theta = heading - curvature * gap * ((i + 0.5) / steps);
+      x -= (gap / steps) * Math.sin(theta);
+      z -= (gap / steps) * Math.cos(theta);
+    }
+    const end = heading - curvature * gap;
+    return { x, z, sin: Math.sin(end), cos: Math.cos(end) };
+  }
+
+  /** The box's left and right shares at `offset` from `at`. */
+  function across(
+    at: CentrePoint,
+    offset: number,
+    aspect: number,
+  ): { left: number; right: number } {
+    const frame = frameFor(aspect);
+    let left = Infinity;
+    let right = -Infinity;
+    for (const a of [-SIZE.width / 2, SIZE.width / 2])
+      for (const l of [-SIZE.length / 2, SIZE.length / 2])
+        for (const y of [0, SIZE.height]) {
+          const o = offset + a;
+          const point = {
+            x: at.x + o * at.cos + l * at.sin,
+            y,
+            z: at.z - o * at.sin + l * at.cos,
+          };
+          const { x } = projectShare(point, frame, aspect);
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+        }
+    return { left, right };
+  }
+
+  const cases: { heading: number; curvature: number; offset: number }[] = [];
+  for (const heading of [-MAX_HEADING_DEG, 0, MAX_HEADING_DEG])
+    for (const curvature of [-1 / SHARPEST, 0, 1 / SHARPEST])
+      for (const offset of [-BARRIER_CONTACT, 0, BARRIER_CONTACT])
+        cases.push({ heading: heading * DEG, curvature, offset });
+
+  it('keeps it wholly within the width at 390 × 844 with the car at either barrier on the sharpest curves', () => {
+    const aspect = 390 / 844;
+    let eased = 0;
+    for (const { heading, curvature, offset } of cases) {
+      const at = behind(heading, curvature, PURSUER_GAP);
+      const kept = pursuerOffset(offset, at, SIZE, frameFor(aspect), aspect);
+      const box = across(at, kept, aspect);
+      expect(box.left).toBeGreaterThanOrEqual(PURSUER_EDGE_MARGIN - 1e-9);
+      expect(box.right).toBeLessThanOrEqual(1 - PURSUER_EDGE_MARGIN + 1e-9);
+      // Never past the car's own place across, and on its side of the centre.
+      expect(Math.abs(kept)).toBeLessThanOrEqual(Math.abs(offset));
+      expect(kept * offset).toBeGreaterThanOrEqual(0);
+      if (kept !== offset) {
+        eased++;
+        // Just far enough: the box touches the screen's edge.
+        expect(Math.min(box.left, 1 - box.right)).toBeLessThan(PURSUER_EDGE_MARGIN + 1e-3);
+      }
+    }
+    // The car at the right barrier puts the pursuer past the right edge without the easing.
+    expect(eased).toBeGreaterThan(0);
+    const right = behind(0, 0, PURSUER_GAP);
+    expect(across(right, -BARRIER_CONTACT, aspect).right).toBeGreaterThan(1);
+  });
+
+  it('follows the car unchanged where it fits (1280 × 720 and 844 × 390)', () => {
+    for (const aspect of [1280 / 720, 844 / 390]) {
+      for (const { heading, curvature, offset } of cases) {
+        const at = behind(heading, curvature, PURSUER_GAP);
+        expect(pursuerOffset(offset, at, SIZE, frameFor(aspect), aspect)).toBe(offset);
+      }
+    }
+  });
+
+  it('moves the pursuer continuously as the car moves across', () => {
+    const aspect = 390 / 844;
+    const at = behind(0, 1 / SHARPEST, PURSUER_GAP);
+    let last = pursuerOffset(-BARRIER_CONTACT, at, SIZE, frameFor(aspect), aspect);
+    for (let o = -BARRIER_CONTACT; o <= BARRIER_CONTACT; o += 0.05) {
+      const kept = pursuerOffset(o, at, SIZE, frameFor(aspect), aspect);
+      expect(Math.abs(kept - last)).toBeLessThan(0.06);
+      last = kept;
     }
   });
 });

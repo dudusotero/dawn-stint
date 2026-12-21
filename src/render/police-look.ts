@@ -4,6 +4,7 @@
  * model. Pure, no Three.js; presentation only, read from the race's pursuit and the drawn tick.
  */
 import type { Pursuit } from '../core/police';
+import { projectShare, type Frame } from './framing';
 import type { LampPlace } from './lamps';
 
 /** Ticks each colour of a flashing light bar shows: red on even `⌊tick / 15⌋`, blue on odd. */
@@ -37,6 +38,70 @@ export function pursuerGap(pursuit: Pursuit | null, tick: number): number | null
   if (tick < pursuit.end) return PURSUER_GAP;
   const k = tick - pursuit.end;
   return k < DROP_BACK_TICKS ? PURSUER_GAP + DROP_BACK_RATE * k * k : null;
+}
+
+/** The centre line at the pursuer's place, around the anchor: its point and its heading's sine and cosine. */
+export interface CentrePoint {
+  readonly x: number;
+  readonly z: number;
+  readonly sin: number;
+  readonly cos: number;
+}
+
+/** The share of the viewport's width the pursuer keeps clear of either side. */
+export const PURSUER_EDGE_MARGIN = 0.01;
+
+/** True when the box of a vehicle of `size` at `offset` from `at` lies within the viewport's width, short of its margins. */
+function insideWidth(
+  at: CentrePoint,
+  offset: number,
+  size: { readonly length: number; readonly width: number; readonly height: number },
+  frame: Frame,
+  aspect: number,
+): boolean {
+  // The road's direction is (sin, cos) on the ground; its left normal (cos, −sin).
+  const cx = at.x + offset * at.cos;
+  const cz = at.z - offset * at.sin;
+  for (const across of [-size.width / 2, size.width / 2]) {
+    for (const along of [-size.length / 2, size.length / 2]) {
+      for (const y of [0, size.height]) {
+        const point = {
+          x: cx + across * at.cos + along * at.sin,
+          y,
+          z: cz - across * at.sin + along * at.cos,
+        };
+        const { x } = projectShare(point, frame, aspect);
+        if (x < PURSUER_EDGE_MARGIN || x > 1 - PURSUER_EDGE_MARGIN) return false;
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * The pursuer's place across the road (spec 026 FR-003, review of PR #122): the car's `offset`
+ * while the pursuer's box fits the viewport's width there, else eased toward the road's centre
+ * just far enough that it does (on a portrait screen with the car near a barrier). Continuous in
+ * the car's place, so the pursuer never jumps; the centre when even that does not fit.
+ */
+export function pursuerOffset(
+  offset: number,
+  at: CentrePoint,
+  size: { readonly length: number; readonly width: number; readonly height: number },
+  frame: Frame,
+  aspect: number,
+): number {
+  if (insideWidth(at, offset, size, frame, aspect)) return offset;
+  if (!insideWidth(at, 0, size, frame, aspect)) return 0;
+  // Bisect the share of the offset kept: `low` never fits, `high` always does.
+  let low = 1;
+  let high = 0;
+  for (let i = 0; i < 20; i++) {
+    const mid = (low + high) / 2;
+    if (insideWidth(at, offset * mid, size, frame, aspect)) high = mid;
+    else low = mid;
+  }
+  return offset * high;
 }
 
 /**
