@@ -68,6 +68,13 @@ describe('a race’s ends (spec 014 research R11)', () => {
     expect(parseClient('["e",3,1,10800,7000,5]')).toMatchObject({ end: { kind: 'won' } });
   });
 
+  it('sends any other end kind as 0, never -1, as before spec 026', () => {
+    const released = { kind: 'released', tick: 10800, distance: 12, overtakes: null } as const;
+    const text = encodeClient({ t: 'e', n: 2, end: released });
+    expect(text).toBe('["e",2,0,10800,12,0]');
+    expect(parseClient(text)).toMatchObject({ end: { kind: 'out' } });
+  });
+
   it('refuses an end out of its bounds', () => {
     for (const bad of [
       '["e",1,0,10800,100]',

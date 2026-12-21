@@ -369,7 +369,7 @@ export function encodeClient(message: ClientMessage): string {
     return JSON.stringify([
       'e',
       message.n,
-      END_KIND_NUMBERS.indexOf(kind as (typeof END_KIND_NUMBERS)[number]),
+      endKindNumber(kind),
       tick,
       round(distance, 2),
       overtakes ?? 0,
@@ -380,6 +380,11 @@ export function encodeClient(message: ClientMessage): string {
 
 /** The `e` message's kind field: 0 out, 1 won, 2 busted (spec 026). */
 const END_KIND_NUMBERS = ['out', 'won', 'busted'] as const satisfies readonly EndKind[];
+
+/** An end kind's number; a released seat, which no page reports, is sent as 0 as before spec 026. */
+function endKindNumber(kind: EndKind): number {
+  return kind === 'won' ? 1 : kind === 'busted' ? 2 : 0;
+}
 
 function limitOf(text: string): number {
   if (text.startsWith('[')) return STATUS_LIMIT;
