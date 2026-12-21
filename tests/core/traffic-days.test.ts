@@ -13,6 +13,18 @@ import {
 } from '../../src/core/traffic';
 
 const DAYS = 6;
+
+/** The lanes a vehicle's footprint enters, one bit each (spec 025: a moving vehicle enters two). */
+function lanesEntered(v: Vehicle): number {
+  let mask = 0;
+  for (let lane = 0; lane < 3; lane++) {
+    const centre = (1 - lane) * 3.5;
+    if (v.offset + v.width / 2 > centre - 1.75 && v.offset - v.width / 2 < centre + 1.75) {
+      mask |= 1 << lane;
+    }
+  }
+  return mask;
+}
 const LANES = [0, 1, 2] as const;
 
 /** The vehicles a point at top speed from the start passes on each day 1 to `DAYS`. */
@@ -55,15 +67,17 @@ describe('the traffic by day (spec 011)', () => {
         const pace = (PACE_SPEED * tick) / 60;
         const vehicles = trafficBetween(plan, tick, pace - 100, pace + 200);
         samples += 1;
-        const front: number[] = [-Infinity, -Infinity, -Infinity];
-        for (const v of vehicles) {
-          if (v.speed !== plan.laneSpeeds[v.lane]) wrongSpeed += 1;
-          // Sorted by place: each vehicle's rear is ahead of the one before it in its lane.
-          if (v.place - v.length / 2 <= front[v.lane]!) overlaps += 1;
-          front[v.lane] = v.place + v.length / 2;
+        for (const [i, v] of vehicles.entries()) {
+          // Spec 025: one speed per lane for every vehicle not on a lane change.
+          if (v.change === null && v.speed !== plan.laneSpeeds[v.lane]) wrongSpeed += 1;
+          for (const other of vehicles.slice(i + 1)) {
+            const along = other.place - v.place - (v.length + other.length) / 2;
+            const across = Math.abs(other.offset - v.offset) - (v.width + other.width) / 2;
+            if (along < 0 && across < 0) overlaps += 1;
+          }
         }
         for (const group of groupsOf(vehicles)) {
-          if (new Set(group.map((v) => v.lane)).size === 3) blocked += 1;
+          if (group.reduce((mask, v) => mask | lanesEntered(v), 0) === 7) blocked += 1;
         }
       }
     }
@@ -71,17 +85,20 @@ describe('the traffic by day (spec 011)', () => {
     expect({ wrongSpeed, overlaps, blocked }).toEqual({ wrongSpeed: 0, overlaps: 0, blocked: 0 });
   }, 30000);
 
-  it('keeps every vehicle on the road at its lane’s speed at every sampled tick (FR-002)', () => {
+  it('keeps every vehicle on the road at its lane’s speed at every sampled tick off a lane change (FR-002)', () => {
     const plan = trafficPlan(5);
-    const seen = trafficBetween(plan, 4 * DAY_TICKS, 4 * 7200, 4 * 7200 + 600);
+    const seen = trafficBetween(plan, 4 * DAY_TICKS, 4 * 7200, 4 * 7200 + 600).filter(
+      (v) => v.change === null,
+    );
     expect(seen.some((v) => v.id >= 1 << 24)).toBe(true);
     for (let tick = 0; tick <= DAYS * DAY_TICKS; tick += 1200) {
       for (const v of seen) {
         const place = v.place + (v.speed * (tick - 4 * DAY_TICKS)) / 60;
-        const now = trafficBetween(plan, tick, place - 0.001, place + 0.001);
+        // A vehicle on a visit to the next lane (spec 025) is within its largest drift.
+        const now = trafficBetween(plan, tick, place - 13, place + 13);
         const same = now.find((other) => other.id === v.id);
         expect(same?.lane).toBe(v.lane);
-        expect(same?.place).toBeCloseTo(place, 6);
+        if (same?.change === null) expect(same.place).toBeCloseTo(place, 6);
       }
     }
   });

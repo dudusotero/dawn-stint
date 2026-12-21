@@ -6,8 +6,11 @@ import {
   glowColour,
   headColour,
   lampPlaces,
+  signalColour,
+  signalPlaces,
   tailColour,
 } from '../../src/render/lamps';
+import { swatch } from '../../src/assets/palette';
 
 const out = () => ({ r: 0, g: 0, b: 0 });
 
@@ -50,5 +53,33 @@ describe('lamp places', () => {
     expect(lampPlaces(4.5, 1.9, 1.4, 'front')[0].z).toBeGreaterThan(4.5 / 2);
     expect(left.y).toBeGreaterThanOrEqual(0.5);
     expect(lampPlaces(9, 2.5, 3.5, 'rear')[0].y).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('turn signals (spec 025 FR-006)', () => {
+  it('stand at the front and rear corners of the signalling side, outside its face', () => {
+    const [front, rear] = signalPlaces(4.2, 2.1, 1.4, 'left');
+    expect(front.x).toBeGreaterThan(2.1 / 2 - 0.3);
+    expect(front.x).toBeLessThan(2.1 / 2);
+    expect(rear.x).toBe(front.x);
+    expect(front.z).toBeGreaterThan(0);
+    expect(rear.z).toBe(-front.z);
+    expect(front.z).toBeLessThan(4.2 / 2);
+    expect(front.y).toBe(lampPlaces(4.2, 2.1, 1.4, 'rear')[0].y);
+    const [right] = signalPlaces(4.2, 2.1, 1.4, 'right');
+    expect(right.x).toBe(-front.x);
+  });
+
+  it('are the palette’s amber when lit, told apart from the tail and brake lights', () => {
+    const lit = signalColour(true, out());
+    const hex = (c: { r: number; g: number; b: number }) =>
+      (Math.round(c.r * 255) << 16) | (Math.round(c.g * 255) << 8) | Math.round(c.b * 255);
+    expect(hex(lit)).toBe(swatch('amber'));
+    expect(lit).toEqual(LAMP_COLOURS.signalOn);
+    expect(brightness(signalColour(false, out()))).toBeLessThan(brightness(lit) / 3);
+    for (const red of [LAMP_COLOURS.tailOn, LAMP_COLOURS.brake]) {
+      // Amber has far more green than the reds.
+      expect(lit.g - red.g).toBeGreaterThan(0.3);
+    }
   });
 });

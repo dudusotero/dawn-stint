@@ -41,8 +41,8 @@ import { createBendUniforms } from './bend';
 import type { LoadedCar } from './car';
 import { createCarModels } from './car-models';
 import { BEAM, footprintInBeam, roadLevels } from './beam';
-import { createLampMeshes } from './lamp-meshes';
-import { brakeLightsOn } from './lamps';
+import { SIGNAL_GLOW_SIZE, createLampMeshes } from './lamp-meshes';
+import { LAMP_DEPTH, brakeLightsOn, signalPlaces } from './lamps';
 import { carGlow, darkened, nightShare } from './night';
 import {
   bendPoint,
@@ -76,7 +76,12 @@ import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
 import { TRAFFIC_DRAW_WINDOW } from './traffic-window';
 import { shakeAt } from './shake';
 import type { LivelyState } from './lively';
-import { createVehicles, MAX_DRAWN_VEHICLES, type DrawnVehicle } from './vehicles';
+import {
+  createVehicles,
+  MAX_DRAWN_VEHICLES,
+  type DrawnVehicle,
+  type PlacedVehicle,
+} from './vehicles';
 import { createGhosts, type GhostDraw } from './ghosts';
 import { createSnowfall } from './snowfall';
 import {
@@ -150,8 +155,19 @@ export interface PoseLively {
   readonly state: LivelyState | undefined;
 }
 
+/** A drawn vehicle's turn signal with its lamps on screen (spec 025 contract). */
+export interface DrawnSignal {
+  readonly side: 'left' | 'right';
+  readonly lit: boolean;
+  /** The front and the rear lamp, CSS pixels. */
+  readonly lamps: readonly CssRect[];
+  /** The glow's diameter on screen while lit, CSS pixels; 0 while unlit. */
+  readonly glowPx: number;
+}
+
 /** A drawn vehicle with what the night shows of it (spec 008 contract). */
-export interface NightVehicle extends DrawnVehicle {
+export interface NightVehicle extends Omit<DrawnVehicle, 'signal'> {
+  readonly signal: DrawnSignal | null;
   readonly inBeam: boolean;
   readonly shown: 'full' | 'lamps';
   readonly tailLights: number;
@@ -237,6 +253,8 @@ export interface EffectsView {
   readonly vehicleShadows: boolean;
   readonly stars: number;
   readonly lampGlow: boolean;
+  /** Always true: Reduce effects keeps the turn signals' glow (spec 025). */
+  readonly signalGlow: boolean;
   /** Snowflakes drawn: up to 400, or 200 with Reduce effects (spec 018). */
   readonly flakes: number;
   /** Spec 010: the dust, the snow tracks and the landscape's soft shadows are drawn. */
@@ -445,9 +463,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   /** Three's intensity for one light-level unit of the beam. */
   const beamUnit = LEVEL_UNIT / luminance(BEAM.color);
 
-  // The lamps of the car and the traffic, and their glow (research R6): two draw calls in all.
-  const lamps = createLampMeshes(uniforms, 4 + 2 * MAX_DRAWN_VEHICLES);
-  scene.add(lamps.mesh, lamps.glow);
+  // The lamps of the car and the traffic, and their glow (research R6), and the traffic's turn
+  // signals with their own glow (spec 025): the car's 4, each vehicle's 2 tail lights and at most 2
+  // signal lamps; three draw calls in all.
+  const lamps = createLampMeshes(uniforms, 4 + 4 * MAX_DRAWN_VEHICLES);
+  scene.add(lamps.mesh, lamps.glow, lamps.signalGlow);
 
   // The snowflakes (spec 009 research R8): one object, in the scene from the first frame, of
   // which the snow's share is drawn. The snow and the fog themselves are uniforms of every bent material (`bend.ts`).
@@ -708,8 +728,52 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         brakeLightsOn(false, true),
         false,
       );
+      if (p.signal !== null) {
+        lamps.signal(p.x, p.z, p.yaw, p.length, p.width, p.height, p.signal, p.lit);
+      }
     }
     lamps.end();
+  }
+
+  /** A drawn vehicle's signal lamps measured on screen (spec 025 contract). */
+  function drawnSignal(p: PlacedVehicle, side: 'left' | 'right', lit: boolean): DrawnSignal {
+    const sin = Math.sin(p.yaw);
+    const cos = Math.cos(p.yaw);
+    const lampRects = signalPlaces(p.length, p.width, p.height, side).map((place) => {
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      const across = place.width / 2;
+      const along = (place.depth ?? LAMP_DEPTH) / 2;
+      for (const dx of [-across, across]) {
+        for (const dy of [-place.height / 2, place.height / 2]) {
+          for (const dz of [-along, along]) {
+            const lx = place.x + dx;
+            const lz = place.z + dz;
+            const corner = share({
+              x: p.x + lx * cos + lz * sin,
+              y: place.y + dy,
+              z: p.z - lx * sin + lz * cos,
+            });
+            left = Math.min(left, corner.x);
+            right = Math.max(right, corner.x);
+            top = Math.min(top, corner.y);
+            bottom = Math.max(bottom, corner.y);
+          }
+        }
+      }
+      return {
+        left: left * width,
+        top: top * height,
+        right: right * width,
+        bottom: bottom * height,
+      };
+    });
+    // Three's attenuated point size: size × (half the viewport's height) / depth.
+    const depth = projectShare({ x: p.x, y: p.height / 2, z: p.z }, frame, aspect).depth;
+    const glowPx = lit && depth > 0 ? (SIGNAL_GLOW_SIZE * height) / 2 / depth : 0;
+    return { side, lit, lamps: lampRects, glowPx };
   }
 
   /** The drawn vehicles with the night's fields: in the beam, shown in full or by its lamps. */
@@ -743,6 +807,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       }
       return {
         ...v,
+        signal: p && v.signal ? drawnSignal(p, v.signal.side, v.signal.lit) : null,
         inBeam,
         shown: !inBeam && nightNow >= 0.5 ? 'lamps' : 'full',
         tailLights: nightNow,
@@ -811,6 +876,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       vehicleShadows: vehicles.shadowsOn(),
       stars: backdrop.starCount(),
       lampGlow: lamps.glowOn(),
+      signalGlow: lamps.signalGlow.visible,
       flakes: snowfall.drawn(),
       dust: dustTrail.dustOn(),
       trails: dustTrail.trailsOn(),

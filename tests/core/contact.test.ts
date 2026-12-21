@@ -20,7 +20,17 @@ function vehicleNow(race: RaceState, id: number): Vehicle {
 }
 
 describe('footprints', () => {
-  const v: Vehicle = { id: 4, kind: 'car', lane: 1, place: 10, speed: 23, length: 4.2, width: 2.1 };
+  const v: Vehicle = {
+    id: 4,
+    kind: 'car',
+    lane: 1,
+    place: 10,
+    offset: 0,
+    speed: 23,
+    length: 4.2,
+    width: 2.1,
+    change: null,
+  };
   it('overlap strictly, touching is not overlapping', () => {
     const reach = (4.2 + CAR_LENGTH) / 2;
     expect(footprintsOverlap({ distance: 10 - reach + 0.01, offset: 0 }, v)).toBe(true);

@@ -98,9 +98,11 @@ describe('traffic over a race day (SC-002)', () => {
       kind: 'car',
       lane,
       place,
+      offset: (1 - lane) * 3.5,
       speed: 20,
       length: 4.2,
       width: 2.1,
+      change: null,
     });
     // Staggered: a free lane at every point, but no way through.
     const groups = groupsOf([v(1, 0, 3), v(2, 1, 0), v(3, 2, -3), v(4, 1, 30)]);

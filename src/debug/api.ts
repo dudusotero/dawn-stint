@@ -79,6 +79,11 @@ export interface RaceSnapshot {
     readonly laneSpeeds: readonly [number, number, number];
     /** Vehicles whose centres lie from 40 m behind to 120 m ahead of the car's centre, by place. */
     readonly vehicles: readonly VehicleSnapshot[];
+    /**
+     * Spec 025: the lane changes of the current and the next 30 s window whose signal has not
+     * started yet, of the vehicles from 40 m behind to 400 m ahead of the car, by start.
+     */
+    readonly upcoming: readonly UpcomingChangeSnapshot[];
   };
   readonly overtakes: {
     readonly count: number;
@@ -174,6 +179,31 @@ export interface VehicleSnapshot {
   readonly length: number;
   readonly width: number;
   readonly relation: 'ahead' | 'alongside' | 'behind';
+  /** Spec 025: metres from the centre line to its centre, positive to the left. */
+  readonly offset: number;
+  /** Spec 025: its lane change now, or null. */
+  readonly change: ChangeSnapshot | null;
+}
+
+/** A vehicle's lane change at the snapshot's tick (`specs/025-lane-change-signals/contracts/debug-api.md`). */
+export interface ChangeSnapshot {
+  readonly from: 0 | 1 | 2;
+  readonly to: 0 | 1 | 2;
+  readonly start: number;
+  readonly phase: 'easing' | 'signal' | 'move' | 'ride' | 'signalBack' | 'moveBack' | 'easingBack';
+  readonly signal: 'left' | 'right' | null;
+  readonly lit: boolean;
+  readonly signalStart: number | null;
+}
+
+/** A lane change about to start (spec 025). */
+export interface UpcomingChangeSnapshot {
+  readonly id: number;
+  readonly from: 0 | 1 | 2;
+  readonly to: 0 | 1 | 2;
+  readonly start: number;
+  /** `start + 420`: the first tick of its signal. */
+  readonly signalAt: number;
 }
 
 /** The scoreboard as last laid out (spec 005, spec 007). */
@@ -217,6 +247,17 @@ export interface DrawnVehicleSnapshot {
   readonly brakeLamps: boolean;
   /** The fog's share over it at its footprint's nearest point to the car's centre, 0..1 (spec 009). */
   readonly fogHidden: number;
+  /** Spec 025: its place across the road as drawn, metres. */
+  readonly offset: number;
+  /** Spec 025: its turn signal as drawn, or null. */
+  readonly signal: null | {
+    readonly side: 'left' | 'right';
+    readonly lit: boolean;
+    /** The front and the rear lamp on screen, CSS pixels. */
+    readonly lamps: readonly CssRect[];
+    /** The glow's diameter on screen while lit, CSS pixels; 0 while unlit. */
+    readonly glowPx: number;
+  };
 }
 
 /** The snow as last drawn (`specs/018-gradual-weather/contracts/debug-api.md`). */
@@ -280,6 +321,8 @@ export interface EffectsSnapshot {
   /** 160, or 80 with Reduce effects. */
   readonly stars: number;
   readonly lampGlow: boolean;
+  /** Spec 025: always true, Reduce effects keeps the turn signals' glow. */
+  readonly signalGlow: boolean;
   /** Snowflakes drawn (= `snow.flakes`, spec 009). */
   readonly flakes: number;
   /** Spec 010: the dust, the snow tracks and the landscape's soft shadows are drawn. */

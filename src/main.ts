@@ -24,7 +24,8 @@ import { relationOf } from './core/overtakes';
 import { isBetterResult, resultNow } from './core/days';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
-import { trafficBetween } from './core/traffic';
+import { PHASE_AT } from './core/lane-change';
+import { CHANGE_WINDOW_TICKS, changesInWindow, trafficBetween } from './core/traffic';
 import {
   dayOf,
   dayStretches,
@@ -239,11 +240,13 @@ const CURVES_UNTIL = 2000;
 
 /** The vehicles the snapshot lists: centres from 40 m behind to 120 m ahead of the car's. */
 const SNAPSHOT_WINDOW = Object.freeze({ behind: 40, ahead: 120 });
+/** The lane changes the snapshot lists as upcoming: vehicles up to 400 m ahead (spec 025). */
+const UPCOMING_AHEAD = 400;
 
 /** The snapshot's `race.traffic` block (spec 005 contract). */
 function trafficSnapshot(state: RaceState): RaceSnapshot['traffic'] {
   const plan = state.traffic;
-  if (plan === null) return { laneSpeeds: [0, 0, 0], vehicles: [] };
+  if (plan === null) return { laneSpeeds: [0, 0, 0], vehicles: [], upcoming: [] };
   const { car } = state;
   const half = carSize.length / 2;
   const vehicles = trafficBetween(
@@ -261,7 +264,19 @@ function trafficSnapshot(state: RaceState): RaceSnapshot['traffic'] {
           : 0;
     return { ...v, gap, relation };
   });
-  return { laneSpeeds: [...plan.laneSpeeds], vehicles };
+  // Spec 025: the changes about to signal, from the current window and the next.
+  const upcoming = [];
+  const window = Math.floor(state.tick / CHANGE_WINDOW_TICKS);
+  for (const w of [window, window + 1]) {
+    // Where the car would be at the window's first tick at its speed now.
+    const at = car.distance + (car.speed * (w * CHANGE_WINDOW_TICKS - state.tick)) / 60;
+    for (const c of changesInWindow(plan, w, at - SNAPSHOT_WINDOW.behind, at + UPCOMING_AHEAD)) {
+      const signalAt = c.start + PHASE_AT.signal;
+      if (signalAt <= state.tick) continue;
+      upcoming.push({ id: c.id, from: c.from, to: c.to, start: c.start, signalAt });
+    }
+  }
+  return { laneSpeeds: [...plan.laneSpeeds], vehicles, upcoming };
 }
 
 /** A stretch of day `day` for the snapshot. */
