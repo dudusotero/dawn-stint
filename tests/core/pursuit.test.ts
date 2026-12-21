@@ -7,6 +7,7 @@ import { createRace, stepRace, type InputCommand, type RaceState } from '../../s
 import { ROAD_LAYOUT, startCarPlace } from '../../src/core/road';
 import { createRoadPath, type RoadPath } from '../../src/core/road-path';
 import { trafficBetween, trafficPlan, vehicleOffset, type Vehicle } from '../../src/core/traffic';
+import { weatherAt } from '../../src/core/weather';
 import { NONE, findVehicle, placedRace, planOf } from './race-helpers';
 
 interface Drive {
@@ -105,6 +106,7 @@ describe('the pursuit (spec 026 US1, SC-001)', () => {
     expect(hit).toBeDefined();
     expect(crashes.filter((c) => c.tick > 7640)).toEqual([]);
     expect(race.police.pursuit).toEqual({ vehicleId: hit!.vehicleId, start: 7640, end: 8540 });
+    expect(weatherAt(race.weather, 7640)).toBe('fog');
     expect(race.result).toBeNull();
   });
 

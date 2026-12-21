@@ -15,6 +15,7 @@ import {
   type Trap,
 } from '../../src/core/police';
 import { stepRace, type RaceState } from '../../src/core/race';
+import { dayStretches } from '../../src/core/weather';
 import { ROAD_LAYOUT, startCarPlace } from '../../src/core/road';
 import type { RoadPath } from '../../src/core/road-path';
 import { trafficBetween, trafficPlan, vehicleOffset } from '../../src/core/traffic';
@@ -71,6 +72,12 @@ describe('where the traps stand (spec 026 FR-005, SC-002)', () => {
         expect(trapOf(seed, trap.roadDay)).toEqual(trap);
       }
     }
+  });
+
+  it('stands where Web QA meets it: seed 5 early in road day 2, seed 42 late, in its fog (research R3)', () => {
+    expect(trapOf(5, 2)).toEqual({ roadDay: 2, place: 7928, signPlace: 7628, limit: 120 });
+    expect(trapOf(42, 2)).toEqual({ roadDay: 2, place: 10926, signPlace: 10626, limit: 120 });
+    expect(dayStretches(42, 2).fog).toMatchObject({ start: 137, end: 158 });
   });
 
   it('lists a trap once when the road is cut in pieces', () => {

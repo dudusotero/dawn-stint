@@ -47,6 +47,8 @@ The police become a rule of the core. `src/core/police.ts` says which traffic ve
 | D15. Debug | [contracts/debug-api.md](./contracts/debug-api.md) | FR-008 |
 | D16. Manifest | `sound.siren` and `sound.fine`, `url: null` | FR-007 |
 
+Where the build differs from these decisions (the light bar colours as lamp colours, the 1 m sign, `SIREN_LEVEL` 0.2, the recent states kept for a bust's winner, the fine notice's places) is recorded in [research.md](./research.md) R12.
+
 ## Points the spec review could not verify
 
 - **The flashing's draw calls (spec 008 FR-008)**: the bars add instances to the lamps' one `InstancedMesh`, already drawn every frame for the player's car, and glow vertices to the turn signals' one `Points`, which Three skips while it is empty: at most one more draw call, the same in the day and the night picture of SC-004's pair, so a ratio that is at most 1.25 today stays at most 1.25 (adding the same number to both sides of a ratio above 1 lowers it); Reduce effects hides no part of it, so "no more with Reduce effects on than off" holds as today. The pursuer and the trap car add their clones' meshes by day and by night alike, and their soft shadows only while shadows show. Research R5; SC-004 measures it.

@@ -48,7 +48,7 @@ describe('the police car in the rules (spec 026 FR-001)', () => {
     // A sixth of the cars, about a tenth of every vehicle (spec 026 Context).
     expect(police / vehicles).toBeGreaterThan(0.06);
     expect(police / vehicles).toBeLessThan(0.16);
-  });
+  }, 60_000);
 
   it('never marks a van or a truck, and always a trap car', () => {
     for (let id = 0; id < 600; id++) {

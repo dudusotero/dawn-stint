@@ -54,11 +54,13 @@ export interface LandscapeItem {
  * A speed trap's sign (spec 026 FR-005, research R7): the blank road sign of the `scenery.sign` set
  * (its second model, so `variant` 1), on the right, its nearest part 1.75 m beyond the barrier's
  * outer face, `SIGN_BEFORE` metres before the trap. The furniture of the right side gives way to it.
+ * It is 1 m high, so that it lies wholly below the horizon line from 15 to 35 m ahead of the car
+ * (FR-005, tests/render/police-lamps.test.ts); a taller board pokes above it near 35 m.
  */
 export const TRAP_SIGN = Object.freeze({
   along: 2.2,
   across: 0.45,
-  height: 3.2,
+  height: 1.0,
   beyond: 1.75,
   variant: 1,
 });

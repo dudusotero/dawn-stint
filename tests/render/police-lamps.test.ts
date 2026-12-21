@@ -1,5 +1,9 @@
 /** Spec 026 FR-003: the light bars' lamps and flashing, and the pursuer's place behind the car. */
 import { describe, expect, it } from 'vitest';
+import { trapOf, type Trap } from '../../src/core/police';
+import { ROAD_LAYOUT } from '../../src/core/road';
+import { landscapeBetween } from '../../src/core/scenery';
+import { frameFor, projectShare } from '../../src/render/framing';
 import { LAMP_COLOURS, lightBarColour } from '../../src/render/lamps';
 import {
   DROP_BACK_TICKS,
@@ -81,5 +85,40 @@ describe('the pursuer', () => {
     // Far below the bottom of the screen, which meets the ground 12 to 16 m behind the car.
     expect(last).toBeGreaterThan(50);
     expect(pursuerGap(PURSUIT, 1345 + DROP_BACK_TICKS)).toBeNull();
+  });
+});
+
+describe('the trap sign on screen (spec 026 FR-005)', () => {
+  it('lies wholly on screen below the horizon line from 15 to 35 m ahead, at 1280 × 720, 390 × 844 and 844 × 390', () => {
+    const trap = trapOf(5, 2) as Trap;
+    const near = landscapeBetween(
+      5,
+      ROAD_LAYOUT,
+      trap.signPlace - 1,
+      trap.signPlace + 1,
+      'near',
+      true,
+    );
+    const sign = near.find((item) => item.trapDay === 2)!;
+    expect(sign.offset).toBeLessThan(0);
+    for (const aspect of [1280 / 720, 390 / 844, 844 / 390]) {
+      const frame = frameFor(aspect);
+      for (let ahead = 15; ahead <= 35; ahead += 1) {
+        for (const sx of [-1, 1])
+          for (const sz of [-1, 1])
+            for (const y of [0, sign.height]) {
+              const point = {
+                x: sign.offset + (sx * sign.across) / 2,
+                y,
+                z: ahead + (sz * sign.along) / 2,
+              };
+              const share = projectShare(point, frame, aspect);
+              expect(share.y).toBeGreaterThan(frame.horizonShare);
+              expect(share.y).toBeLessThan(1);
+              expect(share.x).toBeGreaterThan(0);
+              expect(share.x).toBeLessThan(1);
+            }
+      }
+    }
   });
 });
