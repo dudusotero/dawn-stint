@@ -8,7 +8,15 @@ import type { DayState } from '../core/days';
 import { SPEEDOMETER_FACTOR, speedShown } from '../core/police';
 import { shownNickname } from '../net/nickname';
 import type { QuickId, Said } from '../net/quick';
-import { dayOut, daysOf, raceOutcome, rowOrder, type End, type Entry } from '../net/standings';
+import {
+  dayOut,
+  daysOf,
+  raceOutcome,
+  rowOrder,
+  winnerOf,
+  type End,
+  type Entry,
+} from '../net/standings';
 import { QUICK_TEXT, TEXT, type Language } from './text';
 
 /** The speedometer reads the car's speed in metres per second times this: 200 km/h at 40 m/s. */
@@ -145,11 +153,12 @@ export function standingsTexts(
   const outcome = raceOutcome(entries);
   if (outcome.phase !== 'finished') return null;
   const text = TEXT[language];
+  const winner = winnerOf(entries);
   const rows = outcome.order.flatMap((number, i) => {
     const entry = entries.find((e) => e.n === number);
     if (!entry?.end) return [];
     const mark: StandingsRow['mark'] =
-      i === 0 ? 'winner' : entry.end.kind === 'busted' ? 'busted' : '';
+      number === winner ? 'winner' : entry.end.kind === 'busted' ? 'busted' : '';
     return {
       place: i + 1,
       number,

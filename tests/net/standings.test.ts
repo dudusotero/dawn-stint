@@ -11,12 +11,14 @@ import {
   daysOf,
   endFor,
   keep,
+  lastRacing,
   onlineEarned,
   ownMove,
   raceOutcome,
   rematchView,
   rowOrder,
   stateAt,
+  winnerOf,
   type End,
   type Entry,
   type Kept,
@@ -123,8 +125,43 @@ describe('busted by the police (spec 026 FR-004, SC-006)', () => {
   });
 
   it('orders a bust by its day out, then the distance, like the other ends', () => {
-    const entries = table(out(2, 90), busted(2 * DAY_TICKS + 500, 10), out(3, 5), busted(500, 99));
-    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [2, 3, 1, 4] });
+    const entries = table(
+      out(2, 90),
+      busted(2 * DAY_TICKS + 500, 10),
+      out(3, 5),
+      busted(500, 99),
+      won(3 * DAY_TICKS),
+    );
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [5, 2, 3, 1, 4] });
+  });
+
+  it('lets the one still racing at the first of two busts win, though its own bust came first', () => {
+    // Bia is busted at 1004; Ana, still racing, is busted at 1030 before she learns of it, and her
+    // own end reaches the table before her win could: Ana raced alone from 1004, so she wins.
+    const entries = table(busted(1030, 300), busted(1004, 400));
+    expect(lastRacing(entries)).toBe(1);
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [1, 2] });
+    expect(winnerOf(entries)).toBe(1);
+    // In the other order of numbers, and with a third seat released earlier, the same.
+    const three = table(busted(1004, 400), released(500, 0), busted(1030, 300));
+    expect(raceOutcome(three)).toEqual({ phase: 'finished', order: [3, 1, 2] });
+    expect(winnerOf(three)).toBe(3);
+    // Ana's page has nothing more to report: her own end stands.
+    const kept = keptOf(state(0), state(1004), state(1030, 300));
+    expect(ownMove(entries, 1, kept, false)).toMatchObject({ do: 'stop', end: { kind: 'busted' } });
+  });
+
+  it('marks no busted player the winner when two are busted on one tick', () => {
+    const entries = table(busted(1004, 300), busted(1004, 400));
+    expect(lastRacing(entries)).toBeNull();
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [2, 1] });
+    expect(winnerOf(entries)).toBeNull();
+  });
+
+  it('keeps the winner of a won end, and of a sunrise everyone missed', () => {
+    expect(winnerOf(table(won(1004), busted(1004)))).toBe(1);
+    expect(winnerOf(table(out(1, 10), out(1, 30)))).toBe(2);
+    expect(winnerOf(table(null, busted(1004)))).toBeNull();
   });
 
   it('lets the last one racing win on the bust’s tick, with no achievement for the busted player', () => {

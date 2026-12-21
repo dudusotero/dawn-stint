@@ -73,9 +73,34 @@ export type Outcome =
   | { readonly phase: 'finished'; readonly order: readonly number[] };
 
 /**
+ * With every race ended, the player who was the last one racing although no page told their win:
+ * their end, out or busted, is strictly later than every other end, so they raced alone from the
+ * latest of the others' ends and won there (spec 026 FR-004, design FR-088). It happens when a
+ * player's own end reaches the relay before they learn of another player's bust (two busts within
+ * about a second). Null otherwise.
+ */
+export function lastRacing(entries: readonly Entry[]): number | null {
+  if (entries.some((entry) => entry.end === null || entry.end.kind === 'won')) return null;
+  let last: Entry | null = null;
+  let others = -1;
+  for (const entry of entries) {
+    const tick = entry.end!.tick;
+    if (last === null || tick > last.end!.tick) {
+      if (last) others = Math.max(others, last.end!.tick);
+      last = entry;
+    } else {
+      others = Math.max(others, tick);
+    }
+  }
+  if (last === null || !isOut(last.end!.kind) || last.end!.tick <= others) return null;
+  return last.n;
+}
+
+/**
  * The state of the race and, once it is over, its order: the only place the winner and the order
- * are decided (FR-005). The last one racing is first, whoever told their end; with no such end
- * (everyone out at one sunrise, or the last one released) the first by `compareEnds` is.
+ * are decided (FR-005). The last one racing is first, whoever told their end, also when their own
+ * end came before they learned they were alone (`lastRacing`); with no such end (everyone out at
+ * one sunrise, or the last one released) the first by `compareEnds` is.
  */
 export function raceOutcome(entries: readonly Entry[]): Outcome {
   const racing = entries.filter((entry) => entry.end === null);
@@ -88,9 +113,24 @@ export function raceOutcome(entries: readonly Entry[]): Outcome {
     );
     return { phase: 'closing', last: last.n, tick };
   }
-  const won = (entry: Entry): number => (entry.end?.kind === 'won' ? 0 : 1);
+  const alone = lastRacing(entries);
+  const won = (entry: Entry): number => (entry.end?.kind === 'won' || entry.n === alone ? 0 : 1);
   const order = [...entries].sort((a, b) => won(a) - won(b) || compareEnds(a, b));
   return { phase: 'finished', order: order.map((entry) => entry.n) };
+}
+
+/**
+ * The player marked as the winner once the race is over: the first of the order, unless that
+ * player was busted by the police without being the last one racing (two busts on one tick, say),
+ * since a busted row is never marked as the winner otherwise. Null while a player races.
+ */
+export function winnerOf(entries: readonly Entry[]): number | null {
+  const outcome = raceOutcome(entries);
+  if (outcome.phase !== 'finished') return null;
+  const first = outcome.order[0];
+  const end = entries.find((entry) => entry.n === first)?.end;
+  if (first === undefined || (end?.kind === 'busted' && first !== lastRacing(entries))) return null;
+  return first;
 }
 
 /**

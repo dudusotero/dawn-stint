@@ -83,6 +83,7 @@ import {
   onlineEarned,
   raceOutcome,
   rematchView,
+  winnerOf,
   type End,
   type Entry,
 } from './net/standings';
@@ -2017,7 +2018,7 @@ function raceTableSnapshot(room: RoomView | null): OnlineSnapshot['race'] {
   if (!room?.race) return null;
   const { id, entries } = room.race;
   const outcome = raceOutcome(entries);
-  const winner = outcome.phase === 'finished' ? outcome.order[0] : undefined;
+  const winner = winnerOf(entries);
   const you = session.you();
   return {
     id,

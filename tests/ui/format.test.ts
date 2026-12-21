@@ -163,6 +163,31 @@ describe('the standings (spec 014 FR-006)', () => {
       mark: 'busted',
     });
   });
+
+  it('never marks a busted row the winner, unless that player was the last one racing', () => {
+    const bust = (tick: number, distance: number) =>
+      ({ kind: 'busted', tick, distance, overtakes: 0, own: true }) as const;
+    // Two busts on one tick: Bia is first by distance, but no one won.
+    const tie: Entry[] = [
+      { n: 1, nick: 'Ana', end: bust(1004, 300) },
+      { n: 2, nick: 'Bia', end: bust(1004, 400) },
+    ];
+    expect(standingsTexts(tie, 1, null, false, 'en')?.rows.map((r) => r.mark)).toEqual([
+      'busted',
+      'busted',
+    ]);
+    // Ana, busted 26 ticks after Bia, raced alone from Bia's bust: she won (spec 026 FR-004).
+    const later: Entry[] = [
+      { n: 1, nick: 'Ana', end: bust(1030, 300) },
+      { n: 2, nick: 'Bia', end: bust(1004, 400) },
+    ];
+    const texts = standingsTexts(later, 2, null, false, 'en');
+    expect(texts?.heading).toBe('Ana wins!');
+    expect(texts?.rows.map((r) => [r.number, r.mark, r.winner])).toEqual([
+      [1, 'winner', 'Winner'],
+      [2, 'busted', 'Busted'],
+    ]);
+  });
 });
 
 describe('the scoreboard of every player (spec 014 FR-004)', () => {
