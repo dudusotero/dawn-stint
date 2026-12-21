@@ -187,6 +187,8 @@ export interface VehicleSnapshot {
   readonly offset: number;
   /** Spec 025: its lane change now, or null. */
   readonly change: ChangeSnapshot | null;
+  /** Spec 027 FR-003: the role the rules give it. */
+  readonly role: 'ambulance' | 'fireTruck' | 'police' | null;
 }
 
 /** A vehicle's lane change at the snapshot's tick (`specs/025-lane-change-signals/contracts/debug-api.md`). */
@@ -872,6 +874,16 @@ export interface AchievementsSnapshot {
   };
   /** Earned and not shown yet, the one on screen left out. */
   readonly waiting: number;
+  /**
+   * Spec 027 FR-006: the progress toward `byTheBook`, `emergencyConvoy` and `signalReader` while the
+   * player drives a race; null on every other screen.
+   */
+  readonly progress: null | {
+    readonly traps: number;
+    readonly roles: readonly ('ambulance' | 'fireTruck' | 'police')[];
+    readonly signals: number;
+    readonly crashFree: boolean;
+  };
   /** The list as drawn on 'achievements'; null elsewhere. */
   readonly list: null | {
     readonly heading: string;

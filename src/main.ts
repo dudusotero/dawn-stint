@@ -21,6 +21,7 @@ import {
 import { DAY_TICKS, offsetForShare, timeOfDay } from './core/day-clock';
 import { hasControl, isProtected } from './core/crash';
 import { relationOf } from './core/overtakes';
+import { vehicleRole } from './core/roles';
 import { isBetterResult, resultNow } from './core/days';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
@@ -267,7 +268,7 @@ function trafficSnapshot(state: RaceState): RaceSnapshot['traffic'] {
         : relation === 'behind'
           ? car.distance - half - (v.place + v.length / 2)
           : 0;
-    return { ...v, gap, relation };
+    return { ...v, gap, relation, role: vehicleRole(v) };
   });
   // Spec 025: the changes about to signal, from the current window and the next.
   const upcoming = [];
@@ -2505,8 +2506,18 @@ function achievementsSnapshot(): AchievementsSnapshot {
         }
       : null,
     waiting: queue.length - (shown ? 1 : 0),
+    progress: progressSnapshot(),
     list: achievementsDom?.view() ?? null,
   };
+}
+
+/** The progress toward three of spec 027's achievements while the player drives a race (FR-006). */
+function progressSnapshot(): AchievementsSnapshot['progress'] {
+  const driving =
+    screen.screen === 'race' || screen.screen === 'pause' || screen.screen === 'giveUp';
+  if (tracking === null || watch !== null || !driving) return null;
+  const { traps, roles, signals, crashFree } = tracking;
+  return { traps, roles, signals, crashFree };
 }
 
 /** The snapshot's audio block where no audio is created (`?race=1`). */
