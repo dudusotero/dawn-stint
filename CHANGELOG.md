@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.19.0
+
+The traffic now shows six more vehicles, so the road looks more varied (#109; PR #114, spec PR #112).
+
+### What you can see
+
+- Meet a police car and a luxury SUV among the cars, an ambulance and a flat truck among the vans, and a fire truck and a garbage truck among the trucks.
+- See the same vehicles as everyone else in an online room: every page draws the same models.
+- Keep the first car as the only orange vehicle on the road: the fire truck and the ambulance's stripe are painted wine red.
+
+### Under the hood
+
+- Spec 024 is built in one slice (#109, slice 1/1; PR #114, spec PR #112, `specs/024-more-traffic-vehicles/`). It is presentation only: `src/core/`, the worker and the relay are untouched. The models come from Kenney's Car Kit (assets PR #108).
+- Tests read every traffic model's size and cover the colours of all 13 traffic models.
+
 ## v0.18.0
 
 An online race now has a menu. It is not a pause: the race goes on for everyone while it is open (#104; PR #107, spec PR #106).
