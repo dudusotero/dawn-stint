@@ -375,7 +375,8 @@ const grown = (r: Rect, by: number): Rect => ({
 /**
  * The touch Menu button of an online race (FR-006; plan D4): 12 px above the quick message button
  * when that is clear of `avoid` by 8 px and under the horizon, else by the quick button's rule with
- * the quick button avoided too. `avoid` holds the panel's first place, so the button stays clear of
+ * the quick button avoided too; when that rule finds no place it never takes the quick button's own,
+ * but the place above it (or the first clear one higher up). `avoid` holds the panel's first place, so the button stays clear of
  * the open menu (with the brake on the right of a landscape phone it goes beside the brake).
  */
 export function menuButtonLayout(area: TouchArea, quick: Rect, avoid: readonly Rect[]): Rect {
@@ -388,8 +389,17 @@ export function menuButtonLayout(area: TouchArea, quick: Rect, avoid: readonly R
   const top = Math.max(area.horizonY, area.safe.top);
   if (above.y > top && clearOf(above, avoid, MENU_CLEAR_PX)) return above;
   const more = MENU_CLEAR_PX - SWEEP_MARGIN;
-  return quickButtonLayout(
+  const beside = quickButtonLayout(
     area,
     [...avoid, quick].map((r) => grown(r, more)),
   );
+  // That rule's last fallback is the quick button's own place: never take it, or a tap on the
+  // Menu button would open the messages (small portrait phones with the brake on the left).
+  if (!overlaps(beside, quick, MENU_CLEAR_PX)) return beside;
+  if (above.y > top && clearOf(above, avoid, 0)) return above;
+  for (let y = above.y - 1; y > top; y -= 1) {
+    const higher = { ...above, y };
+    if (clearOf(higher, avoid, MENU_CLEAR_PX)) return higher;
+  }
+  return above;
 }
