@@ -41,13 +41,13 @@ On a phone, open the game's link and tap to start: from that first tap the race 
 
 In the menus, any key or a tap starts the game; the arrow keys or Tab move between the buttons and Enter or Space presses one, Escape goes back from Options and from Achievements, whose list the up and down arrows, the wheel or a finger scroll on a small screen, and the mouse and taps press buttons directly. Car on the title screen opens the choice of car: the left and right arrow keys, or the two arrow buttons beside the car's name, step through the three cars, each with its engine heard from rest to top speed over the turned-down music. The car you see is your choice, there is nothing to confirm, and the game remembers it on the device; Back or Escape returns to the title screen. In a room you keep the car you joined with: to change it, go back to the title screen and join again. When a race ends, Race again starts a new one on another road and Menu (or Escape) returns to the title screen.
 
-Press Escape or P to pause a race; on a phone, tap the button with two bars beside the brake. The race also pauses by itself when you switch to another tab or app or lock the phone, and waits for you. Escape, P or Resume goes on from the same moment, and only what you press from then on steers and brakes. From the pause you can open Options, or give the race up: the game asks once, and the race counts for your best result as if it had ended there. A pause lasts as long as the page stays open: closing or reloading it loses the race. An online race does not pause.
+Press Escape or P to pause a race; on a phone, tap the button with two bars beside the brake. The race also pauses by itself when you switch to another tab or app or lock the phone, and waits for you. Escape, P or Resume goes on from the same moment, and only what you press from then on steers and brakes. From the pause you can open Options, or give the race up: the game asks once, and the race counts for your best result as if it had ended there. A pause lasts as long as the page stays open: closing or reloading it loses the race. An online race does not pause: there, Escape or P (or, on a phone, the button with three bars above the speech bubble) opens a small menu while your car keeps racing. Tab and Shift+Tab move between its buttons and Enter or Space presses one, while the arrow keys, A, D, S, the joystick and the brake still drive. It changes the volume, the mute and the language, and Leave race, after asking once, takes you out of the room to the title screen; the race counts for your best result as if it had ended there, and the others see you out with the distance you covered. Escape, P, the button or Continue closes it.
 
 ## Playing online
 
 Choose Play together, type a nickname and create a room, or join one with its 4-letter code or its link. Once two to eight players are in, the host starts the race, and everyone drives their own copy of the same road, traffic and weather. The rows under the horizon list every player: those still racing in order of distance, each with the overtakes left in their day, then those who are out, with the day they went out; your own row is marked.
 
-Miss the day's target at a sunrise and you are out. A notice shows how far you got, and then you watch the race from behind the player in front: the left and right arrow keys (or A and D), or the two arrow buttons on the screen, follow another player, and Menu or Escape leaves the room. An online race does not pause: if you lock the phone or close the page, your car drives on without you, and you can come back for as long as it has not been eliminated.
+Miss the day's target at a sunrise and you are out. A notice shows how far you got, and then you watch the race from behind the player in front: the left and right arrow keys (or A and D), or the two arrow buttons on the screen, follow another player, and Menu, Escape or P opens the same menu, whose Leave race takes you out of the room. An online race does not pause: if you lock the phone or close the page, your car drives on without you, and you can come back for as long as it has not been eliminated.
 
 The last player racing wins at once; if the last ones go out at the same sunrise, the greatest distance wins. Everyone then sees the standings, where the host can press Rematch to start a new race on another road with everybody in the room, including those who arrived during the race. Online results count for your best result too, and finishing an online race and winning one are achievements of their own.
 
@@ -70,10 +70,7 @@ In the lobby, while racing and while watching, the keys 1 to 8 send a quick mess
 - The race's sounds and the ambience of each hour, with engines that change gear.
 - Online: private rooms, nicknames, ghosts, elimination, watching and rematch; the list of open rooms and quick messages.
 - The player's pause, eleven achievements kept on the device, and the choice of three cars, each with its own engine.
-
-**Next**
-
-1. [A menu during an online race](https://github.com/dudusotero/dawn-stint/issues/104): the sound, the language and a way to leave the race, while the race goes on for everyone.
+- A menu during an online race: the sound, the language and a way to leave the race, while the race goes on for everyone.
 
 ## How it is made
 

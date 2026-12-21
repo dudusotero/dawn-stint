@@ -137,8 +137,11 @@ import {
 import {
   MIN_ROW_PX,
   MAX_ROWS_PX,
+  menuButtonLayout,
   noticeLayout,
   quickButtonLayout,
+  raceMenuLayout,
+  type RaceMenuLayout,
   quickChoiceLayout,
   rowsLayout,
   standingsLayout,
@@ -148,6 +151,14 @@ import {
 import { createResultDom, type ResultDom } from './ui/result-dom';
 import { createStandingsDom, type StandingsDom } from './ui/standings-dom';
 import { createRaceQuickDom, type RaceQuickDom } from './ui/quick-dom';
+import {
+  MENU_CLOSED,
+  reduceRaceMenu,
+  type RaceMenuButton,
+  type RaceMenuInput,
+  type RaceMenuState,
+} from './ui/race-menu';
+import { createRaceMenuDom, type RaceMenuDom } from './ui/race-menu-dom';
 import { createWatchDom, type ShownRow, type WatchDom } from './ui/watch-dom';
 import { mayPause } from './ui/pause';
 import { hasTrophy } from './ui/trophy';
@@ -453,7 +464,9 @@ const touch = createTouch(window, {
   },
   active: () => touchOn && raceShown() && watch === null,
   area: () => touchArea,
-  onPause: () => feed({ kind: 'pause', by: 'button' }),
+  // During an online race the pause button is the Menu button (spec 023 FR-006).
+  onPause: () =>
+    onlineRaceOnTop() ? void menuInput({ kind: 'toggle' }) : feed({ kind: 'pause', by: 'button' }),
 });
 
 /** Whether the player may pause the race on top now (spec 017 FR-001), read live. */
@@ -494,12 +507,12 @@ function updateTouch(): void {
   if (!on) return;
   if (touchStale) {
     const area = measureTouchArea();
-    const pause = onlineRace || flags.race ? null : pausePlace(area);
+    const pause = flags.race ? null : onlineRace ? menuPlace(area) : pausePlace(area);
     touchArea = { ...area, pause };
     touch.relayout(false);
-    touchDom.layout(brakeRect(touchArea), pause);
+    touchDom.layout(brakeRect(touchArea), pause, onlineRace);
     const text = TEXT[settings.language];
-    touchDom.setLabels(text.brake, text.pause);
+    touchDom.setLabels(text.brake, onlineRace ? text.menu : text.pause);
     touchStale = false;
   }
   touchDom.update(touch.state());
@@ -587,8 +600,8 @@ function awardRect(width: number): Box {
   const avoid: Box[] = [];
   const brake = brakeBox();
   if (brake) avoid.push(toRect(brake));
-  const button = onlineRace ? raceQuick?.view().button : touchArea.pause;
-  if (touchOn && button) avoid.push(button);
+  const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
+  for (const button of buttons) if (touchOn && button) avoid.push(button);
   const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
   return awardLayout(touchArea, width, raceSweep, board, avoid);
 }
@@ -1102,6 +1115,7 @@ function leaveOnline(): void {
 
 /** The online race and its standings leave the screen (Leave, Menu, a replaced page). */
 function endOnlineRace(): void {
+  menuInput({ kind: 'close' });
   standingsOn = false;
   standingsDom?.show(false);
   ownRacing = false;
@@ -1150,6 +1164,7 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   resultDom?.show(false);
   onlineDom?.hide();
   raceQuick?.close();
+  menuInput({ kind: 'close' });
   audio?.fadeOutTheme();
   // A hidden page draws no frame between two races, so the last one's sounds, a watcher's ambience
   // alone included, end here and not only in `updateRaceSound` (spec 019).
@@ -1191,6 +1206,7 @@ const ownState = (): RaceState | null => (ownRacing ? (loop?.state() ?? null) : 
  * the notice over the view of the player now followed (FR-002).
  */
 function onOwnEnd(end: End): void {
+  menuInput({ kind: 'close' });
   ownRacing = false;
   ownEnd = end;
   saveOwnEnd(end);
@@ -1268,10 +1284,8 @@ const othersRacing = (): number[] =>
 function watchInput(action: WatchAction | null): void {
   if (watch === null || action === null || !onlineRaceOnTop()) return;
   if (action === 'menu') {
-    // First, while the race on top is still a room's.
-    feed({ kind: 'leaveOnline' });
-    leaveOnline();
-    openTitle();
+    // The watching view's Menu opens the menu of the race (spec 023 FR-005).
+    menuInput({ kind: 'toggle' });
   } else if (notice === null) {
     watch.number = followNext(othersRacing(), watch.number, action === 'next' ? 1 : -1);
   }
@@ -1306,6 +1320,7 @@ function saveTableEnd(): void {
 
 /** Every player's race has ended: the standings, over the race's last picture or the title drive. */
 function openStandings(): void {
+  menuInput({ kind: 'close' });
   ownRacing = false;
   saveTableEnd();
   earnOnline();
@@ -1541,18 +1556,147 @@ function updateQuick(): Box[] {
     // Laid out later in this frame.
     quickStale = true;
   } else if (quickStale) {
-    const viewport = { width: window.innerWidth, height: window.innerHeight };
-    const { carSweep } = stage.view();
-    const bar = watch ? Object.values(watchLayout(viewport, scoreboard.view().rect)) : [];
-    const rows = rowsLayout(viewport, touchArea.horizonY, MAX_ROWS_PX, MAX_PLAYERS);
-    raceQuick.place(
-      quickButtonLayout(touchArea, [toRect(carSweep), rows, ...markerAvoid(), ...bar]),
-      quickChoiceLayout(touchArea, carSweep),
-    );
+    raceQuick.place(quickPlace(touchArea), quickChoiceLayout(touchArea, stage.view().carSweep));
     quickStale = false;
   }
   const { button } = raceQuick.view();
   return button ? [button] : [];
+}
+
+/** The widest rows of an online race: 8 players with the longest texts. */
+function widestRows(area: TouchArea): Box {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  return rowsLayout(viewport, area.horizonY, MAX_ROWS_PX, MAX_PLAYERS);
+}
+
+/** The messages button's place over an online race, clear of the car, the rows and the bar. */
+function quickPlace(area: TouchArea): Box {
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const sweep = stage ? [toRect(stage.view().carSweep)] : [];
+  const bar =
+    watch && scoreboard ? Object.values(watchLayout(viewport, scoreboard.view().rect)) : [];
+  return quickButtonLayout(area, [...sweep, widestRows(area), ...markerAvoid(), ...bar]);
+}
+
+/** The Menu button of an online race (spec 023 FR-006): above the messages button. */
+function menuPlace(area: TouchArea): Box {
+  // The panel's first place too, so that the open menu never covers its own button.
+  const avoid = [widestRows(area), brakeRect(area), raceMenuLayout(area, []).panel];
+  if (stage) avoid.push(toRect(stage.view().carSweep));
+  if (scoreboard) avoid.push(toRect(scoreboard.view().rect));
+  return menuButtonLayout(area, quickPlace(area), avoid);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The menu during an online race (spec 023): open over the race, which goes on for everyone.
+// ---------------------------------------------------------------------------------------------
+
+let raceMenu: RaceMenuState = MENU_CLOSED;
+let raceMenuDom: RaceMenuDom | undefined;
+/** The panel's place, worked out again when it opens and after a resize. */
+let raceMenuPlace: RaceMenuLayout | null = null;
+let raceMenuStale = true;
+
+/** Feeds the menu one input and does its action; true when the input was the menu's. */
+function menuInput(input: RaceMenuInput): boolean {
+  if (input.kind !== 'close' && !onlineRaceOnTop()) return false;
+  const opening = raceMenu.view === null;
+  const step = reduceRaceMenu(raceMenu, input);
+  raceMenu = step.state;
+  if (opening && raceMenu.view !== null) {
+    // Opening the menu closes the quick message panel (FR-002).
+    raceQuick?.close();
+    raceMenuStale = true;
+  }
+  if (step.action === 'leave') leaveRace();
+  else if (step.action !== null) act(step.action);
+  return step.used;
+}
+
+/**
+ * Leave race, confirmed (FR-004): the page's own race counts for the best as one that ended now,
+ * as spec 017's give up does; then the room is left for good and the title screen opens. A page
+ * that watches has saved its end already.
+ */
+function leaveRace(): void {
+  const own = ownState();
+  if (own) {
+    const { days, distance, overtakes } = resultNow(own);
+    saveIfBest({ days, distance, overtakes });
+  }
+  // First, while the race on top is still a room's.
+  feed({ kind: 'leaveOnline' });
+  leaveOnline();
+  openTitle();
+}
+
+/** What the panel avoids on a landscape screen: everything the race shows below the horizon. */
+function raceMenuAvoid(): Box[] {
+  const avoid = [widestRows(touchArea), ...markerAvoid()];
+  if (stage) avoid.push(toRect(stage.view().carSweep));
+  if (touchOn && touchArea.pause) avoid.push(touchArea.pause);
+  const quick = raceQuick?.view().button;
+  if (quick) avoid.push(quick);
+  if (shownWatch) avoid.push(...Object.values(shownWatch.layout));
+  return avoid;
+}
+
+/** The menu on each frame: closed off an online race, placed when stale, drawn from its state. */
+function updateRaceMenu(): void {
+  if (!raceMenuDom) return;
+  if (raceMenu.view !== null && (!onlineRaceOnTop() || !raceShown())) menuInput({ kind: 'close' });
+  const open = raceMenu.view !== null;
+  watchDom?.setCovered(open && window.innerWidth < window.innerHeight);
+  if (!open) {
+    raceMenuDom.hide();
+    return;
+  }
+  if (raceMenuStale || raceMenuPlace === null) {
+    raceMenuPlace = raceMenuLayout(touchArea, raceMenuAvoid());
+    raceMenuStale = false;
+  }
+  raceMenuDom.render(raceMenu, raceMenuPlace, raceMenuTexts());
+}
+
+/** The panel's texts in the player's language (FR-003). */
+function raceMenuTexts() {
+  const { language, muted, volume } = settings;
+  const text = TEXT[language];
+  const labels: Record<RaceMenuButton, string> = {
+    continue: text.continueRace,
+    volumeDown: '−',
+    volumeUp: '+',
+    mute: muted ? text.soundOff : text.soundOn,
+    language: TEXT[language === 'en' ? 'pt' : 'en'].languageName,
+    leave: text.leaveRace,
+    back: text.back,
+    confirm: text.leaveRace,
+  };
+  return {
+    heading: raceMenu.view === 'question' ? text.askLeaveRace : text.menu,
+    line: text.raceGoesOn,
+    volume: text.volume.replace('{value}', String(volume)),
+    volumeDownName: text.volumeDown,
+    volumeUpName: text.volumeUp,
+    labels,
+  };
+}
+
+/** The menu as drawn, for the snapshot (contracts/debug-api.md). */
+function raceMenuSnapshot() {
+  const drawn = raceMenuDom?.view() ?? null;
+  if (drawn === null) return null;
+  const { volume, ...rest } = drawn;
+  return {
+    ...rest,
+    volume: {
+      value: settings.volume,
+      text: volume?.text ?? '',
+      rect: volume?.rect ?? null,
+    },
+    muted: settings.muted,
+    language: settings.language,
+  };
 }
 
 /** The race's table for the rows, with this page's own end also before the room has it. */
@@ -2074,6 +2218,7 @@ if (hasWebGL2()) {
           updateScoreboard();
           updateTip();
           updateTouch();
+          updateRaceMenu();
           updateAward();
         },
       });
@@ -2104,9 +2249,22 @@ if (stage && !flags.race) {
   });
   // Fresh presses only: a steering key held since before the elimination switches nothing.
   raceQuick = createRaceQuickDom(document.body, say);
+  raceMenuDom = createRaceMenuDom(document.body, (button) => menuInput({ kind: 'press', button }));
   window.addEventListener('keydown', (event) => {
     const { code, repeat, ctrlKey, altKey, metaKey } = event;
     if (!repeat) watchInput(watchKey(code));
+    // The menu of an online race takes its own keys, and leaves the driving keys alone (spec 023).
+    if (!repeat && onlineRaceOnTop() && !isTyping(event.target)) {
+      const command = ctrlKey || altKey || metaKey;
+      // Neither the browser nor the menus' input after it act on it: an Enter that leaves the room
+      // must not press Play on the title screen it opens.
+      if (menuInput({ kind: 'key', code, shift: event.shiftKey, command })) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        // As the menus' input would have: a key but Esc lets the sound start (spec 016).
+        if (code !== 'Escape') audio?.unlock();
+      }
+    }
     // Back is the list's only button, so the arrows scroll its rows (spec 021 FR-007).
     if (achievementsOn && (code === 'ArrowDown' || code === 'ArrowUp'))
       achievementsDom?.scroll(code === 'ArrowDown' ? MIN_ITEM_PX : -MIN_ITEM_PX);
@@ -2177,6 +2335,7 @@ if (stage) {
     touchStale = true;
     tipStale = true;
     rowsStale = true;
+    raceMenuStale = true;
     if (!menuDom) return;
     if (standingsOn) renderStandings();
     else if (screen.screen === 'result') showResult();
@@ -2298,7 +2457,7 @@ if (flags.debug) {
         on: touchOn,
         side: settings.brakeSide,
         safeArea: touchDom?.insets() ?? { top: 0, right: 0, bottom: 0, left: 0 },
-        ...(touchDom?.view() ?? { brake: null, joystick: null, pause: null }),
+        ...(touchDom?.view() ?? { brake: null, joystick: null, pause: null, menu: null }),
         horizonY: touchArea.horizonY,
       },
       menu: {
@@ -2311,6 +2470,7 @@ if (flags.debug) {
         sinceOpenMs: menuNow - screen.openedAt,
       },
       pauseText: scene === 'pause' || scene === 'giveUp' ? rects.plate : null,
+      raceMenu: raceMenuSnapshot(),
       car: {
         chosen: chosenCar(),
         drawn: stage.drawnCar(),

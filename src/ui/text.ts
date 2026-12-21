@@ -137,6 +137,11 @@ export interface Text {
   readonly car: string;
   readonly previousCar: string;
   readonly nextCar: string;
+  /** The menu during an online race (spec 023): its line, Continue, Leave race and the question. */
+  readonly raceGoesOn: string;
+  readonly continueRace: string;
+  readonly leaveRace: string;
+  readonly askLeaveRace: string;
 }
 
 export const TEXT: Readonly<Record<Language, Text>> = {
@@ -236,6 +241,10 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     car: 'Car',
     previousCar: 'Previous car',
     nextCar: 'Next car',
+    raceGoesOn: 'The race goes on',
+    continueRace: 'Continue',
+    leaveRace: 'Leave race',
+    askLeaveRace: 'Leave the race?',
   },
   pt: {
     gameName: 'Dawn Stint',
@@ -333,6 +342,10 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     car: 'Carro',
     previousCar: 'Carro anterior',
     nextCar: 'Próximo carro',
+    raceGoesOn: 'A corrida continua',
+    continueRace: 'Continuar',
+    leaveRace: 'Sair da corrida',
+    askLeaveRace: 'Sair da corrida?',
   },
 };
 
