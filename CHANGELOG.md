@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.20.0
+
+The traffic now changes lanes: cars and vans signal first, then move over (#110; PR #119, spec PR #117).
+
+### What you can see
+
+- Watch a car or a van light its amber lamps for 1.5 s, then change to the next lane in about 1 s, and later come back.
+- Trucks keep the right lane.
+- Lane changes start on day 2 and grow more frequent up to day 5.
+- See the same changes as everyone else in an online room: they depend only on the race's seed and time, so every player sees them and a race replays exactly.
+
+### Known limit
+
+- Right after this release, a room where one page still runs the previous version and another the new one would show different traffic. Everyone should reload the page to play the same version.
+
+### Under the hood
+
+- Spec 025 is built in one slice (#110, slice 1/1; PR #119, spec PR #117, `specs/025-lane-change-signals/`).
+- `src/core/lane-change.ts` and `src/core/traffic.ts` are pure: the decision for each visit is memoised per plan, one try per vehicle in each window of 30 s.
+- Collisions and overtakes treat a vehicle in the middle of a change like any other.
+- Each vehicle has two amber lamp points, and the debug snapshot shows the lane-change state.
+- `docs/game-design.md` section 9 is updated.
+- Docs only: the constitution is amended to 1.3.0 (#116) and a spec for police pursuit and speed traps is written (#118); neither is in the game yet.
+
 ## v0.19.0
 
 The traffic now shows six more vehicles, so the road looks more varied (#109; PR #114, spec PR #112).
