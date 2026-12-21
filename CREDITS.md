@@ -2,9 +2,9 @@
 
 Dawn Stint is an original game (constitution II). This file records where its models, sounds and other assets come from. Every third-party asset is listed here with its source and its license, checked on the asset's own page on the day it was added, also when the license asks for no credit.
 
-## Concept previews
+## Screenshots
 
-`docs/images/concept-day.png`, `concept-sunset.png` and `concept-night.png`: pictures of a throwaway Three.js sketch made for this project in December 2026 to settle the camera and the horizon. Everything in them is drawn by code written for this project (boxes for cars, cones for trees); they contain no third-party assets and are not pictures of the game.
+`docs/images/title.jpg`, `snow.jpg`, `dusk.jpg`, `fog.jpg` and `night.jpg`: pictures of the game itself, taken from its own build in December 2026. The models in them are the ones listed below.
 
 ## Models and sounds
 

@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/dudusotero/dawn-stint/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dudusotero/dawn-stint/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-An original endurance racing game for the browser. You drive an endless winding road, overtake the traffic and must meet a quota of overtakes every race day to keep going, while the day passes on a living horizon: the sun rises, crosses the sky, sets behind the mountains, the stars come out, and the next sunrise decides whether your race goes on.
+An original 3D endurance racing game for the browser. You drive an endless winding road, overtake the traffic and must meet a quota of overtakes every race day to keep going, while the day passes on a living horizon: the sun rises, crosses the sky and sets behind the mountains, snow falls by day and fog gathers at night, and the next sunrise decides whether your race goes on. Race alone or online with up to eight players, on a computer or a phone.
 
-![Concept preview: a white car overtaking on a three-lane road that winds towards a curved horizon where the sun is setting, with pine trees on both sides](docs/images/concept-sunset.png)
+**[Play Dawn Stint in your browser](https://dawn-stint.dudusotero.workers.dev)**: free, with no account, ads or downloads.
 
-> **Work in progress.** The game opens on a quiet first screen that waits for a key press or a tap; that press brings in the title screen, where the title theme starts and a car drives the winding road behind an animated menu. Car lets you choose one of three cars, each seen on the road and heard pulling away with its own engine: Early Riser, the orange one, Heavyweight, a pink pickup with a deep V8, and Violet Hour, a violet sports car with a six-cylinder; all three drive exactly the same. Play glides the camera down into the race; Options sets the language (English or Portuguese), the volume, the mute and the effects, and the game remembers them on the device. Play together opens a private room for 2 to 8 players, shared by a 4-letter code or a link, or open to everyone on a list of open rooms: pick a nickname, the host starts a 3-second countdown, and everyone races their own copy of the same road, traffic and weather, seeing the others as glowing ghosts, each the car its player chose, in their colours (or as markers with the distance when they are far ahead or behind); an online race never pauses, and a player who locks the phone or loses the connection keeps racing and can come back. A row per player shows everyone's place and overtakes left; whoever misses the day's target is out and watches the others, the last one racing wins, and the host can start a rematch. Players speak with eight quick messages, each shown in the reader's language. The race is playable on a computer and on a phone: the race starts at sunrise on its own and the car pulls away by itself on an endless three-lane road that winds in smooth curves drawn from the race's seed. You steer and brake with the keyboard or, on a phone, with a joystick under your right thumb and a brake button under your left; miss a curve and the car runs onto the shoulder, where it slows down, and scrapes the low wall, which it never passes and which slows it even more. The tilted camera follows the car, the ground curves away to the horizon at the top of the screen, over a line of mountains, with a landscape beyond the walls that changes all the way and comes back the same for the same race: stands of trees, rocks, fences, poles and blank signs near the road, and low houses far off to the sides, none of them ever covering the road ahead, the traffic or the upper sky. The wheels of every car roll at its speed, the cars lean a little out of their turns, the car throws up dust on the shoulder and every car leaves tyre tracks in the snow. A race day passes in three minutes: the sun rises on the left, crosses the sky and sets on the right, the sky and the mountains change colour, the moon and the stars come out at night, and the dawn glows before the next sunrise; the light of the road, the car and the scenery follows the sun and the moon, with long shadows at sunrise and dusk, short ones at noon and none at night. The title screen lives the same day behind its menu. Cars, vans and trucks share the road, all going your way, each in its own lane: the left lane is the fastest and the right one the slowest, where the long trucks drive, and there is always a way through. Each race day has a target of overtakes: 60 on the first day, 15 more on each day after it, up to 150. Every day is harder than the one before, up to the fifth: the further you drive, the more vehicles share the road and the more often and the sharper the road bends; at top speed you meet each day's road right at its sunrise. The scoreboard at the bottom of the screen shows the day, how many overtakes are left, the speed, the distance and how much of the day has passed; leave a vehicle behind and one fewer is left, a vehicle that passes you puts one back until the target is met. Meet it before the sun rises again and the next day begins at once with a bigger one; miss it and the race ends at that sunrise. The result screen shows the days completed, the distance and the overtakes; it saves the best result on the device, and lets you race again on another road or go back to the title screen, which shows your best, with a trophy beside it once your best has five days. Eleven achievements wait to be earned, from your first day completed to a race of ten days, a stretch of snow or fog crossed cleanly or an online race won: each is announced beside the road the moment you earn it, kept on the device, and listed with what it asks under Achievements on the title screen. Run into a vehicle and the car loses most of its speed and, for half a second, shakes and does not answer the keys; the vehicle drives on untouched and the race goes on. On your first race two short tips show how to steer and how many vehicles to overtake. As the sun sets the car's headlights come on and the night falls: the road is dark except for the headlight beam, about 30 m ahead of the car, and the vehicles beyond it show only by their red tail lights until the beam reaches them; before dawn the darkness lifts and the lights fade out. The car's brake lights show whenever the brake acts, by day and by night. The race has no music but its own sounds, all made by the game's code: the engine revs up, changes gear and settles with the speed, the wind grows as you go faster, the tyres squeal under a hard brake, rumble on the shoulder and crunch in the snow, the wall scrapes while you rub against it, and a crash, the target met and the turn of the day each have their own sound; under them lies the sound of the hour, birds at sunrise, the countryside by day, the evening at dusk and crickets at night, each giving way to the next over the few seconds before its hour, and the volume and the mute of Options apply to all of them. Every race day brings one stretch of snow in full daylight and one of fog at night, at moments drawn from the race's seed, the same for every race on that seed. The snow is seen coming: a few flakes fall, then more, and over ten seconds the mountains, the road, the ground and the trees whiten little by little, the far places a little before the near ones; the whiter the road, the slower the car turns and the longer it slides after you let go of the steering, until in full snow it takes twice as long to turn and slides for up to half a second, and it all melts away just as gradually. The fog thickens over eight seconds at night: the moon, the stars and the mountains melt into it, and you see the road clearly only about 15 m ahead and nothing beyond 25 m, even in the headlights, until it lifts as slowly as it came. Options has an effects button: reduced effects drop the shadows, half the stars, half the snowflakes, the glow around the lamps, the dust and the tyre tracks for slower phones, and change nothing else in the race. On a browser without 3D graphics (WebGL) the page says so, in English or Portuguese. The image above is a concept preview made with placeholder shapes to settle the camera and the horizon. An autonomous team of AI agents builds the game from the issues of this repository, one feature at a time; the roadmap below shows the order.
+![The title screen: the Dawn Stint logo and its menu beside the orange car driving the winding road at sunrise](docs/images/title.jpg)
 
 ## The game
 
@@ -22,9 +22,11 @@ An original endurance racing game for the browser. You drive an endless winding 
 
 The full design is in [docs/game-design.md](docs/game-design.md).
 
-| Daylight | Night |
+| Snow by day | Dusk |
 |---|---|
-| ![Concept preview in daylight: the road winds towards a blue horizon under a high sun](docs/images/concept-day.png) | ![Concept preview at night: only the headlights' beam lights the road, under stars and a moon](docs/images/concept-night.png) |
+| ![The car on a white road in full snow, under a high sun, with traffic ahead and snowy trees on both sides](docs/images/snow.jpg) | ![The road at dusk, the sun setting on the right behind purple mountains](docs/images/dusk.jpg) |
+| **Fog at night** | **Night** |
+| ![Fog at night: only the headlights' beam and the tail lights ahead show the road](docs/images/fog.jpg) | ![Night under the stars and the moon, the headlights lighting the road ahead](docs/images/night.jpg) |
 
 ## Controls
 
@@ -57,33 +59,21 @@ In the lobby, while racing and while watching, the keys 1 to 8 send a quick mess
 
 **Done**
 
-1. The base: the 3D scene with the camera, the curved ground, the horizon and a car on the road.
-2. Driving on the winding road, with the shoulder and the wall (keyboard).
+- The 3D scene with the curved ground and the horizon, and driving on the endless winding road, with the shoulder and the wall.
+- The start screen: a living title screen with the car driving behind an animated menu, the title theme, and options for the language, the volume and the mute.
+- The living horizon: the sun, the moon, the stars, the sky and the light through the day.
+- Traffic, collisions and the count of overtakes; the day's target, the end of a race, the result and the best result.
+- Touch controls, in portrait and landscape.
+- The night, with headlights, tail lights and brake lights, and the Reduce effects option.
+- Snow by day and fog at night, coming and going gradually.
+- Varied scenery and finished models; harder days and the Dawn trophy.
+- The race's sounds and the ambience of each hour, with engines that change gear.
+- Online: private rooms, nicknames, ghosts, elimination, watching and rematch; the list of open rooms and quick messages.
+- The player's pause, eleven achievements kept on the device, and the choice of three cars, each with its own engine.
 
-2b. The start screen: a living title screen with the car driving behind an animated menu, the title theme, and options for the language, the volume and the mute.
+**Next**
 
-3. The living horizon: the sun, the sky and the light through the day.
-4. Traffic, collisions and the count of overtakes.
-
-6\. Touch controls, in portrait and landscape (built right after step 4, so the game can be driven on a phone sooner; the steps keep their numbers).
-
-5\. The day's target, the end of a race, the result and the best result.
-
-7\. The night, with headlights, tail lights and brake lights, and the Reduce effects option.
-
-8\. Snow and fog: with it the first public version, the complete single-player game, is done.
-
-9\. Varied scenery and finished models.
-
-10\. Harder days and the trophy.
-
-11\. Sounds and the ambience of each hour.
-
-12\. Online: private rooms, nicknames, ghosts, elimination, watching and rematch.
-
-13\. The list of open rooms and quick messages.
-
-After the plan's steps: the player's pause, gradual snow and fog, engines with gears, the achievements, and the choice of three cars, each with its own engine.
+1. [A menu during an online race](https://github.com/dudusotero/dawn-stint/issues/104): the sound, the language and a way to leave the race, while the race goes on for everyone.
 
 ## How it is made
 
