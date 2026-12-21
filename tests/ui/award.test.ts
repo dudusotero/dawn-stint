@@ -140,8 +140,11 @@ const SCREENS = [
     board: rect(12, 514, 183, 628),
   },
 ];
-/** The longest name at 18 px with the mark and the padding: in the typeface, and in the fallback. */
-const WIDTH = 200;
+/**
+ * The longest name at 18 px with the mark and the padding: in the typeface ("Comboio de emergência",
+ * spec 027, measured 211 px), and in the fallback for spec 021's names, while the typeface loads.
+ */
+const WIDTH = 218;
 const FALLBACK_WIDTH = 262;
 const QA_WIDTHS = new Set([1280, 390, 844]);
 

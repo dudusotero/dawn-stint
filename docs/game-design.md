@@ -268,7 +268,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects and the side of the controls, and the achievements earned, and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
 - **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
-- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the eleven kept on the device (`specs/021-achievements/spec.md`).
+- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the fifteen kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`).
 
 ### Horizon, day cycle and weather
 

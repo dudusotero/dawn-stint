@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { standingsLayout } from '../../src/ui/online-layout';
+import { ACHIEVEMENTS } from '../../src/core/achievements';
 import { achievementsLayout } from '../../src/ui/achievements-layout';
 import { CAR_NAME, TEXT, LANGUAGES, type Text } from '../../src/ui/text';
 import type { ButtonId } from '../../src/ui/screens';
@@ -196,31 +197,43 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
   it.each([
     [1280, 720, 2],
     [390, 844, 1],
-    [844, 390, 2],
-  ])('shows the eleven rows, the heading and Back at once at %d × %d', (width, height, columns) => {
-    const safe = { left: 0, top: 0, right: width, bottom: height };
-    const layout = achievementsLayout(width, height, safe);
-    const { heading, list, back, rowPx, namePx, conditionPx } = layout;
-    expect(layout.columns).toBe(columns);
-    expect(list.height).toBeGreaterThanOrEqual(Math.ceil(11 / columns) * rowPx);
-    expect(rowPx).toBeGreaterThanOrEqual(namePx * 1.15 + conditionPx * 1.2);
-    expect(Math.min(namePx - 16, conditionPx - 14)).toBeGreaterThanOrEqual(0);
-    for (const r of [heading, list, back]) {
-      expect(Math.min(r.x, r.y)).toBeGreaterThanOrEqual(0);
-      expect(r.x + r.width).toBeLessThanOrEqual(width);
-      expect(r.y + r.height).toBeLessThanOrEqual(height);
-    }
-    expect(heading.y + heading.height).toBeLessThanOrEqual(list.y);
-    expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
-    expect(menuLayout('achievements', width, height).buttons).toEqual({ back });
-  });
+  ])(
+    'shows the fifteen rows, the heading and Back at once at %d × %d',
+    (width, height, columns) => {
+      const safe = { left: 0, top: 0, right: width, bottom: height };
+      const layout = achievementsLayout(width, height, safe);
+      const { heading, list, back, rowPx, namePx, conditionPx } = layout;
+      expect(layout.columns).toBe(columns);
+      expect(list.height).toBeGreaterThanOrEqual(Math.ceil(ACHIEVEMENTS.length / columns) * rowPx);
+      expect(rowPx).toBeGreaterThanOrEqual(namePx * 1.15 + conditionPx * 1.2);
+      expect(Math.min(namePx - 16, conditionPx - 14)).toBeGreaterThanOrEqual(0);
+      for (const r of [heading, list, back]) {
+        expect(Math.min(r.x, r.y)).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.width).toBeLessThanOrEqual(width);
+        expect(r.y + r.height).toBeLessThanOrEqual(height);
+      }
+      expect(heading.y + heading.height).toBeLessThanOrEqual(list.y);
+      expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
+      expect(menuLayout('achievements', width, height).buttons).toEqual({ back });
+    },
+  );
 
-  it('leaves Back in sight and scrolls the rows on a small screen (375 × 480)', () => {
-    const layout = achievementsLayout(375, 480, { left: 0, top: 0, right: 375, bottom: 480 });
-    expect(layout.list.height).toBeLessThan(11 * layout.rowPx);
+  it.each([
+    [375, 480],
+    [844, 390],
+  ])('leaves Back in sight and scrolls the rows at %d × %d', (width, height) => {
+    const layout = achievementsLayout(width, height, {
+      left: 0,
+      top: 0,
+      right: width,
+      bottom: height,
+    });
+    const rows = Math.ceil(ACHIEVEMENTS.length / layout.columns);
+    expect(layout.list.height).toBeLessThan(rows * layout.rowPx);
+    expect(layout.rowPx).toBeGreaterThanOrEqual(42);
     const { list, back } = layout;
     expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
-    expect(layout.back.y + layout.back.height).toBeLessThanOrEqual(480);
+    expect(layout.back.y + layout.back.height).toBeLessThanOrEqual(height);
   });
 });
 

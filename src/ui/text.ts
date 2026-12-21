@@ -251,7 +251,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     giveUp: 'Give up',
     askGiveUp: 'Give up this race?',
     achievements: 'Achievements',
-    achievementsCount: '{n} of 11',
+    achievementsCount: '{n} of 15',
     car: 'Car',
     previousCar: 'Previous car',
     nextCar: 'Next car',
@@ -358,7 +358,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     giveUp: 'Desistir',
     askGiveUp: 'Desistir desta corrida?',
     achievements: 'Conquistas',
-    achievementsCount: '{n} de 11',
+    achievementsCount: '{n} de 15',
     car: 'Carro',
     previousCar: 'Carro anterior',
     nextCar: 'Próximo carro',
@@ -401,7 +401,7 @@ export const QUICK_TEXT: Readonly<
   ],
 };
 
-/** Each achievement's name and what it asks for (spec 021 FR-001). */
+/** Each achievement's name and what it asks for (spec 021 FR-001, spec 027 FR-001). */
 export const ACHIEVEMENT_TEXT: Readonly<
   Record<
     Language,
@@ -426,6 +426,16 @@ export const ACHIEVEMENT_TEXT: Readonly<
     },
     onlineFinish: { name: 'In good company', condition: 'Finish an online race' },
     onlineWin: { name: 'Last car rolling', condition: 'Win an online race' },
+    cleanGetaway: { name: 'Clean getaway', condition: 'Outlast a pursuit without a crash' },
+    byTheBook: { name: 'By the book', condition: 'Pass 5 radars at 120 km/h or less in one race' },
+    emergencyConvoy: {
+      name: 'Emergency convoy',
+      condition: 'Overtake ambulance, fire truck and police in a day',
+    },
+    signalReader: {
+      name: 'Signal reader',
+      condition: 'Overtake 25 signalling cars or vans without a crash',
+    },
   },
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
@@ -451,6 +461,19 @@ export const ACHIEVEMENT_TEXT: Readonly<
     },
     onlineFinish: { name: 'Em boa companhia', condition: 'Termine uma corrida online' },
     onlineWin: { name: 'Último carro rodando', condition: 'Vença uma corrida online' },
+    cleanGetaway: { name: 'Fuga limpa', condition: 'Aguente uma perseguição inteira sem bater' },
+    byTheBook: {
+      name: 'Dentro da lei',
+      condition: 'Passe por 5 radares a até 120 km/h em uma corrida',
+    },
+    emergencyConvoy: {
+      name: 'Comboio de emergência',
+      condition: 'Ultrapasse ambulância, bombeiros e viatura em um dia',
+    },
+    signalReader: {
+      name: 'Leitor de setas',
+      condition: 'Ultrapasse 25 carros ou vans dando seta, sem bater',
+    },
   },
 };
 

@@ -109,12 +109,12 @@ function meetAt(dayTick: number) {
 }
 
 describe('the list (FR-001)', () => {
-  it('has the eleven with a name and a condition in both languages', () => {
-    expect(ACHIEVEMENTS).toHaveLength(11);
+  it('has the fifteen with a name and a condition in both languages', () => {
+    expect(ACHIEVEMENTS).toHaveLength(15);
     for (const language of LANGUAGES) {
       const texts = ACHIEVEMENTS.map((id) => ACHIEVEMENT_TEXT[language][id]);
-      expect(new Set(texts.map((t) => t.name)).size).toBe(11);
-      expect(new Set(texts.map((t) => t.condition)).size).toBe(11);
+      expect(new Set(texts.map((t) => t.name)).size).toBe(15);
+      expect(new Set(texts.map((t) => t.condition)).size).toBe(15);
     }
   });
 });
