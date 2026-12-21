@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.18.0
+
+An online race now has a menu. It is not a pause: the race goes on for everyone while it is open (#104; PR #107, spec PR #106).
+
+### What you can do
+
+- Open the menu during an online race with Esc or P on the keyboard, or with the new Menu button on a touch screen. Press the same key or button again to close it.
+- Find Continue, volume, mute, language and Leave race in it, and change the settings without leaving the race.
+- Leave race asks you to confirm, then leaves the room and opens the title screen. The others race on, and you stay in the standings with the distance you covered.
+- Open the same menu while you watch the race after an elimination: Esc, P and Menu no longer leave the room at once.
+- Keep the single-player pause exactly as it was.
+
+### Under the hood
+
+- Spec 023 is built in one slice (#104, slice 1/1; PR #107, spec PR #106, `specs/023-online-race-menu/`). `src/core/`, the worker and the relay protocol are untouched.
+- The README links the live game and shows real screenshots (#105).
+- Six more Kenney Car Kit vehicle models are added as assets only (#108); they are not in the game yet. A spec for more vehicles in the traffic is written (PR #112).
+
 ## v0.17.0
 
 You can now choose your car. Three are on offer on the title screen, each with its own look and its own engine sound (#85; PR #102, spec PR #98).
