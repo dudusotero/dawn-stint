@@ -46,6 +46,10 @@ export interface DrawnVehicle {
   readonly wheels: { readonly revPerSecond: number; readonly radius: number };
   readonly lean: number;
   readonly lateralAccel: number;
+  /** Its place across the road as drawn, metres (spec 025). */
+  readonly offset: number;
+  /** Its turn signal as drawn, or null (spec 025). */
+  readonly signal: { readonly side: 'left' | 'right'; readonly lit: boolean } | null;
 }
 
 /** Where a vehicle of the last draw stands, around the floating origin, for its lamps and the beam. */
@@ -60,6 +64,9 @@ export interface PlacedVehicle {
   /** Road distance of its centre and its lane offset, for its tracks in the snow. */
   readonly s: number;
   readonly offset: number;
+  /** Its turn signal now, or null (spec 025). */
+  readonly signal: 'left' | 'right' | null;
+  readonly lit: boolean;
 }
 
 export interface Vehicles {
@@ -199,6 +206,8 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     height: number;
     s: number;
     offset: number;
+    signal: 'left' | 'right' | null;
+    lit: boolean;
   }[] = [];
   let placedCount = 0;
   let shadowsOn = true;
@@ -327,7 +336,18 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
       poseParts(model.parts[model.used - 1] as CarParts, vehicle.place, model.radius, lean);
       (model.shadows[model.used - 1] as Mesh).visible = shadowsOn || !primed;
       if (placedCount === places.length) {
-        places.push({ x: 0, z: 0, yaw: 0, length: 0, width: 0, height: 0, s: 0, offset: 0 });
+        places.push({
+          x: 0,
+          z: 0,
+          yaw: 0,
+          length: 0,
+          width: 0,
+          height: 0,
+          s: 0,
+          offset: 0,
+          signal: null,
+          lit: false,
+        });
       }
       const place = places[placedCount] as (typeof places)[number];
       placedCount += 1;
@@ -339,6 +359,9 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
       place.height = model.height;
       place.s = vehicle.place;
       place.offset = offset;
+      const change = vehicle.change;
+      place.signal = change?.signal ?? null;
+      place.lit = change?.lit ?? false;
       drawn.push({
         id: vehicle.id,
         kind: vehicle.kind,
@@ -349,6 +372,8 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
         wheels: { revPerSecond: wheelRevs(vehicle.speed, model.radius), radius: model.radius },
         lean,
         lateralAccel: accel,
+        offset,
+        signal: place.signal === null ? null : { side: place.signal, lit: place.lit },
       });
     }
     for (const list of Object.values(models)) {

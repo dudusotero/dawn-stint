@@ -12,7 +12,18 @@ const HALF_CAR = 3.83 / 2;
 
 function vehicle(id: number, place: number, kind: Vehicle['kind'] = 'car'): Vehicle {
   const length = kind === 'truck' ? 6 : kind === 'van' ? 4.6 : 4.2;
-  return { id, kind, lane: kind === 'truck' ? 2 : 0, place, speed: 20, length, width: 2.1 };
+  const lane = kind === 'truck' ? 2 : 0;
+  return {
+    id,
+    kind,
+    lane,
+    place,
+    offset: lane === 2 ? -3.5 : 3.5,
+    speed: 20,
+    length,
+    width: 2.1,
+    change: null,
+  };
 }
 
 /** The car at `distance` with one vehicle whose centre is `ahead` metres in front of it. */

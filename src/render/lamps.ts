@@ -4,6 +4,7 @@
  * on. Pure, no Three.js. Presentation only. Colours are sRGB, 0..1.
  */
 
+import { swatch } from '../assets/palette';
 import type { Rgb } from './day-sky';
 
 /** A lamp's centre in the vehicle's own frame (x to its left, y up, z forward) and its size. */
@@ -13,6 +14,8 @@ export interface LampPlace {
   readonly z: number;
   readonly width: number;
   readonly height: number;
+  /** Its size along the vehicle; `LAMP_DEPTH` when absent. */
+  readonly depth?: number;
 }
 
 /** A lamp's depth, and how far it stands in from the footprint's side. */
@@ -28,7 +31,16 @@ export const LAMP_COLOURS = Object.freeze({
   brake: hex(0xff4a3a),
   headOff: hex(0x8c8a80),
   headOn: hex(0xfff4dc),
+  /** A turn signal (spec 025): the palette's amber when lit, a dark amber when not. */
+  signalOff: hex(0x5a3a12),
+  signalOn: hex(swatch('amber')),
 });
+
+const SIGNAL_SIZE = { width: 0.22, height: 0.12 } as const;
+/** How far in from the footprint's front and rear a signal lamp stands, on the side. */
+const SIGNAL_INSET = 0.35;
+/** How far in from the footprint's side face a signal lamp's centre stands. */
+const SIGNAL_SIDE_IN = 0.2;
 
 /**
  * The FR-005 rule: the brake lights are on while the race's command brakes and the car has control
@@ -56,6 +68,33 @@ export function lampPlaces(
     { x, y, z, width: size.width, height: size.height },
     { x: -x, y, z, width: size.width, height: size.height },
   ];
+}
+
+/**
+ * The two turn-signal lamps (spec 025 FR-006) on the `side` of a footprint `length` × `width` and
+ * `height` tall: on the side face, a little in, near the front and the rear corners, at the tail
+ * lights' height; front first. The vehicle's own x points to its left.
+ */
+export function signalPlaces(
+  length: number,
+  width: number,
+  height: number,
+  side: 'left' | 'right',
+): readonly [LampPlace, LampPlace] {
+  const y = Math.min(1, Math.max(0.5, 0.38 * height));
+  // On the side face, a little in: the models' bodies are narrower than their boxes at the lamps.
+  const x = (side === 'left' ? 1 : -1) * (width / 2 - SIGNAL_SIDE_IN);
+  const z = length / 2 - SIGNAL_INSET;
+  // The lamp's width runs along the side, so its box is turned: the depth across, the width along.
+  return [
+    { x, y, z, width: LAMP_DEPTH, height: SIGNAL_SIZE.height, depth: SIGNAL_SIZE.width },
+    { x, y, z: -z, width: LAMP_DEPTH, height: SIGNAL_SIZE.height, depth: SIGNAL_SIZE.width },
+  ];
+}
+
+/** A turn signal's lamp colour, lit or not, by day and night alike. */
+export function signalColour(lit: boolean, out: { r: number; g: number; b: number }): Rgb {
+  return copy(lit ? LAMP_COLOURS.signalOn : LAMP_COLOURS.signalOff, out);
 }
 
 /** A tail light's colour: off to on by the night share, the brake's colour while braking. */

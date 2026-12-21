@@ -212,7 +212,8 @@ describe('what a page reports (research R2)', () => {
       proxy = stepAwayCar(proxy, tick, path);
     }
     const end = endFor(entries, 2, proxy as Kept);
-    expect(end).toMatchObject({ kind: 'out', tick: 6 * DAY_TICKS });
+    // Day 6's target is met with the lane changes of spec 025; day 7's is not.
+    expect(end).toMatchObject({ kind: 'out', tick: 7 * DAY_TICKS });
     expect(endFor(entries, 2, keptOf(start, direct))).toEqual(end);
   });
 });

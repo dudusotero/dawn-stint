@@ -50,7 +50,7 @@ The player opens the game, starts a race and the car already accelerates by itse
 4. **Given** the player touching a traffic vehicle, **When** the crash happens, **Then** the car loses a large part of its speed, is out of control for an instant, and the race goes on.
 5. **Given** the car slow after a crash, **When** a traffic vehicle overtakes it, **Then** the counter of overtakes left goes up by 1.
 6. **Given** the car at speed, **When** the player holds the brake, **Then** the car slows down for as long as the brake is held, can steer at the same time, and accelerates again on release.
-7. **Given** the traffic, **When** the player watches it, **Then** there are cars, vans and trucks, each always in the same lane, all going the same way as the player; trucks are longer and slower.
+7. **Given** the traffic, **When** the player watches it, **Then** there are cars, vans and trucks, all going the same way as the player; trucks are longer and slower and keep the right lane, and cars and vans may change to the next lane after signalling.
 
 ### User Story 2 - The winding road (priority P1)
 
@@ -169,7 +169,7 @@ Each day the target grows, the traffic gets denser and the curves get tighter an
 
 1. **Given** day 1, **When** a new player plays, **Then** they can meet the target within a few attempts.
 2. **Given** the following days, **When** the day turns over, **Then** the target, the traffic density and the sharpness of the curves rise according to a table, up to a cap.
-3. **Given** any day, **When** there is traffic, **Then** no vehicle changes lane.
+3. **Given** any day, **When** there is traffic, **Then** no vehicle changes lane on day 1, and from day 2 cars and vans do, after signalling, more each day up to day 5.
 4. **Given** a player setting a record of days, **When** they complete 5 days, **Then** the game recognizes the feat with an achievement, "Dawn trophy", announced at that sunrise and kept on the device with the others.
 
 ### User Story 9 - Sounds (priority P3)
@@ -254,7 +254,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-021**: Passing a vehicle MUST reduce the overtakes left by 1; being overtaken MUST increase them by 1, without going above the day's target and without undoing a target already met.
 - **FR-022**: The traffic MUST NEVER block all 3 lanes at the same time.
 - **FR-023**: The traffic MUST have several vehicle models (cars, vans and trucks); trucks are longer and slower. Motorcycles are left out.
-- **FR-024**: Each vehicle MUST stay in its lane; none changes lane.
+- **FR-024**: Cars and vans MAY change to the next lane after 1.5 s of turn signal, from day 2 on, more each day up to day 5, and return to their own lane after signalling again; trucks keep their lane.
 - **FR-025**: The traffic MUST NOT react to the players: its movement depends only on the seed and on time, also after a crash.
 
 ### Day, target and result
@@ -391,7 +391,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 
 - The car accelerates by itself; the player steers and brakes.
 - 3 lanes, gentle random curves, a barrier beyond the shoulder; the scenery never causes a crash.
-- Traffic in the same direction, with several vehicle models (cars, vans, trucks), no lane changes, no oncoming vehicles and no motorcycles.
+- Traffic in the same direction, with several vehicle models (cars, vans, trucks), cars and vans change lanes after a turn signal since the owner's decision of 2026-12-21 in issue #110 (the first version had no lane changes), no oncoming vehicles and no motorcycles.
 - A crash only takes speed away; being overtaken undoes one overtake.
 - No items, boost, fuel or damage.
 - Days of about 3 minutes, a race of 5 to 15 minutes; the race ends on the day the target is not met.
