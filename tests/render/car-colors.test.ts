@@ -55,14 +55,18 @@ describe('the cars as their models and textures give them (spec 022 FR-005)', ()
     }
   });
 
-  it('the first car is the only orange one: the sedan and the flat truck are wine red', () => {
+  it('the first car is the only orange one: the kit orange of the traffic is wine red', () => {
     const red = TRAFFIC.filter(({ repaint }) => repaint);
     expect(red.map(({ url }) => url)).toEqual([
       'models/kenney-car-kit/sedan.glb',
+      'models/kenney-car-kit/ambulance.glb',
       'models/kenney-car-kit/delivery-flat.glb',
+      'models/kenney-car-kit/firetruck.glb',
     ]);
     const wine = rgb(0x7e1022);
-    for (const { paints } of red) expect(paints.map((p) => p.join())).toContain(wine.join());
+    // The ambulance's stripe is drawn from a darker row of the cell (spec 024 SC-002).
+    for (const { url, paints } of red)
+      expect(Math.min(...paints.map((p) => difference(p, wine))), url).toBeLessThanOrEqual(5);
     for (const ground of GROUNDS) expect(difference(wine, ground)).toBeGreaterThanOrEqual(40);
     for (const { url, paints } of TRAFFIC.filter(({ repaint }) => !repaint))
       for (const paint of paints) expect(difference(wine, paint), url).toBeGreaterThanOrEqual(40);

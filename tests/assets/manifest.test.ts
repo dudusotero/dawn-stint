@@ -68,9 +68,9 @@ describe('asset manifest', () => {
 
   it('points every traffic model to a file of the car kit, case kept', () => {
     const expected = {
-      'vehicle.car': ['sedan', 'hatchback-sports', 'taxi', 'suv'],
-      'vehicle.van': ['van'],
-      'vehicle.truck': ['delivery', 'delivery-flat'],
+      'vehicle.car': ['sedan', 'hatchback-sports', 'taxi', 'suv', 'police', 'suv-luxury'],
+      'vehicle.van': ['van', 'ambulance', 'truck-flat'],
+      'vehicle.truck': ['delivery', 'delivery-flat', 'firetruck', 'garbage-truck'],
     } as const;
     for (const [key, names] of Object.entries(expected)) {
       const source = ASSETS[key as VisualKey];
