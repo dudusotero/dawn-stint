@@ -1,27 +1,35 @@
 import { describe, expect, it } from 'vitest';
+import { ASSETS } from '../../src/assets/manifest';
 import { VEHICLE_SIZE } from '../../src/core/traffic';
 import { footprintScale, modelIndex } from '../../src/render/vehicle-fit';
+import { boxOf } from './model-colors';
 
-// The Kenney Car Kit models' own footprints, width × length (research R9).
-const MODELS = {
-  car: [
-    { width: 1.5, length: 2.55 }, // sedan
-    { width: 1.3, length: 2.85 }, // hatchback-sports
-    { width: 1.5, length: 2.75 }, // taxi
-    { width: 1.5, length: 2.7 }, // suv
-  ],
-  van: [{ width: 1.5, length: 2.75 }],
-  truck: [{ width: 1.5, length: 3.25 }], // delivery and delivery-flat
-} as const;
+// Every traffic model of the manifest with its own footprint, width × length, read from its file.
+const KINDS = ['car', 'van', 'truck'] as const;
+const MODELS = Object.fromEntries(
+  KINDS.map((kind) => {
+    const source = ASSETS[`vehicle.${kind}`];
+    if (source.kind !== 'gltf-set') throw new Error(`vehicle.${kind} must be a gltf-set`);
+    return [
+      kind,
+      source.urls.map((url) => {
+        const { min, max } = boxOf(url);
+        return { url, width: max[0]! - min[0]!, length: max[2]! - min[2]! };
+      }),
+    ];
+  }),
+) as Record<(typeof KINDS)[number], { url: string; width: number; length: number }[]>;
 
 describe('fitting a model to a footprint', () => {
   it('draws every model at its kind rule footprint', () => {
-    for (const kind of ['car', 'van', 'truck'] as const) {
+    // 6 cars, 3 vans and 4 trucks (spec 024 SC-001).
+    expect(KINDS.map((kind) => MODELS[kind].length)).toEqual([6, 3, 4]);
+    for (const kind of KINDS) {
       const rule = VEHICLE_SIZE[kind];
       for (const model of MODELS[kind]) {
         const scale = footprintScale(model, rule);
-        expect(model.width * scale.x).toBeCloseTo(rule.width, 9);
-        expect(model.length * scale.z).toBeCloseTo(rule.length, 9);
+        expect(model.width * scale.x, model.url).toBeCloseTo(rule.width, 9);
+        expect(model.length * scale.z, model.url).toBeCloseTo(rule.length, 9);
         expect(scale.y).toBe(scale.x);
       }
     }

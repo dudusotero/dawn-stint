@@ -71,6 +71,7 @@ In the lobby, while racing and while watching, the keys 1 to 8 send a quick mess
 - Online: private rooms, nicknames, ghosts, elimination, watching and rematch; the list of open rooms and quick messages.
 - The player's pause, eleven achievements kept on the device, and the choice of three cars, each with its own engine.
 - A menu during an online race: the sound, the language and a way to leave the race, while the race goes on for everyone.
+- More vehicles in the traffic: a police car, a luxury SUV, an ambulance, a flatbed pickup, a fire truck and a garbage truck, their light bars off.
 
 ## How it is made
 

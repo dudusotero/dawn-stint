@@ -75,11 +75,16 @@ function landscapeSet(alongAxis: 'x' | 'z', ...paths: string[]): AssetSource {
   return Object.freeze({ kind: 'gltf-set', urls: Object.freeze(paths), alongAxis });
 }
 
-function gltfSet(names: readonly string[], orange?: string): AssetSource {
+/** A traffic set: the models of one kind, with those whose kit orange is drawn in wine red. */
+function gltfSet(names: readonly string[], orange: readonly string[] = []): AssetSource {
   return Object.freeze({
     kind: 'gltf-set',
     urls: Object.freeze(names.map((name) => `${CAR_KIT}${name}.glb`)),
-    ...(orange && { repaints: Object.freeze({ [`${CAR_KIT}${orange}.glb`]: WINE_RED }) }),
+    ...(orange.length > 0 && {
+      repaints: Object.freeze(
+        Object.fromEntries(orange.map((name) => [`${CAR_KIT}${name}.glb`, WINE_RED])),
+      ),
+    }),
   });
 }
 
@@ -121,10 +126,17 @@ export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
     scale: 1.5,
   }),
   // The traffic, from the same Kenney Car Kit (CC0); `delivery` and `delivery-flat` play the
-  // truck (the kit's `truck` is a pickup).
-  'vehicle.car': gltfSet(['sedan', 'hatchback-sports', 'taxi', 'suv'], 'sedan'),
-  'vehicle.van': gltfSet(['van']),
-  'vehicle.truck': gltfSet(['delivery', 'delivery-flat'], 'delivery-flat'),
+  // truck (the kit's `truck` is a pickup). The models added by spec 024 come after the others, in
+  // the issue's order; the fire truck's body and the ambulance's stripe are the kit's orange.
+  'vehicle.car': gltfSet(
+    ['sedan', 'hatchback-sports', 'taxi', 'suv', 'police', 'suv-luxury'],
+    ['sedan'],
+  ),
+  'vehicle.van': gltfSet(['van', 'ambulance', 'truck-flat'], ['ambulance']),
+  'vehicle.truck': gltfSet(
+    ['delivery', 'delivery-flat', 'firetruck', 'garbage-truck'],
+    ['delivery-flat', 'firetruck'],
+  ),
   // The landscape (spec 010): Kenney Nature Kit 2.1, City Kit (Roads) 2.2 and City Kit (Suburban)
   // 2.0, all CC0; each model is fitted to its object's footprint and height in the rules.
   'scenery.tree': landscapeSet(
