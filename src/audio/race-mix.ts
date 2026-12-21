@@ -7,6 +7,7 @@
 import { TOP_SPEED } from '../core/car';
 import { hasControl } from '../core/crash';
 import { DAY_TICKS, PHASE_STARTS, timeOfDay, type DayPhase } from '../core/day-clock';
+import { pursuitUnderWay } from '../core/police';
 import type { RaceState } from '../core/race';
 import { snowCover } from '../core/weather';
 
@@ -33,7 +34,14 @@ export const AMBIENCE_FULL = 0.2;
 /** The ambience changes over the 6 s (360 ticks) before each phase begins (FR-005). */
 export const AMBIENCE_FADE_TICKS = 360;
 /** One-shot cues' levels. */
-export const CUE_LEVELS = { crash: 0.7, target: 0.5, dayTurn: 0.5 } as const;
+export const CUE_LEVELS = { crash: 0.7, target: 0.5, dayTurn: 0.5, fine: 0.5 } as const;
+/**
+ * The siren's level at full (spec 026 FR-007): the lowest step of 0.05 at which the siren alone is
+ * at least as loud at the output as the engine alone at top speed (tests/audio/siren.test.ts).
+ */
+export const SIREN_LEVEL = 0.5;
+/** The siren fades out over the 2 s after a pursuit's clean end. */
+export const SIREN_FADE_TICKS = 120;
 
 export interface RaceMix {
   readonly wind: number;
@@ -48,6 +56,8 @@ export interface RaceMix {
     readonly dry: { readonly kind: DryTyreKind; readonly level: number };
   };
   readonly scrape: number;
+  /** The police siren (spec 026). */
+  readonly siren: number;
   readonly ambience: {
     readonly inForce: DayPhase;
     readonly levels: Readonly<Record<DayPhase, number>>;
@@ -60,6 +70,21 @@ export interface RaceEvents {
   readonly target: boolean;
   readonly dayTurn: boolean;
   readonly end: boolean;
+  /** A speed trap fined the player (spec 026). */
+  readonly fine: boolean;
+}
+
+/**
+ * The siren's share of its full level at the state's tick (spec 026 FR-007): 1 while a pursuit is
+ * under way, falling evenly to 0 over the 120 ticks after its clean end, 0 otherwise and on an ended
+ * race.
+ */
+export function sirenShare(state: Pick<RaceState, 'tick' | 'result' | 'police'>): number {
+  const pursuit = state.police.pursuit;
+  if (state.result !== null || pursuit === null || state.tick < pursuit.start) return 0;
+  if (pursuitUnderWay(pursuit, state.tick)) return 1;
+  const since = state.tick - pursuit.end;
+  return since < SIREN_FADE_TICKS ? 1 - since / SIREN_FADE_TICKS : 0;
 }
 
 /** The master gain for a volume of 0 to 100: squared, so 50 sounds about a quarter as strong; 0 when muted. */
@@ -151,6 +176,7 @@ export function raceMix(state: RaceState, dayOffset: number, watched = false): R
       wind: 0,
       tyres: NO_TYRES,
       scrape: 0,
+      siren: 0,
       ambience: { inForce: phase, levels: watched ? ambienceLevels(dayTick) : SILENT_AMBIENCE },
     };
   }
@@ -161,6 +187,7 @@ export function raceMix(state: RaceState, dayOffset: number, watched = false): R
     wind: WIND_FULL * windShare * windShare,
     tyres: tyreMix(dryKind, share, snowCover(state.weather, state.tick)),
     scrape: state.car.surface === 'barrier' && speed > 0 ? SCRAPE_FULL * (0.4 + 0.6 * share) : 0,
+    siren: SIREN_LEVEL * sirenShare(state),
     ambience: { inForce: phase, levels: ambienceLevels(dayTick) },
   };
 }
@@ -177,5 +204,6 @@ export function raceEvents(before: RaceState, after: RaceState): RaceEvents {
   const dayTurn = a !== null && b !== null && b.number > a.number;
   const target = a !== null && b !== null && !a.met && (dayTurn || b.met);
   const end = before.result === null && after.result !== null;
-  return { crash, barrier, target, dayTurn, end };
+  const fine = after.police.fines > before.police.fines;
+  return { crash, barrier, target, dayTurn, end, fine };
 }

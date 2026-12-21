@@ -14,12 +14,14 @@ import {
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { ASSETS, type Repaint, type VisualKey } from '../assets/manifest';
+import { POLICE_CAR_INDEX, isPolice } from '../core/police';
 import { curvatureAt, type CentreLineSamples, type RoadPath } from '../core/road-path';
 import {
   VEHICLE_SIZE,
   trafficBetween,
   vehicleOffset,
   type TrafficPlan,
+  type Vehicle,
   type VehicleKind,
 } from '../core/traffic';
 import { applyBend, type BendUniforms } from './bend';
@@ -30,6 +32,7 @@ import { TRAFFIC_DRAW_WINDOW, VEHICLE_POOL_PER_MODEL } from './traffic-window';
 import { shadowOpacity, vehicleShadow, type ShadowShape } from './vehicle-shadow';
 import { footprintScale, modelIndex } from './vehicle-fit';
 import { trafficLean, wheelRevs } from './lively';
+import type { LightBar } from './police-look';
 import { centreWheels, partsOf, poseParts, wheelRadius, type CarParts } from './wheels';
 
 /** A vehicle of the last draw, with what was drawn of it. */
@@ -50,6 +53,8 @@ export interface DrawnVehicle {
   readonly offset: number;
   /** Its turn signal as drawn, or null (spec 025). */
   readonly signal: { readonly side: 'left' | 'right'; readonly lit: boolean } | null;
+  /** A police car's light bar now: the lit half, or dark; null for a vehicle with none (spec 026). */
+  readonly lightBar: LightBar | null;
 }
 
 /** Where a vehicle of the last draw stands, around the floating origin, for its lamps and the beam. */
@@ -67,6 +72,31 @@ export interface PlacedVehicle {
   /** Its turn signal now, or null (spec 025). */
   readonly signal: 'left' | 'right' | null;
   readonly lit: boolean;
+  /** Its light bar now, or null for a vehicle with none (spec 026). */
+  readonly lightBar: LightBar | null;
+}
+
+/**
+ * The police drawn beside the traffic (spec 026): the traffic vehicle whose light bar flashes and
+ * its colour now, and the two police cars of the rules' world that are not traffic: the pursuer
+ * (a place behind the player's car) and a speed trap's parked car.
+ */
+export interface PoliceDraw {
+  readonly flashingId: number | null;
+  readonly colour: 'red' | 'blue';
+  /** The pursuer's place along and across the road, its bar flashing while `flashes`. */
+  readonly pursuer: {
+    readonly place: number;
+    readonly offset: number;
+    readonly flashes: boolean;
+  } | null;
+  readonly trap: Vehicle | null;
+}
+
+/** The pursuer and the trap car as drawn by the last `update`, or null when not drawn. */
+export interface DrawnPolice {
+  readonly pursuer: PlacedVehicle | null;
+  readonly trap: PlacedVehicle | null;
 }
 
 export interface Vehicles {
@@ -81,7 +111,10 @@ export interface Vehicles {
     distance: number,
     samples: CentreLineSamples,
     path: RoadPath,
+    police?: PoliceDraw | null,
   ): void;
+  /** The pursuer and the trap car as drawn by the last `update` (spec 026). */
+  police(): DrawnPolice;
   /**
    * Lays every drawn vehicle's shadow on the ground for a key light in `direction` (a unit vector
    * toward the light) of `strength` 0..1, as dark as the key light's share of the ground's light
@@ -124,6 +157,17 @@ const KEYS: Readonly<Record<VehicleKind, VisualKey>> = {
   truck: 'vehicle.truck',
 };
 
+/** The pursuer as a vehicle: a car at rest in the rules' footprint (its place is the drawing's). */
+const PURSUER_BASE = Object.freeze({
+  id: -1,
+  kind: 'car' as const,
+  lane: 2 as const,
+  speed: 0,
+  length: VEHICLE_SIZE.car.length,
+  width: VEHICLE_SIZE.car.width,
+  change: null,
+});
+
 /** Clones waiting for their first draw stand this far below the ground. */
 const PARKED_Y = -1000;
 
@@ -137,10 +181,14 @@ const urlsOf = (kind: VehicleKind): readonly string[] => setOf(kind).urls;
 const repaintOf = (kind: VehicleKind, url: string): Repaint | undefined =>
   setOf(kind).repaints?.[url];
 
+/** Police clones kept apart from the traffic's: the pursuer and a speed trap's car (spec 026). */
+export const POLICE_EXTRAS = 2;
+
 /** The most vehicles drawn at once: every clone of every model of the manifest. */
 export const MAX_DRAWN_VEHICLES =
   (['car', 'van', 'truck'] as const).reduce((n, kind) => n + urlsOf(kind).length, 0) *
-  VEHICLE_POOL_PER_MODEL;
+    VEHICLE_POOL_PER_MODEL +
+  POLICE_EXTRAS;
 
 /** Height of the shadows above the ground: over the road surface (0.02) and its lines (0.04). */
 const SHADOW_LIFT = 0.05;
@@ -208,8 +256,30 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     offset: number;
     signal: 'left' | 'right' | null;
     lit: boolean;
+    lightBar: LightBar | null;
+    lean: number;
+    accel: number;
   }[] = [];
   let placedCount = 0;
+  type Place = (typeof places)[number];
+  const blankPlace = (): Place => ({
+    x: 0,
+    z: 0,
+    yaw: 0,
+    length: 0,
+    width: 0,
+    height: 0,
+    s: 0,
+    offset: 0,
+    signal: null,
+    lit: false,
+    lightBar: null,
+    lean: 0,
+    accel: 0,
+  });
+  const pursuerPlace = blankPlace();
+  const trapPlace = blankPlace();
+  let drawnPolice: DrawnPolice = { pursuer: null, trap: null };
   let shadowsOn = true;
   const point: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
   const loader = new GLTFLoader();
@@ -261,7 +331,8 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     const clones: Object3D[] = [];
     const parts: CarParts[] = [];
     const shadows: Mesh[] = [];
-    for (let i = 0; i < VEHICLE_POOL_PER_MODEL; i++) {
+    const extras = kind === 'car' && index === POLICE_CAR_INDEX ? POLICE_EXTRAS : 0;
+    for (let i = 0; i < VEHICLE_POOL_PER_MODEL + extras; i++) {
       const shadow = new Mesh(shadowGeometry, shadowMaterial);
       shadow.matrixAutoUpdate = false;
       shadow.frustumCulled = false;
@@ -299,13 +370,60 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     });
   }
 
+  /**
+   * Puts the model's next clone at `vehicle`'s place on the drawn road, rolling its wheels and
+   * leaning it in the curve, and writes where it stands into `place`; false when it is off the drawn
+   * road or the model has no clone left.
+   */
+  function placeClone(
+    model: Model,
+    vehicle: Vehicle,
+    path: RoadPath,
+    place: Place,
+    lightBar: LightBar | null,
+  ): boolean {
+    if (model.used >= model.clones.length) return false;
+    if (!pointAt(currentSamples, vehicle.place, point)) return false;
+    const clone = model.clones[model.used] as Object3D;
+    model.used += 1;
+    const offset = vehicleOffset(vehicle);
+    // The road's direction is (sin, cos) on the ground (x, z); its left normal is (cos, −sin).
+    clone.position.set(point.x + offset * point.cos, 0, point.z - offset * point.sin);
+    clone.rotation.set(0, Math.atan2(point.sin, point.cos), 0);
+    clone.visible = true;
+    // The lively details (spec 010 FR-002): wheels rolled by the place, the lean from the curve.
+    const accel = vehicle.speed * vehicle.speed * curvatureAt(path, vehicle.place);
+    const lean = trafficLean(vehicle.speed, curvatureAt(path, vehicle.place));
+    poseParts(model.parts[model.used - 1] as CarParts, vehicle.place, model.radius, lean);
+    (model.shadows[model.used - 1] as Mesh).visible = shadowsOn || !primed;
+    place.x = clone.position.x;
+    place.z = clone.position.z;
+    place.yaw = clone.rotation.y;
+    place.length = model.length;
+    place.width = model.width;
+    place.height = model.height;
+    place.s = vehicle.place;
+    place.offset = offset;
+    const change = vehicle.change;
+    place.signal = change?.signal ?? null;
+    place.lit = change?.lit ?? false;
+    place.lightBar = lightBar;
+    place.lean = lean;
+    place.accel = accel;
+    return true;
+  }
+
+  let currentSamples: CentreLineSamples;
+
   function update(
     plan: TrafficPlan | null,
     tick: number,
     distance: number,
     samples: CentreLineSamples,
     path: RoadPath,
+    police: PoliceDraw | null = null,
   ): void {
+    currentSamples = samples;
     drawn.length = 0;
     placedCount = 0;
     for (const list of Object.values(models)) for (const model of list) if (model) model.used = 0;
@@ -321,47 +439,16 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     for (const vehicle of vehicles) {
       const list = models[vehicle.kind];
       const model = list[modelIndex(vehicle.id, list.length)];
-      if (!model || model.used >= model.clones.length) continue;
-      if (!pointAt(samples, vehicle.place, point)) continue;
-      const clone = model.clones[model.used] as Object3D;
-      model.used += 1;
-      const offset = vehicleOffset(vehicle);
-      // The road's direction is (sin, cos) on the ground (x, z); its left normal is (cos, −sin).
-      clone.position.set(point.x + offset * point.cos, 0, point.z - offset * point.sin);
-      clone.rotation.set(0, Math.atan2(point.sin, point.cos), 0);
-      clone.visible = true;
-      // The lively details (spec 010 FR-002): wheels rolled by the place, the lean from the curve.
-      const accel = vehicle.speed * vehicle.speed * curvatureAt(path, vehicle.place);
-      const lean = trafficLean(vehicle.speed, curvatureAt(path, vehicle.place));
-      poseParts(model.parts[model.used - 1] as CarParts, vehicle.place, model.radius, lean);
-      (model.shadows[model.used - 1] as Mesh).visible = shadowsOn || !primed;
-      if (placedCount === places.length) {
-        places.push({
-          x: 0,
-          z: 0,
-          yaw: 0,
-          length: 0,
-          width: 0,
-          height: 0,
-          s: 0,
-          offset: 0,
-          signal: null,
-          lit: false,
-        });
-      }
-      const place = places[placedCount] as (typeof places)[number];
+      if (!model || model.used >= VEHICLE_POOL_PER_MODEL) continue;
+      if (placedCount === places.length) places.push(blankPlace());
+      const place = places[placedCount] as Place;
+      const lightBar = !isPolice(vehicle)
+        ? null
+        : police?.flashingId === vehicle.id
+          ? police.colour
+          : 'dark';
+      if (!placeClone(model, vehicle, path, place, lightBar)) continue;
       placedCount += 1;
-      place.x = clone.position.x;
-      place.z = clone.position.z;
-      place.yaw = clone.rotation.y;
-      place.length = model.length;
-      place.width = model.width;
-      place.height = model.height;
-      place.s = vehicle.place;
-      place.offset = offset;
-      const change = vehicle.change;
-      place.signal = change?.signal ?? null;
-      place.lit = change?.lit ?? false;
       drawn.push({
         id: vehicle.id,
         kind: vehicle.kind,
@@ -370,12 +457,29 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
         width: model.width,
         speed: vehicle.speed,
         wheels: { revPerSecond: wheelRevs(vehicle.speed, model.radius), radius: model.radius },
-        lean,
-        lateralAccel: accel,
-        offset,
+        lean: place.lean,
+        lateralAccel: place.accel,
+        offset: place.offset,
         signal: place.signal === null ? null : { side: place.signal, lit: place.lit },
+        lightBar,
       });
     }
+    // The pursuer and the trap car (spec 026) on the police model's two clones kept apart.
+    const policeModel = models.car[POLICE_CAR_INDEX] ?? null;
+    let pursuerDrawn: PlacedVehicle | null = null;
+    let trapDrawn: PlacedVehicle | null = null;
+    if (policeModel && police?.pursuer) {
+      const { place, offset, flashes } = police.pursuer;
+      const pursuer: Vehicle = { ...PURSUER_BASE, place, offset };
+      const bar = flashes ? police.colour : 'dark';
+      if (placeClone(policeModel, pursuer, path, pursuerPlace, bar)) pursuerDrawn = pursuerPlace;
+    }
+    if (policeModel && police?.trap) {
+      const trap = police.trap;
+      const bar = police.flashingId === trap.id ? police.colour : 'dark';
+      if (placeClone(policeModel, trap, path, trapPlace, bar)) trapDrawn = trapPlace;
+    }
+    drawnPolice = { pursuer: pursuerDrawn, trap: trapDrawn };
     for (const list of Object.values(models)) {
       for (const model of list) {
         if (!model) continue;
@@ -443,6 +547,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     update,
     shade,
     drawnVehicles: () => drawn,
+    police: () => drawnPolice,
     places: () => places,
     setShadows(on) {
       shadowsOn = on;

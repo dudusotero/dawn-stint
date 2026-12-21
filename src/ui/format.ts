@@ -5,19 +5,20 @@
  */
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
+import { SPEEDOMETER_FACTOR, speedShown } from '../core/police';
 import { shownNickname } from '../net/nickname';
 import type { QuickId, Said } from '../net/quick';
 import { dayOut, daysOf, raceOutcome, rowOrder, type End, type Entry } from '../net/standings';
 import { QUICK_TEXT, TEXT, type Language } from './text';
 
 /** The speedometer reads the car's speed in metres per second times this: 200 km/h at 40 m/s. */
-export const SPEEDOMETER_FACTOR = 5;
+export { SPEEDOMETER_FACTOR };
 /** Metres of road per km on screen: the distance the speedometer's reading gives over time. */
 export const METRES_PER_KM = 720;
 
 /** The speedometer's whole number. */
 export function speedKmh(speed: number): number {
-  return Math.round(speed * SPEEDOMETER_FACTOR);
+  return speedShown(speed);
 }
 
 /** The km on screen, rounded down to a tenth, with a decimal point (en) or comma (pt), and "km". */
@@ -112,8 +113,10 @@ export interface StandingsRow {
   readonly nickname: string;
   readonly days: string;
   readonly distance: string;
-  /** "Winner" on the first row, else ''. */
+  /** "Winner" on the first row, "Busted" on a row busted by the police (spec 026), else ''. */
   readonly winner: string;
+  /** What `winner` marks. */
+  readonly mark: 'winner' | 'busted' | '';
   /** The viewer's own row. */
   readonly own: boolean;
 }
@@ -145,13 +148,16 @@ export function standingsTexts(
   const rows = outcome.order.flatMap((number, i) => {
     const entry = entries.find((e) => e.n === number);
     if (!entry?.end) return [];
+    const mark: StandingsRow['mark'] =
+      i === 0 ? 'winner' : entry.end.kind === 'busted' ? 'busted' : '';
     return {
       place: i + 1,
       number,
       nickname: shownNickname(entry.nick, number, you, text.driver),
       days: daysText(daysOf(entry.end), language),
       distance: distanceText(entry.end.distance, language),
-      winner: i === 0 ? text.winner : '',
+      winner: mark === 'winner' ? text.winner : mark === 'busted' ? text.bustedMark : '',
+      mark,
       own: number === you,
     };
   });
@@ -173,7 +179,7 @@ export interface PlayerRow {
   readonly place: number;
   readonly number: number;
   readonly nickname: string;
-  /** The overtakes left in their day, or "Out · day 2". */
+  /** The overtakes left in their day, or "Out · day 2", or "Busted · day 2" (spec 026). */
   readonly text: string;
   readonly racing: boolean;
   /** The quick message the player is saying, or '' (spec 015). */
@@ -213,7 +219,9 @@ export function playerRows(
       place: i + 1,
       number,
       nickname: shownNickname(nick, number, you, text.driver),
-      text: end ? text.outRow.replace('{n}', String(dayOut(end))) : String(carOf(number).left),
+      text: end
+        ? (end.kind === 'busted' ? text.bustedRow : text.outRow).replace('{n}', String(dayOut(end)))
+        : String(carOf(number).left),
       racing: end === null,
       says: saysOf(number),
       own: number === you,
@@ -224,7 +232,7 @@ export function playerRows(
 
 /** The out notice's texts (spec 014 FR-002). */
 export interface NoticeTexts {
-  /** "Out on day 2". */
+  /** "Out on day 2", or "Busted on day 2" (spec 026). */
   readonly text: string;
   /** "Days completed: 1". */
   readonly days: string;
@@ -237,7 +245,10 @@ export interface NoticeTexts {
 export function noticeTexts(end: End, newBest: boolean, language: Language): NoticeTexts {
   const text = TEXT[language];
   return {
-    text: text.outNotice.replace('{n}', String(dayOut(end))),
+    text: (end.kind === 'busted' ? text.bustedNotice : text.outNotice).replace(
+      '{n}',
+      String(dayOut(end)),
+    ),
     days: `${text.daysCompleted}: ${daysOf(end)}`,
     distance: `${text.distance}: ${distanceText(end.distance, language)}`,
     newBest: newBest ? text.newBest : '',

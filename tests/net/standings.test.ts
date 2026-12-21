@@ -49,7 +49,7 @@ const state = (tick: number, distance = tick / 2): RaceState => ({
 /** The state of a car that missed the target at the end of `day`. */
 const missed = (day: number, distance = 100.004): RaceState => ({
   ...state(day * DAY_TICKS, distance),
-  result: { days: day - 1, distance, overtakes: 2, endTick: day * DAY_TICKS },
+  result: { days: day - 1, distance, overtakes: 2, endTick: day * DAY_TICKS, reason: 'sunrise' },
 });
 const keptOf = (...states: RaceState[]): Kept =>
   states.reduce<Kept | null>((kept, s) => keep(kept, s), null) as Kept;

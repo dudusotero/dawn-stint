@@ -8,8 +8,16 @@ import { DAY_TICKS } from '../core/day-clock';
 import type { RaceState } from '../core/race';
 import { AWAY_DISTANCE_SLACK, MAX_OVERTAKES, reachAt } from './protocol';
 
-/** Out at a missed sunrise, the last one racing, or a seat released by the room. */
-export type EndKind = 'out' | 'won' | 'released';
+/**
+ * Out at a missed sunrise, busted by the police in the middle of a day (spec 026), the last one
+ * racing, or a seat released by the room.
+ */
+export type EndKind = 'out' | 'busted' | 'won' | 'released';
+
+/** True for the ends the rules give a player's car: out at a sunrise, or busted (spec 026). */
+export function isOut(kind: EndKind): kind is 'out' | 'busted' {
+  return kind === 'out' || kind === 'busted';
+}
 
 /** How a player's race ended (data-model.md End). */
 export interface End {
@@ -35,8 +43,12 @@ export interface Entry {
 /** An end as a page reports it: the relay knows who told it. */
 export type Report = Omit<End, 'own'>;
 
-/** The days completed: an end at a missed sunrise does not complete the day that ends there. */
+/**
+ * The days completed: an end at a missed sunrise does not complete the day that ends there, and a
+ * bust never completes the day under way, also on a sunrise tick (spec 026 research R9).
+ */
 export function daysOf(end: Pick<End, 'kind' | 'tick'>): number {
+  if (end.kind === 'busted') return Math.floor(Math.max(0, end.tick - 1) / DAY_TICKS);
   const days = Math.floor(end.tick / DAY_TICKS);
   return end.kind === 'out' ? days - 1 : days;
 }
@@ -83,11 +95,12 @@ export function raceOutcome(entries: readonly Entry[]): Outcome {
 
 /**
  * The achievements player `n` has from the race's table (spec 021 FR-001): one for a race that ended
- * at a sunrise or by winning, one more for its winner. A seat the room released has neither.
+ * at a sunrise or by winning, one more for its winner. A seat the room released, and a player busted
+ * by the police (spec 026), has neither.
  */
 export function onlineEarned(entries: readonly Entry[], n: number | null): AchievementId[] {
   const end = entries.find((entry) => entry.n === n)?.end;
-  if (!end || end.kind === 'released') return [];
+  if (!end || end.kind === 'released' || end.kind === 'busted') return [];
   const outcome = raceOutcome(entries);
   const won = outcome.phase === 'finished' && outcome.order[0] === n;
   return won ? ['onlineFinish', 'onlineWin'] : ['onlineFinish'];
@@ -130,7 +143,12 @@ export function stateAt(kept: Kept, tick: number): RaceState {
  * both numbers cut to what the relay accepts, so an away state at the edge of its own bounds can
  * never give an end that is refused and a race that waits for it.
  */
-function report(kind: 'out' | 'won', tick: number, metres: number, overtakes: number): Report {
+function report(
+  kind: 'out' | 'busted' | 'won',
+  tick: number,
+  metres: number,
+  overtakes: number,
+): Report {
   const distance = Math.min(reachAt(tick), Math.max(-AWAY_DISTANCE_SLACK, metres));
   return {
     kind,
@@ -142,7 +160,8 @@ function report(kind: 'out' | 'won', tick: number, metres: number, overtakes: nu
 
 function outOf(state: RaceState): Report | null {
   const { result } = state;
-  return result && report('out', result.endTick, result.distance, result.overtakes);
+  const kind = result?.reason === 'busted' ? 'busted' : 'out';
+  return result && report(kind, result.endTick, result.distance, result.overtakes);
 }
 
 /**
@@ -179,7 +198,7 @@ export function ownMove(entries: readonly Entry[], n: number, kept: Kept, away: 
     const told = endFor(entries, n, kept) ?? out;
     return told ? { do: 'report', end: told } : { do: 'race' };
   }
-  if (end.own || end.kind !== 'out' || raceOutcome(entries).phase !== 'open') {
+  if (end.own || !isOut(end.kind) || raceOutcome(entries).phase !== 'open') {
     return { do: 'stop', end };
   }
   if (out) return { do: 'report', end: out };

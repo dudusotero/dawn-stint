@@ -24,11 +24,13 @@ import {
   glowColour,
   headColour,
   lampPlaces,
+  lightBarColour,
   signalColour,
   signalPlaces,
   tailColour,
   type LampPlace,
 } from './lamps';
+import { lightBarPlaces } from './police-look';
 
 /** A glow's size in metres (Three's attenuated point size). */
 const GLOW_SIZE = 1.2;
@@ -79,6 +81,19 @@ export interface LampMeshes {
     height: number,
     side: 'left' | 'right',
     lit: boolean,
+  ): void;
+  /**
+   * Adds a police car's light bar (spec 026): its red (left) and blue (right) halves, standing as
+   * for `add`; `lit` names the half lit now, which glows like a turn signal, or null for a dark bar.
+   */
+  lightBar(
+    x: number,
+    z: number,
+    yaw: number,
+    length: number,
+    width: number,
+    height: number,
+    lit: 'red' | 'blue' | null,
   ): void;
   /** Ends the frame: only the lamps added are drawn. */
   end(): void;
@@ -245,6 +260,29 @@ export function createLampMeshes(uniforms: BendUniforms, maxLamps: number): Lamp
       for (const place of signalPlaces(length, width, height, side)) {
         lamp(x, z, sin, cos, place, lampRgb, lit ? glowRgb : null, signals);
       }
+    },
+    lightBar(x, z, yaw, length, width, height, lit) {
+      const sin = Math.sin(yaw);
+      const cos = Math.cos(yaw);
+      rotation.setFromAxisAngle(up, yaw);
+      const halves = ['red', 'blue'] as const;
+      lightBarPlaces(length, width, height).forEach((place, i) => {
+        const half = halves[i] as 'red' | 'blue';
+        const on = lit === half;
+        lightBarColour(half, on, lampRgb);
+        lamp(x, z, sin, cos, place, lampRgb, null, signals);
+        if (!on || signals.count >= signals.max) return;
+        // The glow just above the lit half, by day and night alike (a warning, like the signals).
+        signals.positions.setXYZ(
+          signals.count,
+          x + place.x * cos + place.z * sin,
+          place.y + place.height,
+          z - place.x * sin + place.z * cos,
+        );
+        colour.setRGB(lampRgb.r, lampRgb.g, lampRgb.b, SRGBColorSpace);
+        signals.colours.setXYZ(signals.count, colour.r, colour.g, colour.b);
+        signals.count += 1;
+      });
     },
     end() {
       mesh.count = count;

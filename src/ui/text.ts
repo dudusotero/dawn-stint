@@ -120,6 +120,14 @@ export interface Text {
   readonly outNotice: string;
   /** An eliminated player's row on the scoreboard of every player (FR-004). */
   readonly outRow: string;
+  /** The police (spec 026): the result's heading of a busted race, its online notice, row and standings mark. */
+  readonly busted: string;
+  readonly bustedNotice: string;
+  readonly bustedRow: string;
+  readonly bustedMark: string;
+  /** The speed trap's fine notice and the trap's sign (the same in both languages). */
+  readonly speeding: string;
+  readonly radarSign: string;
   /** The watching view's label, and the names of its two arrow buttons (FR-003). */
   readonly watching: string;
   readonly previousPlayer: string;
@@ -228,6 +236,12 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     waitAlone: 'Waiting for players · room {code}',
     outNotice: 'Out on day {n}',
     outRow: 'Out · day {n}',
+    busted: 'Busted!',
+    bustedNotice: 'Busted on day {n}',
+    bustedRow: 'Busted · day {n}',
+    bustedMark: 'Busted',
+    speeding: '+10 Speeding',
+    radarSign: 'Radar 120',
     watching: 'Watching {nickname}',
     previousPlayer: 'Previous player',
     nextPlayer: 'Next player',
@@ -329,6 +343,12 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     waitAlone: 'Aguardando jogadores · sala {code}',
     outNotice: 'Eliminado no dia {n}',
     outRow: 'Fora · dia {n}',
+    busted: 'Preso!',
+    bustedNotice: 'Preso no dia {n}',
+    bustedRow: 'Preso · dia {n}',
+    bustedMark: 'Preso',
+    speeding: '+10 Excesso de velocidade',
+    radarSign: 'Radar 120',
     watching: 'Assistindo {nickname}',
     previousPlayer: 'Jogador anterior',
     nextPlayer: 'Próximo jogador',

@@ -157,7 +157,13 @@ describe('SC-001: the pure mappings', () => {
     const next = { ...day, number: 2, target: 75, left: 75 };
     const turn = raceEvents(at(10799, { day: met }), at(10800, { day: next }));
     expect(turn).toMatchObject({ dayTurn: true, target: false, end: false });
-    const result = { days: 0, distance: 1, overtakes: 0, endTick: 10800 };
+    const result = {
+      days: 0,
+      distance: 1,
+      overtakes: 0,
+      endTick: 10800,
+      reason: 'sunrise' as const,
+    };
     const end = raceEvents(at(10799, {}), at(10800, { result }));
     expect(end).toMatchObject({ dayTurn: false, end: true });
   });

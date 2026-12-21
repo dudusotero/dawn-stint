@@ -62,20 +62,31 @@ export interface RaceResult {
   readonly overtakes: number;
   /** The tick the race ended on. */
   readonly endTick: number;
+  /**
+   * How it ended (spec 026): `busted` by a crash during a police pursuit, else `sunrise` (a missed
+   * target, and a race given up, spec 017). The saved best ignores it.
+   */
+  readonly reason: EndReason;
 }
 
+export type EndReason = 'sunrise' | 'busted';
+
 /** The result of `race` as if it ended at its current tick: the day under way does not count. */
-export function resultNow(race: {
-  readonly tick: number;
-  readonly day: DayState | null;
-  readonly car: { readonly distance: number };
-  readonly overtakes: { readonly count: number };
-}): RaceResult {
+export function resultNow(
+  race: {
+    readonly tick: number;
+    readonly day: DayState | null;
+    readonly car: { readonly distance: number };
+    readonly overtakes: { readonly count: number };
+  },
+  reason: EndReason = 'sunrise',
+): RaceResult {
   return {
     days: (race.day?.number ?? 1) - 1,
     distance: race.car.distance,
     overtakes: race.overtakes.count,
     endTick: race.tick,
+    reason,
   };
 }
 

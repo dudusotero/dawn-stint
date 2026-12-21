@@ -331,19 +331,22 @@ export function reportEnd(room: Room, from: number, n: number, end: Report, now:
   const entry = race?.entries.find((e) => e.n === n);
   if (race === null || !seat?.raced || !entry || !isTimely(race, end.tick, now)) return room;
   if (end.kind === 'released' || (end.kind === 'won' && isOpen(race))) return room;
-  if (end.kind === 'out' && end.tick <= startTickOf(race)) return room;
+  if (isOutKind(end.kind) && end.tick <= startTickOf(race)) return room;
   if (from === n) {
     if (entry.end !== null && !(isProxyOut(entry) && isOpen(race))) return room;
   } else {
     if (!seat.away || entry.end !== null) return room;
     const last = entry.last?.tick ?? 0;
-    if (end.tick < last || (end.kind === 'out' && end.tick === last)) return room;
+    if (end.tick < last || (isOutKind(end.kind) && end.tick === last)) return room;
   }
   const ended = updateEntry(room, n, { end: { ...end, own: from === n } });
   return update(ended, n, { racing: false, away: false, awayState: null });
 }
 
-const isProxyOut = (entry: RaceEntry): boolean => entry.end?.kind === 'out' && !entry.end.own;
+/** An end the rules give a car: out at a sunrise, or busted by the police (spec 026). */
+const isOutKind = (kind: string): boolean => kind === 'out' || kind === 'busted';
+const isProxyOut = (entry: RaceEntry): boolean =>
+  entry.end !== null && isOutKind(entry.end.kind) && !entry.end.own;
 
 /**
  * Player `number` drives again: an away seat is back, and while the race is open a proxy's end for

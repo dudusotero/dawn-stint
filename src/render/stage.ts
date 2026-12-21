@@ -24,6 +24,7 @@ import {
   type RoadPath,
 } from '../core/road-path';
 import { landscapeWindow, beyondBarrier, type LandscapeKind } from '../core/scenery';
+import { trapVehicle, trapsBetween, type Pursuit } from '../core/police';
 import type { TrafficPlan } from '../core/traffic';
 import type { WeatherPlan } from '../core/weather';
 import type {
@@ -81,7 +82,9 @@ import {
   MAX_DRAWN_VEHICLES,
   type DrawnVehicle,
   type PlacedVehicle,
+  type PoliceDraw,
 } from './vehicles';
+import { flashColour, flashing, pursuerGap } from './police-look';
 import { createGhosts, type GhostDraw } from './ghosts';
 import { createSnowfall } from './snowfall';
 import {
@@ -143,6 +146,22 @@ export interface CarPose {
   readonly brakeLights: boolean;
   /** The lively details between the two ticks (spec 010); none on the first screen's picture. */
   readonly lively?: PoseLively;
+  /** The race's latest police pursuit (spec 026), or none. */
+  readonly pursuit?: Pursuit | null;
+}
+
+/** The police as last drawn (spec 026 contract), in CSS px. */
+export interface PoliceView {
+  readonly pursuer: {
+    readonly shown: boolean;
+    readonly gap: number;
+    readonly rect: CssRect | null;
+  };
+  /** Ids of the drawn vehicles whose light bar flashes now (the pursuer is −1). */
+  readonly flashing: readonly number[];
+  readonly trapCar: { readonly shown: boolean; readonly rect: CssRect | null };
+  /** The trap sign's board as drawn, or null when no sign is on screen. */
+  readonly sign: { readonly rect: CssRect; readonly ahead: number; readonly fog: number } | null;
 }
 
 /** The player car's lively details as drawn (`src/render/lively.ts`). */
@@ -380,6 +399,8 @@ export interface Stage {
   ghostLabels(): readonly ({ readonly x: number; readonly y: number } | null)[];
   /** The fog as last drawn (a fresh object). */
   fog(): FogView;
+  /** The police as last drawn (spec 026; a fresh object). */
+  police(): PoliceView;
 }
 
 const DEG = Math.PI / 180;
@@ -466,7 +487,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   // The lamps of the car and the traffic, and their glow (research R6), and the traffic's turn
   // signals with their own glow (spec 025): the car's 4, each vehicle's 2 tail lights and at most 2
   // signal lamps; three draw calls in all.
-  const lamps = createLampMeshes(uniforms, 4 + 4 * MAX_DRAWN_VEHICLES);
+  // Two flashing light bars at most (spec 026: the hit police car's and the pursuer's), 2 lamps each.
+  const lamps = createLampMeshes(uniforms, 4 + 4 * MAX_DRAWN_VEHICLES + 4);
   scene.add(lamps.mesh, lamps.glow, lamps.signalGlow);
 
   // The snowflakes (spec 009 research R8): one object, in the scene from the first frame, of
@@ -508,7 +530,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     heading: 0,
     shake: -1,
     brakeLights: false,
+    pursuit: null as Pursuit | null,
   };
+  // The police drawn beside the traffic (spec 026), rewritten by every draw.
+  let policeDraw: PoliceDraw | null = null;
+  let pursuerShownGap = 0;
   // The night as last drawn (spec 008).
   let nightNow = 0;
   let sceneLevel = 0;
@@ -567,6 +593,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     pose.heading = next.heading;
     pose.shake = next.shake;
     pose.brakeLights = next.brakeLights;
+    pose.pursuit = next.pursuit ?? null;
     const samples = sampleCentreLine(
       path,
       pose.distance,
@@ -576,8 +603,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     );
     road.update(samples);
     props.update(samples);
-    landscape.update(samples, landscapeWindow(path.seed, ROAD_LAYOUT, pose.distance));
-    vehicles.update(traffic, pose.tick, pose.distance, samples, path);
+    landscape.update(
+      samples,
+      landscapeWindow(path.seed, ROAD_LAYOUT, pose.distance, traffic !== null),
+    );
+    policeDraw = policeAt();
+    vehicles.update(traffic, pose.tick, pose.distance, samples, path, policeDraw);
     ghosts.update(ghostList, samples);
     carLively.speed = next.lively?.speed ?? 0;
     carLively.rolled = next.lively?.rolled ?? 0;
@@ -664,6 +695,26 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     priming.clear();
   }
 
+  /**
+   * The police to draw at the last pose (spec 026): with traffic only. The pursuit's flashing and
+   * its pursuer belong to the player's own car, so they go with it while another player is watched.
+   */
+  function policeAt(): PoliceDraw | null {
+    if (traffic === null) return null;
+    const pursuit = carShown ? pose.pursuit : null;
+    const gap = pursuerGap(pursuit, pose.tick);
+    const flashes = flashing(pursuit, pose.tick);
+    pursuerShownGap = gap ?? 0;
+    const { behind, ahead } = TRAFFIC_DRAW_WINDOW;
+    const trap = trapsBetween(path.seed, pose.distance - behind, pose.distance + ahead)[0];
+    return {
+      flashingId: flashes && pursuit ? pursuit.vehicleId : null,
+      colour: flashColour(pose.tick),
+      pursuer: gap === null ? null : { place: pose.distance - gap, offset: pose.offset, flashes },
+      trap: trap ? trapVehicle(trap) : null,
+    };
+  }
+
   /** Puts the chosen car on the road in place of the one before, once its model is here. */
   function showCar(): void {
     const next = models.get(chosenCar);
@@ -730,6 +781,18 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       );
       if (p.signal !== null) {
         lamps.signal(p.x, p.z, p.yaw, p.length, p.width, p.height, p.signal, p.lit);
+      }
+      if (p.lightBar === 'red' || p.lightBar === 'blue') {
+        lamps.lightBar(p.x, p.z, p.yaw, p.length, p.width, p.height, p.lightBar);
+      }
+    }
+    // The pursuer and the trap car (spec 026): headlights on, like the player's car.
+    const { pursuer, trap } = vehicles.police();
+    for (const p of [pursuer, trap]) {
+      if (p === null) continue;
+      lamps.add(p.x, p.z, p.yaw, p.length, p.width, p.height, nightNow, false, true);
+      if (p.lightBar === 'red' || p.lightBar === 'blue') {
+        lamps.lightBar(p.x, p.z, p.yaw, p.length, p.width, p.height, p.lightBar);
       }
     }
     lamps.end();
@@ -1263,11 +1326,92 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     };
   }
 
+  /**
+   * The on-screen box (CSS px) of a box standing at (x, z) around the anchor, turned by `yaw`,
+   * `length` along and `across` wide, from `low` to `high` metres up; null when behind the camera.
+   */
+  function boxRect(
+    x: number,
+    z: number,
+    yaw: number,
+    length: number,
+    across: number,
+    low: number,
+    high: number,
+  ): CssRect | null {
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    for (const a of [-length / 2, length / 2]) {
+      for (const b of [-across / 2, across / 2]) {
+        for (const y of [low, high]) {
+          const px = x + a * fx + b * fz;
+          const pz = z + a * fz - b * fx;
+          if (projectShare({ x: px, y, z: pz }, frame, aspect).depth <= 0) return null;
+          const corner = share({ x: px, y, z: pz });
+          left = Math.min(left, corner.x);
+          right = Math.max(right, corner.x);
+          top = Math.min(top, corner.y);
+          bottom = Math.max(bottom, corner.y);
+        }
+      }
+    }
+    return { left: left * width, top: top * height, right: right * width, bottom: bottom * height };
+  }
+
+  /** The police as last drawn (spec 026 contract). */
+  function policeView(): PoliceView {
+    const drawn = vehicles.police();
+    const rectOf = (p: PlacedVehicle | null): CssRect | null =>
+      p && boxRect(p.x, p.z, p.yaw, p.length, p.width, 0, p.height);
+    const flashingIds = vehicles
+      .drawnVehicles()
+      .filter((v) => v.lightBar === 'red' || v.lightBar === 'blue')
+      .map((v) => v.id);
+    if (drawn.trap && (drawn.trap.lightBar === 'red' || drawn.trap.lightBar === 'blue')) {
+      flashingIds.push(policeDraw?.trap?.id ?? 0);
+    }
+    if (drawn.pursuer && drawn.pursuer.lightBar !== 'dark') flashingIds.push(-1);
+    let sign: PoliceView['sign'] = null;
+    for (const d of landscape.drawn()) {
+      const { item } = d;
+      if (item.trapDay === undefined) continue;
+      const ahead = item.s - pose.distance;
+      // The board: the slab's upper part, its road side.
+      const rect = boxRect(
+        d.x,
+        d.z,
+        d.yaw,
+        item.along,
+        item.across,
+        0.5 * item.height,
+        item.height,
+      );
+      if (rect === null) continue;
+      const across = item.offset - pose.offset;
+      sign = { rect, ahead, fog: fogFactor(Math.hypot(ahead, across), fogNow) };
+    }
+    return {
+      pursuer: {
+        shown: drawn.pursuer !== null,
+        gap: drawn.pursuer ? pursuerShownGap : 0,
+        rect: rectOf(drawn.pursuer),
+      },
+      flashing: flashingIds,
+      trapCar: { shown: drawn.trap !== null, rect: rectOf(drawn.trap) },
+      sign,
+    };
+  }
+
   resize();
   models.load([chosenCar]);
 
   return {
     draw,
+    police: policeView,
     redraw: () => draw(pose),
     setDayOffset(ticks) {
       dayOffset = ticks;

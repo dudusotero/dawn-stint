@@ -1,0 +1,201 @@
+/**
+ * The police (spec 026): which traffic vehicle is a police car, the pursuit a crash with one starts,
+ * the speed traps of every road day from day 2 and their fines. Plain data and integer hashes only:
+ * the traffic is never changed, the traps come from the seed and the road day alone (constitution
+ * III), and the pursuit and the fines are rules of the player's own race.
+ */
+import { TICKS_PER_SECOND } from './car';
+import { DAY_DISTANCE } from './difficulty';
+import { VEHICLE_SIZE, type Vehicle } from './traffic';
+
+/** The car models of the traffic (the manifest's `vehicle.car` list, tested). */
+export const CAR_MODEL_COUNT = 6;
+/** The place of `police` in that list (tested). */
+export const POLICE_CAR_INDEX = 4;
+/** A pursuit's length: 15 s of race time. */
+export const PURSUIT_TICKS = 15 * TICKS_PER_SECOND;
+
+/** Road day 1 has no trap. */
+export const TRAP_FIRST_DAY = 2;
+/** A trap stands `from` to `from + span − 1` metres into its road day. */
+export const TRAP_WINDOW = Object.freeze({ from: 600, span: 3601 });
+/** Road metres from the sign to the trap car. */
+export const SIGN_BEFORE = 300;
+/** The speed shown on the speedometer (km/h) that a passing may reach unfined. */
+export const SPEED_LIMIT_SHOWN = 120;
+/** The overtakes left a fine adds, capped at the day's target. */
+export const FINE = 10;
+/** The trap cars' ids: `TRAP_ID + road day`, far above every traffic id. */
+export const TRAP_ID = 1 << 26;
+/** The trap car's centre across the road: on the right shoulder. */
+export const TRAP_OFFSET = -6.5;
+/** The speedometer's factor: km/h shown per metre per second (200 km/h at 40 m/s). */
+export const SPEEDOMETER_FACTOR = 5;
+
+const SALT_TRAP = 0x2f6b3a95;
+
+/** The speedometer's whole number for a speed in metres per second. */
+export function speedShown(speed: number): number {
+  return Math.round(speed * SPEEDOMETER_FACTOR);
+}
+
+/** Which of the traffic's car models a vehicle shows: an integer hash of its id (negative ids too). */
+export function carModelIndex(id: number, count = CAR_MODEL_COUNT): number {
+  let h = Math.imul(id | 0, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h ^= h >>> 13;
+  return (h >>> 0) % count;
+}
+
+/** True for a trap car's id. */
+export function isTrapId(id: number): boolean {
+  return id > TRAP_ID && id < TRAP_ID * 2;
+}
+
+/** True when the rules call `vehicle` a police car: a car drawn with the `police` model, or a trap car. */
+export function isPolice(vehicle: Pick<Vehicle, 'id' | 'kind'>): boolean {
+  if (isTrapId(vehicle.id)) return true;
+  return vehicle.kind === 'car' && carModelIndex(vehicle.id) === POLICE_CAR_INDEX;
+}
+
+/** A pursuit: the hit police car, its first tick and its last (`start + 900`). */
+export interface Pursuit {
+  readonly vehicleId: number;
+  readonly start: number;
+  readonly end: number;
+}
+
+/** A fine: its tick, the road day of its trap and the overtakes left it added (0 to 10). */
+export interface Fine {
+  readonly tick: number;
+  readonly roadDay: number;
+  readonly added: number;
+}
+
+/** The police part of a race: the latest pursuit (kept after its end), the fines. */
+export interface PoliceState {
+  readonly pursuit: Pursuit | null;
+  readonly fines: number;
+  readonly lastFine: Fine | null;
+}
+
+export function createPoliceState(): PoliceState {
+  return { pursuit: null, fines: 0, lastFine: null };
+}
+
+/** True when a crash on `tick` busts the player: a pursuit started before it and not yet over. */
+export function bustsAt(police: PoliceState, tick: number): boolean {
+  const pursuit = police.pursuit;
+  return pursuit !== null && pursuit.start < tick && tick <= pursuit.end;
+}
+
+/** True on the ticks a pursuit runs at full: `start ≤ tick < end`. */
+export function pursuitUnderWay(pursuit: Pursuit | null, tick: number): boolean {
+  return pursuit !== null && pursuit.start <= tick && tick < pursuit.end;
+}
+
+/** The police state after a crash on `tick` with `vehicle` that busted nobody. */
+export function afterCrash(
+  police: PoliceState,
+  vehicle: Pick<Vehicle, 'id' | 'kind'>,
+  tick: number,
+): PoliceState {
+  if (!isPolice(vehicle)) return police;
+  if (police.pursuit !== null && tick <= police.pursuit.end) return police;
+  return { ...police, pursuit: { vehicleId: vehicle.id, start: tick, end: tick + PURSUIT_TICKS } };
+}
+
+/** A speed trap: its road day, the trap car's place, the sign's place, the limit shown. */
+export interface Trap {
+  readonly roadDay: number;
+  readonly place: number;
+  readonly signPlace: number;
+  readonly limit: number;
+}
+
+/** An unsigned 32-bit mix of the seed and the road day, with the traps' own salt. */
+export function trapHash(seed: number, roadDay: number): number {
+  let h = Math.imul(seed >>> 0, 0x9e3779b1) ^ Math.imul(roadDay | 0, 0x85ebca6b) ^ SALT_TRAP;
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** The trap of road day `roadDay` (2 or later), or null for road day 1 and before. */
+export function trapOf(seed: number, roadDay: number): Trap | null {
+  if (roadDay < TRAP_FIRST_DAY) return null;
+  const place =
+    (roadDay - 1) * DAY_DISTANCE + TRAP_WINDOW.from + (trapHash(seed, roadDay) % TRAP_WINDOW.span);
+  return { roadDay, place, signPlace: place - SIGN_BEFORE, limit: SPEED_LIMIT_SHOWN };
+}
+
+/** The road day (1 for the first) of a place along the road. */
+export function roadDayOf(distance: number): number {
+  return Math.floor(Math.max(0, distance) / DAY_DISTANCE) + 1;
+}
+
+/** The traps whose place lies in `(from, to]`, in road order. */
+export function trapsBetween(seed: number, from: number, to: number): Trap[] {
+  const traps: Trap[] = [];
+  for (let day = roadDayOf(from); day <= roadDayOf(to); day++) {
+    const trap = trapOf(seed, day);
+    if (trap !== null && trap.place > from && trap.place <= to) traps.push(trap);
+  }
+  return traps;
+}
+
+/** The first trap at or beyond `distance` (strictly ahead of it). */
+export function nextTrap(seed: number, distance: number): Trap {
+  const day = Math.max(TRAP_FIRST_DAY, roadDayOf(distance));
+  const here = trapOf(seed, day) as Trap;
+  return here.place > distance ? here : (trapOf(seed, day + 1) as Trap);
+}
+
+/** A trap's parked police car, as a vehicle for the contact only: never part of the traffic. */
+export function trapVehicle(trap: Trap): Vehicle {
+  const size = VEHICLE_SIZE.car;
+  return {
+    id: TRAP_ID + trap.roadDay,
+    kind: 'car',
+    lane: 2,
+    place: trap.place,
+    offset: TRAP_OFFSET,
+    speed: 0,
+    length: size.length,
+    width: size.width,
+    change: null,
+  };
+}
+
+/**
+ * The police state and the day's overtakes left after the car's centre went from `from` to `to`
+ * on `tick` at `speed`: each trap passed fines a day whose target is not met when the speed shows
+ * above the limit; the overtakes left never rise above the target.
+ */
+export function fineTraps<
+  D extends { readonly target: number; readonly left: number; readonly met: boolean },
+>(
+  police: PoliceState,
+  day: D | null,
+  seed: number,
+  from: number,
+  to: number,
+  speed: number,
+  tick: number,
+): { police: PoliceState; day: D | null } {
+  if (day === null || to <= from) return { police, day };
+  let nextPolice = police;
+  let nextDay = day;
+  for (const trap of trapsBetween(seed, from, to)) {
+    if (nextDay.met || speedShown(speed) <= trap.limit) continue;
+    const left = Math.min(nextDay.target, nextDay.left + FINE);
+    const added = left - nextDay.left;
+    nextDay = { ...nextDay, left };
+    nextPolice = {
+      ...nextPolice,
+      fines: nextPolice.fines + 1,
+      lastFine: { tick, roadDay: trap.roadDay, added },
+    };
+  }
+  return { police: nextPolice, day: nextDay };
+}
