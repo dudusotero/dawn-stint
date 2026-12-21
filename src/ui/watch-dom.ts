@@ -38,6 +38,8 @@ export interface WatchDom {
   setBar(bar: WatchBar | null): void;
   /** Hides everything. */
   hide(): void;
+  /** Hides the rows while the menu covers them on a portrait screen (spec 023 FR-006). */
+  setCovered(covered: boolean): void;
   /** Each row's box as drawn. */
   rowRects(): readonly Rect[];
   /** Where player `number`'s quick message is drawn on their row, or null. */
@@ -116,6 +118,7 @@ export function createWatchDom(root: HTMLElement, handlers: WatchHandlers): Watc
   for (const arrow of [previous, next]) arrow.classList.add('watch-arrow');
   const bar = [label, previous, next, menu];
   for (const node of bar) node.hidden = true;
+  let covered = false;
 
   return {
     setRows(items, placeOf, stale) {
@@ -176,11 +179,19 @@ export function createWatchDom(root: HTMLElement, handlers: WatchHandlers): Watc
       panelBox = null;
       for (const node of [panel, notice, ...bar]) node.hidden = true;
     },
+    setCovered(on) {
+      if (covered === on) return;
+      covered = on;
+      panel.style.visibility = on ? 'hidden' : '';
+    },
     rowRects: () =>
-      rows.filter(({ row }) => !panel.hidden && !row.hidden).map(({ row }) => rectOf(row)),
+      rows
+        .filter(({ row }) => !panel.hidden && !covered && !row.hidden)
+        .map(({ row }) => rectOf(row)),
     saysRect(number) {
       const says = rows.find(
-        ({ row }) => !panel.hidden && !row.hidden && row.dataset.number === String(number),
+        ({ row }) =>
+          !panel.hidden && !covered && !row.hidden && row.dataset.number === String(number),
       )?.says;
       return says?.textContent ? rectOf(says) : null;
     },

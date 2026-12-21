@@ -797,6 +797,8 @@ export interface TouchSnapshot {
   };
   /** The pause button as drawn; null without one (`specs/017-pause-race/contracts/debug-api.md`). */
   readonly pause: null | { readonly rect: RectSnapshot; readonly label: string };
+  /** The Menu button of an online race; null without one (`specs/023-online-race-menu/contracts/debug-api.md`). */
+  readonly menu: null | { readonly rect: RectSnapshot; readonly label: string };
   /** The joystick as drawn while a finger holds it; null otherwise. */
   readonly joystick: null | {
     readonly centre: { readonly x: number; readonly y: number };
@@ -807,6 +809,27 @@ export interface TouchSnapshot {
   };
   /** The race camera's horizon line in CSS px, the ring is kept below it. */
   readonly horizonY: number;
+}
+
+/** The menu during an online race (spec 023 FR-008). */
+export interface RaceMenuSnapshot {
+  readonly view: 'menu' | 'question';
+  readonly rect: RectSnapshot;
+  readonly heading: { readonly text: string; readonly rect: RectSnapshot };
+  readonly line: { readonly text: string; readonly rect: RectSnapshot };
+  readonly buttons: readonly {
+    readonly id: string;
+    readonly text: string;
+    readonly rect: RectSnapshot;
+    readonly highlighted: boolean;
+  }[];
+  readonly volume: {
+    readonly value: number;
+    readonly text: string;
+    readonly rect: RectSnapshot | null;
+  };
+  readonly muted: boolean;
+  readonly language: Language;
 }
 
 export type SoundKeySnapshot = 'sound.theme' | 'sound.highlight' | 'sound.press';
@@ -988,6 +1011,8 @@ export interface DebugSnapshot {
     readonly rect: RectSnapshot;
     readonly fontPx: number;
   };
+  /** The menu during an online race as drawn, or null (`specs/023-online-race-menu/contracts/debug-api.md`). */
+  readonly raceMenu?: null | RaceMenuSnapshot;
   readonly audio?: AudioSnapshot;
   /** On the title screen, and on options opened from it. */
   readonly titleDrive?: TitleDriveSnapshot;

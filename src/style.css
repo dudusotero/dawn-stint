@@ -1141,3 +1141,98 @@ body {
 .watch-button[hidden] {
   display: none;
 }
+
+/* The menu during an online race (spec 023): a small panel over the race that goes on. */
+.race-menu {
+  position: fixed;
+  box-sizing: border-box;
+  touch-action: none;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  color: #f2f3f5;
+}
+
+.race-menu[hidden],
+.race-menu [hidden] {
+  display: none;
+}
+
+.race-menu-head,
+.race-menu-value,
+.race-menu-button {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.race-menu-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px;
+  white-space: nowrap;
+  text-shadow: 0 1px 3px rgba(29, 37, 80, 0.9);
+}
+
+.race-menu-heading {
+  font-weight: 800;
+  font-style: italic;
+  font-size: 22px;
+}
+
+.race-menu-line {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.race-menu-value {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 16px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  background: rgba(29, 37, 80, 0.72);
+}
+
+.race-menu-button {
+  padding: 0 4px;
+  font: inherit;
+  font-weight: 800;
+  font-style: italic;
+  font-size: 17px;
+  white-space: nowrap;
+  color: #f2f3f5;
+  cursor: pointer;
+  border: 0;
+  touch-action: none;
+  background:
+    linear-gradient(to top, #ffb067 0 4px, transparent 4px),
+    linear-gradient(162deg, #34418a 0 46%, #26306a 46% 100%);
+}
+
+.race-menu-button.is-highlighted {
+  color: #1d2550;
+  background:
+    linear-gradient(to top, #b8618a 0 4px, transparent 4px),
+    linear-gradient(162deg, #ffd4a3 0 46%, #ffb067 46% 100%);
+}
+
+/* A finger leaves no hover behind: only a real pointer lights a button by passing over it. */
+@media (hover: hover) {
+  .race-menu-button:hover {
+    color: #1d2550;
+    background:
+      linear-gradient(to top, #b8618a 0 4px, transparent 4px),
+      linear-gradient(162deg, #ffd4a3 0 46%, #ffb067 46% 100%);
+  }
+}
+
+/* The touch pause button in its online use: the Menu button's three bars (spec 023 FR-006). */
+.touch-pause.is-menu {
+  background:
+    linear-gradient(#f2f3f5 0 0) 50% calc(50% - 8px) / 22px 4px no-repeat,
+    linear-gradient(#f2f3f5 0 0) 50% 50% / 22px 4px no-repeat,
+    linear-gradient(#f2f3f5 0 0) 50% calc(50% + 8px) / 22px 4px no-repeat,
+    linear-gradient(162deg, rgba(52, 65, 138, 0.82) 0 46%, rgba(38, 48, 106, 0.82) 46%);
+}

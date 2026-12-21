@@ -35,10 +35,12 @@ const WATCH_KEYS: Readonly<Record<string, WatchAction>> = {
   KeyD: 'next',
   ArrowLeft: 'previous',
   KeyA: 'previous',
-  Escape: 'menu',
 };
 
-/** What the key `code` (`KeyboardEvent.code`) does while watching, or null. */
+/**
+ * What the key `code` (`KeyboardEvent.code`) does while watching, or null. Esc and P open the menu
+ * of an online race instead (spec 023 FR-005).
+ */
 export function watchKey(code: string): WatchAction | null {
   return WATCH_KEYS[code] ?? null;
 }

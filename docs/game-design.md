@@ -202,9 +202,9 @@ A player types a nickname, creates a room and gives the code or the link to frie
 7. **Given** an online race, **When** another player is near, **Then** that player's ghost appears on the road, translucent, with the nickname, and passes through the player's car and the traffic without a crash; it stays visible at night and in fog.
 8. **Given** a ghost off screen, **When** it is ahead or behind, **Then** a marker on the edge of the screen shows the nickname and the distance (for example, "Ana +120 m").
 9. **Given** an online race, **When** the player looks at the scoreboard, **Then** they see each player's position by distance and how many overtakes each one has left in the day.
-10. **Given** an online race, **When** a player tries to pause, **Then** there is no pause: everyone's race goes on.
+10. **Given** an online race, **When** a player presses Esc or P or taps the Menu button, **Then** a small menu opens over their race, which goes on for everyone with no pause: it changes the sound and the language and has Leave race, which asks once and takes the player out of the room (issue #104).
 11. **Given** a player whose connection drops or who leaves the tab, **When** that happens, **Then** their car carries on without input; they can come back to their own car as long as they have not been eliminated, and they are eliminated by the normal rule if they do not meet the target.
-12. **Given** a player who does not meet the day's target, **When** the sun rises, **Then** they are eliminated, their ghost disappears for the others, and they start watching, choosing which player to follow.
+12. **Given** a player who does not meet the day's target, **When** the sun rises, **Then** they are eliminated, their ghost disappears for the others, and they start watching, choosing which player to follow; while watching, Esc, P and the Menu button open the same menu instead of leaving the room at once.
 13. **Given** only one player still racing, **When** the others have been eliminated, **Then** the race ends at once, that player is declared the winner and everyone sees the standings.
 14. **Given** the last players eliminated on the same day, **When** the standings are made, **Then** the one who covered the greatest distance wins.
 15. **Given** the end of an online race, **When** everyone sees the standings, **Then** the host can start another race in the same room.
@@ -313,7 +313,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-084**: The nickname MUST have up to 12 characters (letters, digits and space), with no account; nicknames with words from a list of offensive words are replaced for the others by "Driver N" in English and "Piloto N" in Portuguese; the color is given by the order of joining.
 - **FR-085**: The start MUST have a 3-second countdown, with everyone together; nobody joins after it. If the host leaves before it, the player who has been in the room longest takes over.
 - **FR-086**: Ghosts MUST NOT collide with anything and MUST stay visible at night and in fog; off screen, a marker on the edge shows nickname and distance.
-- **FR-087**: Online there is NO pause; the car of a player who drops or leaves the tab carries on without input, and the player can come back as long as they have not been eliminated.
+- **FR-087**: Online there is NO pause; the car of a player who drops or leaves the tab carries on without input, and the player can come back as long as they have not been eliminated. A menu over the race that goes on (Esc, P or the Menu button) changes the sound and the language and has Leave race; leaving releases the seat at once, the player out on that day at the distance last received.
 - **FR-088**: A player who does not meet the day's target is eliminated and starts watching, choosing whom to follow; when one is left, the race ends at once with that player as the winner; players eliminated on the same day are ordered by distance; the host can start another race in the same room.
 - **FR-089**: Each device computes its own race and reports the result; there is NO protection against cheating as long as there is no ranking or prize.
 - **FR-090**: There MUST be eight quick messages, preset texts that a player can send in the lobby, while watching and during the race (keys 1 to 8 on a keyboard, a small button on phones); they MUST be shown next to the sender's nickname on the scoreboard and on the ghost's marker, to each player in that player's own language, at most one per second; only the message number travels. There is NO free-text chat.
@@ -416,7 +416,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - Rooms of 2 to 8, private by code or link, or open on the list (code and number of players only).
 - Nickname of up to 12 characters, with a list of offensive words; color by order of joining.
 - 3-second countdown; nobody joins after the start; the player who has been in the room longest takes over if the host leaves.
-- No pause; a player who drops can come back as long as they have not been eliminated.
+- No pause; a menu over the race that goes on, with Leave race. A player who drops can come back as long as they have not been eliminated.
 - An eliminated player watches; the last one wins at once; rematch in the same room.
 - No protection against cheating as long as there is no ranking or prize.
 - Quick messages, no free-text chat.

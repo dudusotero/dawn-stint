@@ -20,6 +20,8 @@ export interface TouchView {
   readonly brake: null | { rect: Rect; label: string; pressed: boolean };
   /** The pause button (spec 017), null where there is none. */
   readonly pause: null | { rect: Rect; label: string };
+  /** The Menu button of an online race (spec 023), in the pause button's node; null where there is none. */
+  readonly menu: null | { rect: Rect; label: string };
   readonly joystick: null | {
     centre: { x: number; y: number };
     knob: { x: number; y: number };
@@ -33,8 +35,11 @@ export interface TouchDom {
   /** Shows the layer (the race on top with touch on) or hides it. */
   show(on: boolean): void;
   isShown(): boolean;
-  /** Places the brake button, and the pause button or none (an online race). */
-  layout(brake: Rect, pause: Rect | null): void;
+  /**
+   * Places the brake button, and the pause button or none; `menu` marks that button as the Menu
+   * button of an online race (spec 023).
+   */
+  layout(brake: Rect, pause: Rect | null, menu?: boolean): void;
   setLabels(brake: string, pause: string): void;
   /** Draws the fingers' state; call it on every frame the layer is shown. */
   update(state: TouchState): void;
@@ -68,6 +73,7 @@ export function createTouchDom(root: HTMLElement): TouchDom {
   let shown = false;
   let brakeRect: Rect = { x: 0, y: 0, width: 0, height: 0 };
   let pauseRect: Rect | null = null;
+  let isMenu = false;
   let last: TouchState | null = null;
   let ringTransform = '';
   let knobTransform = '';
@@ -102,9 +108,11 @@ export function createTouchDom(root: HTMLElement): TouchDom {
       layer.hidden = !on;
     },
     isShown: () => shown,
-    layout(brakeAt, pauseAt) {
+    layout(brakeAt, pauseAt, menu = false) {
       brakeRect = brakeAt;
       pauseRect = pauseAt;
+      isMenu = menu;
+      pause.classList.toggle('is-menu', menu);
       put(brake, brakeAt);
       pause.hidden = pauseAt === null;
       if (pauseAt) put(pause, pauseAt);
@@ -115,7 +123,11 @@ export function createTouchDom(root: HTMLElement): TouchDom {
     },
     update,
     view() {
-      if (!shown) return { brake: null, joystick: null, pause: null };
+      if (!shown) return { brake: null, joystick: null, pause: null, menu: null };
+      const button = pauseRect && {
+        rect: { ...pauseRect },
+        label: pause.getAttribute('aria-label') ?? '',
+      };
       const joystick = last?.joystick ?? null;
       return {
         brake: {
@@ -123,10 +135,8 @@ export function createTouchDom(root: HTMLElement): TouchDom {
           label: brake.textContent ?? '',
           pressed: last?.brake != null,
         },
-        pause: pauseRect && {
-          rect: { ...pauseRect },
-          label: pause.getAttribute('aria-label') ?? '',
-        },
+        pause: isMenu ? null : button,
+        menu: isMenu ? button : null,
         joystick: joystick && {
           centre: { x: joystick.centreX, y: joystick.centreY },
           knob: knobAt(joystick),

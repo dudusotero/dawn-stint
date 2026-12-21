@@ -24,15 +24,9 @@ describe('whom an eliminated player follows (spec 014 FR-003)', () => {
     expect(followNext([1, 2], 3, 1)).toBe(1);
   });
 
-  it('switches with the arrows or A and D, and leaves with Esc', () => {
-    expect(['ArrowRight', 'KeyD', 'ArrowLeft', 'KeyA', 'Escape', 'Enter'].map(watchKey)).toEqual([
-      'next',
-      'next',
-      'previous',
-      'previous',
-      'menu',
-      null,
-    ]);
+  it('switches with the arrows or A and D; Esc and P are the menu’s (spec 023 FR-005)', () => {
+    const keys = ['ArrowRight', 'KeyD', 'ArrowLeft', 'KeyA', 'Escape', 'KeyP', 'Enter'];
+    expect(keys.map(watchKey)).toEqual(['next', 'next', 'previous', 'previous', null, null, null]);
   });
 });
 

@@ -286,3 +286,110 @@ export function clampLabel(
     y: clamp(y, horizonY + UNDER_HORIZON_PX + height, viewport.height),
   };
 }
+
+/** The menu during an online race (spec 023 FR-006; plan D5): its size and room. */
+export const RACE_MENU_WIDTH = 300;
+export const RACE_MENU_HEIGHT = 136;
+/** The heading's line, then two rows of buttons. */
+const MENU_HEAD_PX = 28;
+const MENU_ROW_GAP_PX = 4;
+const MENU_ROWS_GAP_PX = 8;
+/** Room the Menu button keeps from everything else (FR-006). */
+export const MENU_CLEAR_PX = 8;
+
+export type RaceMenuCell =
+  | 'continue'
+  | 'volumeDown'
+  | 'volume'
+  | 'volumeUp'
+  | 'mute'
+  | 'language'
+  | 'leave'
+  | 'confirm'
+  | 'back';
+
+export interface RaceMenuLayout {
+  readonly panel: Rect;
+  readonly heading: Rect;
+  /** Every button and the volume's value, relative to the panel. */
+  readonly cells: Readonly<Record<RaceMenuCell, Rect>>;
+}
+
+/**
+ * The cells, relative to the panel. The question's Leave race lies on the first row and its Back
+ * where the menu's Leave race was, so a double tap never leaves (FR-004).
+ */
+const cell = (x: number, row: 0 | 1, width: number): Rect => ({
+  x,
+  y: MENU_HEAD_PX + MENU_ROW_GAP_PX + row * (MIN_BUTTON_PX + MENU_ROWS_GAP_PX),
+  width,
+  height: MIN_BUTTON_PX,
+});
+const CELLS: Readonly<Record<RaceMenuCell, Rect>> = {
+  continue: cell(0, 0, 96),
+  volumeDown: cell(102, 0, MIN_BUTTON_PX),
+  volume: cell(150, 0, 102),
+  volumeUp: cell(252, 0, MIN_BUTTON_PX),
+  mute: cell(0, 1, 100),
+  language: cell(104, 1, 82),
+  leave: cell(190, 1, 110),
+  confirm: cell(0, 0, 146),
+  back: cell(190, 1, 110),
+};
+
+const clearOf = (place: Rect, avoid: readonly Rect[], margin: number): boolean =>
+  avoid.every((other) => !overlaps(place, other, margin));
+
+/**
+ * The panel under the horizon, inside the safe area: on a landscape screen at the right edge, else
+ * at the left one when the right one meets anything of `avoid`; on a portrait one centred over the
+ * rows, which are hidden while it is open.
+ */
+export function raceMenuLayout(area: TouchArea, avoid: readonly Rect[]): RaceMenuLayout {
+  const { safe } = area;
+  const y = Math.round(Math.max(area.horizonY, safe.top)) + UNDER_HORIZON_PX;
+  const at = (x: number): Rect => ({ x, y, width: RACE_MENU_WIDTH, height: RACE_MENU_HEIGHT });
+  let panel: Rect;
+  if (area.width >= area.height) {
+    const right = at(Math.round(safe.right) - EDGE - RACE_MENU_WIDTH);
+    const left = at(Math.round(safe.left) + EDGE);
+    panel = clearOf(right, avoid, 0) || !clearOf(left, avoid, 0) ? right : left;
+  } else {
+    const middle = Math.round((safe.left + safe.right - RACE_MENU_WIDTH) / 2);
+    panel = at(Math.max(Math.round(safe.left), middle));
+  }
+  return {
+    panel,
+    heading: { x: 0, y: 0, width: RACE_MENU_WIDTH, height: MENU_HEAD_PX },
+    cells: CELLS,
+  };
+}
+
+const grown = (r: Rect, by: number): Rect => ({
+  x: r.x - by,
+  y: r.y - by,
+  width: r.width + 2 * by,
+  height: r.height + 2 * by,
+});
+
+/**
+ * The touch Menu button of an online race (FR-006; plan D4): 12 px above the quick message button
+ * when that is clear of `avoid` by 8 px and under the horizon, else by the quick button's rule with
+ * the quick button avoided too. `avoid` holds the panel's first place, so the button stays clear of
+ * the open menu (with the brake on the right of a landscape phone it goes beside the brake).
+ */
+export function menuButtonLayout(area: TouchArea, quick: Rect, avoid: readonly Rect[]): Rect {
+  const above = {
+    x: quick.x,
+    y: quick.y - QUICK_GAP_PX - MIN_BUTTON_PX,
+    width: MIN_BUTTON_PX,
+    height: MIN_BUTTON_PX,
+  };
+  const top = Math.max(area.horizonY, area.safe.top);
+  if (above.y > top && clearOf(above, avoid, MENU_CLEAR_PX)) return above;
+  const more = MENU_CLEAR_PX - SWEEP_MARGIN;
+  return quickButtonLayout(
+    area,
+    [...avoid, quick].map((r) => grown(r, more)),
+  );
+}

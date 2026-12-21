@@ -5,8 +5,12 @@ import {
   MIN_ROW_PX,
   STANDINGS_EMS,
   STANDINGS_LINES,
+  RACE_MENU_HEIGHT,
+  RACE_MENU_WIDTH,
   clampLabel,
+  menuButtonLayout,
   noticeLayout,
+  raceMenuLayout,
   quickButtonLayout,
   quickChoiceLayout,
   rowsLayout,
@@ -226,4 +230,77 @@ describe('the pause button (spec 017 FR-002)', () => {
       expect(overlap(button, ring)).toBe(false);
     },
   );
+});
+
+describe('the menu during an online race (spec 023 FR-006, SC-001)', () => {
+  const grown = (r: Rect, by: number): Rect =>
+    rect(r.x - by, r.y - by, r.x + r.width + by, r.y + r.height + by);
+
+  it.each(PHONES)(
+    'keeps the Menu button and the panel clear at %d × %d with the brake on the %s',
+    (width, height, side, board) => {
+      const { viewport, horizonY, sweep } = SCREENS.find((s) => s.viewport.width === width)!;
+      const area = plainArea(width, height, horizonY, side);
+      const brake = brakeRect(area);
+      const widest = rowsLayout(viewport, horizonY, MAX_ROWS_PX, 8);
+      const quick = quickButtonLayout(area, [sweep, widest, board, brake]);
+      const first = raceMenuLayout(area, []).panel;
+      const menu = menuButtonLayout(area, quick, [widest, brake, sweep, board, first]);
+      expectInside(menu, viewport, horizonY);
+      expect(Math.min(menu.width, menu.height)).toBeGreaterThanOrEqual(48);
+      expect(side === 'left' ? menu.x + 48 <= width / 2 : menu.x >= width / 2).toBe(true);
+      for (const other of [brake, quick, board, widest, sweep])
+        expect(overlap(menu, grown(other, 8))).toBe(false);
+
+      const portrait = width < height;
+      for (let players = 2; players <= 8; players += 1) {
+        const rows = rowsLayout(viewport, horizonY, MAX_ROWS_PX, players);
+        const { panel, cells } = raceMenuLayout(area, [widest, sweep, board, brake, quick, menu]);
+        expectInside(panel, viewport, horizonY);
+        expect([panel.width, panel.height]).toEqual([RACE_MENU_WIDTH, RACE_MENU_HEIGHT]);
+        for (const other of [sweep, board, brake, quick, menu])
+          expect(overlap(panel, other)).toBe(false);
+        if (portrait) expect(panel.y + panel.height).toBeLessThan(300);
+        else expect(overlap(panel, rows)).toBe(false);
+        for (const c of Object.values(cells)) {
+          expect(c.x + c.width).toBeLessThanOrEqual(RACE_MENU_WIDTH);
+          expect(c.y + c.height).toBeLessThanOrEqual(RACE_MENU_HEIGHT);
+          expect(c.height).toBeGreaterThanOrEqual(48);
+        }
+      }
+    },
+  );
+
+  it('keeps the question’s Leave race off the menu’s, under Back (FR-004)', () => {
+    const { cells } = raceMenuLayout(plainArea(844, 390, 68, 'left'), []);
+    expect(overlap(cells.confirm, cells.leave)).toBe(false);
+    expect(cells.back).toEqual(cells.leave);
+    const menuCells = [
+      cells.continue,
+      cells.volumeDown,
+      cells.volume,
+      cells.volumeUp,
+      cells.mute,
+      cells.language,
+      cells.leave,
+    ];
+    menuCells.forEach((a, i) => {
+      for (const b of menuCells.slice(i + 1)) expect(overlap(a, b)).toBe(false);
+    });
+  });
+
+  it('lies where the prototype measured it', () => {
+    expect(raceMenuLayout(plainArea(1280, 720, 126, 'left'), []).panel).toMatchObject({
+      x: 968,
+      y: 134,
+    });
+    expect(raceMenuLayout(plainArea(844, 390, 68, 'left'), []).panel).toMatchObject({
+      x: 532,
+      y: 76,
+    });
+    expect(raceMenuLayout(plainArea(390, 844, 148, 'left'), []).panel).toMatchObject({
+      x: 45,
+      y: 156,
+    });
+  });
 });
