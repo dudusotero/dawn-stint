@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.24.1
+
+No gameplay changes: nothing you can see or play differs from v0.24.0.
+
+### Under the hood
+
+- The page head of `index.html` carries the Playfou ownership meta line (#143; PR #146, spec 032).
+
 ## v0.24.0
 
 The speed trap is now a proper trap: a real sign, an officer with a radar gun, and a flash when you are fined (#136; PR #141, spec PR #140).
