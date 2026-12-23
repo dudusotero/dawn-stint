@@ -44,6 +44,9 @@ export const SIREN_LEVEL = 0.2;
 export const SIREN_FADE_TICKS = 120;
 /** The siren rises evenly over the pursuit's first second (spec 028 FR-002). */
 export const SIREN_RISE_TICKS = 60;
+/** The arrest scene's ticks by which the siren, then the engine, wind and tyres fall silent. */
+export const SCENE_SIREN_OUT = 90;
+export const SCENE_DRIVE_OUT = 120;
 
 export interface RaceMix {
   readonly wind: number;
@@ -74,6 +77,16 @@ export interface RaceEvents {
   readonly end: boolean;
   /** A speed trap fined the player (spec 026). */
   readonly fine: boolean;
+}
+
+/** The siren's share of its level at the bust on arrest scene tick `k`: 0 by tick 90 (spec 028). */
+export function sceneSirenShare(k: number): number {
+  return Math.max(0, 1 - k / SCENE_SIREN_OUT);
+}
+
+/** The engine's, the wind's and the tyres' share on arrest scene tick `k`: 0 by tick 120. */
+export function sceneDriveShare(k: number): number {
+  return Math.max(0, 1 - k / SCENE_DRIVE_OUT);
 }
 
 /**
@@ -171,7 +184,31 @@ const SILENT_AMBIENCE: Readonly<Record<DayPhase, number>> = Object.freeze({
  * debug day offset the sky also uses. An ended race is silent; a watched one (`watched`, spec 014)
  * keeps the ambience alone.
  */
-export function raceMix(state: RaceState, dayOffset: number, watched = false): RaceMix {
+export function raceMix(
+  state: RaceState,
+  dayOffset: number,
+  watched = false,
+  scene: number | null = null,
+): RaceMix {
+  // The arrest scene after a bust (spec 028 FR-005): the race's sounds as on the busting tick, the
+  // siren falling to 0 by scene tick 90, the wind and the tyres by 120, the ambience on.
+  if (scene !== null && !watched && state.result?.reason === 'busted') {
+    const alive = raceMix({ ...state, result: null }, dayOffset);
+    const drive = sceneDriveShare(scene);
+    const { dayTick } = timeOfDay(state.tick + scene, dayOffset);
+    return {
+      wind: alive.wind * drive,
+      tyres: {
+        ...alive.tyres,
+        level: alive.tyres.level * drive,
+        snow: alive.tyres.snow * drive,
+        dry: { ...alive.tyres.dry, level: alive.tyres.dry.level * drive },
+      },
+      scrape: alive.scrape * drive,
+      siren: alive.siren * sceneSirenShare(scene),
+      ambience: { inForce: alive.ambience.inForce, levels: ambienceLevels(dayTick) },
+    };
+  }
   const speed = clampSpeed(state.car.speed);
   const share = speed / TOP_SPEED;
   const { phase, dayTick } = timeOfDay(state.tick, dayOffset);

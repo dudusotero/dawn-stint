@@ -193,6 +193,37 @@ describe('the siren through a pursuit (SC-003)', () => {
   });
 });
 
+describe('the arrest scene winds the sounds down (spec 028 FR-005, SC-003)', () => {
+  it('seed 121: the siren from its level at the bust to 0 by scene tick 90, engine, wind and tyres by 120, the ambience on', () => {
+    const { audio } = soundDesk();
+    const path = createRoadPath(121);
+    let race = createRace(121, { path });
+    audio.begin(race);
+    while (race.result === null) {
+      const before = race;
+      race = stepRace(race, NONE, path);
+      audio.tick(before, race);
+    }
+    expect([race.tick, race.result.reason]).toEqual([1438, 'busted']);
+    const at = (k: number | null) => {
+      audio.scene(k);
+      audio.frame(0);
+      return audio.view(true, 100, false)!;
+    };
+    const k0 = at(0);
+    expect(k0.siren.level).toBeCloseTo(SIREN_LEVEL, 6);
+    expect(k0.wind.level).toBeGreaterThan(0);
+    expect(at(45).siren.level).toBeCloseTo(SIREN_LEVEL / 2, 6);
+    expect(at(90).siren.level).toBe(0);
+    const k120 = at(120);
+    expect([k120.engine.level, k120.wind.level, k120.tyres.level]).toEqual([0, 0, 0]);
+    const ambience = Object.values(k120.ambience).filter((v) => typeof v === 'object');
+    expect(ambience.some((v) => (v as { level: number }).level > 0)).toBe(true);
+    // Outside a scene an ended race is silent, as before.
+    expect(at(null).siren.level).toBe(0);
+  });
+});
+
 describe('the fine cue (FR-007)', () => {
   it('is a short sound made in code, at most 0.5 s', () => {
     const cue = renderSound('sound.fine');

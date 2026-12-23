@@ -5,6 +5,9 @@
  * the race state stays the busting tick's, and nothing here is read by a rule or sent.
  */
 import { TICKS_PER_SECOND } from '../core/car';
+import { SCENE_SIREN_OUT } from '../audio/race-mix';
+
+export { sceneDriveShare, sceneSirenShare } from '../audio/race-mix';
 import {
   FOOTPRINT,
   MAX_SPEED_STEP,
@@ -16,7 +19,7 @@ import {
 /** The scene's length, the tick the car stops, the siren's silence and the caption's fade in. */
 export const SCENE_TICKS = 180;
 export const SCENE_STOP = 120;
-export const SIREN_OUT = 90;
+export const SIREN_OUT = SCENE_SIREN_OUT;
 export const CAPTION_FROM = 60;
 export const CAPTION_FADE = 30;
 /** The pursuer's stop behind the car's centre (6 to 8 m), and the shoulder's centre line. */
@@ -101,16 +104,6 @@ export function sceneOffset(state: Pick<ArrestState, 'from' | 'side'>, k: number
 /** The caption's opacity on scene tick `k`: 0 before 60, 1 from 90. */
 export function captionOpacity(k: number): number {
   return Math.max(0, Math.min(1, (k - CAPTION_FROM) / CAPTION_FADE));
-}
-
-/** The siren's share of its level at the bust on scene tick `k`: 0 by tick 90. */
-export function sceneSirenShare(k: number): number {
-  return Math.max(0, 1 - k / SIREN_OUT);
-}
-
-/** The engine's, the wind's and the tyres' share on scene tick `k`: 0 by tick 120. */
-export function sceneDriveShare(k: number): number {
-  return Math.max(0, 1 - k / SCENE_STOP);
 }
 
 /**
