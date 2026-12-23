@@ -60,7 +60,25 @@ describe('scoreboardTexts', () => {
       // No trap warning on a state with no road (spec 031 FR-002, tests/ui/radar.test.ts).
       radar: null,
       radarText: 'Radar 120',
+      // No nitro row on a state with no nitro (spec 033).
+      nitro: '',
     });
+  });
+
+  it('shows the nitros kept and the seconds left of one under way (spec 033 FR-004)', () => {
+    const day = startDay(1, 60);
+    const kept = { count: 2, start: null, end: null, lastTaken: null };
+    expect(scoreboardTexts({ tick: 100, car, day, nitro: kept }, 'en').nitro).toBe('Nitro 2');
+    const running = { count: 1, start: 100, end: 280, lastTaken: null };
+    expect(scoreboardTexts({ tick: 136, car, day, nitro: running }, 'en').nitro).toBe(
+      'Nitro 1 · 2.4 s',
+    );
+    expect(scoreboardTexts({ tick: 136, car, day, nitro: running }, 'pt').nitro).toBe(
+      'Nitro 1 · 2,4 s',
+    );
+    expect(scoreboardTexts({ tick: 280, car, day, nitro: running }, 'en').nitro).toBe('Nitro 1');
+    // Watching another player: the row is the driver's own.
+    expect(scoreboardTexts({ tick: 136, car, day, nitro: running }, 'en', false).nitro).toBe('');
   });
 
   it('says the target is met in place of the overtakes left', () => {

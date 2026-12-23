@@ -54,10 +54,13 @@ describe('a key held through a pause (spec 017 FR-003)', () => {
         void listeners.set(type, listener),
       removeEventListener: () => undefined,
     };
-    const keyboard = createKeyboard({
-      ...on,
-      document: { ...on, visibilityState: 'visible' },
-    } as unknown as Window, racing);
+    const keyboard = createKeyboard(
+      {
+        ...on,
+        document: { ...on, visibilityState: 'visible' },
+      } as unknown as Window,
+      racing,
+    );
     const prevented: string[] = [];
     const key = (type: string, code: string, repeat = false) =>
       listeners.get(type)?.({

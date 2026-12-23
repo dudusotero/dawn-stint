@@ -92,7 +92,9 @@ describe('US2: the nitro with the police, the traps and the achievements', () =>
     // Still inside the window: after its 3 s, above 200 km/h shown.
     expect(send!.race.nitro!.start).toBe(press);
     expect(speedShown(send!.race.car.speed)).toBeGreaterThan(200);
-    expect(first(earnedIn(44, { startDay: 5, auto: true }, press + 400, []), 'fullSend')).toBeUndefined();
+    expect(
+      first(earnedIn(44, { startDay: 5, auto: true }, press + 400, []), 'fullSend'),
+    ).toBeUndefined();
   });
 
   it('scenario 4: a day’s target met with no nitro used that day earns Pure engine on that tick', () => {

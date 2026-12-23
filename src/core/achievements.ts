@@ -185,11 +185,7 @@ function trapsSnapped(before: RaceState, after: RaceState): number {
  * passes count while it is open, and it closes once its nitro was stopped early, or after its 3 s on
  * the first tick shown at 200 or under.
  */
-function nextBurst(
-  burst: Tracking['burst'],
-  after: RaceState,
-  passes: number,
-): Tracking['burst'] {
+function nextBurst(burst: Tracking['burst'], after: RaceState, passes: number): Tracking['burst'] {
   const nitro = after.nitro;
   if (nitro === null) return null;
   const { tick } = after;
@@ -253,7 +249,8 @@ export function trackTick(
     (tracking.burst?.start !== opened.start || tracking.burst.passes < BURST_NEEDED);
   const burst = opened !== null && burstCloses(opened, after) ? null : opened;
   const pureOpen = tracking.pureOpen && !pressed;
-  const pure = pureOpen && !before.day.met && (after.day.met || after.day.number > before.day.number);
+  const pure =
+    pureOpen && !before.day.met && (after.day.met || after.day.number > before.day.number);
   const turbo =
     pressed && pursuitUnderWay(before.police.pursuit, tick)
       ? (before.police.pursuit?.start ?? null)

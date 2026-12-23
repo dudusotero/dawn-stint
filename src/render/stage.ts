@@ -115,6 +115,7 @@ import {
 import { RADAR_GUN, officerGeometry } from './officer-mesh';
 import { OFFICER_HEIGHT, OFFICER_WINDOW, type OfficerPoseName } from './officer';
 import { SIGN_FACE, SIGN_PLATE, trapSignGeometry } from './trap-sign-mesh';
+import { createCanisters } from './canister-mesh';
 import type { PursuerStage } from './pursuer';
 import { createGhosts, type GhostDraw } from './ghosts';
 import { createSnowfall } from './snowfall';
@@ -191,6 +192,8 @@ export interface CarPose {
   readonly officer?: OfficerPose | null;
   /** The race's last fine (spec 026), for the camera's flash (spec 031 FR-004), or none. */
   readonly fine?: Fine | null;
+  /** The last nitro canister the drawn race took (spec 033), hidden from the road. */
+  readonly lastTaken?: number | null;
 }
 
 /** The officer as drawn (spec 031): its road day, place across, rise, turn and pose. */
@@ -510,6 +513,8 @@ export interface Stage {
   fog(): FogView;
   /** The police as last drawn (spec 026; a fresh object). */
   police(): PoliceView;
+  /** The ids of the nitro canisters drawn now (spec 033). */
+  canisters(): readonly number[];
   /**
    * The pursuer's place across the road at `place` for a wanted `offset`: eased toward the road's
    * centre while its box would cross a side of the screen (spec 026 FR-003), on the last drawn road.
@@ -562,6 +567,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const ghosts = createGhosts(uniforms);
   let ghostList: readonly GhostDraw[] = [];
   scene.add(ghosts.group);
+  // The nitro canisters (spec 033): two made at load, moved into the drawn stretch.
+  const canisters = createCanisters(uniforms);
+  scene.add(canisters.group);
   // The speed trap's sign, its officer and the camera's flash (spec 031): each made once at load,
   // drawn from the first frame (parked under the ground) and moved to the trap in the drawn stretch.
   // The sign and the officer share one lit material with a light floor at night (spec 008's car's).
@@ -794,6 +802,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     vehicles.update(traffic, pose.tick, pose.distance, samples, path, policeDraw);
     ghosts.update(ghostList, samples);
     placeTrap(samples, next);
+    canisters.update(
+      traffic === null ? null : path.seed,
+      pose.distance,
+      next.lastTaken ?? null,
+      samples,
+    );
     carLively.speed = next.lively?.speed ?? 0;
     carLively.rolled = next.lively?.rolled ?? 0;
     carLively.lean = next.lively?.lean ?? 0;
@@ -1855,6 +1869,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     drawnVehicles: nightVehicles,
     night,
     setReduced,
+    canisters: () => canisters.drawn().map((c) => c.id),
     effects,
     setWeather(plan) {
       weather = plan;

@@ -19,7 +19,9 @@ function driveTo(seed: number, tick: number, press: (t: number) => boolean): Rac
   const path = createRoadPath(seed);
   let race = createRace(seed);
   while (race.tick < tick) {
-    const command: InputCommand = holdOffset(race.car, path, lane0, { nitro: press(race.tick + 1) });
+    const command: InputCommand = holdOffset(race.car, path, lane0, {
+      nitro: press(race.tick + 1),
+    });
     race = stepRace(race, command, path);
   }
   return race;

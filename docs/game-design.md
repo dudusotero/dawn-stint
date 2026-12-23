@@ -27,7 +27,7 @@ The 1983 game is the inspiration for the genre, and it will not be copied. This 
 | A horizon where the day passes: sunset, night, dawn | The way of showing that horizon: sky, sun, mountains and light in 3D, over a curved ground |
 | Weather that changes visibility and control | A road with random curves, which the reference does not have |
 | A crash does not end the race, it only costs speed (except during a police pursuit, or hitting a speed trap's officer) | Sounds |
-| Pure driving: no items, boost, fuel or damage | Numbers (targets, day length, speeds) and the rules of each phase |
+| Pure driving: no items, fuel or damage; the nitro (owner's decision, issue #144) is the only boost | Numbers (targets, day length, speeds) and the rules of each phase |
 | | Online elimination mode with ghosts |
 
 One rule on crashes is ours and not the reference's: a crash during a police pursuit ends the race as Busted (FR-004), and so does hitting the officer who stands at a speed trap (spec 031).
@@ -238,7 +238,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-004**: Hitting a vehicle MUST reduce the speed to a fixed fraction and take control away for a short instant; the race does NOT end because of crashes, and there is no damage. The only exception is the police pursuit (spec 026): running into a police car starts a 15 s pursuit, and a crash with any vehicle during it ends the race at once as Busted, counted as a race that ended at that moment. Hitting the officer who stands on the right shoulder at each speed trap (spec 031) also ends the race at once as Busted, with or without a pursuit, outside the protection after a crash; the officer leaps clear and is never shown hurt.
 - **FR-005**: On the shoulder, the speed MUST drop little by little to a low floor and recover on returning to the road.
 - **FR-006**: Beyond the shoulder there MUST be a barrier on both sides that the car does not go through; scraping it takes speed away.
-- **FR-007**: The game MUST NOT have items, boost, fuel or anything to collect.
+- **FR-007**: The game MUST NOT have items, fuel or anything to collect other than the nitro: canisters on the road, at most 2 kept, each giving one 3 s boost to 280 km/h (`specs/033-nitro/spec.md`, issue #144); no other boost.
 - **FR-008**: The player MUST be able to choose one of three cars on the title screen, all free from the start, by seeing each one and hearing its engine. The choice changes only the look and the engine's sound, never the speed, the handling or the size in a crash; a future choice of color changes only the look.
 
 ### Road
@@ -268,7 +268,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects and the side of the controls, and the achievements earned, and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
 - **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
-- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the fifteen kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`).
+- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the nineteen kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`).
 
 ### Horizon, day cycle and weather
 
@@ -287,8 +287,8 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-051**: The camera MUST follow the car and keep a fixed orientation (it does not turn with the curves), always facing the horizon; moving the control to one side MUST move the car to that same side of the screen, despite the diagonal.
 - **FR-052**: The ground MUST curve away from the player, so that the horizon appears on screen with a high camera; the curvature is visual only and MUST NOT change any rule, distance or collision.
 - **FR-053**: The stretch of road visible ahead of the car MUST be enough for the reaction times of criterion SC-004; the game's speed is tuned to that stretch, and not the other way round.
-- **FR-054**: The game MUST work in a computer browser with a keyboard (arrow keys or A and D to steer, down arrow or S to brake) and in a phone browser with touch, in portrait and landscape, without installing anything.
-- **FR-055**: On touch, the joystick MUST appear where the finger touches the right half of the screen and only steer the car; the brake MUST be a fixed button in the bottom left corner; an option swaps the sides.
+- **FR-054**: The game MUST work in a computer browser with a keyboard (arrow keys or A and D to steer, down arrow or S to brake, Space for the nitro) and in a phone browser with touch, in portrait and landscape, without installing anything.
+- **FR-055**: On touch, the joystick MUST appear where the finger touches the right half of the screen and only steer the car; the brake MUST be a fixed button in the bottom left corner, with the nitro's button directly above it; an option swaps the sides.
 - **FR-056**: The whole screen MUST be readable on a 390 × 844 phone and on a 1280 × 720 monitor, in both languages.
 - **FR-057**: There MUST be a Reduce effects option, which changes no rule and no result.
 
@@ -363,7 +363,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Day 1 target | 60 overtakes |
 | Target of the following days | +15 per day, up to 150 |
 | Lanes | 3 |
-| Player's top speed | 200 km/h on the speedometer |
+| Player's top speed | 200 km/h on the speedometer, 280 with a nitro |
 | Traffic speed | cars and vans 50% to 75% of the player's top speed; trucks 40% to 55% |
 | Crash | speed drops to 30% and 0.5 s without control |
 | Shoulder | speed drops down to 35% |
@@ -393,11 +393,11 @@ A player types a nickname, creates a room and gives the code or the link to frie
 
 **Race**
 
-- The car accelerates by itself; the player steers and brakes.
+- The car accelerates by itself; the player steers, brakes and uses the nitros picked up on the road.
 - 3 lanes, gentle random curves, a barrier beyond the shoulder; the scenery never causes a crash.
 - Traffic in the same direction, with several vehicle models (cars, vans, trucks), cars and vans change lanes after a turn signal since the owner's decision of 2026-12-21 in issue #110 (the first version had no lane changes), no oncoming vehicles and no motorcycles.
 - A crash only takes speed away, except during a police pursuit, when it ends the race as Busted (owner's decision of 2026-12-21, issue #111), and hitting a speed trap's officer, which ends it as Busted too (issue #136); being overtaken undoes one overtake.
-- No items, boost, fuel or damage.
+- No items, fuel or damage; the nitro is the only boost (issue #144).
 - Days of about 3 minutes, a race of 5 to 15 minutes; the race ends on the day the target is not met.
 - Result: completed days and, as the tie-breaker, distance.
 - Three cars to choose from since the owner's decision in issue #85, each with its own engine and all driving the same; the first version had a single one. No tutorial, with two tips in the first race.
@@ -411,8 +411,8 @@ A player types a nickname, creates a room and gives the code or the link to frie
 
 **Controls**
 
-- Keyboard: steer and brake.
-- Phone: joystick on the right half, brake button under the left thumb, with an option to swap the sides.
+- Keyboard: steer, brake and the nitro (Space).
+- Phone: joystick on the right half, brake button under the left thumb with the nitro's button above it, with an option to swap the sides.
 
 **Online**
 

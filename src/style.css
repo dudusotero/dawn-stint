@@ -249,6 +249,21 @@ body {
   letter-spacing: 0.04em;
 }
 
+.scoreboard-nitro {
+  display: block;
+  margin-top: 3px;
+  color: #5ef2d6;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: normal;
+  font-size: var(--value-px);
+  letter-spacing: 0.04em;
+}
+
+.scoreboard-nitro[hidden] {
+  display: none;
+}
+
 .scoreboard-radar[hidden] {
   display: none;
 }
@@ -306,6 +321,35 @@ body {
   border-color: #b8618a;
   background: linear-gradient(162deg, #ffd4a3 0 46%, #ffb067 46%);
   transform: scale(0.94);
+}
+
+/* The nitro button (spec 033 FR-004): above the brake, in the canisters' aqua. */
+.touch-nitro {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 3px solid #5ef2d6;
+  background: linear-gradient(162deg, rgba(52, 65, 138, 0.82) 0 46%, rgba(38, 48, 106, 0.82) 46%);
+  color: #f2f3f5;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 16px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  transition: transform 60ms ease-out;
+}
+
+.touch-nitro.is-pressed {
+  color: #1d2550;
+  background: #5ef2d6;
+  transform: scale(0.94);
+}
+
+.touch-nitro.is-empty {
+  opacity: 0.45;
 }
 
 /* The pause button (spec 017 FR-002): two upright bars. */

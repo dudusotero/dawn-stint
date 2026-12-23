@@ -6,6 +6,7 @@
 import { radarWarning, type RadarState } from './radar';
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
+import { nitroTicksLeft, type NitroState } from '../core/nitro';
 import { SPEEDOMETER_FACTOR, speedShown } from '../core/police';
 import { shownNickname } from '../net/nickname';
 import type { QuickId, Said } from '../net/quick';
@@ -74,6 +75,8 @@ export interface ScoreboardTexts {
   readonly radar: RadarState | null;
   /** "Radar 120". */
   readonly radarText: string;
+  /** "Nitro 2", or "Nitro 1 · 2.4 s" while one runs (spec 033 FR-004); '' with no nitro shown. */
+  readonly nitro: string;
 }
 
 /** The scoreboard's lines for a race state. */
@@ -85,6 +88,7 @@ export function scoreboardTexts(
     readonly day: DayState | null;
     readonly traffic?: unknown;
     readonly result?: unknown;
+    readonly nitro?: NitroState | null;
   },
   language: Language,
   /** False while another player's race is watched: the warning is the driver's own. */
@@ -97,9 +101,18 @@ export function scoreboardTexts(
     own && race.seed !== undefined && race.traffic !== null && race.traffic !== undefined
       ? radarWarning(race.seed, race.car.distance, race.car.speed, race.result != null).state
       : null;
+  const nitro = own ? (race.nitro ?? null) : null;
+  const left = nitroTicksLeft(nitro, race.tick);
+  const seconds = (Math.ceil(left / 6) / 10).toFixed(1);
   return {
     radar,
     radarText: text.radarWarning,
+    nitro:
+      nitro === null
+        ? ''
+        : (left > 0 ? text.nitroLeft : text.nitroKept)
+            .replace('{n}', String(nitro.count))
+            .replace('{s}', language === 'pt' ? seconds.replace('.', ',') : seconds),
     day: text.day.replace('{n}', String(day?.number ?? 1)),
     label: met ? '' : text.overtakesLeft,
     text: met ? text.targetMet : String(day?.left ?? 0),

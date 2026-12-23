@@ -359,7 +359,9 @@ describe('the nitro button and the buttons it moved (spec 033 FR-004, US1-5)', (
       // Clear of the joystick's reach past the middle, the brake and the scoreboard.
       const inner = side === 'left' ? width / 2 : width / 2 - 1;
       const centre = joystickCentre(inner, height / 2, area).x;
-      expect(overlap(nitro, rect(centre - RING_RADIUS, 0, centre + RING_RADIUS, height))).toBe(false);
+      expect(overlap(nitro, rect(centre - RING_RADIUS, 0, centre + RING_RADIUS, height))).toBe(
+        false,
+      );
       expect(overlap(nitro, brake)).toBe(false);
       expect(overlap(nitro, board)).toBe(false);
       // The pause button (a solo race) and the messages and Menu buttons (online) never on it.
@@ -370,7 +372,8 @@ describe('the nitro button and the buttons it moved (spec 033 FR-004, US1-5)', (
       const menu = menuButtonLayout(area, quick, [widest, brake, sweep, board, first]);
       for (const button of [pause, quick, menu]) {
         expectInside(button, viewport, horizonY);
-        for (const other of [nitro, brake, board, sweep]) expect(overlap(button, other)).toBe(false);
+        for (const other of [nitro, brake, board, sweep])
+          expect(overlap(button, other)).toBe(false);
       }
       expect(overlap(grown(quick, 8), menu)).toBe(false);
     },

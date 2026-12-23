@@ -26,6 +26,7 @@ import { isBetterResult, resultNow } from './core/days';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
 import { PHASE_AT } from './core/lane-change';
+import { canistersBetween, nitroTicksLeft } from './core/nitro';
 import { nextTrap, officerOf, pursuitUnderWay } from './core/police';
 import { CHANGE_WINDOW_TICKS, changesInWindow, trafficBetween } from './core/traffic';
 import {
@@ -194,7 +195,7 @@ import { createTipsDom, type TipsDom } from './ui/tips-dom';
 import { stepVolume, type Settings } from './ui/settings';
 import { ACHIEVEMENT_TEXT, TEXT } from './ui/text';
 import { createTouchDom, type TouchDom } from './ui/touch-dom';
-import { brakeRect, ringOverhang, type Rect, type TouchArea } from './ui/touch-layout';
+import { brakeRect, nitroRect, ringOverhang, type Rect, type TouchArea } from './ui/touch-layout';
 
 const flags = readUrlFlags(window.location.search);
 // Randomness is picked here, in the adapter; the game rules only ever receive the seed.
@@ -380,7 +381,12 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
       control: hasControl(crash, state.tick),
       protected: isProtected(crash, state.tick),
     },
-    input: { steer: lastCommand.steer, steerMax: STEER_MAX, brake: lastCommand.brake },
+    input: {
+      steer: lastCommand.steer,
+      steerMax: STEER_MAX,
+      brake: lastCommand.brake,
+      nitro: lastCommand.nitro === true,
+    },
     road: {
       at: roadAt(road, car.distance),
       headingDeg: roadHeading * DEG,
@@ -404,8 +410,27 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
     roadDay: roadDayAt(car.distance),
     curvesAhead: curvesAhead(road, car.distance),
     police: policeRaceSnapshot(state),
+    ...nitroSnapshot(state),
     status: state.result === null ? 'running' : 'ended',
     result: state.result && { ...state.result },
+  };
+}
+
+/** The nitro and the canisters near the car (spec 033's contract). */
+function nitroSnapshot(state: RaceState): Pick<RaceSnapshot, 'nitro' | 'canisters'> {
+  const { nitro, car } = state;
+  if (nitro === null) return { nitro: null, canisters: [] };
+  const left = nitroTicksLeft(nitro, state.tick);
+  return {
+    nitro: { ...nitro, active: left > 0, ticksLeft: left },
+    canisters: canistersBetween(state.seed, car.distance - 20, car.distance + 300).map((c) => ({
+      id: c.id,
+      place: c.place,
+      lane: c.lane,
+      offset: c.offset,
+      gap: c.place - car.distance,
+      taken: c.id === nitro.lastTaken,
+    })),
   };
 }
 
@@ -671,14 +696,27 @@ const canPause = (): boolean =>
 
 /** The race's player: the keys and the fingers merged into one command per tick (FR-001). */
 const controls = {
-  command: () => mergeCommands(keyboard.command(), touch.command()),
+  command: () => {
+    const command = mergeCommands(keyboard.command(), touch.command());
+    // While the online race menu is open its buttons take the presses, never the nitro (spec 033).
+    return raceMenu.view !== null && command.nitro ? { ...command, nitro: false } : command;
+  },
 };
 
-/** The brake button's box for the scoreboard to keep clear of, while the touch controls are on. */
+/**
+ * The brake button and the nitro button above it (spec 033), one box for the scoreboard, the
+ * notices and the markers to keep clear of, while the touch controls are on.
+ */
 function brakeBox() {
   if (!touchOn || watch !== null) return undefined;
   const r = brakeRect(touchArea);
-  return { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height };
+  const n = nitroRect(touchArea);
+  return {
+    left: Math.min(r.x, n.x),
+    top: n.y,
+    right: Math.max(r.x + r.width, n.x + n.width),
+    bottom: r.y + r.height,
+  };
 }
 
 /** The pause button's place by the brake (spec 017 FR-002), clear of what the race shows. */
@@ -700,11 +738,12 @@ function updateTouch(): void {
     const pause = flags.race ? null : onlineRace ? menuPlace(area) : pausePlace(area);
     touchArea = { ...area, pause };
     touch.relayout(false);
-    touchDom.layout(brakeRect(touchArea), pause, onlineRace);
+    touchDom.layout(brakeRect(touchArea), pause, onlineRace, nitroRect(touchArea));
     const text = TEXT[settings.language];
-    touchDom.setLabels(text.brake, onlineRace ? text.menu : text.pause);
+    touchDom.setLabels(text.brake, onlineRace ? text.menu : text.pause, text.nitro);
     touchStale = false;
   }
+  touchDom.setNitroKept(loop?.state()?.nitro?.count ?? 0);
   touchDom.update(touch.state());
 }
 
@@ -2791,8 +2830,8 @@ function progressSnapshot(): AchievementsSnapshot['progress'] {
   const driving =
     screen.screen === 'race' || screen.screen === 'pause' || screen.screen === 'giveUp';
   if (tracking === null || watch !== null || !driving) return null;
-  const { traps, roles, signals, crashFree } = tracking;
-  return { traps, roles, signals, crashFree };
+  const { traps, roles, signals, crashFree, burst, pureOpen, turbo } = tracking;
+  return { traps, roles, signals, crashFree, burst, pureOpen, turbo };
 }
 
 /** The snapshot's audio block where no audio is created (`?race=1`). */
@@ -2869,7 +2908,13 @@ if (flags.debug) {
         on: touchOn,
         side: settings.brakeSide,
         safeArea: touchDom?.insets() ?? { top: 0, right: 0, bottom: 0, left: 0 },
-        ...(touchDom?.view() ?? { brake: null, joystick: null, pause: null, menu: null }),
+        ...(touchDom?.view() ?? {
+          brake: null,
+          joystick: null,
+          pause: null,
+          menu: null,
+          nitro: null,
+        }),
         horizonY: touchArea.horizonY,
       },
       menu: {
@@ -2944,6 +2989,7 @@ if (flags.debug) {
       }),
       // On every screen that draws the scene: [] on the title drive's empty road.
       drawnVehicles: stage.drawnVehicles(),
+      drawnCanisters: stage.canisters(),
       camera: stage.camera(),
       viewport: { ...viewport, orientation: isLandscape() ? 'landscape' : 'portrait' },
       renderer,

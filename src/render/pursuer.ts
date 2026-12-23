@@ -22,7 +22,8 @@ import { LEAN_RATE, leanTarget } from './lively';
 
 export const MAX_ALONG_STEP = 1.0;
 export const MAX_ACROSS_STEP = 0.2;
-export const MAX_SPEED = 50;
+/** Up to the nitro's 56 m/s (spec 033), so a pursuer keeps up with a car on nitro. */
+export const MAX_SPEED = 60;
 export const MAX_SPEED_STEP = 0.5;
 /** The chase: the gap's middle, its sway each way and the sway's period in ticks, and its floor. */
 export const CHASE_GAP = 8;

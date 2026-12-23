@@ -102,6 +102,15 @@ export function bustCar(race: {
 
 const TODAY: ArrestPlan = { today: true, stop: SCENE_STOP, length: SCENE_TICKS, rise: 0 };
 
+/**
+ * Spec 028's scene for a car busted at `speed`: stopping by 120 up to 40 m/s, later above it (a car
+ * on the nitro, spec 033), so its speed never falls by more than `CAR_FALL_STEP` a tick.
+ */
+function todayAt(speed: number): ArrestPlan {
+  const stop = Math.max(SCENE_STOP, Math.ceil(speed / CAR_FALL_STEP - 1e-9));
+  return stop === SCENE_STOP ? TODAY : { ...TODAY, stop, length: stop + AFTER_STOP };
+}
+
 function sceneOf(
   bustTick: number,
   car: CarPlace,
@@ -165,9 +174,10 @@ const riseTicks = (stop: number) => Math.floor((stop * stop) / 4);
  * hardest stop (its speed falling evenly and a bump added) ends that way, the gentle bump tried first.
  */
 export function planArrest(car: CarPlace, pursuer: PursuerState | null): ArrestPlan {
-  if (pursuer === null) return TODAY;
-  if (car.distance - pursuer.place >= FOOTPRINT.length && tryPlan(car, pursuer, TODAY))
-    return TODAY;
+  const today = todayAt(car.speed);
+  if (pursuer === null) return today;
+  if (car.distance - pursuer.place >= FOOTPRINT.length && tryPlan(car, pursuer, today))
+    return today;
   const need = pursuer.place + brakeRoll(pursuer.speed) + ARREST_GAP - car.distance;
   let fallback: ArrestPlan | null = null;
   for (const most of [GENTLE_RISE, CAR_RISE_STEP]) {
@@ -222,7 +232,7 @@ export function captionOpacity(k: number, stop = SCENE_STOP): number {
 
 /** Metres the car still rolls after scene tick `k`. */
 function rollAfter(state: ArrestState, k: number): number {
-  if (state.today) return (state.car.speed * (SCENE_STOP - k)) / TICKS_PER_SECOND / 2;
+  if (state.today) return (state.car.speed * (state.stop - k)) / TICKS_PER_SECOND / 2;
   let roll = 0;
   for (let j = k + 1; j < state.stop; j++) roll += sceneSpeed(state.from.speed, j, state);
   return roll / TICKS_PER_SECOND;
@@ -275,7 +285,7 @@ export function stepArrest(state: ArrestState, fit: Fit = same): void {
       // Not yet behind the car: stop and let it roll by, aside from its path when in it.
       wanted = 0;
       if (!state.today) offset = waitingOffset(state, pursuer);
-    } else if (state.today && k >= SCENE_STOP) {
+    } else if (state.today && k >= state.stop) {
       wanted = 0;
     } else {
       // Close on the stop while braking in time to stand there when the car does.

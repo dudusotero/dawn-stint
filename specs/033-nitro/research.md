@@ -71,3 +71,15 @@ Measured on `main`'s production build with `?debug=1&race=1` (`view.carSweep`, `
 ## R10. The nitro sound
 
 - Issue #144 has no comment with the owner's pick when the plan starts. Asked through the coordinator on 2026-12-23; the coordinator is having three code-made candidates rendered and will send the chosen recipe. The sound is slice 2's last task; nothing else waits for it.
+
+### Measured on the build (slice 1)
+
+The real core, 200 seeds, each of days 1 to 5 from its sunrise with the target set to 1, the standard driver of `tests/balance/nitro-balance.test.ts` (means per day run; busted is runs out of 200). The largest gain is 3.0 % (day 5), under SC-004's 5 %, so the target does not change.
+
+| Day | Overtakes, no nitro | Once | Smart | Gain, best (%) | Crashes no / once / smart | Nitros used once / smart | Canisters once / smart | Busted no / once / smart |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 73.0 | 73.9 | 74.6 | 2.2 | 0.8 / 1.1 / 1.0 | 2.3 / 2.1 | 1.3 / 1.3 | 0 / 3 / 0 |
+| 2 | 69.7 | 69.2 | 70.3 | 0.8 | 1.6 / 2.3 / 1.9 | 2.2 / 1.8 | 1.2 / 1.1 | 3 / 3 / 1 |
+| 3 | 63.8 | 64.1 | 64.0 | 0.5 | 1.9 / 2.5 / 2.2 | 2.0 / 1.6 | 1.0 / 1.0 | 1 / 0 / 2 |
+| 4 | 56.6 | 57.3 | 57.3 | 1.3 | 2.3 / 2.6 / 2.5 | 1.9 / 1.3 | 0.9 / 0.9 | 1 / 2 / 3 |
+| 5 | 50.0 | 51.5 | 51.2 | 3.0 | 2.5 / 2.9 / 2.7 | 1.9 / 1.0 | 0.9 / 0.8 | 13 / 14 / 13 |
