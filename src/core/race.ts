@@ -33,6 +33,7 @@ import {
   fineTraps,
   trapVehicle,
   trapsBetween,
+  withoutOutOfRace,
   type PoliceState,
 } from './police';
 import { headingAt, type RoadPath } from './road-path';
@@ -159,12 +160,20 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
   const plan = state.traffic;
   if (plan !== null) {
     const d = car.distance;
-    const now = trafficBetween(plan, tick, d - CONTACT_WINDOW, d + CONTACT_WINDOW);
-    const before = trafficBetween(plan, state.tick, d - CONTACT_WINDOW - 1, d + CONTACT_WINDOW + 1);
+    // The vehicles that started a pursuit before this tick are out of the contact (spec 028 FR-001).
+    const now = withoutOutOfRace(
+      police,
+      trafficBetween(plan, tick, d - CONTACT_WINDOW, d + CONTACT_WINDOW),
+    );
+    const before = withoutOutOfRace(
+      police,
+      trafficBetween(plan, state.tick, d - CONTACT_WINDOW - 1, d + CONTACT_WINDOW + 1),
+    );
     // The speed traps' parked police cars are solid (spec 026 FR-005): for the contact only, never
     // part of the traffic, the count or the status.
-    const traps = trapsBetween(state.seed, d - CONTACT_WINDOW - 1, d + CONTACT_WINDOW + 1).map(
-      trapVehicle,
+    const traps = withoutOutOfRace(
+      police,
+      trapsBetween(state.seed, d - CONTACT_WINDOW - 1, d + CONTACT_WINDOW + 1).map(trapVehicle),
     );
     const contact = resolveContact(
       state.car,
@@ -202,11 +211,10 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
       }
       police = afterCrash(police, contact.touched, tick);
     }
-    const near = trafficBetween(
-      plan,
-      tick,
-      car.distance - COUNT_WINDOW,
-      car.distance + COUNT_WINDOW,
+    // From the hit tick on, the hit vehicle is out of the count (spec 028 FR-001).
+    const near = withoutOutOfRace(
+      police,
+      trafficBetween(plan, tick, car.distance - COUNT_WINDOW, car.distance + COUNT_WINDOW),
     );
     overtakes = updateOvertakes(overtakes, near, car);
   }

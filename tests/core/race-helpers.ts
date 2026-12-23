@@ -18,8 +18,11 @@ export function near(race: RaceState, reach = 12): Vehicle[] {
   return trafficBetween(planOf(race), race.tick, d - reach, d + reach);
 }
 
+/** True when the car overlaps a vehicle still in its race (spec 028: not one that started a pursuit). */
 export function overlapsAny(race: RaceState): boolean {
-  return near(race).some((v) => footprintsOverlap(race.car, v));
+  return near(race).some(
+    (v) => !race.police.outOfRace.includes(v.id) && footprintsOverlap(race.car, v),
+  );
 }
 
 /** A race driven by the autopilot (which holds the middle lane) until its first crash. */

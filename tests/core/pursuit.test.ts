@@ -77,27 +77,37 @@ describe('the pursuit (spec 026 US1, SC-001)', () => {
     expect(later.race.police.pursuit?.start).toBe(1546);
   });
 
-  it('busts seed 26 at tick 1004, on the same police car (scenario 3)', () => {
-    const { race, crashes } = drive(26, 2000);
-    expect(crashes.map((c) => c.tick)).toEqual([928, 1004]);
-    expect(crashes[0]!.vehicleId).toBe(crashes[1]!.vehicleId);
+  it('no longer busts seed 26 at 1004: the hit car is out of its race (spec 028 FR-001)', () => {
+    const { race, crashes } = drive(26, 1828);
+    expect(crashes.map((c) => c.tick)).toEqual([928]);
     expect(race.police.pursuit).toEqual({
       vehicleId: crashes[0]!.vehicleId,
       start: 928,
       end: 1828,
     });
-    expect(race.tick).toBe(1004);
+    expect(race.result).toBeNull();
+  });
+
+  it('busts seed 121 at tick 1438 (scenario 3; spec 028 replaces seed 26)', () => {
+    const { race, crashes } = drive(121, 2000);
+    expect(crashes.map((c) => c.tick)).toEqual([1169, 1438]);
+    expect(race.police.pursuit).toEqual({
+      vehicleId: crashes[0]!.vehicleId,
+      start: 1169,
+      end: 2069,
+    });
+    expect(race.tick).toBe(1438);
     expect(race.result).toEqual({
       days: 0,
       distance: race.car.distance,
       overtakes: race.overtakes.count,
-      endTick: 1004,
+      endTick: 1438,
       reason: 'busted',
     });
     // Saved as the best on empty storage, by spec 007's rule.
     expect(isBetterResult(race.result!, null)).toBe(true);
     // An ended race no longer changes.
-    expect(stepRace(race, NONE, createRoadPath(26))).toBe(race);
+    expect(stepRace(race, NONE, createRoadPath(121))).toBe(race);
   });
 
   it('starts on seed 35 at tick 7640 in the fog and ends clean at 8540', () => {

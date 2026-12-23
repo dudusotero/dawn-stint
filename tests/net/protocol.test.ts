@@ -221,7 +221,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     const car = good.car as Record<string, unknown>;
     const pursuit = { vehicleId: -5, start: 1546, end: 2446 };
     const fine = { tick: 12_000, roadDay: 2, added: 10 };
-    const police = { pursuit, fines: 1, lastFine: fine };
+    const police = { pursuit, fines: 1, lastFine: fine, outOfRace: [-5] };
     expect(isAwayState({ ...good, police }, 7)).toBe(true);
     expect(
       isAwayState({ ...good, police: { ...police, lastFine: { ...fine, added: 0 } } }, 7),

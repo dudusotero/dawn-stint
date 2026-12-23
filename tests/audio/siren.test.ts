@@ -167,12 +167,12 @@ describe('the siren through a pursuit (SC-003)', () => {
     ).toBe(0);
   });
 
-  it('plays the crash cue once on the busting crash, and no siren after it (seed 26)', () => {
+  it('plays the crash cue once on the busting crash, and no siren after it (seed 121)', () => {
     const { context, audio } = soundDesk();
-    const path = createRoadPath(26);
-    let race = createRace(26, { path });
+    const path = createRoadPath(121);
+    let race = createRace(121, { path });
     audio.begin(race);
-    while (race.tick < 1004) {
+    while (race.tick < 1438) {
       const before = race;
       race = stepRace(race, NONE, path);
       audio.tick(before, race);
