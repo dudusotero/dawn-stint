@@ -9,6 +9,7 @@ import {
   getawayTicksLeft,
   policeNotice,
 } from '../../src/ui/fine-layout';
+import type { Fine } from '../../src/core/police';
 import type { Rect } from '../../src/ui/menu-layout';
 import { quickButtonLayout } from '../../src/ui/online-layout';
 import { TEXT } from '../../src/ui/text';
@@ -88,13 +89,15 @@ describe('the getaway notice (FR-004)', () => {
   });
 
   it('gives the place to the newer of a fine and a getaway', () => {
-    expect(policeNotice(null, pursuit, null, 1400)).toEqual({ kind: 'getaway', ticksLeft: 125 });
-    const before = { tick: 1300, roadDay: 2, added: 10 };
-    expect(policeNotice(before, pursuit, null, 1400)?.kind).toBe('getaway');
-    const after = { tick: 1380, roadDay: 2, added: 10 };
-    expect(policeNotice(after, pursuit, null, 1400)).toEqual({ kind: 'fine', ticksLeft: 160 });
-    expect(policeNotice(before, null, null, 1400)).toEqual({ kind: 'fine', ticksLeft: 80 });
-    expect(policeNotice(null, null, null, 1400)).toBeNull();
+    const notice = (lastFine: Fine | null, p: typeof pursuit | null) =>
+      policeNotice({ lastFine, lastPass: null, pursuit: p }, null, 1400);
+    expect(notice(null, pursuit)).toEqual({ kind: 'getaway', ticksLeft: 125 });
+    const before = { tick: 1300, roadDay: 2, added: 10, shown: 160 };
+    expect(notice(before, pursuit)?.kind).toBe('getaway');
+    const after = { tick: 1380, roadDay: 2, added: 10, shown: 160 };
+    expect(notice(after, pursuit)).toEqual({ kind: 'fine', ticksLeft: 160 });
+    expect(notice(before, null)).toEqual({ kind: 'fine', ticksLeft: 80 });
+    expect(notice(null, null)).toBeNull();
   });
 
   for (const language of ['en', 'pt'] as const) {

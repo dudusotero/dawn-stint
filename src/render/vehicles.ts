@@ -91,6 +91,7 @@ export interface PoliceDraw {
    * `flashes`.
    */
   readonly pursuer: {
+    readonly id: number;
     readonly place: number;
     readonly offset: number;
     readonly speed: number;
@@ -494,8 +495,10 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
         pursuerDrawn = pursuerPlace;
       }
     }
-    // A trap car that started a pursuit is drawn only as the pursuer (spec 028 FR-002).
-    if (policeModel && police?.trap && !out.includes(police.trap.id)) {
+    // A trap car that started a pursuit, or that is the arrest scene's pursuer after a bust by its
+    // officer (spec 031 FR-007), is drawn only as the pursuer (spec 028 FR-002).
+    const trapPursues = police?.trap && police.pursuer?.id === police.trap.id;
+    if (policeModel && police?.trap && !out.includes(police.trap.id) && !trapPursues) {
       const trap = police.trap;
       const bar = police.flashingId === trap.id ? police.colour : 'dark';
       if (placeClone(policeModel, trap, path, trapPlace, bar)) trapDrawn = trapPlace;

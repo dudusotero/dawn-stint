@@ -1,8 +1,15 @@
 import type { CarId } from '../assets/cars';
 import { swatch } from '../assets/palette';
 import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
   DirectionalLight,
   HemisphereLight,
+  Mesh,
+  MeshLambertMaterial,
+  Points,
+  PointsMaterial as FlashMaterial,
   PCFShadowMap,
   PerspectiveCamera,
   Scene,
@@ -23,8 +30,21 @@ import {
   type CentreLineSamples,
   type RoadPath,
 } from '../core/road-path';
-import { landscapeWindow, beyondBarrier, type LandscapeKind } from '../core/scenery';
-import { trapVehicle, trapsBetween, type Pursuit } from '../core/police';
+import {
+  TRAP_SIGN,
+  landscapeWindow,
+  beyondBarrier,
+  trapSignOffset,
+  type LandscapeKind,
+} from '../core/scenery';
+import {
+  OFFICER_OFFSET,
+  officerOf,
+  trapVehicle,
+  trapsBetween,
+  type Fine,
+  type Pursuit,
+} from '../core/police';
 import type { TrafficPlan } from '../core/traffic';
 import type { WeatherPlan } from '../core/weather';
 import type {
@@ -38,11 +58,11 @@ import type {
 } from '../debug/api';
 import { createBackdrop, STAR_COUNT } from './backdrop';
 import type { BackdropLayout, DiscPlace } from './backdrop-layout';
-import { createBendUniforms } from './bend';
+import { applyBend, createBendUniforms } from './bend';
 import type { LoadedCar } from './car';
 import { createCarModels } from './car-models';
 import { BEAM, footprintInBeam, roadLevels } from './beam';
-import { SIGNAL_GLOW_SIZE, createLampMeshes } from './lamp-meshes';
+import { SIGNAL_GLOW_SIZE, createLampMeshes, radialTexture } from './lamp-meshes';
 import { LAMP_DEPTH, brakeLightsOn, signalPlaces } from './lamps';
 import { carGlow, darkened, nightShare } from './night';
 import {
@@ -84,7 +104,17 @@ import {
   type PlacedVehicle,
   type PoliceDraw,
 } from './vehicles';
-import { flashColour, pursuerOffset } from './police-look';
+import {
+  FLASH_SIZE,
+  flashAt,
+  flashColour,
+  flashRect,
+  pursuerOffset,
+  type FlashBox,
+} from './police-look';
+import { RADAR_GUN, officerGeometry } from './officer-mesh';
+import { OFFICER_HEIGHT, OFFICER_WINDOW, type OfficerPoseName } from './officer';
+import { SIGN_FACE, SIGN_PLATE, trapSignGeometry } from './trap-sign-mesh';
 import type { PursuerStage } from './pursuer';
 import { createGhosts, type GhostDraw } from './ghosts';
 import { createSnowfall } from './snowfall';
@@ -157,6 +187,20 @@ export interface CarPose {
   readonly pursuer?: PursuerPose | null;
   /** The arrest scene (spec 028 FR-005), or none. */
   readonly arrest?: ArrestPose | null;
+  /** The trap's officer as stepped beside the player's own race (spec 031 FR-007), or none. */
+  readonly officer?: OfficerPose | null;
+  /** The race's last fine (spec 026), for the camera's flash (spec 031 FR-004), or none. */
+  readonly fine?: Fine | null;
+}
+
+/** The officer as drawn (spec 031): its road day, place across, rise, turn and pose. */
+export interface OfficerPose {
+  readonly roadDay: number;
+  readonly offset: number;
+  readonly rise: number;
+  readonly turn: number;
+  readonly pose: OfficerPoseName;
+  readonly everOverlapped: boolean;
 }
 
 /** The pursuer as drawn (spec 028): the hit car, its stage, place, speed, lean and shake. */
@@ -198,8 +242,35 @@ export interface PoliceView {
   /** Ids of the drawn vehicles whose light bar flashes now (the pursuer's own id, spec 028). */
   readonly flashing: readonly number[];
   readonly trapCar: { readonly shown: boolean; readonly rect: CssRect | null };
-  /** The trap sign's board as drawn, or null when no sign is on screen. */
-  readonly sign: { readonly rect: CssRect; readonly ahead: number; readonly fog: number } | null;
+  /**
+   * The trap sign as drawn (spec 031 FR-001), or null when none is on screen: the whole sign, its
+   * round face and its plate, its distance ahead of the car's centre and the fog there.
+   */
+  readonly sign: {
+    readonly rect: CssRect;
+    readonly face: CssRect;
+    readonly plate: CssRect;
+    readonly ahead: number;
+    readonly fog: number;
+  } | null;
+  /** The trap's officer as drawn (spec 031 FR-003), or null when none is in the drawn stretch. */
+  readonly officer: {
+    readonly roadDay: number;
+    readonly place: number;
+    readonly offset: number;
+    readonly drawnOffset: number;
+    readonly pose: OfficerPoseName;
+    readonly everOverlapped: boolean;
+    readonly rect: CssRect | null;
+    readonly fog: number;
+  } | null;
+  /** The camera's flash (spec 031 FR-004): flashes drawn since the race began, the one now. */
+  readonly flash: {
+    readonly count: number;
+    readonly opacity: number;
+    readonly rect: CssRect | null;
+    readonly screenShare: number;
+  };
 }
 
 /** The player car's lively details as drawn (`src/render/lively.ts`). */
@@ -446,6 +517,8 @@ export interface Stage {
   fitPursuer(place: number, offset: number): number;
   /** The CSS px rect of a car's box at a place and offset on the last drawn road, or null (spec 028). */
   carRect(place: number, offset: number): CssRect | null;
+  /** The scoreboard's box (CSS px), which the camera's flash keeps clear of (spec 031 FR-004). */
+  setFlashAvoid(board: FlashBox | null): void;
 }
 
 const DEG = Math.PI / 180;
@@ -489,6 +562,65 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const ghosts = createGhosts(uniforms);
   let ghostList: readonly GhostDraw[] = [];
   scene.add(ghosts.group);
+  // The speed trap's sign, its officer and the camera's flash (spec 031): each made once at load,
+  // drawn from the first frame (parked under the ground) and moved to the trap in the drawn stretch.
+  // The sign and the officer share one lit material with a light floor at night (spec 008's car's).
+  const trapMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  trapMaterial.emissive.setRGB(0, 0, 0);
+  applyBend(trapMaterial, uniforms);
+  const trapSign = new Mesh(trapSignGeometry(), trapMaterial);
+  const officerMesh = new Mesh(officerGeometry(), trapMaterial);
+  for (const mesh of [trapSign, officerMesh]) {
+    mesh.frustumCulled = false;
+    mesh.receiveShadow = true;
+    mesh.position.set(0, PARKED_Y, 0);
+    scene.add(mesh);
+  }
+  const flashGeometry = new BufferGeometry();
+  const flashPosition = new BufferAttribute(new Float32Array(3), 3);
+  flashGeometry.setAttribute('position', flashPosition);
+  // Additive, sized in CSS px (no attenuation, so its square on screen is exactly bounded); the fog
+  // fades it out; it adds no light to the scene.
+  const flashMaterial = new FlashMaterial({
+    size: 1,
+    sizeAttenuation: false,
+    map: radialTexture(),
+    color: swatch('paper'),
+    transparent: true,
+    opacity: 0,
+    blending: AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+  });
+  applyBend(flashMaterial, uniforms, { fog: 'fade' });
+  const flash = new Points(flashGeometry, flashMaterial);
+  flash.frustumCulled = false;
+  flash.renderOrder = 10;
+  scene.add(flash);
+  let flashAvoid: FlashBox | null = null;
+  const flashState = {
+    count: 0,
+    lastTick: -1,
+    screenShare: 0,
+    opacity: 0,
+    rect: null as CssRect | null,
+  };
+  // The trap's sign and officer as last placed (around the floating origin), or null.
+  const signDrawn = { shown: false, x: 0, z: 0, yaw: 0, ahead: 0, across: 0 };
+  const officerDrawn = {
+    shown: false,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    rise: 0,
+    roadDay: 0,
+    place: 0,
+    offset: 0,
+    pose: 'standing' as OfficerPoseName,
+    everOverlapped: false,
+    ahead: 0,
+    across: 0,
+  };
   // The sky's light: its sky colour and intensity are written by every draw from `skyAt`.
   const skyLight = new HemisphereLight(0xffffff, GROUND_TINT, 0);
   scene.add(skyLight);
@@ -661,6 +793,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     policeDraw = policeAt();
     vehicles.update(traffic, pose.tick, pose.distance, samples, path, policeDraw);
     ghosts.update(ghostList, samples);
+    placeTrap(samples, next);
     carLively.speed = next.lively?.speed ?? 0;
     carLively.rolled = next.lively?.rolled ?? 0;
     carLively.lean = next.lively?.lean ?? 0;
@@ -718,6 +851,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const glow = carGlow(sceneLevel);
     carLevel = sceneLevel + glow;
     loadedCar?.setGlow(glow);
+    // The trap's sign and officer keep the car's light floor at night (spec 031 FR-001, FR-003).
+    const trapGlow = (glow * LEVEL_UNIT) / Math.PI;
+    trapMaterial.emissive.setRGB(trapGlow, trapGlow, trapGlow);
     shadowPass = !reduced && drawnSky.shadows.visibility > 0;
     light(drawnSky, level0 > 0 ? sceneLevel / level0 : 1);
     vehicles.shade(keyDirection, drawnSky.light.key.strength, drawnSky.shadows.visibility);
@@ -746,6 +882,131 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     priming.clear();
   }
 
+  const trapPoint: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
+  const gunAt = new Vector3();
+  const gunEdge = new Vector3();
+  /**
+   * The speed trap in the drawn stretch (spec 031): its sign, its officer (standing at the rules'
+   * place, or as the loop stepped its leap for the player's own race) and the camera's flash at the
+   * officer's radar gun for 12 race ticks after a fine of the player's own race. Parked under the
+   * ground when there is none, so nothing is created or uploaded anew.
+   */
+  function placeTrap(samples: CentreLineSamples, next: CarPose): void {
+    signDrawn.shown = false;
+    officerDrawn.shown = false;
+    trapSign.position.set(0, PARKED_Y, 0);
+    officerMesh.position.set(0, PARKED_Y, 0);
+    flashMaterial.opacity = 0;
+    flashState.opacity = 0;
+    flashState.rect = null;
+    flashPosition.setXYZ(0, 0, PARKED_Y, 0);
+    flashPosition.needsUpdate = true;
+    if (traffic === null) return;
+    const trap =
+      trapsBetween(
+        path.seed,
+        pose.distance - OFFICER_WINDOW.behind,
+        pose.distance + OFFICER_WINDOW.ahead,
+      )[0] ??
+      trapsBetween(
+        path.seed,
+        pose.distance + OFFICER_WINDOW.ahead,
+        pose.distance + OFFICER_WINDOW.ahead + 300,
+      )[0];
+    if (trap === undefined) return;
+    // The sign, 300 m before the trap, on the right beyond the barrier, facing the cars.
+    if (pointAt(samples, trap.signPlace, trapPoint)) {
+      const offset = trapSignOffset(ROAD_LAYOUT);
+      const yaw = Math.atan2(trapPoint.sin, trapPoint.cos);
+      trapSign.position.set(
+        trapPoint.x + offset * trapPoint.cos,
+        0,
+        trapPoint.z - offset * trapPoint.sin,
+      );
+      trapSign.rotation.set(0, yaw, 0);
+      Object.assign(signDrawn, {
+        shown: true,
+        x: trapSign.position.x,
+        z: trapSign.position.z,
+        yaw,
+        ahead: trap.signPlace - pose.distance,
+        across: offset - pose.offset,
+      });
+    }
+    // The officer: as stepped for the player's own car, else standing at the rules' place.
+    const officer = officerOf(trap);
+    const own = carShown && next.officer?.roadDay === trap.roadDay ? next.officer : null;
+    const offset = own?.offset ?? OFFICER_OFFSET;
+    const rise = own?.rise ?? 0;
+    if (pointAt(samples, officer.place, trapPoint)) {
+      const yaw = Math.atan2(trapPoint.sin, trapPoint.cos);
+      officerMesh.position.set(
+        trapPoint.x + offset * trapPoint.cos,
+        rise,
+        trapPoint.z - offset * trapPoint.sin,
+      );
+      // Facing the cars, turned away from the road as it leaps.
+      officerMesh.rotation.set(0, yaw + ((own?.turn ?? 0) * Math.PI) / 2, 0);
+      Object.assign(officerDrawn, {
+        shown: true,
+        x: officerMesh.position.x,
+        z: officerMesh.position.z,
+        yaw,
+        rise,
+        roadDay: trap.roadDay,
+        place: officer.place,
+        offset,
+        pose: own?.pose ?? 'standing',
+        everOverlapped: own?.everOverlapped ?? false,
+        ahead: officer.place - pose.distance,
+        across: offset - pose.offset,
+      });
+    }
+    // The flash, for the player's own race only, never with Reduce effects (spec 031 FR-004).
+    const fine = carShown ? (next.fine ?? null) : null;
+    const opacity =
+      officerDrawn.shown && fine?.roadDay === trap.roadDay ? flashAt(fine, pose.tick) : 0;
+    if (opacity <= 0 || reduced) return;
+    officerMesh.updateMatrix();
+    const gun = gunAt.set(RADAR_GUN.x, RADAR_GUN.y, RADAR_GUN.z).applyMatrix4(officerMesh.matrix);
+    const centre = share(gun);
+    const edge = share(gunEdge.copy(gun).setX(gun.x + FLASH_SIZE));
+    const sizePx = Math.hypot((edge.x - centre.x) * width, (edge.y - centre.y) * height);
+    const rect = flashRect(
+      { x: centre.x * width, y: centre.y * height },
+      sizePx,
+      { width, height },
+      flashAvoid,
+      horizonY(),
+    );
+    if (rect === null) return;
+    flashPosition.setXYZ(0, gun.x, gun.y, gun.z);
+    flashPosition.needsUpdate = true;
+    flashMaterial.size = rect.right - rect.left;
+    flashMaterial.opacity = opacity;
+    flashState.opacity = opacity;
+    flashState.rect = {
+      left: rect.left,
+      top: rect.top,
+      right: rect.right,
+      bottom: rect.bottom,
+    };
+    if (fine !== null && fine.tick !== flashState.lastTick) {
+      flashState.lastTick = fine.tick;
+      flashState.count += 1;
+    }
+    const side = rect.right - rect.left;
+    flashState.screenShare = Math.max(flashState.screenShare, (side * side) / (width * height));
+  }
+
+  /** The horizon line's height on screen, CSS px. */
+  function horizonY(): number {
+    const { heading, horizonDistance } = frame;
+    return (
+      share({ x: heading.x * horizonDistance, y: 0, z: heading.z * horizonDistance }).y * height
+    );
+  }
+
   /**
    * The police to draw at the last pose (spec 026): with traffic only. The pursuit's flashing and
    * its pursuer belong to the player's own car, so they go with it while another player is watched.
@@ -762,6 +1023,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       flashingId: null,
       colour: flashColour(pose.tick),
       pursuer: pursuer && {
+        id: pursuer.id,
         place: pursuer.place,
         offset: pursuer.offset,
         speed: pursuer.speed,
@@ -1458,24 +1720,52 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const pursuer = carShown ? pose.pursuer : null;
     if (drawn.pursuer && drawn.pursuer.lightBar !== 'dark' && pursuer) flashingIds.push(pursuer.id);
     let sign: PoliceView['sign'] = null;
-    for (const d of landscape.drawn()) {
-      const { item } = d;
-      if (item.trapDay === undefined) continue;
-      const ahead = item.s - pose.distance;
-      // The board: the slab's upper part, its road side.
-      const rect = boxRect(
-        d.x,
-        d.z,
-        d.yaw,
-        item.along,
-        item.across,
-        0.5 * item.height,
-        item.height,
+    if (signDrawn.shown) {
+      const { x, z, yaw } = signDrawn;
+      const whole = boxRect(x, z, yaw, TRAP_SIGN.along, TRAP_SIGN.across, 0, TRAP_SIGN.height);
+      const faceRect = boxRect(
+        x,
+        z,
+        yaw,
+        TRAP_SIGN.along,
+        2 * SIGN_FACE.radius,
+        SIGN_FACE.y - SIGN_FACE.radius,
+        SIGN_FACE.y + SIGN_FACE.radius,
       );
-      if (rect === null) continue;
-      const across = item.offset - pose.offset;
-      sign = { rect, ahead, fog: fogFactor(Math.hypot(ahead, across), fogNow) };
+      const plateRect = boxRect(
+        x,
+        z,
+        yaw,
+        TRAP_SIGN.along,
+        SIGN_PLATE.width,
+        SIGN_PLATE.bottom,
+        SIGN_PLATE.top,
+      );
+      if (whole && faceRect && plateRect) {
+        const fog = fogFactor(Math.hypot(signDrawn.ahead, signDrawn.across), fogNow);
+        sign = { rect: whole, face: faceRect, plate: plateRect, ahead: signDrawn.ahead, fog };
+      }
     }
+    const officer: PoliceView['officer'] = officerDrawn.shown
+      ? {
+          roadDay: officerDrawn.roadDay,
+          place: officerDrawn.place,
+          offset: OFFICER_OFFSET,
+          drawnOffset: officerDrawn.offset,
+          pose: officerDrawn.pose,
+          everOverlapped: officerDrawn.everOverlapped,
+          rect: boxRect(
+            officerDrawn.x,
+            officerDrawn.z,
+            officerDrawn.yaw,
+            0.8,
+            0.8,
+            officerDrawn.rise,
+            officerDrawn.rise + OFFICER_HEIGHT,
+          ),
+          fog: fogFactor(Math.hypot(officerDrawn.ahead, officerDrawn.across), fogNow),
+        }
+      : null;
     return {
       pursuer: {
         shown: drawn.pursuer !== null,
@@ -1491,6 +1781,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       flashing: flashingIds,
       trapCar: { shown: drawn.trap !== null, rect: rectOf(drawn.trap) },
       sign,
+      officer,
+      flash: {
+        count: flashState.count,
+        opacity: flashState.opacity,
+        rect: flashState.rect && { ...flashState.rect },
+        screenShare: flashState.screenShare,
+      },
     };
   }
 
@@ -1545,7 +1842,15 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     dust: () => ({ active: dustTrail.puffs() > 0, puffs: dustTrail.puffs() }),
     trail: () => ({ ...dustTrail.trail() }),
     setTraffic(plan) {
+      if (plan !== traffic) {
+        flashState.count = 0;
+        flashState.lastTick = -1;
+        flashState.screenShare = 0;
+      }
       traffic = plan;
+    },
+    setFlashAvoid(board) {
+      flashAvoid = board;
     },
     drawnVehicles: nightVehicles,
     night,

@@ -220,9 +220,20 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect(isAwayState(good, 7)).toBe(true);
     const car = good.car as Record<string, unknown>;
     const pursuit = { vehicleId: -5, start: 1546, end: 2446 };
-    const fine = { tick: 12_000, roadDay: 2, added: 10 };
-    const police = { pursuit, fines: 1, lastFine: fine, outOfRace: [-5] };
+    const fine = { tick: 12_000, roadDay: 2, added: 10, shown: 168 };
+    const lastPass = { tick: 12_000, roadDay: 2, shown: 168 };
+    const police = {
+      pursuit,
+      fines: 1,
+      lastFine: fine,
+      outOfRace: [-5],
+      lastPass,
+      officerHit: null,
+    };
     expect(isAwayState({ ...good, police }, 7)).toBe(true);
+    // Spec 031 (plan D4): the trap's pass and the officer's road day parse exactly.
+    expect(isAwayState({ ...good, police: { ...police, lastPass: null } }, 7)).toBe(true);
+    expect(isAwayState({ ...good, police: { ...police, officerHit: 2 } }, 7)).toBe(true);
     expect(
       isAwayState({ ...good, police: { ...police, lastFine: { ...fine, added: 0 } } }, 7),
     ).toBe(true);
@@ -259,6 +270,13 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       { ...good, police: { ...police, lastFine: { ...fine, added: 11 } } },
       { ...good, police: { ...police, lastFine: { ...fine, roadDay: 1 } } },
       { ...good, police: { ...police, lastFine: { tick: 1, roadDay: 2 } } },
+      { ...good, police: { ...police, lastFine: { tick: 1, roadDay: 2, added: 10 } } },
+      { ...good, police: { ...police, lastFine: { ...fine, shown: 251 } } },
+      { ...good, police: { ...police, lastPass: { ...lastPass, shown: 1.5 } } },
+      { ...good, police: { ...police, lastPass: { ...lastPass, extra: 1 } } },
+      { ...good, police: { ...police, lastPass: undefined } },
+      { ...good, police: { ...police, officerHit: 1 } },
+      { ...good, police: { ...police, officerHit: '2' } },
     ]) {
       expect(isAwayState(bad)).toBe(false);
       expect(parseClient(JSON.stringify({ t: 'away', state: bad }))).toBeNull();

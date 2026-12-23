@@ -3,15 +3,19 @@
  * beside the scoreboard. Pure: `main.ts` gives it the drawn race tick and the boxes on screen, and
  * `fine-dom.ts` draws it.
  */
-import type { Fine, Pursuit } from '../core/police';
+import { SPEED_LIMIT_SHOWN, type Fine, type Pursuit, type TrapPass } from '../core/police';
 import type { Rect } from './menu-layout';
 import { EDGE, LABEL_PX, SWEEP_MARGIN, valuePx } from './scoreboard-layout';
 import type { TouchArea } from './touch-layout';
 
 /** The notice shows for 3 s of race time from the fine's tick. */
 export const FINE_NOTICE_TICKS = 180;
+/** "Radar: OK" shows for 2 s of race time from a pass within the limit (spec 031 FR-005). */
+export const OK_NOTICE_TICKS = 120;
 /** Its text: the scoreboard's values' size at full size, so never smaller than its texts. */
 export const FINE_FONT_PX = valuePx(LABEL_PX);
+/** "Radar: OK" is discreet: the scoreboard label's size (spec 031 FR-005). */
+export const OK_FONT_PX = LABEL_PX;
 export const FINE_HEIGHT_PX = 32;
 /** Room kept under the horizon line. */
 const UNDER_HORIZON_PX = 8;
@@ -36,22 +40,51 @@ export function getawayTicksLeft(
   return Math.max(0, pursuit.end + FINE_NOTICE_TICKS - tick);
 }
 
+/** Ticks "Radar: OK" still shows at the drawn `tick` after a pass within the limit, 0 when none. */
+export function okTicksLeft(pass: TrapPass | null, tick: number): number {
+  if (pass === null || pass.shown > SPEED_LIMIT_SHOWN || tick < pass.tick) return 0;
+  return Math.max(0, pass.tick + OK_NOTICE_TICKS - tick);
+}
+
+export type PoliceNoticeKind = 'fine' | 'ok' | 'getaway';
+
+/** The police part of a race that the notices read. */
+export interface NoticeSource {
+  readonly lastFine: Fine | null;
+  readonly lastPass: TrapPass | null;
+  readonly pursuit: Pursuit | null;
+}
+
 /**
- * Which notice holds the fine notice's place at the drawn `tick` (spec 028 research R9): the fine's
- * or the getaway's, the newer when both are inside their 180 ticks, with its ticks left; or null.
+ * Which notice holds the fine notice's place at the drawn `tick` (spec 028 research R9, spec 031
+ * FR-005): the fine's, "Radar: OK" or the getaway's, the newest of those inside their time, with its
+ * ticks left; or null.
  */
 export function policeNotice(
-  fine: Fine | null,
-  pursuit: Pursuit | null,
+  police: NoticeSource,
   result: { readonly endTick: number } | null,
   tick: number,
-): { readonly kind: 'fine' | 'getaway'; readonly ticksLeft: number } | null {
-  const fineLeft = fineTicksLeft(fine, tick);
-  const getawayLeft = getawayTicksLeft(pursuit, result, tick);
-  if (fineLeft > 0 && (getawayLeft === 0 || (fine as Fine).tick >= (pursuit as Pursuit).end)) {
-    return { kind: 'fine', ticksLeft: fineLeft };
+): { readonly kind: PoliceNoticeKind; readonly ticksLeft: number } | null {
+  const candidates: { kind: PoliceNoticeKind; ticksLeft: number; since: number }[] = [];
+  const fineLeft = fineTicksLeft(police.lastFine, tick);
+  if (fineLeft > 0) {
+    candidates.push({ kind: 'fine', ticksLeft: fineLeft, since: (police.lastFine as Fine).tick });
   }
-  return getawayLeft > 0 ? { kind: 'getaway', ticksLeft: getawayLeft } : null;
+  const okLeft = okTicksLeft(police.lastPass, tick);
+  if (okLeft > 0) {
+    candidates.push({ kind: 'ok', ticksLeft: okLeft, since: (police.lastPass as TrapPass).tick });
+  }
+  const getawayLeft = getawayTicksLeft(police.pursuit, result, tick);
+  if (getawayLeft > 0) {
+    const since = (police.pursuit as Pursuit).end;
+    candidates.push({ kind: 'getaway', ticksLeft: getawayLeft, since });
+  }
+  let newest: (typeof candidates)[number] | null = null;
+  // On a tie the fine wins over the getaway, as before (spec 028 research R9).
+  for (const candidate of candidates) {
+    if (newest === null || candidate.since > newest.since) newest = candidate;
+  }
+  return newest && { kind: newest.kind, ticksLeft: newest.ticksLeft };
 }
 
 const overlaps = (a: Rect, b: Rect): boolean =>

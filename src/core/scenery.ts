@@ -51,17 +51,19 @@ export interface LandscapeItem {
 }
 
 /**
- * A speed trap's sign (spec 026 FR-005, research R7): the blank road sign of the `scenery.sign` set
- * (its second model, so `variant` 1), on the right, its nearest part 1.75 m beyond the barrier's
- * outer face, `SIGN_BEFORE` metres before the trap. The furniture of the right side gives way to it.
- * It is 1 m high, so that it lies wholly below the horizon line from 15 to 35 m ahead of the car
- * (FR-005, tests/render/police-lamps.test.ts); a taller board pokes above it near 35 m.
+ * A speed trap's sign (spec 026 FR-005, spec 031 FR-001): a speed limit sign on a post, its round
+ * 1.6 m face and its "Radar" plate turned to the oncoming cars, on the right, its nearest part 1.7 m
+ * beyond the barrier's outer face (so it stays clear of the nearest tree), `SIGN_BEFORE` metres
+ * before the trap. The furniture of the right side gives way to it. Its top stands 2.35 m high, so
+ * that it lies wholly below the horizon line from 15 to 30 m ahead of the car
+ * (tests/render/trap-sign.test.ts). It is drawn by its own mesh (`render/trap-sign-mesh.ts`), never
+ * by a model of the `scenery.sign` set.
  */
 export const TRAP_SIGN = Object.freeze({
-  along: 2.2,
-  across: 0.45,
-  height: 1.0,
-  beyond: 1.75,
+  along: 0.3,
+  across: 1.6,
+  height: 2.35,
+  beyond: 1.7,
   variant: 1,
 });
 /** Metres kept clear along the road on each side of the trap sign's footprint. */
@@ -239,9 +241,14 @@ function pushInRange(out: LandscapeItem[], item: LandscapeItem | null, from: num
   if (item !== null && item.s >= from && item.s < to) out.push(item);
 }
 
+/** A trap sign's centre across the road (on the right, negative). */
+export function trapSignOffset(layout: RoadLayout): number {
+  return -(outerFace(layout) + TRAP_SIGN.beyond + TRAP_SIGN.across / 2);
+}
+
 /** The trap signs whose centre lies in `[from, to)` (spec 026). */
 function trapSigns(seed: number, layout: RoadLayout, from: number, to: number): LandscapeItem[] {
-  const offset = -(outerFace(layout) + TRAP_SIGN.beyond + TRAP_SIGN.across / 2);
+  const offset = trapSignOffset(layout);
   return trapsBetween(seed, from - SIGN_REACH, to + SIGN_REACH)
     .filter((trap) => trap.signPlace >= from && trap.signPlace < to)
     .map((trap) => ({

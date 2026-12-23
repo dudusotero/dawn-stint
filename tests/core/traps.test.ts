@@ -20,6 +20,7 @@ import { ROAD_LAYOUT, startCarPlace } from '../../src/core/road';
 import type { RoadPath } from '../../src/core/road-path';
 import { trafficBetween, trafficPlan, vehicleOffset } from '../../src/core/traffic';
 import { NONE, placedRace } from './race-helpers';
+import { runTrap } from './trap-seeds';
 
 const CAR = startCarPlace(ROAD_LAYOUT);
 const SEED = 5;
@@ -111,14 +112,17 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
     const from = TRAP.place - 0.5;
     const shown120 = fineTraps(police, day, SEED, from, TRAP.place, 24.09, 100);
     expect(shown120.day).toBe(day);
-    expect(shown120.police).toBe(police);
+    // Spec 031 FR-005: the pass within the limit is recorded, nothing else changes.
+    expect(shown120.police).toEqual({ ...police, lastPass: { tick: 100, roadDay: 2, shown: 120 } });
     const shown121 = fineTraps(police, day, SEED, from, TRAP.place, 24.1, 100);
     expect(shown121.day?.left).toBe(40 + FINE);
     expect(shown121.police).toEqual({
       pursuit: null,
       fines: 1,
-      lastFine: { tick: 100, roadDay: 2, added: 10 },
+      lastFine: { tick: 100, roadDay: 2, added: 10, shown: 121 },
       outOfRace: [],
+      lastPass: { tick: 100, roadDay: 2, shown: 121 },
+      officerHit: null,
     });
   });
 
@@ -147,7 +151,7 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
     expect(Math.round(after.car.speed * 5)).toBe(121);
     expect(after.day?.left).toBe(50);
     expect(after.police.fines).toBe(1);
-    expect(after.police.lastFine).toEqual({ tick: after.tick, roadDay: 2, added: 10 });
+    expect(after.police.lastFine).toEqual({ tick: after.tick, roadDay: 2, added: 10, shown: 121 });
   });
 
   it('changes nothing at 120 km/h shown or less', () => {
@@ -156,7 +160,10 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
     expect(after.car.distance).toBeGreaterThanOrEqual(TRAP.place);
     expect(Math.round(after.car.speed * 5)).toBe(120);
     expect(after.day?.left).toBe(40);
-    expect(after.police).toEqual(race.police);
+    expect(after.police).toEqual({
+      ...race.police,
+      lastPass: { tick: after.tick, roadDay: 2, shown: 120 },
+    });
   });
 
   it('fines each trap at most once, and the trap car never enters the count', () => {
@@ -174,9 +181,11 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
     expect(race.police.lastFine?.roadDay).toBe(2);
   });
 
-  it('crashes into the trap car as into a police car: a pursuit starts', () => {
+  // Spec 031: the car's centre at −5.0 m reaches the trap car but never its officer (6.6 to 7.4 m
+  // right), who stands on the shoulder just before it; at −6.5 m the officer would bust the car first.
+  it('crashes into the trap car as into a police car: a pursuit starts (centre at −5.0 m, clear of the officer)', () => {
     const reach = (CAR.length + trapVehicle(TRAP).length) / 2;
-    const { race, path } = beforeTrap(20, { before: reach + 0.1, offset: TRAP_OFFSET });
+    const { race, path } = beforeTrap(20, { before: reach + 0.1, offset: -5.0 });
     const after = stepRace(race, NONE, path);
     expect(after.crash.last?.vehicleId).toBe(TRAP_ID + 2);
     expect(after.police.pursuit).toEqual({
@@ -190,8 +199,9 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
     );
   });
 
-  it('lets a square hit on the trap car from the shoulder drive on past it, no bust after the protection (review of PR #122: seed 5, day 2)', () => {
-    for (const offset of [TRAP_OFFSET, -7.4, -5.6]) {
+  // Spec 031: offsets −6.5 and −7.4 now meet the officer before the trap car, and nearer the lanes the right lane's traffic (tests/core/officer.test.ts).
+  it('lets a square hit on the trap car from the shoulder drive on past it, no bust after the protection (review of PR #122: seed 5, day 2; offsets clear of the officer, spec 031)', () => {
+    for (const offset of [-5.5, -5.55, -5.6]) {
       const placed = beforeTrap(30, { before: 40, offset });
       const { path } = placed;
       let race = placed.race;
@@ -208,5 +218,63 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
       expect(race.police.pursuit?.vehicleId).toBe(TRAP_ID + 2);
       expect(race.tick).toBeGreaterThan((race.crash.last?.protectedUntil ?? 0) + 30);
     }
+  });
+});
+
+describe('the speed read and the pass (spec 031 FR-004, FR-005, US1 scenarios 3 and 4)', () => {
+  const day = { ...startDay(2, 60), left: 40 };
+
+  it('records the speedometer on a fine, and what was added when the target caps it', () => {
+    const from = TRAP.place - 0.5;
+    const full = fineTraps(createPoliceState(), day, SEED, from, TRAP.place, 168 / 5, 300);
+    expect(full.police.lastFine).toEqual({ tick: 300, roadDay: 2, added: 10, shown: 168 });
+    const capped = fineTraps(
+      createPoliceState(),
+      { ...day, left: day.target - 4 },
+      SEED,
+      from,
+      TRAP.place,
+      152 / 5,
+      300,
+    );
+    expect(capped.police.lastFine).toEqual({ tick: 300, roadDay: 2, added: 4, shown: 152 });
+  });
+
+  it('records every pass, also above the limit on a met day, where nothing is fined', () => {
+    const met = { ...day, left: 0, met: true };
+    const after = fineTraps(createPoliceState(), met, SEED, TRAP.place - 1, TRAP.place, 40, 9);
+    expect(after.police.fines).toBe(0);
+    expect(after.police.lastFine).toBeNull();
+    expect(after.police.lastPass).toEqual({ tick: 9, roadDay: 2, shown: 200 });
+  });
+
+  it('seed 9 from day 2 with no key is fined at 15 130 at 200 km/h, +3 (pinned, tests/core/trap-seeds.ts)', () => {
+    const run = runTrap(9, 'none');
+    expect(run.pass).toEqual({ tick: 15_130, shown: 200, fined: true, added: 3, met: false });
+    expect(run.race.police.lastFine).toEqual({ tick: 15_130, roadDay: 2, added: 3, shown: 200 });
+    expect(run.officerHit).toBeNull();
+  });
+
+  it('seed 1 from day 2 braking from the sign passes at 17 382 at 102 km/h, unfined (pinned)', () => {
+    const run = runTrap(1, 'brake');
+    expect(run.pass).toEqual({ tick: 17_382, shown: 102, fined: false, added: 0, met: false });
+    expect(run.race.police.lastPass).toEqual({ tick: 17_382, roadDay: 2, shown: 102 });
+    expect(run.race.police.fines).toBe(0);
+  });
+});
+
+describe('the quickstart’s weather addresses (spec 031 SC-001, SC-006; pinned)', () => {
+  it('seed 38 is fined in full snow, seed 28 holding −5.0 m in its fog, seed 24 busted by its officer in snow', () => {
+    const snow = runTrap(38, 'none');
+    expect([snow.pass?.tick, snow.pass?.shown, snow.pass?.fined, snow.cover]).toEqual([
+      13_846,
+      200,
+      true,
+      1,
+    ]);
+    const fog = runTrap(28, 'hold');
+    expect([fog.pass?.tick, fog.pass?.fined, fog.weather]).toEqual([19_951, true, 'fog']);
+    const officer = runTrap(24, 'none');
+    expect([officer.end, officer.officerHit, officer.weather]).toEqual([13_512, 2, 'snow']);
   });
 });

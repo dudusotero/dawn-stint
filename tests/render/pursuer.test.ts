@@ -63,7 +63,8 @@ function replay(
 ): Replay {
   const path = createRoadPath(seed);
   let race = createRace(seed, day === undefined ? {} : { startDay: day, path });
-  while (race.tick < hit - 1) race = stepRace(race, NONE, path);
+  while (race.tick < hit - 1 && race.result === null) race = stepRace(race, NONE, path);
+  expect(race.result, `seed ${seed} ended before its hit`).toBeNull();
   let pursuer: PursuerState | null = null;
   const log: Replay['log'] = [];
   while (race.tick < until && race.result === null) {
@@ -118,17 +119,18 @@ const TABLE: readonly (Row & { kind: string })[] = [
   { kind: 'side', seed: 2, hit: 3839, end: 'busted', at: 4224 },
   { kind: 'side', seed: 54, hit: 3917, end: 'clean', at: 4817 },
   { kind: 'side', seed: 105, hit: 9068, end: 'clean', at: 9968 },
-  { kind: 'side', seed: 24, day: 2, hit: 19_379, end: 'busted', at: 19_506 },
   { kind: 'ahead', seed: 150, hit: 2553, end: 'clean', at: 3453 },
   { kind: 'ahead', seed: 43, hit: 4960, end: 'busted', at: 5180 },
   { kind: 'ahead', seed: 86, hit: 10_142, end: 'busted', at: 10_411 },
   { kind: 'ahead', seed: 76, hit: 2954, end: 'busted', at: 3082 },
-  { kind: 'trap', seed: 5, day: 2, hit: 13_050, end: 'busted', at: 13_542 },
-  { kind: 'trap', seed: 54, day: 2, hit: 13_005, end: 'busted', at: 13_144 },
-  { kind: 'trap', seed: 35, day: 2, hit: 17_863, end: 'busted', at: 18_117 },
-  { kind: 'trap', seed: 24, day: 2, hit: 13_522, end: 'clean', at: 14_422 },
-  { kind: 'trap', seed: 14, day: 2, hit: 20_881, end: 'busted', at: 21_132 },
-  { kind: 'trap', seed: 43, day: 2, hit: 20_309, end: 'clean', at: 21_209 },
+  // Spec 031: the trap rows of spec 028 (seeds 5, 54, 35, 24, 14, 43) and the side row of seed 24 from day 2 now meet the trap's officer
+  // first; these trap-car hits, found by tests/core/trap-seeds.ts's search, touch no officer.
+  { kind: 'trap', seed: 1, day: 2, hit: 17_357, end: 'busted', at: 17_576 },
+  { kind: 'trap', seed: 74, day: 2, hit: 17_860, end: 'busted', at: 18_053 },
+  { kind: 'trap', seed: 101, day: 2, hit: 18_338, end: 'busted', at: 18_493 },
+  { kind: 'trap', seed: 109, day: 2, hit: 16_205, end: 'busted', at: 16_372 },
+  { kind: 'trap', seed: 106, day: 2, hit: 12_928, end: 'clean', at: 13_828 },
+  { kind: 'trap', seed: 138, day: 2, hit: 13_537, end: 'clean', at: 14_437 },
 ];
 
 describe('every hit of the spec’s table (SC-002, US1 scenarios 1, 2, 5)', () => {
@@ -211,10 +213,10 @@ describe('the chase follows the car (US1 scenario 4) and never reverses (researc
     expect(settled!.tick - pursuer.passedTick!).toBeLessThanOrEqual(START_TICKS);
   });
 
-  it('settles only near the car’s speed, so a slow start never falls behind the range (seeds 1 and 5 from day 2, trap cars from rest)', () => {
+  it('settles only near the car’s speed, so a slow start never falls behind the range (seeds 1 and 106 from day 2, trap cars from rest; seed 5 meets its officer first, spec 031)', () => {
     for (const [seed, hit] of [
       [1, 17_357],
-      [5, 13_050],
+      [106, 12_928],
     ] as const) {
       const { log, kind } = replay(seed, hit, hit + 900, 2);
       expect(kind).toBe('trap');

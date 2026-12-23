@@ -1,13 +1,21 @@
-/** Spec 026 FR-006: the fine's notice beside the scoreboard, for 180 ticks of the race. */
+/**
+ * Spec 026 FR-006: the fine's notice beside the scoreboard, for 180 ticks of the race; spec 031
+ * FR-004, FR-005: its text with the speed read, and "Radar: OK" in its place for 120 ticks.
+ */
 import { describe, expect, it } from 'vitest';
 import { awardLayout } from '../../src/ui/award';
 import {
   FINE_FONT_PX,
   FINE_HEIGHT_PX,
   FINE_NOTICE_TICKS,
+  OK_FONT_PX,
+  OK_NOTICE_TICKS,
   fineLayout,
   fineTicksLeft,
+  okTicksLeft,
+  policeNotice,
 } from '../../src/ui/fine-layout';
+import { fineText } from '../../src/ui/format';
 import type { Rect } from '../../src/ui/menu-layout';
 import { quickButtonLayout } from '../../src/ui/online-layout';
 import { LABEL_PX, valuePx } from '../../src/ui/scoreboard-layout';
@@ -115,12 +123,52 @@ const REQUIRED = new Set(['1280×720', '390×844', '844×390']);
 
 describe('the fine notice beside the scoreboard (FR-006)', () => {
   it('shows for 180 ticks of the race from the fine', () => {
-    const fine = { tick: 1000, roadDay: 2, added: 10 };
+    const fine = { tick: 1000, roadDay: 2, added: 10, shown: 168 };
     expect(fineTicksLeft(null, 1000)).toBe(0);
     expect(fineTicksLeft(fine, 999)).toBe(0);
     expect(fineTicksLeft(fine, 1000)).toBe(FINE_NOTICE_TICKS);
     expect(fineTicksLeft(fine, 1179)).toBe(1);
     expect(fineTicksLeft(fine, 1180)).toBe(0);
+  });
+
+  it('reads the speed and the overtakes added, capped by the target (spec 031 FR-004)', () => {
+    for (const language of ['en', 'pt'] as const) {
+      expect(fineText({ shown: 168, added: 10 }, language)).toBe('168 km/h: +10');
+      expect(fineText({ shown: 152, added: 4 }, language)).toBe('152 km/h: +4');
+      expect(TEXT[language].radarOk).toBe('Radar: OK');
+    }
+  });
+
+  it('shows "Radar: OK" for 120 ticks after a pass within the limit, smaller (spec 031 FR-005)', () => {
+    const pass = { tick: 2000, roadDay: 2, shown: 120 };
+    expect(OK_NOTICE_TICKS).toBe(120);
+    expect(okTicksLeft(pass, 1999)).toBe(0);
+    expect(okTicksLeft(pass, 2000)).toBe(120);
+    expect(okTicksLeft(pass, 2119)).toBe(1);
+    expect(okTicksLeft(pass, 2120)).toBe(0);
+    // Above the limit, met day or not, no "Radar: OK".
+    expect(okTicksLeft({ ...pass, shown: 121 }, 2000)).toBe(0);
+    expect(OK_FONT_PX).toBe(LABEL_PX);
+    expect(OK_FONT_PX).toBeLessThan(FINE_FONT_PX);
+  });
+
+  it('gives the place to the newest of a fine, "Radar: OK" and a getaway', () => {
+    const fine = { tick: 1000, roadDay: 2, added: 10, shown: 168 };
+    const pass = { tick: 1100, roadDay: 3, shown: 100 };
+    const pursuit = { vehicleId: 3, start: 150, end: 1050 };
+    const at = (tick: number, lastFine = fine as typeof fine | null) =>
+      policeNotice({ lastFine, lastPass: pass, pursuit }, null, tick);
+    expect(at(1020)).toEqual({ kind: 'fine', ticksLeft: 160 });
+    expect(at(1060)).toEqual({ kind: 'getaway', ticksLeft: 170 });
+    expect(at(1100)).toEqual({ kind: 'ok', ticksLeft: 120 });
+    expect(at(1230)).toBeNull();
+    // A fine's pass is above the limit: no "Radar: OK" with it.
+    const fined = {
+      lastFine: fine,
+      lastPass: { tick: 1000, roadDay: 2, shown: 168 },
+      pursuit: null,
+    };
+    expect(policeNotice(fined, null, 1000)).toEqual({ kind: 'fine', ticksLeft: 180 });
   });
 
   it("is at least as large as the scoreboard's texts", () => {
@@ -138,7 +186,7 @@ describe('the fine notice beside the scoreboard (FR-006)', () => {
         const pause = quickButtonLayout(area, [ringOverhang(area), sweep, board]);
         const avoid = touch ? [...brake, pause] : [];
         const award = awardLayout(area, 262, sweep, board, avoid);
-        for (const width of widthsOf(TEXT[language].speeding)) {
+        for (const width of widthsOf(fineText({ shown: 200, added: 10 }, language))) {
           for (const shown of [null, award]) {
             const place = fineLayout(area, width, sweep, board, avoid, shown);
             expect(place.height).toBe(FINE_HEIGHT_PX);

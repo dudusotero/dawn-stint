@@ -229,6 +229,17 @@ export interface ScoreboardSnapshot {
   readonly valuePx: number;
   /** Where the layout put it: under the car's sweep or in the bottom-left or bottom-right corner. */
   readonly place: 'under' | 'left' | 'right' | null;
+  /** The speed trap's warning as drawn (spec 031 FR-002). */
+  readonly radar: {
+    readonly shown: boolean;
+    readonly state: 'over' | 'within' | null;
+    readonly text: string;
+    readonly mark: 'warning' | 'check' | null;
+    /** `#rrggbb` as drawn. */
+    readonly colour: string | null;
+    readonly px: number;
+    readonly rect: CssRect | null;
+  };
 }
 
 /** A vehicle of the last frame, with its model and drawn footprint (spec 005) and its night (spec 008). */
@@ -260,9 +271,29 @@ export interface PoliceRaceSnapshot {
     readonly tick: number;
     readonly roadDay: number;
     readonly added: number;
+    /** The speedometer's reading on the fining tick (spec 031 FR-004). */
+    readonly shown: number;
   };
   /** The ids of every vehicle whose crash started a pursuit, in order (spec 028 FR-001). */
   readonly outOfRace: readonly number[];
+  /** The latest trap passed, fined or not (spec 031 FR-005). */
+  readonly lastPass: null | {
+    readonly tick: number;
+    readonly roadDay: number;
+    readonly shown: number;
+  };
+  /** The road day of the officer who busted the car, else null (spec 031 FR-006). */
+  readonly officerHit: number | null;
+  /** The next trap's officer as the rules place it (spec 031 FR-003); null with no traffic. */
+  readonly nextOfficer: null | {
+    readonly roadDay: number;
+    readonly place: number;
+    readonly offset: number;
+    readonly along: number;
+    readonly across: number;
+    /** place − the car's distance. */
+    readonly ahead: number;
+  };
 }
 
 /** A rectangle in CSS px. */
@@ -294,15 +325,40 @@ export interface PoliceSnapshot {
   /** Ids of the drawn vehicles whose light bar flashes now: the pursuer's own id (spec 028). */
   readonly flashing: readonly number[];
   readonly trapCar: { readonly shown: boolean; readonly rect: PoliceRect | null };
+  /** The speed limit sign (spec 031 FR-001): drawn whole and its two labels over its face and plate. */
   readonly sign: {
     readonly shown: boolean;
+    /** Metres from the car's centre to the sign, along the road. */
+    readonly ahead: number | null;
     readonly rect: PoliceRect | null;
-    /** "Radar 120". */
-    readonly text: string;
-    /** CSS px of the text as drawn. */
-    readonly textPx: number;
-    /** The label's opacity: 1, less in fog, never below 0.5. */
+    /** True when the whole sign as drawn lies below the horizon line and on screen. */
+    readonly belowHorizon: boolean;
+    readonly limit: { readonly text: string; readonly px: number };
+    readonly plate: { readonly text: string; readonly px: number };
+    /** The labels' text against their face, as drawn. */
+    readonly contrast: number;
+    /** The labels' opacity: 1, less in fog, never below 0.5. */
     readonly opacity: number;
+  };
+  /** The trap's officer as drawn (spec 031 FR-003, FR-007), or null when none is near. */
+  readonly officer: null | {
+    readonly roadDay: number;
+    readonly place: number;
+    readonly offset: number;
+    readonly footprint: { readonly along: number; readonly across: number };
+    readonly shown: boolean;
+    readonly pose: 'standing' | 'leaping' | 'clear';
+    readonly drawnOffset: number;
+    readonly everOverlapped: boolean;
+    readonly heightPx: number;
+    readonly rect: PoliceRect | null;
+  };
+  /** The camera's flash (spec 031 FR-004). */
+  readonly flash: {
+    readonly count: number;
+    readonly ticksLeft: number;
+    readonly rect: PoliceRect | null;
+    readonly screenShare: number;
   };
   /** The arrest scene (spec 028 FR-005), or null when none runs or ran on this race. */
   readonly scene: null | {
@@ -326,6 +382,8 @@ export interface PoliceSnapshot {
       readonly opacity: number;
       readonly px: number;
     };
+    /** The scene's pursuer: the trap car after a bust by its officer with no pursuit under way (spec 031). */
+    readonly pursuerId: number | null;
   };
 }
 
@@ -1229,9 +1287,12 @@ export interface DebugSnapshot {
   readonly police?: PoliceSnapshot | null;
   /** The speed trap's fine notice while it shows (spec 026). */
   readonly fineNotice?: null | {
+    /** Which notice holds the place now, the newest (spec 031): the fine, "Radar: OK" or the getaway. */
+    readonly kind: 'fine' | 'ok' | 'getaway';
     readonly text: string;
     readonly rect: PoliceRect;
     readonly ticksLeft: number;
+    readonly px: number;
   };
   /** "You got away!" in the fine notice's place, for 180 race ticks from a clean end (spec 028). */
   readonly getaway?: null | {
