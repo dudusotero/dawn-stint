@@ -42,6 +42,8 @@ export const CUE_LEVELS = { crash: 0.7, target: 0.5, dayTurn: 0.5, fine: 0.5 } a
 export const SIREN_LEVEL = 0.2;
 /** The siren fades out over the 2 s after a pursuit's clean end. */
 export const SIREN_FADE_TICKS = 120;
+/** The siren rises evenly over the pursuit's first second (spec 028 FR-002). */
+export const SIREN_RISE_TICKS = 60;
 
 export interface RaceMix {
   readonly wind: number;
@@ -75,14 +77,16 @@ export interface RaceEvents {
 }
 
 /**
- * The siren's share of its full level at the state's tick (spec 026 FR-007): 1 while a pursuit is
- * under way, falling evenly to 0 over the 120 ticks after its clean end, 0 otherwise and on an ended
- * race.
+ * The siren's share of its full level at the state's tick (spec 026 FR-007, spec 028 FR-002): rising
+ * evenly from 1/60 on the pursuit's first tick to 1 from its 60th, 1 while the pursuit is under way,
+ * falling evenly to 0 over the 120 ticks after its clean end, 0 otherwise and on an ended race.
  */
 export function sirenShare(state: Pick<RaceState, 'tick' | 'result' | 'police'>): number {
   const pursuit = state.police.pursuit;
   if (state.result !== null || pursuit === null || state.tick < pursuit.start) return 0;
-  if (pursuitUnderWay(pursuit, state.tick)) return 1;
+  if (pursuitUnderWay(pursuit, state.tick)) {
+    return Math.min(1, (state.tick - pursuit.start + 1) / SIREN_RISE_TICKS);
+  }
   const since = state.tick - pursuit.end;
   return since < SIREN_FADE_TICKS ? 1 - since / SIREN_FADE_TICKS : 0;
 }

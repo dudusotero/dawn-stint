@@ -1,0 +1,201 @@
+/** Spec 028 SC-002, FR-002 to FR-004, User Story 1 scenarios 1, 2, 4 and 5: the pursuer as drawn. */
+import { describe, expect, it } from 'vitest';
+import { trapOf, trapVehicle, TRAP_ID, isTrapId, type Pursuit } from '../../src/core/police';
+import { createRace, stepRace, type InputCommand, type RaceState } from '../../src/core/race';
+import { createRoadPath, type RoadPath } from '../../src/core/road-path';
+import { trafficBetween, type Vehicle } from '../../src/core/traffic';
+import {
+  DRAWN_BEHIND,
+  GAP_RANGE,
+  LEAVE_TICKS,
+  MAX_ACROSS_STEP,
+  MAX_ALONG_STEP,
+  MAX_SPEED,
+  MAX_SPEED_STEP,
+  START_TICKS,
+  TRAP_START_TICKS,
+  overlapsCar,
+  startPursuer,
+  stepPursuer,
+  type PursuerState,
+  type CarPlace,
+} from '../../src/render/pursuer';
+import { NONE } from '../core/race-helpers';
+import { hitVehicle } from './pursuer-helpers';
+
+interface Row {
+  readonly seed: number;
+  readonly day?: number;
+  readonly hit: number;
+  readonly end: 'clean' | 'busted';
+  readonly at: number;
+}
+
+const carOf = (race: RaceState): CarPlace => ({
+  distance: race.car.distance,
+  offset: race.car.offset,
+  speed: race.car.speed,
+});
+
+interface Replay {
+  readonly race: RaceState;
+  readonly pursuer: PursuerState;
+  readonly kind: string;
+  readonly log: { tick: number; place: number; offset: number; speed: number; gap: number; stage: string; shown: boolean; lagged: number }[];
+}
+
+/** A race driven by `command` with the pursuer stepped beside it, checking FR-002's limits each tick. */
+function replay(
+  seed: number,
+  hit: number,
+  until: number,
+  day?: number,
+  command: (race: RaceState, path: RoadPath) => InputCommand = () => NONE,
+): Replay {
+  const path = createRoadPath(seed);
+  let race = createRace(seed, day === undefined ? {} : { startDay: day, path });
+  while (race.tick < hit - 1) race = stepRace(race, NONE, path);
+  let pursuer: PursuerState | null = null;
+  const log: Replay['log'] = [];
+  while (race.tick < until && race.result === null) {
+    race = stepRace(race, command(race, path), path);
+    const pursuit = race.police.pursuit as Pursuit | null;
+    if (pursuer === null) {
+      expect(pursuit?.start).toBe(hit);
+      pursuer = startPursuer(hitVehicle(race, pursuit!.vehicleId), carOf(race), pursuit!);
+    } else {
+      if (race.result !== null) break;
+      const before = { ...pursuer, previous: { ...pursuer.previous } };
+      stepPursuer(pursuer, { tick: race.tick, car: carOf(race), pursuit });
+      if (!pursuer.shown) {
+        log.push({ ...pursuer, gap: 0, lagged: 0, stage: 'gone' });
+        break;
+      }
+      expect(Math.abs(pursuer.place - before.place)).toBeLessThanOrEqual(MAX_ALONG_STEP + 1e-9);
+      expect(pursuer.place).toBeGreaterThanOrEqual(before.place);
+      expect(Math.abs(pursuer.offset - before.offset)).toBeLessThanOrEqual(MAX_ACROSS_STEP + 1e-9);
+      expect(pursuer.speed).toBeLessThanOrEqual(MAX_SPEED);
+      expect(Math.abs(pursuer.speed - before.speed)).toBeLessThanOrEqual(MAX_SPEED_STEP + 1e-9);
+      expect(Math.abs(pursuer.lean)).toBeLessThanOrEqual(3);
+      if (overlapsCar(pursuer.place, pursuer.offset, carOf(race)))
+        throw new Error(`seed ${seed}: overlap at tick ${race.tick}`);
+    }
+    log.push({
+      tick: race.tick,
+      place: pursuer.place,
+      offset: pursuer.offset,
+      speed: pursuer.speed,
+      gap: race.car.distance - pursuer.place,
+      stage: pursuer.stage,
+      shown: pursuer.shown,
+      lagged: pursuer.laggedOffset,
+    });
+  }
+  return { race, pursuer: pursuer!, kind: pursuer!.kind, log };
+}
+
+const TABLE: readonly (Row & { kind: string })[] = [
+  { kind: 'behind', seed: 21, hit: 2828, end: 'clean', at: 3728 },
+  { kind: 'behind', seed: 121, hit: 1169, end: 'busted', at: 1438 },
+  { kind: 'behind', seed: 14, hit: 7914, end: 'clean', at: 8814 },
+  { kind: 'behind', seed: 41, hit: 7603, end: 'busted', at: 7927 },
+  { kind: 'behind', seed: 42, hit: 3240, end: 'clean', at: 4140 },
+  { kind: 'behind', seed: 66, hit: 1744, end: 'busted', at: 2169 },
+  { kind: 'behind', seed: 35, hit: 7640, end: 'clean', at: 8540 },
+  { kind: 'behind', seed: 96, hit: 8860, end: 'busted', at: 9129 },
+  { kind: 'side', seed: 8, hit: 2427, end: 'clean', at: 3327 },
+  { kind: 'side', seed: 101, hit: 3078, end: 'busted', at: 3281 },
+  { kind: 'side', seed: 128, hit: 9647, end: 'busted', at: 9957 },
+  { kind: 'side', seed: 2, hit: 3839, end: 'busted', at: 4224 },
+  { kind: 'side', seed: 54, hit: 3917, end: 'clean', at: 4817 },
+  { kind: 'side', seed: 105, hit: 9068, end: 'clean', at: 9968 },
+  { kind: 'side', seed: 24, day: 2, hit: 19_379, end: 'busted', at: 19_506 },
+  { kind: 'ahead', seed: 150, hit: 2553, end: 'clean', at: 3453 },
+  { kind: 'ahead', seed: 43, hit: 4960, end: 'busted', at: 5180 },
+  { kind: 'ahead', seed: 86, hit: 10_142, end: 'busted', at: 10_411 },
+  { kind: 'ahead', seed: 76, hit: 2954, end: 'busted', at: 3082 },
+  { kind: 'trap', seed: 5, day: 2, hit: 13_050, end: 'busted', at: 13_542 },
+  { kind: 'trap', seed: 54, day: 2, hit: 13_005, end: 'busted', at: 13_144 },
+  { kind: 'trap', seed: 35, day: 2, hit: 17_863, end: 'busted', at: 18_117 },
+  { kind: 'trap', seed: 24, day: 2, hit: 13_522, end: 'clean', at: 14_422 },
+  { kind: 'trap', seed: 14, day: 2, hit: 20_881, end: 'busted', at: 21_132 },
+  { kind: 'trap', seed: 43, day: 2, hit: 20_309, end: 'clean', at: 21_209 },
+];
+
+describe('every hit of the spec’s table (SC-002, US1 scenarios 1, 2, 5)', () => {
+  for (const row of TABLE) {
+    it(`${row.kind}: seed ${row.seed}${row.day ? ' from day 2' : ''}, hit ${row.hit}`, () => {
+      const until = row.end === 'clean' ? row.at + LEAVE_TICKS + 1 : row.at;
+      const { race, kind, log } = replay(row.seed, row.hit, until, row.day);
+      expect(kind).toBe(row.kind);
+      if (row.end === 'busted') expect([race.tick, race.result?.reason]).toEqual([row.at, 'busted']);
+      const deadline = row.hit + (row.kind === 'trap' ? TRAP_START_TICKS : START_TICKS);
+      const chase = log.filter((l) => l.tick >= deadline && l.tick < row.hit + 900 && l.stage !== 'gone');
+      for (const l of chase) {
+        expect(l.stage, `tick ${l.tick}`).toBe('chase');
+        expect(l.gap, `tick ${l.tick}`).toBeGreaterThanOrEqual(GAP_RANGE.min);
+        expect(l.gap, `tick ${l.tick}`).toBeLessThanOrEqual(GAP_RANGE.max);
+      }
+      // Settled in the player's lane by the deadline.
+      if (chase[0]) expect(Math.abs(chase[0].offset - chase[0].lagged)).toBeLessThanOrEqual(0.5);
+      // The sway: a span of at least 0.5 m over any 300 ticks of chase.
+      for (let i = 0; i + 300 <= chase.length; i += 50) {
+        const gaps = chase.slice(i, i + 300).map((l) => l.gap);
+        expect(Math.max(...gaps) - Math.min(...gaps)).toBeGreaterThanOrEqual(0.5);
+      }
+      if (row.end === 'clean') {
+        const gone = log.findIndex((l) => l.stage === 'gone' || l.gap > DRAWN_BEHIND);
+        expect(gone).toBeGreaterThan(0);
+        expect(log[gone]!.tick).toBeLessThanOrEqual(row.at + LEAVE_TICKS);
+      }
+    });
+  }
+});
+
+describe('the chase follows the car (US1 scenario 4) and never reverses (research R5)', () => {
+  it('follows a 3.5 m lane change within 0.3 m between 0.3 s and 1.5 s, leaning at most 3°', () => {
+    const pursuit = { vehicleId: 9, start: 0, end: 900 };
+    let car = { distance: 0, offset: 0, speed: 30 };
+    const p = startPursuer({ id: 9, place: -8, offset: 0, speed: 30 }, car, pursuit);
+    p.kind = 'behind';
+    let tick = 0;
+    const step = () => {
+      tick += 1;
+      car = { ...car, distance: car.distance + car.speed / 60 };
+      stepPursuer(p, { tick, car, pursuit });
+    };
+    for (let i = 0; i < 120; i++) step();
+    expect(p.stage).toBe('chase');
+    // The car moves 3.5 m across over 0.5 s, then holds.
+    for (let i = 0; i < 30; i++) {
+      car = { ...car, offset: car.offset + 3.5 / 30 };
+      step();
+      expect(Math.abs(p.lean)).toBeLessThanOrEqual(3);
+    }
+    const held = tick;
+    let within: number | null = null;
+    let leaned = 0;
+    for (let i = 0; i < 120; i++) {
+      step();
+      leaned = Math.max(leaned, Math.abs(p.lean));
+      if (within === null && Math.abs(p.offset - car.offset) <= 0.3) within = tick;
+    }
+    expect(within).not.toBeNull();
+    expect(within! - held).toBeGreaterThanOrEqual(0.3 * 60);
+    expect(within! - held).toBeLessThanOrEqual(1.5 * 60);
+    expect(leaned).toBeGreaterThan(0);
+    expect(leaned).toBeLessThanOrEqual(3);
+  });
+
+  it('seed 21 with the brake held after the hit: no overlap, no reversing, settled within 150 ticks of the pass', () => {
+    const brakeUntil = 2828 + 100;
+    const { log, pursuer } = replay(21, 2828, 2828 + 600, undefined, (race) => ({
+      steer: 0,
+      brake: race.tick < brakeUntil,
+    }));
+    expect(pursuer.passedTick).not.toBeNull();
+    const settled = log.find((l) => l.stage === 'chase');
+    expect(settled).toBeDefined();
+    expect(settled!.tick - pursuer.passedTick!).toBeLessThanOrEqual(START_TICKS);
+  });
+});

@@ -126,7 +126,12 @@ describe('the siren through a pursuit (SC-003)', () => {
         expect(audio.view(true, 100, true)!.siren).toEqual({ playing: false, level: 0 });
     }
     expect(levels.get(444)).toBe(0);
-    for (let tick = 445; tick <= 1345; tick++) expect(levels.get(tick)).toBeCloseTo(SIREN_LEVEL, 6);
+    // It rises evenly over the first 60 ticks (spec 028 FR-002), then plays at full.
+    expect(levels.get(445)).toBeCloseTo(SIREN_LEVEL / 60, 6);
+    for (let tick = 446; tick < 445 + 59; tick++)
+      expect(levels.get(tick)!).toBeGreaterThan(levels.get(tick - 1)!);
+    for (let tick = 445 + 59; tick <= 1345; tick++)
+      expect(levels.get(tick)).toBeCloseTo(SIREN_LEVEL, 6);
     expect(levels.get(1345 + SIREN_FADE_TICKS / 2)).toBeCloseTo(SIREN_LEVEL / 2, 6);
     for (let tick = 1346; tick < 1465; tick++)
       expect(levels.get(tick)!).toBeLessThan(levels.get(tick - 1)!);
@@ -138,7 +143,7 @@ describe('the siren through a pursuit (SC-003)', () => {
     const path = createRoadPath(55);
     let race = createRace(55, { path });
     audio.begin(race);
-    while (race.tick < 500) {
+    while (race.tick < 520) {
       const before = race;
       race = stepRace(race, NONE, path);
       audio.tick(before, race);
@@ -161,7 +166,7 @@ describe('the siren through a pursuit (SC-003)', () => {
     expect(raceMix(race, 0, true).siren).toBe(0);
     expect(
       raceMix(
-        { ...race, result: { days: 0, distance: 1, overtakes: 0, endTick: 500, reason: 'busted' } },
+        { ...race, result: { days: 0, distance: 1, overtakes: 0, endTick: 520, reason: 'busted' } },
         0,
       ).siren,
     ).toBe(0);
