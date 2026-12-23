@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.23.0
+
+The police pursuit is now one continuous scene, with a 3 s arrest when you are busted (#127; PR #130, spec PR #128, constitution PR #129).
+
+### What you can see
+
+- The police car you hit is the one that chases you: it shakes from the impact, its light bar flashes, the siren rises over a second, and it drops in 7 to 9 m behind you. No second police car appears.
+- While it chases, it follows your lane changes with a short lag and leans into them.
+- Outlast the 15 s and it turns its lights off and falls away, with a "You got away!" notice (in Portuguese, "Escapou!").
+- If you are busted, a 3 s arrest scene plays before the result: your car rolls onto the shoulder, the police car stops behind it, the siren and the engine fade and "Busted!" ("Preso!") shows. Any key or tap skips straight to the result, and that press does nothing else.
+- The result, your best and your achievements are those of the moment of the crash, whether or not you skip the scene.
+- You can no longer crash into the place the police car left, so a rear-end hit on a police car is no longer followed by a second crash into the same car a moment later.
+- Online, the busted player sees the scene before the "Busted" notice and the watching view; the other players see the "Busted" row as before.
+
+### Known limits
+
+- Game tabs opened before this version break online rooms around the publish. Players should reload open tabs.
+- If you brake right after rear-ending a police car and are busted within a few seconds, the arrest scene can end with the police car beside or slightly ahead of your car instead of behind it. The result is not affected.
+
+### Under the hood
+
+- Spec 028 is built in one slice (#127, slice 1/1; PR #130, spec PR #128, `specs/028-police-pursuit-polish/`).
+- Constitution 1.3.1 (PR #129): a player's own race may take the police car that chases them out of its contacts and count, while every other player keeps it in its lane. It is kept in `RaceState.police.outOfRace`, and the traffic is still a function of the seed and the tick.
+- The chase and the arrest scene are pure steppers beside the race, never written into it: `src/render/pursuer.ts` and `src/render/arrest.ts`.
+- The debug snapshot exposes `race.police.outOfRace`, `police.pursuer` with its stage, `getaway` and `police.scene` (`specs/028-police-pursuit-polish/contracts/debug-api.md`).
+
 ## v0.22.0
 
 Four new achievements (#121; PR #125, spec PR #124).
