@@ -15,8 +15,10 @@ on:
 # On a close it joins CI's group for that pull request (`ci-refs/pull/<n>/merge`) without cancelling,
 # so it waits for a CI run still in progress and deletes after that run's Preview step, and a CI run
 # still pending is dropped. A run by hand has its own group, so a push to main never cancels it.
+# The group comes from the number, not github.ref: on a merged pull request github.ref is the base
+# branch (refs/heads/main), whose CI push run would cancel the cleanup.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'preview-cleanup-backlog' }}
+  group: ${{ github.event_name == 'pull_request' && format('ci-refs/pull/{0}/merge', github.event.pull_request.number) || 'preview-cleanup-backlog' }}
   cancel-in-progress: false
 
 permissions:
