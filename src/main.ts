@@ -26,7 +26,7 @@ import { isBetterResult, resultNow } from './core/days';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
 import { PHASE_AT } from './core/lane-change';
-import { nextTrap, pursuitUnderWay } from './core/police';
+import { nextTrap, officerOf, pursuitUnderWay } from './core/police';
 import { CHANGE_WINDOW_TICKS, changesInWindow, trafficBetween } from './core/traffic';
 import {
   dayOf,
@@ -140,13 +140,23 @@ import { CAPTION_PX, captionLayout } from './ui/arrest-layout';
 import { createArrestDom, type ArrestDom } from './ui/arrest-dom';
 import { captionOpacity } from './render/arrest';
 import { fineLayout, policeNotice } from './ui/fine-layout';
-import { createTrapSignDom, type TrapSignDom } from './ui/trap-sign-dom';
+import {
+  SIGN_FACE_COLOUR,
+  SIGN_TEXT,
+  contrastRatio,
+  createTrapSignDom,
+  type TrapSignDom,
+} from './ui/trap-sign-dom';
+import { OFFICER_SIZE, type Trap } from './core/police';
+import { CAMERA_FLASH_TICKS } from './render/police-look';
+import type { Box as CssBox } from './ui/scoreboard-layout';
 import {
   bestLine,
   noticeTexts,
   playerRows,
   quickText,
   resultRows,
+  fineText,
   scoreboardTexts,
   standingsTexts,
   type NoticeTexts,
@@ -401,7 +411,7 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
 
 /** The race's police in the snapshot (spec 026's contract). */
 function policeRaceSnapshot(state: RaceState): RaceSnapshot['police'] {
-  const { pursuit, fines, lastFine } = state.police;
+  const { pursuit, fines, lastFine, lastPass, officerHit } = state.police;
   const busted = state.result?.reason === 'busted';
   const underWay = !busted && pursuitUnderWay(pursuit, state.tick);
   const trap = state.traffic === null ? null : nextTrap(state.seed, state.car.distance);
@@ -415,6 +425,22 @@ function policeRaceSnapshot(state: RaceState): RaceSnapshot['police'] {
     fines,
     lastFine: lastFine && { ...lastFine },
     outOfRace: [...state.police.outOfRace],
+    lastPass: lastPass && { ...lastPass },
+    officerHit,
+    nextOfficer: trap && officerSnapshot(trap, state.car.distance),
+  };
+}
+
+/** The next trap's officer as the rules place it (spec 031's contract). */
+function officerSnapshot(trap: Trap, distance: number) {
+  const officer = officerOf(trap);
+  return {
+    roadDay: officer.roadDay,
+    place: officer.place,
+    offset: officer.offset,
+    along: officer.size,
+    across: officer.size,
+    ahead: officer.place - distance,
   };
 }
 
@@ -445,27 +471,64 @@ function policeSnapshot(drawn: Stage): DebugSnapshot['police'] {
         opacity: caption?.opacity ?? 0,
         px: CAPTION_PX,
       },
+      pursuerId: loop?.pursuer()?.id ?? null,
     },
     flashing: [...view.flashing],
     trapCar: { shown: view.trapCar.shown, rect: rect(view.trapCar.rect) },
     sign: {
       shown: label !== null,
-      rect: label && { ...label.rect },
-      text: label?.text ?? TEXT[settings.language].radarSign,
-      textPx: label?.textPx ?? 0,
+      ahead: view.sign?.ahead ?? null,
+      rect: rect(view.sign?.rect ?? null),
+      belowHorizon:
+        view.sign !== null &&
+        view.sign.rect.top > touchArea.horizonY &&
+        view.sign.rect.bottom <= window.innerHeight &&
+        view.sign.rect.left >= 0 &&
+        view.sign.rect.right <= window.innerWidth,
+      limit: { text: label?.limit.text ?? TEXT[settings.language].limit, px: label?.limit.px ?? 0 },
+      plate: {
+        text: label?.plate.text ?? TEXT[settings.language].radarPlate,
+        px: label?.plate.px ?? 0,
+      },
+      contrast: label?.contrast ?? contrastRatio(SIGN_TEXT, SIGN_FACE_COLOUR),
       opacity: label?.opacity ?? 1,
+    },
+    officer: view.officer && {
+      roadDay: view.officer.roadDay,
+      place: view.officer.place,
+      offset: view.officer.offset,
+      footprint: { along: OFFICER_SIZE, across: OFFICER_SIZE },
+      shown: view.officer.rect !== null,
+      pose: view.officer.pose,
+      drawnOffset: view.officer.drawnOffset,
+      everOverlapped: view.officer.everOverlapped,
+      heightPx: view.officer.rect ? view.officer.rect.bottom - view.officer.rect.top : 0,
+      rect: rect(view.officer.rect),
+    },
+    flash: {
+      count: view.flash.count,
+      ticksLeft:
+        state.police.lastFine === null
+          ? 0
+          : Math.max(0, state.police.lastFine.tick + CAMERA_FLASH_TICKS - state.tick),
+      rect: rect(view.flash.rect),
+      screenShare: view.flash.screenShare,
     },
   };
 }
 
-/** The fine's notice or the getaway's as drawn (spec 026's and spec 028's contracts). */
+/**
+ * The notice in the fine notice's place as drawn (spec 026's, 028's and 031's contracts): `fine`
+ * gives whichever notice holds the place, `getaway` only spec 028's.
+ */
 function policeNoticeSnapshot(kind: 'fine' | 'getaway'): DebugSnapshot['fineNotice'] {
   const view = fineDom?.view() ?? null;
   const state = loop?.state();
   if (!view || !state) return null;
-  const shown = policeNotice(state.police.lastFine, state.police.pursuit, state.result, state.tick);
-  if (shown === null || shown.kind !== kind) return null;
-  return { text: view.text, rect: { ...view.rect }, ticksLeft: shown.ticksLeft };
+  const shown = policeNotice(state.police, state.result, state.tick);
+  if (shown === null || (kind === 'getaway' && shown.kind !== kind)) return null;
+  const { text, rect, px } = view;
+  return { kind: shown.kind, text, rect: { ...rect }, ticksLeft: shown.ticksLeft, px };
 }
 
 let stage: Stage | undefined;
@@ -764,25 +827,32 @@ function updatePolice(): void {
   const state = loop.state();
   const onRace = raceShown() && state !== undefined;
   const text = TEXT[settings.language];
-  // The fine's notice or the getaway's, the newer of the two in the same place (spec 028 FR-004).
-  const shown =
-    onRace && !watch
-      ? policeNotice(state.police.lastFine, state.police.pursuit, state.result, state.tick)
-      : null;
-  fineDom?.set(
-    shown === null ? '' : shown.kind === 'fine' ? text.speeding : text.gotAway,
-    fineRect,
-  );
+  // The fine's notice, "Radar: OK" or the getaway's, the newest in the same place (spec 028
+  // FR-004, spec 031 FR-004, FR-005).
+  const shown = onRace && !watch ? policeNotice(state.police, state.result, state.tick) : null;
+  const fine = state?.police.lastFine ?? null;
+  const noticeText =
+    shown === null
+      ? ''
+      : shown.kind === 'fine' && fine !== null
+        ? fineText(fine, settings.language)
+        : shown.kind === 'ok'
+          ? text.radarOk
+          : text.gotAway;
+  fineDom?.set(noticeText, fineRect, shown?.kind === 'ok');
+  // The camera's flash keeps clear of the scoreboard (spec 031 FR-004).
+  stage.setFlashAvoid(scoreboard?.isShown() ? scoreboard.view().rect : null);
   updateCaption(onRace);
   const sign = onRace ? stage.police().sign : null;
   const near = sign !== null && sign.ahead >= 0 && sign.ahead <= SIGN_LABEL_AHEAD;
-  let board = near ? sign.rect : null;
-  if (board !== null) {
-    // The board's top may rise over the horizon line: the text keeps under it.
-    const top = Math.max(board.top, touchArea.horizonY + 2);
-    board = { ...board, top, bottom: Math.max(board.bottom, top + 1) };
-  }
-  trapSignDom?.set(text.radarSign, board, sign?.fog ?? 0);
+  // The sign's top may rise over the horizon line far ahead: the texts keep under it.
+  const under = (box: CssBox): CssBox => {
+    const top = Math.max(box.top, touchArea.horizonY + 2);
+    return { ...box, top, bottom: Math.max(box.bottom, top + 1) };
+  };
+  const face = near ? under(sign.face) : null;
+  const plate = near ? under(sign.plate) : null;
+  trapSignDom?.set(text.limit, text.radarPlate, face, plate, sign?.fog ?? 0);
 }
 
 /** The arrest scene now (spec 028), or null when none runs on the race shown. */
@@ -1202,7 +1272,8 @@ function updateScoreboard(): void {
   if (!onRace) return;
   const state = loop.state();
   // A wider board may reach the messages button (spec 015 FR-007).
-  if (state && scoreboard.update(scoreboardTexts(state, settings.language))) {
+  // The speed trap's warning belongs to the race the player drives (spec 031 FR-002).
+  if (state && scoreboard.update(scoreboardTexts(state, settings.language, !watch))) {
     quickStale = true;
     touchStale = true;
   }

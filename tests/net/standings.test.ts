@@ -196,6 +196,20 @@ describe('busted by the police (spec 026 FR-004, SC-006)', () => {
     expect(ownMove(table(proxys, null), 1, racing, false)).toEqual({ do: 'stop', end: proxys });
   });
 
+  it('reports a bust by a trap’s officer as busted, and the others race on (spec 031 FR-008, US2-5)', () => {
+    const path = createRoadPath(5);
+    let race = createRace(5, { path, startDay: 2 });
+    while (race.result === null) race = stepRace(race, NEUTRAL, path);
+    expect([race.tick, race.police.officerHit, race.result.reason]).toEqual([13_040, 2, 'busted']);
+    const caught = keptOf(createRace(5, { path, startDay: 2 }), race);
+    const report = ownMove(table(null, null, null), 1, caught, false);
+    expect(report).toMatchObject({ do: 'report', end: { kind: 'busted', tick: 13_040 } });
+    const end: End | null = report.do === 'report' ? { ...report.end, own: true } : null;
+    // Two others still race: nothing is decided yet.
+    expect(raceOutcome(table(end, null, null))).toEqual({ phase: 'open' });
+    expect(dayOut(end!)).toBe(2);
+  });
+
   it('gives a car carried with no input the same bust on two pages', () => {
     const path = createRoadPath(25);
     const start = createRace(25, { target: 3, startDay: 6, path });

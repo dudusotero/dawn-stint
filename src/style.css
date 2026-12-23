@@ -235,6 +235,39 @@ body {
 }
 
 /*
+ * The speed trap's warning (spec 031 FR-002): a mark and "Radar 120" under the speed, red with a
+ * warning triangle above the limit, green with a check at it or below.
+ */
+.scoreboard-radar {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  margin-top: 3px;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: normal;
+  letter-spacing: 0.04em;
+}
+
+.scoreboard-radar[hidden] {
+  display: none;
+}
+
+.scoreboard-radar.is-over {
+  color: #ff6b5e;
+}
+
+.scoreboard-radar.is-within {
+  color: #7ee08a;
+}
+
+.scoreboard-radar-mark {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
+}
+
+/*
  * The touch controls (spec 006, research R8): the brake button in a bottom corner and the joystick's
  * ring and knob under the thumb, created once by src/ui/touch-dom.ts. They take no pointer: fingers
  * are read on window. The ring is translucent, so the scoreboard stays readable under it.
@@ -1258,6 +1291,13 @@ body {
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
 }
 
+.fine-notice.is-quiet {
+  font-weight: 600;
+  font-style: normal;
+  color: #b9bec4;
+  background: rgba(29, 37, 80, 0.72);
+}
+
 .trap-sign {
   position: fixed;
   box-sizing: border-box;
@@ -1275,6 +1315,17 @@ body {
   background: #f2f3f5;
   border: 0.18em solid #ff6b5e;
   border-radius: 0.3em;
+}
+
+.trap-sign-limit {
+  border-radius: 50%;
+  font-weight: 800;
+}
+
+.trap-sign-plate {
+  border-color: #1d2550;
+  border-width: 0.1em;
+  border-radius: 0.15em;
 }
 
 .fine-notice[hidden],

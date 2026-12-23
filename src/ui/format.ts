@@ -3,6 +3,7 @@
  * the speedometer, the distance in km, the days, the scoreboard's lines, the result's rows and the
  * title screen's best result. Pure: the DOM adapters only write what these give.
  */
+import { radarWarning, type RadarState } from './radar';
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
 import { SPEEDOMETER_FACTOR, speedShown } from '../core/police';
@@ -69,21 +70,36 @@ export interface ScoreboardTexts {
   readonly distance: string;
   /** The share of the day passed, from the race's tick (the rules' day, as the sky's). */
   readonly progress: number;
+  /** The speed trap's warning (spec 031 FR-002): its state, or null while not shown. */
+  readonly radar: RadarState | null;
+  /** "Radar 120". */
+  readonly radarText: string;
 }
 
 /** The scoreboard's lines for a race state. */
 export function scoreboardTexts(
   race: {
+    readonly seed?: number;
     readonly tick: number;
     readonly car: { readonly speed: number; readonly distance: number };
     readonly day: DayState | null;
+    readonly traffic?: unknown;
+    readonly result?: unknown;
   },
   language: Language,
+  /** False while another player's race is watched: the warning is the driver's own. */
+  own = true,
 ): ScoreboardTexts {
   const text = TEXT[language];
   const day = race.day;
   const met = day?.met ?? false;
+  const radar =
+    own && race.seed !== undefined && race.traffic !== null && race.traffic !== undefined
+      ? radarWarning(race.seed, race.car.distance, race.car.speed, race.result != null).state
+      : null;
   return {
+    radar,
+    radarText: text.radarWarning,
     day: text.day.replace('{n}', String(day?.number ?? 1)),
     label: met ? '' : text.overtakesLeft,
     text: met ? text.targetMet : String(day?.left ?? 0),
@@ -262,4 +278,14 @@ export function noticeTexts(end: End, newBest: boolean, language: Language): Not
     distance: `${text.distance}: ${distanceText(end.distance, language)}`,
     newBest: newBest ? text.newBest : '',
   };
+}
+
+/** The fine notice's text (spec 031 FR-004): the speedometer's reading and the overtakes added. */
+export function fineText(
+  fine: { readonly shown: number; readonly added: number },
+  language: Language,
+): string {
+  return TEXT[language].fineRead
+    .replace('{speed}', String(fine.shown))
+    .replace('{added}', String(fine.added));
 }

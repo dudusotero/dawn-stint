@@ -31,6 +31,8 @@ import {
   bustsAt,
   createPoliceState,
   fineTraps,
+  officersBetween,
+  touchesOfficer,
   trapVehicle,
   trapsBetween,
   withoutOutOfRace,
@@ -158,6 +160,26 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
   let day = state.day;
 
   const plan = state.traffic;
+  // Hitting a trap's officer busts the player (spec 031 FR-006): the stepped car, before any push,
+  // outside the protection of the crash state before this tick; the race ends on this tick, before
+  // its contact, its count, its fine and its sunrise. The officer is never solid.
+  if (plan !== null && day !== null && !isProtected(crash, tick)) {
+    const d = stepped.distance;
+    const hit = officersBetween(state.seed, d - CONTACT_WINDOW, d + CONTACT_WINDOW).find(
+      (officer) => touchesOfficer(stepped, officer),
+    );
+    if (hit !== undefined) {
+      const ended = { tick, day, car: stepped, overtakes };
+      return {
+        ...state,
+        tick,
+        car: stepped,
+        lastCommand: next,
+        police: { ...police, officerHit: hit.roadDay },
+        result: resultNow(ended, 'busted'),
+      };
+    }
+  }
   if (plan !== null) {
     const d = car.distance;
     // The vehicles that started a pursuit before this tick are out of the contact (spec 028 FR-001).

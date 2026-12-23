@@ -106,7 +106,7 @@ export interface LampMeshes {
 }
 
 /** A radial gradient, white in the middle to black at the rim (the glow's additive shape). */
-function radialTexture(): DataTexture {
+export function radialTexture(): DataTexture {
   const size = 32;
   const data = new Uint8Array(size * size * 4);
   for (let j = 0; j < size; j++) {

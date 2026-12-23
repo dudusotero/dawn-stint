@@ -319,6 +319,8 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
     drawnCount = 0;
     for (const list of Object.values(models)) for (const model of list) if (model) model.used = 0;
     for (const item of items) {
+      // A speed trap's sign has its own mesh (spec 031 FR-001, `trap-sign-mesh.ts`).
+      if (item.trapDay !== undefined) continue;
       const list = models[item.kind];
       const model = list[modelOf(item, list.length)];
       if (!model || model.used >= model.mesh.instanceMatrix.count) continue;

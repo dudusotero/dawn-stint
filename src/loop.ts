@@ -17,13 +17,15 @@ import { bustCar, skipArrest, startArrest, stepArrest, type ArrestState } from '
 import { createLively, stepLively, type LivelyState } from './render/lively';
 import {
   hitVehicleOf,
+  officerPursuer,
   pursuerBetween,
   startPursuer,
   stepPursuer,
   type PursuerState,
 } from './render/pursuer';
-import type { ArrestPose, CarPose, PursuerPose, Stage } from './render/stage';
+import type { ArrestPose, CarPose, OfficerPose, PursuerPose, Stage } from './render/stage';
 import { whiteAt } from './render/weather-look';
+import { createOfficer, stepOfficer, type OfficerState } from './render/officer';
 
 /**
  * What the loop steps: a race state on its road and the rule for one tick. The stage must draw the
@@ -132,7 +134,12 @@ function poseBetween(
   t: number,
   out: CarPose,
   lively: LivelyState | undefined,
-  police: { pursuer: PursuerState | null; arrest: ArrestState | null; path: RoadPath | null },
+  police: {
+    pursuer: PursuerState | null;
+    arrest: ArrestState | null;
+    path: RoadPath | null;
+    officer: OfficerState | null;
+  },
 ): CarPose {
   const a = previous.car;
   const b = current.car;
@@ -147,6 +154,8 @@ function poseBetween(
     outOfRace: readonly number[];
     pursuer: PursuerPose | null;
     arrest: ArrestPose | null;
+    officer: OfficerPose | null;
+    fine: RaceState['police']['lastFine'];
   };
   pose.tick = previous.tick + (current.tick - previous.tick) * t;
   pose.distance = a.distance + (b.distance - a.distance) * t;
@@ -161,6 +170,23 @@ function poseBetween(
   // The police pursuit (spec 026), drawn from the drawn tick, and the ids out of the race (spec 028).
   pose.pursuit = current.police.pursuit;
   pose.outOfRace = current.police.outOfRace;
+  // The camera's flash follows the race's last fine (spec 031 FR-004).
+  pose.fine = current.police.lastFine;
+  // The officer's leap (spec 031 FR-007), between its last two loop ticks.
+  const o = police.officer;
+  if (o === null || o.officer === null) {
+    pose.officer = null;
+  } else {
+    const view = (pose.officer ?? {}) as { -readonly [K in keyof OfficerPose]: OfficerPose[K] };
+    const at = previous === current && police.arrest === null ? 1 : t;
+    view.roadDay = o.officer.roadDay;
+    view.offset = o.previousOffset + (o.offset - o.previousOffset) * at;
+    view.rise = o.previousRise + (o.rise - o.previousRise) * at;
+    view.turn = o.turn;
+    view.pose = o.pose;
+    view.everOverlapped = o.everOverlapped;
+    pose.officer = view;
+  }
   // The arrest scene (spec 028 FR-005): the car as the scene draws it, at the bust's tick plus its own.
   const arrest = police.arrest;
   if (arrest === null) {
@@ -259,8 +285,23 @@ export function createLoop(options: LoopOptions): Loop {
     outOfRace: [],
     pursuer: null,
     arrest: null,
+    officer: null,
+    fine: null,
     lively: { speed: 0, rolled: 0, lean: 0, lateralAccel: 0, state: undefined },
   };
+  // The trap's officer stepped beside the player's own race (spec 031 FR-007), never a watched one.
+  let officer: OfficerState | null = null;
+  /** One loop tick of the officer with the car at `car`, moved `across` metres on the last tick. */
+  function stepOfficerWith(
+    race: RaceState,
+    car: { distance: number; offset: number; speed: number },
+    across: number,
+    tick: number,
+  ): void {
+    if (race.traffic === null) return;
+    officer ??= createOfficer();
+    stepOfficer(officer, race.seed, { ...car, across }, tick);
+  }
   // The pursuer and the arrest scene stepped beside the drive, never inside it (spec 028).
   let pursuer: PursuerState | null = null;
   let arrest: ArrestState | null = null;
@@ -272,6 +313,9 @@ export function createLoop(options: LoopOptions): Loop {
     if (after.traffic === null) return;
     if (after.result !== null) {
       if (after.result.reason === 'busted' && arrest === null) {
+        // Busted by a trap's officer with no pursuit under way: the trap's police car pulls out of
+        // its parked place as the scene's pursuer (spec 031 FR-007).
+        pursuer = officerPursuer(after) ?? pursuer;
         arrest = startArrest(after.tick, bustCar(after), pursuer);
       }
       return;
@@ -298,6 +342,16 @@ export function createLoop(options: LoopOptions): Loop {
   function stepScene(): void {
     if (arrest === null || arrest.over || current === undefined) return;
     stepArrest(arrest, fit);
+    // The officer's leap goes on through the scene, with the car as the scene draws it.
+    if (officer !== null) {
+      const across = arrest.car.offset - arrest.previousCar.offset;
+      const car = {
+        distance: arrest.car.place,
+        offset: arrest.car.offset,
+        speed: arrest.car.speed,
+      };
+      stepOfficerWith(current, car, across, arrest.bustTick + arrest.k);
+    }
     if (lively && drive) {
       const car = {
         ...current.car,
@@ -317,6 +371,7 @@ export function createLoop(options: LoopOptions): Loop {
     lively = next ? createLively(next.state.car, next.state.tick) : undefined;
     pursuer = null;
     arrest = null;
+    officer = null;
     clock = createTickClock();
     restart = true;
   }
@@ -338,13 +393,15 @@ export function createLoop(options: LoopOptions): Loop {
         stepLively(lively, current.car, current.tick, white);
       }
       stepPolice(current);
+      const across = current.car.offset - previous.car.offset;
+      stepOfficerWith(current, current.car, across, current.tick);
     }
   }
 
   function drawAt(t: number): void {
     if (previous === undefined || current === undefined) stage.redraw();
     else {
-      const police = { pursuer, arrest, path: drive?.path ?? null };
+      const police = { pursuer, arrest, path: drive?.path ?? null, officer };
       stage.draw(poseBetween(previous, current, t, pose, lively, police));
     }
   }

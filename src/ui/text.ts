@@ -125,9 +125,16 @@ export interface Text {
   readonly bustedNotice: string;
   readonly bustedRow: string;
   readonly bustedMark: string;
-  /** The speed trap's fine notice and the trap's sign (the same in both languages). */
-  readonly speeding: string;
-  readonly radarSign: string;
+  /**
+   * The speed trap (spec 031): the fine's notice with the speed read and the overtakes added, the
+   * notice of a pass within the limit, the scoreboard's warning, and the sign's limit and plate
+   * (the same in both languages).
+   */
+  readonly fineRead: string;
+  readonly radarOk: string;
+  readonly radarWarning: string;
+  readonly limit: string;
+  readonly radarPlate: string;
   /** The notice of a clean end of a pursuit, in the fine notice's place (spec 028 FR-004). */
   readonly gotAway: string;
   /** The watching view's label, and the names of its two arrow buttons (FR-003). */
@@ -242,9 +249,12 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedNotice: 'Busted on day {n}',
     bustedRow: 'Busted · day {n}',
     bustedMark: 'Busted',
-    speeding: '+10 Speeding',
+    fineRead: '{speed} km/h: +{added}',
+    radarOk: 'Radar: OK',
+    radarWarning: 'Radar 120',
+    limit: '120',
+    radarPlate: 'Radar',
     gotAway: 'You got away!',
-    radarSign: 'Radar 120',
     watching: 'Watching {nickname}',
     previousPlayer: 'Previous player',
     nextPlayer: 'Next player',
@@ -350,9 +360,12 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedNotice: 'Preso no dia {n}',
     bustedRow: 'Preso · dia {n}',
     bustedMark: 'Preso',
-    speeding: '+10 Excesso de velocidade',
+    fineRead: '{speed} km/h: +{added}',
+    radarOk: 'Radar: OK',
+    radarWarning: 'Radar 120',
+    limit: '120',
+    radarPlate: 'Radar',
     gotAway: 'Escapou!',
-    radarSign: 'Radar 120',
     watching: 'Assistindo {nickname}',
     previousPlayer: 'Jogador anterior',
     nextPlayer: 'Próximo jogador',

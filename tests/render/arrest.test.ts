@@ -21,6 +21,8 @@ import {
   stepArrest,
 } from '../../src/render/arrest';
 import { SCRIPTS, endsBehind, playScene, toBust, type Script } from './arrest-helpers';
+import { TRAP_ID } from '../../src/core/police';
+import { officerPursuer } from '../../src/render/pursuer';
 
 /** The brake held from `from` ticks after the hit to `to`. */
 const brake =
@@ -66,7 +68,9 @@ describe('the car rolls on past the police car (spec 030 US1 scenarios 1 to 3, S
   for (const [name, seed, day, script, bust] of [
     ['behind, seed 121', 121, 1, brake(0), 1360],
     ['side, seed 101', 101, 1, brake(0), 3205],
-    ['trap car, day 2 seed 60', 60, 2, brake(0), 13866],
+    // Spec 031: seed 60 now meets its trap's officer first; the trap car pulls out as the pursuer.
+    ['officer, trap car pursuer, day 2 seed 60', 60, 2, brake(0), 13646],
+    ['trap car, day 2 seed 1', 1, 2, brake(0), 17509],
     ['behind, seed 112, police 7.7 m ahead', 112, 1, brake(0), 4533],
     ['behind, seed 5, brake 90 ticks', 5, 1, brake(0, 90), 1302],
   ] as const) {
@@ -143,5 +147,26 @@ describe('the marks follow the stop (spec 030 FR-004, SC-003)', () => {
     expect([scene.over, scene.skipped, scene.k]).toEqual([true, true, 1]);
     stepArrest(scene);
     expect(scene.k).toBe(1);
+  });
+});
+
+describe('the arrest scene after hitting the officer (spec 031 FR-007, US2 scenario 1)', () => {
+  it('seed 5 from day 2 with no key: the trap car is the pursuer and stops 6 to 8 m behind', () => {
+    const found = toBust(5, SCRIPTS.none!, 2)!;
+    expect([found.race.tick, found.race.police.officerHit]).toEqual([13_040, 2]);
+    expect(found.pursuer?.id).toBe(TRAP_ID + 2);
+    expect(found.pursuer?.kind).toBe('trap');
+    const { scene, broken } = playScene(found.race, found.pursuer);
+    expect(broken).toBeNull();
+    expect(endsBehind(scene)).toBe(true);
+    expect(scene.pursuer?.id).toBe(TRAP_ID + 2);
+  });
+
+  it('keeps a pursuit under way as the scene’s pursuer', () => {
+    const found = toBust(5, SCRIPTS.none!, 2)!;
+    const pursuit = { vehicleId: 77, start: found.race.tick - 10, end: found.race.tick + 890 };
+    const chased = { ...found.race, police: { ...found.race.police, pursuit } };
+    expect(officerPursuer(chased)).toBeNull();
+    expect(officerPursuer(found.race)?.id).toBe(TRAP_ID + 2);
   });
 });

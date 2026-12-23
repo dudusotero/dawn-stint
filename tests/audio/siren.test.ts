@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RACE_SOUND_KEYS, type RaceSoundKey } from '../../src/assets/manifest';
 import { CUE_LEVELS, SIREN_FADE_TICKS, SIREN_LEVEL, raceMix } from '../../src/audio/race-mix';
 import { SIREN_HIGH, SIREN_LOW, SIREN_RATE, renderSiren } from '../../src/audio/siren';
-import { SYNTH_RATE, renderSound } from '../../src/audio/synth';
+import { CAMERA_RATE, renderCamera } from '../../src/audio/camera';
 import { startDay } from '../../src/core/days';
 import { trapOf, type Trap } from '../../src/core/police';
 import { createRace, stepRace, type RaceState } from '../../src/core/race';
@@ -224,11 +224,11 @@ describe('the arrest scene winds the sounds down (spec 028 FR-005, SC-003)', () 
   });
 });
 
-describe('the fine cue (FR-007)', () => {
-  it('is a short sound made in code, at most 0.5 s', () => {
-    const cue = renderSound('sound.fine');
-    expect(cue.length / SYNTH_RATE).toBeLessThanOrEqual(0.5);
-    expect(rmsOf(cue)).toBeGreaterThan(0.05);
+describe('the fine cue (FR-007; spec 031 FR-004: the camera sound)', () => {
+  it('is a short sound made in code, at most 0.7 s', () => {
+    const cue = renderCamera();
+    expect(cue.length / CAMERA_RATE).toBeLessThanOrEqual(0.7);
+    expect(rmsOf(cue)).toBeGreaterThan(0.03);
     expect(CUE_LEVELS.fine).toBeGreaterThan(0);
   });
 

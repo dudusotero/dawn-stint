@@ -104,3 +104,54 @@ export function lightBarPlaces(
     { x: -x, y, z, ...size },
   ];
 }
+
+/** The camera's flash at a fine lasts this many race ticks in all (spec 031 FR-004). */
+export const CAMERA_FLASH_TICKS = 12;
+/** No frame of the flash covers more than this share of the screen. */
+export const FLASH_MAX_SHARE = 0.15;
+/** The flash's size in the world, metres, before the screen's bounds. */
+export const FLASH_SIZE = 1.6;
+
+/** The flash's opacity at the drawn `tick` after the fine `fine`: 1 down to 0 over 12 ticks, else 0. */
+export function flashAt(fine: { readonly tick: number } | null, tick: number): number {
+  if (fine === null) return 0;
+  const k = tick - fine.tick;
+  if (k < 0 || k >= CAMERA_FLASH_TICKS) return 0;
+  return 1 - k / CAMERA_FLASH_TICKS;
+}
+
+/** A box in CSS px. */
+export interface FlashBox {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
+/**
+ * The flash's square on screen (CSS px) around `centre`, `size` px wide at most: never more than
+ * 15 % of the screen, wholly below the horizon line and clear of the scoreboard `board`; null when
+ * not even a small one fits there (its centre on the board, at the horizon line or off screen).
+ */
+export function flashRect(
+  centre: { readonly x: number; readonly y: number },
+  size: number,
+  viewport: { readonly width: number; readonly height: number },
+  board: FlashBox | null,
+  horizonY: number,
+): FlashBox | null {
+  const { x, y } = centre;
+  if (!(x >= 0 && x <= viewport.width && y > horizonY && y <= viewport.height)) return null;
+  let side = Math.min(size, Math.sqrt(FLASH_MAX_SHARE * viewport.width * viewport.height));
+  // Below the horizon line.
+  side = Math.min(side, 2 * (y - horizonY) - 2);
+  if (board !== null) {
+    // The square's half side stays short of the board's nearest edge (Chebyshev distance).
+    const dx = Math.max(board.left - x, x - board.right, 0);
+    const dy = Math.max(board.top - y, y - board.bottom, 0);
+    side = Math.min(side, 2 * Math.max(dx, dy) - 2);
+  }
+  if (!(side >= 2)) return null;
+  const half = side / 2;
+  return { left: x - half, top: y - half, right: x + half, bottom: y + half };
+}

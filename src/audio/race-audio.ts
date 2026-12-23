@@ -38,6 +38,7 @@ import {
   type RaceMix,
   type TyreKind,
 } from './race-mix';
+import { CAMERA_RATE, renderCamera } from './camera';
 import { SIREN_RATE, renderSiren } from './siren';
 import { SYNTH_RATE, renderSound } from './synth';
 
@@ -217,6 +218,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     built = true;
     for (const key of RACE_SOUND_KEYS) {
       if (key === 'sound.siren') buffers.set(key, bufferFor(renderSiren(), SIREN_RATE));
+      // The speed camera (spec 031 FR-004) in place of the fine's two notes, under the same key.
+      else if (key === 'sound.fine') buffers.set(key, bufferFor(renderCamera(), CAMERA_RATE));
       else if (key !== 'sound.engine') buffers.set(key, bufferFor(renderSound(key)));
       const gain = context.createGain();
       gain.gain.value = 0;

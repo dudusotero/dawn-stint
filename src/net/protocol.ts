@@ -247,13 +247,21 @@ function isDay(value: unknown): boolean {
   );
 }
 
+/** A trap's pass (spec 031 FR-005): its tick, road day and the speedometer's reading. */
+function isTrapPass(value: unknown): boolean {
+  if (!isRecord(value) || !keysAre(value, ['tick', 'roadDay', 'shown'])) return false;
+  return isTick(value.tick) && isInt(value.roadDay, 2, 1000) && isInt(value.shown, 0, 250);
+}
+
 /** The police part of a race (spec 026): exactly its fields, a pursuit 900 ticks long. */
 function isPoliceState(value: unknown): boolean {
-  if (!isRecord(value) || !keysAre(value, ['pursuit', 'fines', 'lastFine', 'outOfRace'])) {
-    return false;
-  }
+  const keys = ['pursuit', 'fines', 'lastFine', 'outOfRace', 'lastPass', 'officerHit'];
+  if (!isRecord(value) || !keysAre(value, keys)) return false;
   if (!isCount(value.fines)) return false;
-  const { pursuit, lastFine, outOfRace } = value;
+  const { pursuit, lastFine, outOfRace, lastPass, officerHit } = value;
+  // Spec 031: the latest trap passed and the officer who busted the car (null in a running race).
+  if (lastPass !== null && !isTrapPass(lastPass)) return false;
+  if (officerHit !== null && !isInt(officerHit, 2, 1000)) return false;
   // The ids out of the race (spec 028 research R2): at most 256 distinct integers, the pursuit's
   // own last.
   if (!Array.isArray(outOfRace) || outOfRace.length > MAX_OUT_OF_RACE) return false;
@@ -266,9 +274,14 @@ function isPoliceState(value: unknown): boolean {
     if (outOfRace[outOfRace.length - 1] !== pursuit.vehicleId) return false;
   }
   if (lastFine === null) return true;
-  if (!isRecord(lastFine) || !keysAre(lastFine, ['tick', 'roadDay', 'added'])) return false;
+  if (!isRecord(lastFine) || !keysAre(lastFine, ['tick', 'roadDay', 'added', 'shown'])) {
+    return false;
+  }
   return (
-    isTick(lastFine.tick) && isInt(lastFine.roadDay, 2, 1000) && isInt(lastFine.added, 0, FINE)
+    isTick(lastFine.tick) &&
+    isInt(lastFine.roadDay, 2, 1000) &&
+    isInt(lastFine.added, 0, FINE) &&
+    isInt(lastFine.shown, 0, 250)
   );
 }
 

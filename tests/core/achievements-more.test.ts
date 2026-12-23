@@ -189,9 +189,11 @@ describe('by the book (acceptance scenario 3)', () => {
     }
   });
 
-  it('seed 5 from day 2 counts its trap at 13 068 at 73 km/h, unfined (SC-004)', () => {
-    const { race, log } = noKey(5, 13_100, { startDay: 2 });
-    expect(changes(log, 'traps', 0)).toEqual([[13_068, 1]]);
+  // Spec 031: seed 5 now meets its trap's officer first (busted at 13 040); seed 16 passes its trap.
+  it('seed 16 from day 2 counts its trap at 19 042 at 81 km/h, unfined (SC-004)', () => {
+    const { race, log } = noKey(16, 19_100, { startDay: 2 });
+    expect(race.police.lastPass).toEqual({ tick: 19_042, roadDay: 2, shown: 81 });
+    expect(changes(log, 'traps', 0)).toEqual([[19_042, 1]]);
     expect(race.police.fines).toBe(0);
   });
 

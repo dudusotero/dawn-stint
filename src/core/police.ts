@@ -4,8 +4,9 @@
  * the traffic is never changed, the traps come from the seed and the road day alone (constitution
  * III), and the pursuit and the fines are rules of the player's own race.
  */
-import { TICKS_PER_SECOND } from './car';
+import { TICKS_PER_SECOND, type CarState } from './car';
 import { DAY_DISTANCE } from './difficulty';
+import { ROAD_LAYOUT, startCarPlace } from './road';
 import { VEHICLE_SIZE, type Vehicle } from './traffic';
 
 /** The car models of the traffic (the manifest's `vehicle.car` list, tested). */
@@ -65,11 +66,22 @@ export interface Pursuit {
   readonly end: number;
 }
 
-/** A fine: its tick, the road day of its trap and the overtakes left it added (0 to 10). */
+/**
+ * A fine: its tick, the road day of its trap, the overtakes left it added (0 to 10) and the
+ * speedometer's reading on that tick (spec 031 FR-004).
+ */
 export interface Fine {
   readonly tick: number;
   readonly roadDay: number;
   readonly added: number;
+  readonly shown: number;
+}
+
+/** A trap passed, fined or not (spec 031 FR-005): its tick, road day and the speedometer's reading. */
+export interface TrapPass {
+  readonly tick: number;
+  readonly roadDay: number;
+  readonly shown: number;
 }
 
 /** The away state's parse accepts at most this many ids out of the race (spec 028 research R2). */
@@ -85,10 +97,21 @@ export interface PoliceState {
   readonly fines: number;
   readonly lastFine: Fine | null;
   readonly outOfRace: readonly number[];
+  /** The latest trap passed, fined or not (spec 031 FR-005). */
+  readonly lastPass: TrapPass | null;
+  /** The road day of the officer who busted the car, set on the busting tick (spec 031 FR-006). */
+  readonly officerHit: number | null;
 }
 
 export function createPoliceState(): PoliceState {
-  return { pursuit: null, fines: 0, lastFine: null, outOfRace: [] };
+  return {
+    pursuit: null,
+    fines: 0,
+    lastFine: null,
+    outOfRace: [],
+    lastPass: null,
+    officerHit: null,
+  };
 }
 
 /** True when `id` started a pursuit of this race and is out of its contacts and count. */
@@ -193,10 +216,57 @@ export function trapVehicle(trap: Trap): Vehicle {
   };
 }
 
+/** Metres along the road from the officer's centre to the trap's place (spec 031 FR-003). */
+export const OFFICER_BEFORE = 4.0;
+/** The officer's centre across the road: on the right shoulder, beyond the reach of the lanes. */
+export const OFFICER_OFFSET = -7.0;
+/** The officer's footprint for the rules: a square this many metres along and across. */
+export const OFFICER_SIZE = 0.8;
+
+/** A trap's officer: never solid, never a vehicle, only a hit test (spec 031 FR-003, FR-006). */
+export interface Officer {
+  readonly roadDay: number;
+  readonly place: number;
+  readonly offset: number;
+  readonly size: number;
+}
+
+const CAR_FOOTPRINT = startCarPlace(ROAD_LAYOUT);
+/** Overlaps smaller than this are contact, not overlap (as the traffic's contacts measure it). */
+const OFFICER_EPSILON = 1e-6;
+
+export function officerOf(trap: Trap): Officer {
+  return {
+    roadDay: trap.roadDay,
+    place: trap.place - OFFICER_BEFORE,
+    offset: OFFICER_OFFSET,
+    size: OFFICER_SIZE,
+  };
+}
+
+/** The officers whose place lies in `(from, to]`, in road order. */
+export function officersBetween(seed: number, from: number, to: number): Officer[] {
+  return trapsBetween(seed, from + OFFICER_BEFORE, to + OFFICER_BEFORE).map(officerOf);
+}
+
+/** True when the car's footprint overlaps the officer's (touching is not overlapping). */
+export function touchesOfficer(
+  car: Pick<CarState, 'distance' | 'offset'>,
+  officer: Officer,
+): boolean {
+  return (
+    Math.abs(car.distance - officer.place) <
+      (CAR_FOOTPRINT.length + officer.size) / 2 - OFFICER_EPSILON &&
+    Math.abs(car.offset - officer.offset) <
+      (CAR_FOOTPRINT.width + officer.size) / 2 - OFFICER_EPSILON
+  );
+}
+
 /**
  * The police state and the day's overtakes left after the car's centre went from `from` to `to`
  * on `tick` at `speed`: each trap passed fines a day whose target is not met when the speed shows
- * above the limit; the overtakes left never rise above the target.
+ * above the limit; the overtakes left never rise above the target. Every trap passed is recorded as
+ * `lastPass` with the speedometer's reading (spec 031 FR-005).
  */
 export function fineTraps<
   D extends { readonly target: number; readonly left: number; readonly met: boolean },
@@ -212,15 +282,17 @@ export function fineTraps<
   if (day === null || to <= from) return { police, day };
   let nextPolice = police;
   let nextDay = day;
+  const shown = speedShown(speed);
   for (const trap of trapsBetween(seed, from, to)) {
-    if (nextDay.met || speedShown(speed) <= trap.limit) continue;
+    nextPolice = { ...nextPolice, lastPass: { tick, roadDay: trap.roadDay, shown } };
+    if (nextDay.met || shown <= trap.limit) continue;
     const left = Math.min(nextDay.target, nextDay.left + FINE);
     const added = left - nextDay.left;
     nextDay = { ...nextDay, left };
     nextPolice = {
       ...nextPolice,
       fines: nextPolice.fines + 1,
-      lastFine: { tick, roadDay: trap.roadDay, added },
+      lastFine: { tick, roadDay: trap.roadDay, added, shown },
     };
   }
   return { police: nextPolice, day: nextDay };

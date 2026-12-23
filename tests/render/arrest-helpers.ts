@@ -11,6 +11,7 @@ import {
   MAX_ALONG_STEP,
   MAX_SPEED_STEP,
   SHOULDER,
+  officerPursuer,
   overlapsCar,
   startPursuer,
   stepPursuer,
@@ -78,6 +79,8 @@ export function toBust(
       if (!pursuer.shown) pursuer = null;
     }
   }
+  // A bust by a trap's officer with no pursuit under way: the trap car is the pursuer (spec 031).
+  if (race.result?.reason === 'busted') pursuer = officerPursuer(race) ?? pursuer;
   return race.result?.reason === 'busted' ? { race, pursuer } : null;
 }
 

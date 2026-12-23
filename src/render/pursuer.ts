@@ -7,7 +7,15 @@
  * speed) and a guard that keeps its footprint out of the car's; it never reverses.
  */
 import { TICKS_PER_SECOND } from '../core/car';
-import { TRAP_ID, isTrapId, trapOf, trapVehicle, type Pursuit } from '../core/police';
+import { CONTROL_LOSS_TICKS } from '../core/crash';
+import {
+  TRAP_ID,
+  isTrapId,
+  pursuitUnderWay,
+  trapOf,
+  trapVehicle,
+  type Pursuit,
+} from '../core/police';
 import type { RaceState } from '../core/race';
 import { VEHICLE_SIZE, trafficBetween, type Vehicle } from '../core/traffic';
 import { LEAN_RATE, leanTarget } from './lively';
@@ -318,4 +326,25 @@ export function pursuerBetween(
     speed: p.speed + (state.speed - p.speed) * t,
     lean: p.lean + (state.lean - p.lean) * t,
   };
+}
+
+/**
+ * The arrest scene's pursuer after a bust by a trap's officer with no pursuit under way (spec 031
+ * FR-007): the trap's parked police car, from its place at rest, with no shake (nothing hit it);
+ * null for any other ending.
+ */
+export function officerPursuer(race: RaceState): PursuerState | null {
+  const day = race.police.officerHit;
+  if (race.result?.reason !== 'busted' || day === null) return null;
+  if (pursuitUnderWay(race.police.pursuit, race.tick)) return null;
+  const trap = trapOf(race.seed, day);
+  if (trap === null) return null;
+  const start = race.tick;
+  const pursuer = startPursuer(trapVehicle(trap), race.car, {
+    vehicleId: TRAP_ID + day,
+    start,
+    end: start,
+  });
+  pursuer.hitTick = start - CONTROL_LOSS_TICKS;
+  return pursuer;
 }

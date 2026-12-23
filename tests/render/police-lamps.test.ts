@@ -69,8 +69,8 @@ describe('the flashing light bar', () => {
   });
 });
 
-describe('the trap sign on screen (spec 026 FR-005)', () => {
-  it('lies wholly on screen below the horizon line from 15 to 35 m ahead, at 1280 × 720, 390 × 844 and 844 × 390', () => {
+describe('the trap sign on screen (spec 026 FR-005, spec 031 FR-001)', () => {
+  it('lies wholly on screen below the horizon line from 15 to 30 m ahead, at 1280 × 720, 390 × 844 and 844 × 390', () => {
     const trap = trapOf(5, 2) as Trap;
     const near = landscapeBetween(
       5,
@@ -84,7 +84,7 @@ describe('the trap sign on screen (spec 026 FR-005)', () => {
     expect(sign.offset).toBeLessThan(0);
     for (const aspect of [1280 / 720, 390 / 844, 844 / 390]) {
       const frame = frameFor(aspect);
-      for (let ahead = 15; ahead <= 35; ahead += 1) {
+      for (let ahead = 15; ahead <= 30; ahead += 1) {
         for (const sx of [-1, 1])
           for (const sz of [-1, 1])
             for (const y of [0, sign.height]) {
