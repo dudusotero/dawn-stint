@@ -26,11 +26,11 @@ The 1983 game is the inspiration for the genre, and it will not be copied. This 
 | An overtake target per day to keep racing | 3D look, models, colors and screen (HUD) |
 | A horizon where the day passes: sunset, night, dawn | The way of showing that horizon: sky, sun, mountains and light in 3D, over a curved ground |
 | Weather that changes visibility and control | A road with random curves, which the reference does not have |
-| A crash does not end the race, it only costs speed | Sounds |
+| A crash does not end the race, it only costs speed (except during a police pursuit, or hitting a speed trap's officer) | Sounds |
 | Pure driving: no items, boost, fuel or damage | Numbers (targets, day length, speeds) and the rules of each phase |
 | | Online elimination mode with ghosts |
 
-One rule on crashes is ours and not the reference's: a crash during a police pursuit ends the race as Busted (FR-004).
+One rule on crashes is ours and not the reference's: a crash during a police pursuit ends the race as Busted (FR-004), and so does hitting the officer who stands at a speed trap (spec 031).
 
 Nothing from the original game enters the project: not the name, nor images, sounds, screen colors or the layout of the scoreboard.
 
@@ -49,7 +49,7 @@ The player opens the game, starts a race and the car already accelerates by itse
 1. **Given** the car standing still at the start, **When** the race begins, **Then** it accelerates by itself to top speed in a few seconds.
 2. **Given** the car moving, **When** the player holds left or right, **Then** the car moves to that side of the screen smoothly and in proportion to the input.
 3. **Given** a traffic vehicle ahead, **When** the player passes it without hitting it, **Then** the counter of overtakes left goes down by 1.
-4. **Given** the player touching a traffic vehicle, **When** the crash happens, **Then** the car loses a large part of its speed, is out of control for an instant, and the race goes on; the one exception is a crash during a police pursuit, which ends the race as Busted (FR-004).
+4. **Given** the player touching a traffic vehicle, **When** the crash happens, **Then** the car loses a large part of its speed, is out of control for an instant, and the race goes on; the one exception is a crash during a police pursuit, which ends the race as Busted (FR-004); hitting the officer standing on the shoulder at a speed trap also ends it as Busted.
 5. **Given** the car slow after a crash, **When** a traffic vehicle overtakes it, **Then** the counter of overtakes left goes up by 1.
 6. **Given** the car at speed, **When** the player holds the brake, **Then** the car slows down for as long as the brake is held, can steer at the same time, and accelerates again on release.
 7. **Given** the traffic, **When** the player watches it, **Then** there are cars, vans and trucks, all going the same way as the player; trucks are longer and slower and keep the right lane, and cars and vans may change to the next lane after signalling.
@@ -206,7 +206,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 9. **Given** an online race, **When** the player looks at the scoreboard, **Then** they see each player's position by distance and how many overtakes each one has left in the day.
 10. **Given** an online race, **When** a player presses Esc or P or taps the Menu button, **Then** a small menu opens over their race, which goes on for everyone with no pause: it changes the sound and the language and has Leave race, which asks once and takes the player out of the room (issue #104).
 11. **Given** a player whose connection drops or who leaves the tab, **When** that happens, **Then** their car carries on without input; they can come back to their own car as long as they have not been eliminated, and they are eliminated by the normal rule if they do not meet the target.
-12. **Given** a player who does not meet the day's target, **When** the sun rises (or when the police bust them during a pursuit, on that tick), **Then** they are eliminated, their ghost disappears for the others, and after a short arrest scene when busted they start watching, choosing which player to follow; while watching, Esc, P and the Menu button open the same menu instead of leaving the room at once.
+12. **Given** a player who does not meet the day's target, **When** the sun rises (or when the police bust them during a pursuit or they hit a speed trap's officer, on that tick), **Then** they are eliminated, their ghost disappears for the others, and after a short arrest scene when busted they start watching, choosing which player to follow; while watching, Esc, P and the Menu button open the same menu instead of leaving the room at once.
 13. **Given** only one player still racing, **When** the others have been eliminated, **Then** the race ends at once, that player is declared the winner and everyone sees the standings.
 14. **Given** the last players eliminated on the same day, **When** the standings are made, **Then** the one who covered the greatest distance wins.
 15. **Given** the end of an online race, **When** everyone sees the standings, **Then** the host can start another race in the same room.
@@ -235,7 +235,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-001**: The car MUST accelerate by itself to top speed; the player does not need to hold anything to accelerate.
 - **FR-002**: The player MUST be able to move the car left and right with a strength proportional to the input (on a keyboard, the strength grows while the key is held).
 - **FR-003**: The player MUST be able to brake and steer at the same time; when the brake is released, the car accelerates again.
-- **FR-004**: Hitting a vehicle MUST reduce the speed to a fixed fraction and take control away for a short instant; the race does NOT end because of crashes, and there is no damage. The only exception is the police pursuit (spec 026): running into a police car starts a 15 s pursuit, and a crash with any vehicle during it ends the race at once as Busted, counted as a race that ended at that moment.
+- **FR-004**: Hitting a vehicle MUST reduce the speed to a fixed fraction and take control away for a short instant; the race does NOT end because of crashes, and there is no damage. The only exception is the police pursuit (spec 026): running into a police car starts a 15 s pursuit, and a crash with any vehicle during it ends the race at once as Busted, counted as a race that ended at that moment. Hitting the officer who stands on the right shoulder at each speed trap (spec 031) also ends the race at once as Busted, with or without a pursuit, outside the protection after a crash; the officer leaps clear and is never shown hurt.
 - **FR-005**: On the shoulder, the speed MUST drop little by little to a low floor and recover on returning to the road.
 - **FR-006**: Beyond the shoulder there MUST be a barrier on both sides that the car does not go through; scraping it takes speed away.
 - **FR-007**: The game MUST NOT have items, boost, fuel or anything to collect.
@@ -373,7 +373,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Horizon | 15% to 20% of the screen height |
 | Trophy (the achievement "Dawn trophy") | 5 completed days |
 | Police pursuit | 15 s after hitting a police car, the hit car giving chase; a crash during it ends the race as Busted and plays an arrest scene of 3 to 5 s, which ends with the police car stopped behind the player's car, before the result |
-| Speed trap | one per road day from day 2, 120 km/h, +10 overtakes left (never above the day's target) |
+| Speed trap | one per road day from day 2, 120 km/h, +10 overtakes left (never above the day's target); a speed limit sign 300 m before, a "Radar 120" warning on the scoreboard, an officer with a radar gun on the shoulder (hitting the officer ends the race as Busted), a flash and a camera sound on a fine |
 | Online room | 2 to 8 players; 3 s countdown |
 | Nickname | up to 12 characters |
 
@@ -396,7 +396,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - The car accelerates by itself; the player steers and brakes.
 - 3 lanes, gentle random curves, a barrier beyond the shoulder; the scenery never causes a crash.
 - Traffic in the same direction, with several vehicle models (cars, vans, trucks), cars and vans change lanes after a turn signal since the owner's decision of 2026-12-21 in issue #110 (the first version had no lane changes), no oncoming vehicles and no motorcycles.
-- A crash only takes speed away, except during a police pursuit, when it ends the race as Busted (owner's decision of 2026-12-21, issue #111); being overtaken undoes one overtake.
+- A crash only takes speed away, except during a police pursuit, when it ends the race as Busted (owner's decision of 2026-12-21, issue #111), and hitting a speed trap's officer, which ends it as Busted too (issue #136); being overtaken undoes one overtake.
 - No items, boost, fuel or damage.
 - Days of about 3 minutes, a race of 5 to 15 minutes; the race ends on the day the target is not met.
 - Result: completed days and, as the tie-breaker, distance.
