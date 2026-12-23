@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.24.0
+
+The speed trap is now a proper trap: a real sign, an officer with a radar gun, and a flash when you are fined (#136; PR #141, spec PR #140).
+
+### What you can see
+
+- The trap's sign is a real speed limit sign facing the traffic, a round face with a red ring and "120" over it, and a plate that reads "Radar". It shows while the trap is up to 60 m ahead.
+- From the sign to the trap, the scoreboard has a "Radar 120" row: red with a warning triangle while you are above 120 km/h, green with a check at or below.
+- An officer with a radar gun stands on the right shoulder just before the trap. If your car touches the officer you are busted at once, with the usual arrest scene: the trap's police car pulls in behind you. Online, a busted player is eliminated.
+- The officer leaps clear over the barrier when your car is about to hit.
+- A fine now shows one flash at the radar gun with the camera sound, and the speed the radar read: "{speed} km/h: +{added}".
+- Pass the trap at 120 km/h or less and a small "Radar: OK" shows.
+- Because the officer stands before the trap car, a car drifting onto the right shoulder meets the officer first, so pursuits that start from the trap car are rarer unless you hold the lane edge.
+- Online: pages opened before this update send `away` messages that are now dropped, so reload the page after the update, before you join an online race.
+
+### Under the hood
+
+- The core adds the officer (`officerOf`, `officersBetween`, `touchesOfficer`) and `RaceState.police.officerHit`; `fineTraps` records each pass as `lastPass` and a fine's `shown`. Spec 031.
+- `src/net/protocol.ts`: the exact parse of `away` messages changed, so older pages' `away` messages are dropped by the relay and by newer pages.
+- New presentation modules: `render/trap-sign-mesh.ts`, `render/officer-mesh.ts`, `render/officer.ts`, `ui/trap-sign-dom.ts` and `ui/radar.ts`; the debug snapshot adds `police.officer`, `police.flash`, `police.sign`, `scoreboard.radar` and `fineNotice.kind` (`specs/031-speed-trap-polish/contracts/debug-api.md`).
+
 ## v0.23.1
 
 The arrest scene no longer ends with the police car in the wrong place (#135; PR #138, spec PR #137).
