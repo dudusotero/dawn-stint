@@ -1,0 +1,262 @@
+/**
+ * Spec 028 FR-005, FR-006, SC-003, User Story 2 scenario 2: the arrest scene runs in the loop's
+ * ticks after a bust, a skip at any tick gives the same result and best, the best is saved once
+ * before the scene, nothing is earned during it, and a tap's result takes the tap guard.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { trackRace, trackTick, type AchievementId } from '../../src/core/achievements';
+import { isBetterResult, type RaceResult } from '../../src/core/days';
+import { createRace, stepRace, type RaceState } from '../../src/core/race';
+import { createRoadPath } from '../../src/core/road-path';
+import { createLoop, raceDrive } from '../../src/loop';
+import { SCENE_TICKS } from '../../src/render/arrest';
+import type { CarPose } from '../../src/render/stage';
+import {
+  SKIP_CLICK_MS,
+  createSkipPointer,
+  endStep,
+  skipClick,
+  skipPointerDown,
+  skipPointerUp,
+} from '../../src/ui/arrest-flow';
+import { createScreenState, reduceScreen } from '../../src/ui/screens';
+
+let pending: FrameRequestCallback | undefined;
+function frame(now: number): void {
+  const callback = pending;
+  pending = undefined;
+  callback?.(now);
+}
+
+beforeEach(() => {
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    pending = callback;
+    return 1;
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  pending = undefined;
+});
+
+/** Seed 121 driven with no key in a paused loop to its bust at 1438, as `?debug=1` steps it. */
+function busted() {
+  const poses: CarPose[] = [];
+  const stage = {
+    draw: (pose: CarPose) => void poses.push({ ...pose }),
+    redraw: () => undefined,
+    isReady: () => true,
+  };
+  const path = createRoadPath(121);
+  let tracking = trackRace(createRace(121, { path }));
+  const earned: [number, AchievementId][] = [];
+  const drive = raceDrive(
+    createRace(121, { path }),
+    path,
+    { command: () => ({ steer: 0, brake: false }) },
+    (before: RaceState, after: RaceState) => {
+      const step = trackTick(tracking, before, after);
+      tracking = step.tracking;
+      for (const id of step.earned) earned.push([after.tick, id]);
+    },
+  );
+  const loop = createLoop({ stage });
+  loop.pause();
+  loop.setDrive(drive);
+  loop.start();
+  frame(0);
+  loop.step(1438);
+  return { loop, poses, earned };
+}
+
+/** The page's end handling, frame by frame (`main.ts` `checkRaceEnd`): the saves and the opening. */
+function pageEnd(
+  loop: ReturnType<typeof createLoop>,
+  skippedByTap: boolean,
+  best: RaceResult | null,
+) {
+  let saved = false;
+  let saves = 0;
+  let kept = best;
+  return {
+    frame(): boolean {
+      const ended = loop.state()!.result!;
+      const step = endStep(saved, loop.arrest(), skippedByTap);
+      if (step.save) {
+        saved = true;
+        saves += 1;
+        if (isBetterResult(ended, kept)) kept = ended;
+      }
+      return step.open;
+    },
+    saves: () => saves,
+    best: () => kept,
+  };
+}
+
+describe('the arrest scene in the loop (FR-005, SC-003)', () => {
+  it('starts on the busting tick, runs 180 loop ticks, none while frozen, the race state fixed', () => {
+    const { loop, poses } = busted();
+    const race = loop.state()!;
+    expect([race.tick, race.result?.reason]).toEqual([1438, 'busted']);
+    const frozen = JSON.stringify(race);
+    const scene = loop.arrest()!;
+    expect([scene.k, scene.bustTick, scene.over]).toEqual([0, 1438, false]);
+    // Frozen: frames while paused advance nothing.
+    frame(1000);
+    frame(2000);
+    expect(scene.k).toBe(0);
+    for (let k = 1; k <= SCENE_TICKS + 5; k++) {
+      loop.step(1);
+      expect(scene.k).toBe(Math.min(k, SCENE_TICKS));
+      expect(JSON.stringify(loop.state())).toBe(frozen);
+      // The world drawn at the bust's tick plus the scene's.
+      expect(poses.at(-1)!.tick).toBe(1438 + Math.min(k, SCENE_TICKS));
+    }
+    expect(scene.over).toBe(true);
+    expect(scene.skipped).toBe(false);
+    expect(poses.at(-1)!.arrest?.speed).toBe(0);
+  });
+
+  it('a skip at scene tick 0, 30 or 179 gives the same result and best as none; saved once, before tick 1', () => {
+    const outcomes: string[] = [];
+    for (const skipAt of [null, 0, 30, 179]) {
+      const { loop, earned } = busted();
+      const page = pageEnd(loop, skipAt !== null, null);
+      // The frame after the bust saves the best and waits for the scene.
+      expect(page.frame()).toBe(false);
+      expect(page.saves()).toBe(1);
+      expect(loop.arrest()!.k).toBe(0);
+      const before = earned.length;
+      let opened = false;
+      for (let k = 0; k <= SCENE_TICKS && !opened; k++) {
+        if (k === skipAt) loop.skipArrest();
+        opened = page.frame();
+        if (!opened) loop.step(1);
+      }
+      expect(opened).toBe(true);
+      expect(page.saves()).toBe(1);
+      // Nothing earned during the scene.
+      expect(earned.length).toBe(before);
+      expect(loop.arrest()!.skipped).toBe(skipAt !== null);
+      outcomes.push(JSON.stringify({ result: loop.state()!.result, best: page.best() }));
+    }
+    expect(new Set(outcomes).size).toBe(1);
+  });
+
+  it('a tap that skips gives the result the tap guard; a key does not', () => {
+    const { loop } = busted();
+    loop.skipArrest();
+    expect(endStep(true, loop.arrest(), true)).toEqual({
+      save: false,
+      open: true,
+      tap: true,
+      fade: true,
+    });
+    expect(endStep(true, loop.arrest(), false).tap).toBe(false);
+    // A race ended with no scene (a sunrise) opens at once, with no fade.
+    expect(endStep(false, null, false)).toEqual({
+      save: true,
+      open: true,
+      tap: false,
+      fade: false,
+    });
+    const racing = { ...createScreenState(0), screen: 'race' as const };
+    const tapped = reduceScreen(racing, { kind: 'raceEnded', tap: true }).state;
+    expect([tapped.screen, tapped.tapGuard]).toEqual(['result', true]);
+    // A pointer press on its first button within 400 ms does nothing.
+    const early = reduceScreen({ ...tapped, now: tapped.openedAt + 100 }, {
+      kind: 'pointer',
+      phase: 'down',
+      button: tapped.highlighted,
+      by: 'tap',
+    } as never).state;
+    expect([early.pressed, early.armed]).toEqual([null, null]);
+    // And after the guard it is a press as on any result screen.
+    const later = reduceScreen(
+      { ...tapped, now: tapped.openedAt + 500 },
+      {
+        kind: 'pointer',
+        phase: 'down',
+        pointerId: 1,
+        pointerType: 'touch',
+        button: tapped.highlighted,
+      },
+    ).state;
+    expect(later.armed).not.toBeNull();
+  });
+});
+
+describe('online, the scene follows the room clock (FR-007, SC-006 unit part)', () => {
+  it('the bust ends the race on its tick; the scene counts the clock and is over for a page shown again late', () => {
+    const path = createRoadPath(121);
+    let now = 0;
+    const ends: number[] = [];
+    const loop = createLoop({
+      stage: { draw: () => undefined, redraw: () => undefined, isReady: () => true },
+    });
+    loop.setDrive({
+      state: createRace(121, { path }),
+      path,
+      step: (current) => {
+        const next = stepRace(current, { steer: 0, brake: false }, path);
+        // What the page reports to the room: the end on the busting tick itself.
+        if (current.result === null && next.result !== null) ends.push(next.tick);
+        return next;
+      },
+      clock: () => now,
+    });
+    loop.start();
+    now = 1438.5;
+    frame(0);
+    expect(ends).toEqual([1438]);
+    expect(loop.arrest()?.k).toBe(0);
+    now = 1468.2;
+    frame(16);
+    expect(loop.arrest()?.k).toBe(30);
+    expect(loop.arrest()?.over).toBe(false);
+    // A page hidden through the scene's end finds it over when shown again: watching follows.
+    now = 1800;
+    frame(5000);
+    expect(loop.arrest()?.k).toBe(SCENE_TICKS);
+    expect(loop.arrest()?.over).toBe(true);
+    expect(ends).toEqual([1438]);
+  });
+});
+
+describe('the skipping pointer (FR-006)', () => {
+  it('swallows its own release and the click that follows, and nothing after', () => {
+    const s = createSkipPointer();
+    expect(skipPointerDown(s, 7, true)).toBe(true);
+    expect(skipPointerUp(s, 7, 1000, false)).toBe(true);
+    expect(skipClick(s, 1010, 1)).toBe(true);
+    expect(skipClick(s, 1020, 1)).toBe(false);
+  });
+
+  it('a dragged touch (release, no click) never swallows a later keyboard click or a late one', () => {
+    const s = createSkipPointer();
+    skipPointerDown(s, 7, true);
+    skipPointerUp(s, 7, 1000, false);
+    expect(skipClick(s, 1100, 0)).toBe(false);
+    skipPointerDown(s, 8, true);
+    skipPointerUp(s, 8, 2000, false);
+    expect(skipClick(s, 2000 + SKIP_CLICK_MS + 1, 1)).toBe(false);
+  });
+
+  it('a cancelled touch leaves nothing set', () => {
+    const s = createSkipPointer();
+    skipPointerDown(s, 7, true);
+    expect(skipPointerUp(s, 7, 1000, true)).toBe(true);
+    expect(s).toEqual({ id: null, releasedAt: null });
+    expect(skipClick(s, 1001, 1)).toBe(false);
+  });
+
+  it('a second finger neither clears it nor is stopped once the scene is over', () => {
+    const s = createSkipPointer();
+    skipPointerDown(s, 7, true);
+    expect(skipPointerDown(s, 9, false)).toBe(false);
+    expect(skipPointerUp(s, 9, 1000, false)).toBe(false);
+    expect(skipPointerUp(s, 7, 1005, false)).toBe(true);
+    expect(skipClick(s, 1010, 1)).toBe(true);
+  });
+});

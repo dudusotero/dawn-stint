@@ -22,7 +22,8 @@ export interface ResultView extends ResultContent {
 }
 
 export interface ResultDom {
-  show(on: boolean): void;
+  /** Shows or hides the panel; `fade` fades it in over 300 ms (after an arrest scene, spec 028). */
+  show(on: boolean, fade?: boolean): void;
   /** Places the panel at `panel` with its rows at `textPx` (the heading 1.5 times that). */
   layout(panel: Rect, textPx: number): void;
   set(content: ResultContent): void;
@@ -52,8 +53,9 @@ export function createResultDom(root: HTMLElement): ResultDom {
   let content: ResultContent = { heading: '', rows: [], newBest: '' };
 
   return {
-    show(on) {
+    show(on, fade = false) {
       element.hidden = !on;
+      element.classList.toggle('fade-in', on && fade);
       award.reset();
     },
     layout(panel, textPx) {

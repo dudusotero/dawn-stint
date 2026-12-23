@@ -7,7 +7,7 @@ import { carOr, type CarId } from '../assets/cars';
 import { TOP_SPEED } from '../core/car';
 import { hasControl } from '../core/crash';
 import { DAY_TICKS } from '../core/day-clock';
-import { FINE, PURSUIT_TICKS } from '../core/police';
+import { FINE, MAX_OUT_OF_RACE, PURSUIT_TICKS } from '../core/police';
 import type { RaceState } from '../core/race';
 import { isValidNickname } from './nickname';
 import type { QuickId } from './quick';
@@ -249,13 +249,21 @@ function isDay(value: unknown): boolean {
 
 /** The police part of a race (spec 026): exactly its fields, a pursuit 900 ticks long. */
 function isPoliceState(value: unknown): boolean {
-  if (!isRecord(value) || !keysAre(value, ['pursuit', 'fines', 'lastFine'])) return false;
+  if (!isRecord(value) || !keysAre(value, ['pursuit', 'fines', 'lastFine', 'outOfRace'])) {
+    return false;
+  }
   if (!isCount(value.fines)) return false;
-  const { pursuit, lastFine } = value;
+  const { pursuit, lastFine, outOfRace } = value;
+  // The ids out of the race (spec 028 research R2): at most 256 distinct integers, the pursuit's
+  // own last.
+  if (!Array.isArray(outOfRace) || outOfRace.length > MAX_OUT_OF_RACE) return false;
+  if (!outOfRace.every((id) => isInt(id, -0x7fffffff, 0x7fffffff))) return false;
+  if (new Set(outOfRace).size !== outOfRace.length) return false;
   if (pursuit !== null) {
     if (!isRecord(pursuit) || !keysAre(pursuit, ['vehicleId', 'start', 'end'])) return false;
     if (!isInt(pursuit.vehicleId, -0x7fffffff, 0x7fffffff) || !isTick(pursuit.start)) return false;
     if (pursuit.end !== pursuit.start + PURSUIT_TICKS) return false;
+    if (outOfRace[outOfRace.length - 1] !== pursuit.vehicleId) return false;
   }
   if (lastFine === null) return true;
   if (!isRecord(lastFine) || !keysAre(lastFine, ['tick', 'roadDay', 'added'])) return false;

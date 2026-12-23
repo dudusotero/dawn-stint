@@ -178,15 +178,15 @@ describe('busted by the police (spec 026 FR-004, SC-006)', () => {
   });
 
   it('reports a page’s own bust, and its own word over a proxy’s bust while the race is open', () => {
-    const path = createRoadPath(26);
-    let race = createRace(26, { path });
+    const path = createRoadPath(121);
+    let race = createRace(121, { path });
     while (race.result === null) race = stepRace(race, NEUTRAL, path);
-    expect(race.tick).toBe(1004);
-    const caught = keptOf(createRace(26), race);
+    expect(race.tick).toBe(1438);
+    const caught = keptOf(createRace(121), race);
     const report = ownMove(table(null, null), 1, caught, false);
     expect(report).toMatchObject({
       do: 'report',
-      end: { kind: 'busted', tick: 1004, overtakes: 0 },
+      end: { kind: 'busted', tick: 1438, overtakes: race.overtakes.count },
     });
     const end = report.do === 'report' ? report.end : null;
     expect(parseClient(encodeClient({ t: 'e', n: 1, end: end! }))).toEqual({ t: 'e', n: 1, end });

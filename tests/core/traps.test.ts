@@ -118,6 +118,7 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
       pursuit: null,
       fines: 1,
       lastFine: { tick: 100, roadDay: 2, added: 10 },
+      outOfRace: [],
     });
   });
 

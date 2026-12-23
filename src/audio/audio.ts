@@ -82,6 +82,8 @@ export interface Audio {
   raceWatch(state: RaceState): void;
   /** Once per frame while the race is shown, with the sky's debug day offset. */
   raceFrame(dayOffset: number): void;
+  /** The arrest scene's tick after a bust, or null (spec 028 FR-005). */
+  raceScene(k: number | null): void;
   /**
    * The race is paused: its sounds fall silent until `raceBegin`, and its counts stay (spec 017);
    * `cut` at once, on a page that is hidden.
@@ -435,6 +437,10 @@ export function createAudio(options: AudioOptions): Audio {
 
     raceFrame(dayOffset) {
       race?.frame(dayOffset);
+    },
+
+    raceScene(k) {
+      race?.scene(k);
     },
 
     raceHold(cut) {

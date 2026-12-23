@@ -94,9 +94,15 @@ describe('clean getaway (acceptance scenarios 1, 2)', () => {
     expect(only(earned, 'cleanGetaway')).toEqual([1345]);
   });
 
-  it('seed 26: busted at 1004, not earned', () => {
-    const { race, earned } = noKey(26, 2000);
-    expect([race.tick, race.result?.reason]).toEqual([1004, 'busted']);
+  it('seed 26: no longer busted at 1004, earned at 1828 (spec 028 SC-001)', () => {
+    const { race, earned } = noKey(26, 1900);
+    expect(race.result).toBeNull();
+    expect(only(earned, 'cleanGetaway')).toEqual([1828]);
+  });
+
+  it('seed 121: busted at 1438, not earned', () => {
+    const { race, earned } = noKey(121, 2200);
+    expect([race.tick, race.result?.reason]).toEqual([1438, 'busted']);
     expect(only(earned, 'cleanGetaway')).toEqual([]);
   });
 

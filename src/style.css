@@ -1278,6 +1278,40 @@ body {
 }
 
 .fine-notice[hidden],
-.trap-sign[hidden] {
+.trap-sign[hidden],
+.arrest-caption[hidden] {
   display: none;
+}
+
+/*
+ * The arrest scene's caption (spec 028 FR-005), placed by src/ui/arrest-layout.ts over the road
+ * ahead of the car, faded in by opacity; and the result's fade in over the scene's last picture.
+ */
+.arrest-caption {
+  position: fixed;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+  pointer-events: none;
+  white-space: nowrap;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  color: #f2f3f5;
+  background: linear-gradient(to top, #ff6b5e 0 4px, transparent 4px), rgba(29, 37, 80, 0.88);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+#result.fade-in {
+  animation: result-fade-in 300ms ease-out both;
+}
+
+@keyframes result-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }

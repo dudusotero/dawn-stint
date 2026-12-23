@@ -261,6 +261,8 @@ export interface PoliceRaceSnapshot {
     readonly roadDay: number;
     readonly added: number;
   };
+  /** The ids of every vehicle whose crash started a pursuit, in order (spec 028 FR-001). */
+  readonly outOfRace: readonly number[];
 }
 
 /** A rectangle in CSS px. */
@@ -275,10 +277,21 @@ export interface PoliceRect {
 export interface PoliceSnapshot {
   readonly pursuer: {
     readonly shown: boolean;
+    /** The hit vehicle's id, or null when not shown (spec 028). */
+    readonly id: number | null;
+    readonly stage: 'start' | 'chase' | 'leaving' | 'arrest' | null;
+    /** At the drawn race tick, metres along and across the road. */
+    readonly place: number;
+    readonly offset: number;
+    /** m/s. */
+    readonly speed: number;
+    /** Degrees, positive toward its left. */
+    readonly lean: number;
+    /** The car's centre minus the pursuer's, metres. */
     readonly gap: number;
     readonly rect: PoliceRect | null;
   };
-  /** Ids of the drawn vehicles whose light bar flashes now (the pursuer is −1). */
+  /** Ids of the drawn vehicles whose light bar flashes now: the pursuer's own id (spec 028). */
   readonly flashing: readonly number[];
   readonly trapCar: { readonly shown: boolean; readonly rect: PoliceRect | null };
   readonly sign: {
@@ -290,6 +303,25 @@ export interface PoliceSnapshot {
     readonly textPx: number;
     /** The label's opacity: 1, less in fog, never below 0.5. */
     readonly opacity: number;
+  };
+  /** The arrest scene (spec 028 FR-005), or null when none runs or ran on this race. */
+  readonly scene: null | {
+    /** 0 to 180, loop ticks after the busting tick. */
+    readonly tick: number;
+    readonly bustTick: number;
+    readonly skipped: boolean;
+    /** True once tick 180 was reached or the scene was skipped. */
+    readonly over: boolean;
+    /** The car as drawn. */
+    readonly car: { readonly place: number; readonly offset: number; readonly speed: number };
+    /** The camera's aim point along the road, metres. */
+    readonly aim: number;
+    readonly caption: {
+      readonly text: string;
+      readonly rect: PoliceRect | null;
+      readonly opacity: number;
+      readonly px: number;
+    };
   };
 }
 
@@ -1193,6 +1225,12 @@ export interface DebugSnapshot {
   readonly police?: PoliceSnapshot | null;
   /** The speed trap's fine notice while it shows (spec 026). */
   readonly fineNotice?: null | {
+    readonly text: string;
+    readonly rect: PoliceRect;
+    readonly ticksLeft: number;
+  };
+  /** "You got away!" in the fine notice's place, for 180 race ticks from a clean end (spec 028). */
+  readonly getaway?: null | {
     readonly text: string;
     readonly rect: PoliceRect;
     readonly ticksLeft: number;

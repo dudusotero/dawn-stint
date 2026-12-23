@@ -31,6 +31,7 @@ import {
   CUE_LEVELS,
   raceEvents,
   raceMix,
+  sceneDriveShare,
   reportedLevel,
   type DryTyreKind,
   type RaceMix,
@@ -136,6 +137,8 @@ export interface RaceAudio {
   watch(state: RaceState): void;
   /** Once per frame while the race is shown: the gains follow the last tick; queued cues play once. */
   frame(dayOffset: number): void;
+  /** The arrest scene's tick after a bust (spec 028 FR-005), or null: its sounds wind down then. */
+  scene(k: number | null): void;
   /** The race's screen is left: the gains fade and the sources stop a second later. */
   stop(): void;
   /**
@@ -194,6 +197,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   /** The cues' gains were faded by a hold. */
   let cuesOff = false;
   let watched = false;
+  // The arrest scene's tick (spec 028), set by the page every frame; null outside one.
+  let sceneTick: number | null = null;
   let dayOffset = 0;
   const queued = new Set<CueKind>();
   let events = zeroCounts<EventKind>(EVENT_KINDS);
@@ -309,7 +314,10 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
 
   /** The engine's level at the last tick: silent while the race is watched and after its end. */
   function engineLevel(): number {
-    if (voice === null || engine === null || watched || latest?.result !== null) return 0;
+    if (voice === null || engine === null || watched) return 0;
+    if (latest?.result !== null) {
+      return sceneTick === null ? 0 : voice.level(engine) * sceneDriveShare(sceneTick);
+    }
     return voice.level(engine);
   }
 
@@ -406,11 +414,15 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       queued.clear();
     },
 
+    scene(k) {
+      sceneTick = k;
+    },
+
     frame(offset) {
       dayOffset = offset;
       if (!on || latest === null) return;
-      const mix = raceMix(latest, dayOffset, watched);
-      const ended = watched || latest.result !== null;
+      const mix = raceMix(latest, dayOffset, watched, sceneTick);
+      const ended = watched || (latest.result !== null && sceneTick === null);
       for (const [key, level] of targets(mix)) {
         write(gains.get(key)!.gain, level, ended ? FADE_S : FOLLOW_S);
       }
@@ -441,8 +453,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
 
     view(running, volume, muted) {
       if (latest === null || engine === null) return null;
-      const live = on && (watched || latest.result === null);
-      const mix = raceMix(latest, dayOffset, watched);
+      const live = on && (watched || latest.result === null || sceneTick !== null);
+      const mix = raceMix(latest, dayOffset, watched, sceneTick);
       const voice = (level: number): Voice => {
         const heard = live ? reportedLevel(level, volume, muted) : 0;
         return { playing: running && heard > 0, level: heard };

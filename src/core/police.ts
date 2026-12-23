@@ -72,15 +72,37 @@ export interface Fine {
   readonly added: number;
 }
 
-/** The police part of a race: the latest pursuit (kept after its end), the fines. */
+/** The away state's parse accepts at most this many ids out of the race (spec 028 research R2). */
+export const MAX_OUT_OF_RACE = 256;
+
+/**
+ * The police part of a race: the latest pursuit (kept after its end), the fines, and the ids of
+ * every vehicle whose crash started a pursuit, in order (spec 028 FR-001): out of this player's
+ * contacts and count for the rest of the race, while the traffic itself is unchanged.
+ */
 export interface PoliceState {
   readonly pursuit: Pursuit | null;
   readonly fines: number;
   readonly lastFine: Fine | null;
+  readonly outOfRace: readonly number[];
 }
 
 export function createPoliceState(): PoliceState {
-  return { pursuit: null, fines: 0, lastFine: null };
+  return { pursuit: null, fines: 0, lastFine: null, outOfRace: [] };
+}
+
+/** True when `id` started a pursuit of this race and is out of its contacts and count. */
+export function isOutOfRace(police: PoliceState, id: number): boolean {
+  return police.outOfRace.includes(id);
+}
+
+/** `vehicles` without those out of the race (the same array when none is). */
+export function withoutOutOfRace<V extends { readonly id: number }>(
+  police: PoliceState,
+  vehicles: V[],
+): V[] {
+  if (police.outOfRace.length === 0) return vehicles;
+  return vehicles.filter((vehicle) => !police.outOfRace.includes(vehicle.id));
 }
 
 /** True when a crash on `tick` busts the player: a pursuit started before it and not yet over. */
@@ -102,7 +124,11 @@ export function afterCrash(
 ): PoliceState {
   if (!isPolice(vehicle)) return police;
   if (police.pursuit !== null && tick <= police.pursuit.end) return police;
-  return { ...police, pursuit: { vehicleId: vehicle.id, start: tick, end: tick + PURSUIT_TICKS } };
+  return {
+    ...police,
+    pursuit: { vehicleId: vehicle.id, start: tick, end: tick + PURSUIT_TICKS },
+    outOfRace: [...police.outOfRace, vehicle.id],
+  };
 }
 
 /** A speed trap: its road day, the trap car's place, the sign's place, the limit shown. */

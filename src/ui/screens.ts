@@ -58,7 +58,8 @@ export type MenuInput =
   /** The page's first finger touch: the options screen gains the sides button (spec 006 FR-004). */
   | { kind: 'touch' }
   /** The race on top has ended: the result screen opens (spec 007 FR-005). */
-  | { kind: 'raceEnded' }
+  /** `tap`: the arrest scene was skipped by a pointer press, so the result takes the tap guard (spec 028). */
+  | { kind: 'raceEnded'; tap?: boolean }
   /** Spec 013: a room link at load or a join opens the online screen; Leave goes to the title. */
   | { kind: 'openOnline' }
   | { kind: 'leaveOnline' }
@@ -312,7 +313,9 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
     // Keys held now are ignored on the result screen until released, as on every screen that opens.
     // A room's race also ends for a page that waits on its result or in the lobby (spec 014).
     const waiting = state.online && (state.screen === 'result' || state.screen === 'online');
-    return NOTHING(state.screen === 'race' || waiting ? open(state, 'result') : state);
+    if (state.screen !== 'race' && !waiting) return NOTHING(state);
+    const opened = open(state, 'result');
+    return NOTHING(input.tap === true ? { ...opened, tapGuard: true } : opened);
   }
   if (input.kind === 'rematch' || input.kind === 'open')
     return NOTHING(offer(state, input.kind, input.offered));
