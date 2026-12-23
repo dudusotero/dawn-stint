@@ -32,6 +32,7 @@ import {
   raceEvents,
   raceMix,
   sceneDriveShare,
+  type SceneTick,
   reportedLevel,
   type DryTyreKind,
   type RaceMix,
@@ -137,8 +138,8 @@ export interface RaceAudio {
   watch(state: RaceState): void;
   /** Once per frame while the race is shown: the gains follow the last tick; queued cues play once. */
   frame(dayOffset: number): void;
-  /** The arrest scene's tick after a bust (spec 028 FR-005), or null: its sounds wind down then. */
-  scene(k: number | null): void;
+  /** The arrest scene's tick and stop after a bust (spec 028 FR-005), or null: its sounds wind down then. */
+  scene(scene: SceneTick | null): void;
   /** The race's screen is left: the gains fade and the sources stop a second later. */
   stop(): void;
   /**
@@ -197,8 +198,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   /** The cues' gains were faded by a hold. */
   let cuesOff = false;
   let watched = false;
-  // The arrest scene's tick (spec 028), set by the page every frame; null outside one.
-  let sceneTick: number | null = null;
+  // The arrest scene's tick and stop (spec 028, spec 030), set by the page every frame; null outside one.
+  let sceneTick: SceneTick | null = null;
   let dayOffset = 0;
   const queued = new Set<CueKind>();
   let events = zeroCounts<EventKind>(EVENT_KINDS);
@@ -316,7 +317,9 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   function engineLevel(): number {
     if (voice === null || engine === null || watched) return 0;
     if (latest?.result !== null) {
-      return sceneTick === null ? 0 : voice.level(engine) * sceneDriveShare(sceneTick);
+      return sceneTick === null
+        ? 0
+        : voice.level(engine) * sceneDriveShare(sceneTick.k, sceneTick.stop);
     }
     return voice.level(engine);
   }
@@ -414,8 +417,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       queued.clear();
     },
 
-    scene(k) {
-      sceneTick = k;
+    scene(scene) {
+      sceneTick = scene;
     },
 
     frame(offset) {

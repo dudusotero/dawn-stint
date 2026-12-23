@@ -95,7 +95,7 @@ Done when (issue) → SC: every unskipped scene ends 6 to 8 m behind over many s
 
 ## Changes to earlier specs
 
-- Spec 028 FR-005: the scene lasts `stop + 60` loop ticks (180 to 300) instead of 180; the car stops at `stop` (120 to 240) instead of by 120, rolling on past a police car beside or ahead of it; the pursuer stops behind it by `stop`; the siren's silence, the caption's fade-in and the drive sounds' silence follow `stop` (FR-004 here). For a bust with the police car already behind, nothing changes.
+- Spec 028 FR-005: the scene lasts `stop + 60` loop ticks (180 to 300) instead of 180; the car stops at `stop` (120 to 240) instead of by 120, rolling on past a police car beside or ahead of it; the pursuer stops behind it by the scene's last tick (`stop + 60`); the siren's silence, the caption's fade-in and the drive sounds' silence follow `stop` (FR-004 here). For a bust with the police car already behind, nothing changes.
 - Spec 028 FR-006: a skip ends the scene as if its last tick were reached (not "scene tick 180").
 - Spec 028 FR-008 and its contract: `police.scene.tick` runs to `length`, not 180; `stop` and `length` are new.
 - Spec 028 SC-003: "the scene lasts 180 loop ticks" holds for FR-003's scenes; others last `stop + 60`.

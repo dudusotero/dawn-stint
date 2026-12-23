@@ -369,7 +369,7 @@ export function createLoop(options: LoopOptions): Loop {
           // The arrest scene follows the room's clock (spec 028 research R7).
           const scene: ArrestState | null = arrest;
           if (scene !== null) {
-            const target = Math.min(180, whole - scene.bustTick);
+            const target = Math.min(scene.length, whole - scene.bustTick);
             while (!scene.over && scene.k < target) stepScene();
           }
         } else if (whole > current.tick) tick(whole - current.tick);

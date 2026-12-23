@@ -306,11 +306,15 @@ export interface PoliceSnapshot {
   };
   /** The arrest scene (spec 028 FR-005), or null when none runs or ran on this race. */
   readonly scene: null | {
-    /** 0 to 180, loop ticks after the busting tick. */
+    /** 0 to `length`, loop ticks after the busting tick. */
     readonly tick: number;
+    /** The scene tick the car stops: 120, or up to 240 when it rolls on past the police car (spec 030). */
+    readonly stop: number;
+    /** The scene's last tick, `stop + 60`: 180 to 300. */
+    readonly length: number;
     readonly bustTick: number;
     readonly skipped: boolean;
-    /** True once tick 180 was reached or the scene was skipped. */
+    /** True once tick `length` was reached or the scene was skipped. */
     readonly over: boolean;
     /** The car as drawn. */
     readonly car: { readonly place: number; readonly offset: number; readonly speed: number };

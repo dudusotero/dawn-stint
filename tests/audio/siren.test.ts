@@ -206,7 +206,7 @@ describe('the arrest scene winds the sounds down (spec 028 FR-005, SC-003)', () 
     }
     expect([race.tick, race.result.reason]).toEqual([1438, 'busted']);
     const at = (k: number | null) => {
-      audio.scene(k);
+      audio.scene(k === null ? null : { k, stop: 120 });
       audio.frame(0);
       return audio.view(true, 100, false)!;
     };

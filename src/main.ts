@@ -432,6 +432,8 @@ function policeSnapshot(drawn: Stage): DebugSnapshot['police'] {
     pursuer: { ...view.pursuer, rect: rect(view.pursuer.rect) },
     scene: scene && {
       tick: scene.k,
+      stop: scene.stop,
+      length: scene.length,
       bustTick: scene.bustTick,
       skipped: scene.skipped,
       over: scene.over,
@@ -790,19 +792,19 @@ const sceneNow = () => {
 };
 
 /**
- * The arrest scene's caption over the road ahead of the car (spec 028 FR-005), faded in from scene
- * tick 60; and the scene's tick for the race's sounds.
+ * The arrest scene's caption over the road ahead of the car (spec 028 FR-005), faded in from 60 ticks
+ * before the car's stop (spec 030 FR-004); and the scene's tick and stop for the race's sounds.
  */
 function updateCaption(onRace: boolean): void {
   // The scene's last picture keeps its caption until the result opens over it (or `?race=1`).
   const onTop = flags.race || screen.screen === 'race';
   const scene = onRace && !watch && onTop ? (loop?.arrest() ?? null) : null;
-  audio?.raceScene(scene === null ? null : scene.k);
+  audio?.raceScene(scene === null ? null : { k: scene.k, stop: scene.stop });
   if (!stage || scene === null) {
     arrestDom?.set('', 0, () => raceSweep);
     return;
   }
-  const opacity = captionOpacity(scene.k);
+  const opacity = captionOpacity(scene.k, scene.stop);
   const drawn = stage.police();
   const car = stage.carRect(scene.car.place, scene.car.offset);
   const rectOf = (r: { left: number; top: number; right: number; bottom: number } | null) =>
@@ -812,7 +814,7 @@ function updateCaption(onRace: boolean): void {
   arrestDom?.set(opacity > 0 ? TEXT[settings.language].busted : '', opacity, layout);
 }
 
-/** Runs what waited for the arrest scene once it is over (a skip or its 180th tick). */
+/** Runs what waited for the arrest scene once it is over (a skip or its last tick). */
 function afterSceneCheck(): void {
   if (afterScene === null || sceneNow() !== null) return;
   const next = afterScene;

@@ -44,9 +44,18 @@ export const SIREN_LEVEL = 0.2;
 export const SIREN_FADE_TICKS = 120;
 /** The siren rises evenly over the pursuit's first second (spec 028 FR-002). */
 export const SIREN_RISE_TICKS = 60;
-/** The arrest scene's ticks by which the siren, then the engine, wind and tyres fall silent. */
-export const SCENE_SIREN_OUT = 90;
+/**
+ * The arrest scene's ticks before the car's stop by which the siren falls silent, and the stop of
+ * spec 028's scene (spec 030 FR-004: the engine, wind and tyres fall silent at the stop).
+ */
+export const SCENE_SIREN_BEFORE = 30;
 export const SCENE_DRIVE_OUT = 120;
+
+/** An arrest scene's tick and the tick its car stops (spec 030 FR-004). */
+export interface SceneTick {
+  readonly k: number;
+  readonly stop: number;
+}
 
 export interface RaceMix {
   readonly wind: number;
@@ -79,14 +88,14 @@ export interface RaceEvents {
   readonly fine: boolean;
 }
 
-/** The siren's share of its level at the bust on arrest scene tick `k`: 0 by tick 90 (spec 028). */
-export function sceneSirenShare(k: number): number {
-  return Math.max(0, 1 - k / SCENE_SIREN_OUT);
+/** The siren's share of its level at the bust on arrest scene tick `k`: 0 by `stop − 30` (spec 030). */
+export function sceneSirenShare(k: number, stop = SCENE_DRIVE_OUT): number {
+  return Math.max(0, 1 - k / (stop - SCENE_SIREN_BEFORE));
 }
 
-/** The engine's, the wind's and the tyres' share on arrest scene tick `k`: 0 by tick 120. */
-export function sceneDriveShare(k: number): number {
-  return Math.max(0, 1 - k / SCENE_DRIVE_OUT);
+/** The engine's, the wind's and the tyres' share on arrest scene tick `k`: 0 by the car's stop. */
+export function sceneDriveShare(k: number, stop = SCENE_DRIVE_OUT): number {
+  return Math.max(0, 1 - k / stop);
 }
 
 /**
@@ -188,14 +197,15 @@ export function raceMix(
   state: RaceState,
   dayOffset: number,
   watched = false,
-  scene: number | null = null,
+  scene: SceneTick | null = null,
 ): RaceMix {
-  // The arrest scene after a bust (spec 028 FR-005): the race's sounds as on the busting tick, the
-  // siren falling to 0 by scene tick 90, the wind and the tyres by 120, the ambience on.
+  // The arrest scene after a bust (spec 028 FR-005, spec 030 FR-004): the race's sounds as on the
+  // busting tick, the siren falling to 0 by 30 ticks before the car's stop, the wind and the tyres by
+  // the stop, the ambience on.
   if (scene !== null && !watched && state.result?.reason === 'busted') {
     const alive = raceMix({ ...state, result: null }, dayOffset);
-    const drive = sceneDriveShare(scene);
-    const { dayTick } = timeOfDay(state.tick + scene, dayOffset);
+    const drive = sceneDriveShare(scene.k, scene.stop);
+    const { dayTick } = timeOfDay(state.tick + scene.k, dayOffset);
     return {
       wind: alive.wind * drive,
       tyres: {
@@ -205,7 +215,7 @@ export function raceMix(
         dry: { ...alive.tyres.dry, level: alive.tyres.dry.level * drive },
       },
       scrape: alive.scrape * drive,
-      siren: alive.siren * sceneSirenShare(scene),
+      siren: alive.siren * sceneSirenShare(scene.k, scene.stop),
       ambience: { inForce: alive.ambience.inForce, levels: ambienceLevels(dayTick) },
     };
   }

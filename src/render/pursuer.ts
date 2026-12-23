@@ -49,7 +49,7 @@ export const SETTLE_SPEED = 4;
 export const SHOULDER = 7;
 
 /** Metres of clearance kept beyond touching, so rounding never reads as an overlap. */
-const CLEAR = 0.05;
+export const CLEAR = 0.05;
 /** How fast the gap closes on its target: m/s of speed per metre of error. */
 const GAP_GAIN = 3;
 /** The share of the offset's distance to the car's the lag covers per tick. */
