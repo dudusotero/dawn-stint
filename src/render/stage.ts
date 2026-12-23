@@ -84,7 +84,8 @@ import {
   type PlacedVehicle,
   type PoliceDraw,
 } from './vehicles';
-import { flashColour, flashing, pursuerGap, pursuerOffset } from './police-look';
+import { flashColour, pursuerOffset } from './police-look';
+import type { PursuerStage } from './pursuer';
 import { createGhosts, type GhostDraw } from './ghosts';
 import { createSnowfall } from './snowfall';
 import {
@@ -150,16 +151,51 @@ export interface CarPose {
   readonly lively?: PoseLively;
   /** The race's latest police pursuit (spec 026), or none. */
   readonly pursuit?: Pursuit | null;
+  /** The ids out of the player's own race (spec 028 FR-001): drawn only as the pursuer. */
+  readonly outOfRace?: readonly number[];
+  /** The pursuer as stepped beside the race (spec 028), between its last two ticks, or none. */
+  readonly pursuer?: PursuerPose | null;
+  /** The arrest scene (spec 028 FR-005), or none. */
+  readonly arrest?: ArrestPose | null;
+}
+
+/** The pursuer as drawn (spec 028): the hit car, its stage, place, speed, lean and shake. */
+export interface PursuerPose {
+  readonly id: number;
+  readonly stage: PursuerStage;
+  readonly place: number;
+  readonly offset: number;
+  readonly speed: number;
+  /** Degrees, positive toward its left. */
+  readonly lean: number;
+  /** Ticks since the hit, for its shake. */
+  readonly shake: number;
+  readonly flashes: boolean;
+}
+
+/** The arrest scene as drawn (spec 028): its fractional tick, the bust's tick, the aim, the car's speed. */
+export interface ArrestPose {
+  readonly k: number;
+  readonly bustTick: number;
+  readonly aim: number;
+  readonly speed: number;
 }
 
 /** The police as last drawn (spec 026 contract), in CSS px. */
 export interface PoliceView {
   readonly pursuer: {
     readonly shown: boolean;
+    /** The hit vehicle's id, its stage, place, offset, speed and lean (spec 028), as drawn. */
+    readonly id: number | null;
+    readonly stage: PursuerStage | null;
+    readonly place: number;
+    readonly offset: number;
+    readonly speed: number;
+    readonly lean: number;
     readonly gap: number;
     readonly rect: CssRect | null;
   };
-  /** Ids of the drawn vehicles whose light bar flashes now (the pursuer is −1). */
+  /** Ids of the drawn vehicles whose light bar flashes now (the pursuer's own id, spec 028). */
   readonly flashing: readonly number[];
   readonly trapCar: { readonly shown: boolean; readonly rect: CssRect | null };
   /** The trap sign's board as drawn, or null when no sign is on screen. */
@@ -403,6 +439,13 @@ export interface Stage {
   fog(): FogView;
   /** The police as last drawn (spec 026; a fresh object). */
   police(): PoliceView;
+  /**
+   * The pursuer's place across the road at `place` for a wanted `offset`: eased toward the road's
+   * centre while its box would cross a side of the screen (spec 026 FR-003), on the last drawn road.
+   */
+  fitPursuer(place: number, offset: number): number;
+  /** The CSS px rect of a car's box at a place and offset on the last drawn road, or null (spec 028). */
+  carRect(place: number, offset: number): CssRect | null;
 }
 
 const DEG = Math.PI / 180;
@@ -533,10 +576,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     shake: -1,
     brakeLights: false,
     pursuit: null as Pursuit | null,
+    outOfRace: [] as readonly number[],
+    pursuer: null as PursuerPose | null,
   };
   // The police drawn beside the traffic (spec 026), rewritten by every draw.
   let policeDraw: PoliceDraw | null = null;
   let pursuerShownGap = 0;
+  let lastSamples: CentreLineSamples | null = null;
   // The night as last drawn (spec 008).
   let nightNow = 0;
   let sceneLevel = 0;
@@ -596,6 +642,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     pose.shake = next.shake;
     pose.brakeLights = next.brakeLights;
     pose.pursuit = next.pursuit ?? null;
+    pose.outOfRace = next.outOfRace ?? [];
+    pose.pursuer = next.pursuer ?? null;
     const samples = sampleCentreLine(
       path,
       pose.distance,
@@ -609,7 +657,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       samples,
       landscapeWindow(path.seed, ROAD_LAYOUT, pose.distance, traffic !== null),
     );
-    policeDraw = policeAt(samples);
+    lastSamples = samples;
+    policeDraw = policeAt();
     vehicles.update(traffic, pose.tick, pose.distance, samples, path, policeDraw);
     ghosts.update(ghostList, samples);
     carLively.speed = next.lively?.speed ?? 0;
@@ -702,32 +751,49 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
    * its pursuer belong to the player's own car, so they go with it while another player is watched.
    */
   const pursuerPoint: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
-  function policeAt(samples: CentreLineSamples): PoliceDraw | null {
+  function policeAt(): PoliceDraw | null {
     if (traffic === null) return null;
-    const pursuit = carShown ? pose.pursuit : null;
-    const gap = pursuerGap(pursuit, pose.tick);
-    const flashes = flashing(pursuit, pose.tick);
-    pursuerShownGap = gap ?? 0;
-    const place = pose.distance - (gap ?? 0);
+    // The pursuer is the hit car itself (spec 028), stepped beside the race by the loop.
+    const pursuer = carShown ? pose.pursuer : null;
+    pursuerShownGap = pursuer ? pose.distance - pursuer.place : 0;
     const { behind, ahead } = TRAFFIC_DRAW_WINDOW;
     const trap = trapsBetween(path.seed, pose.distance - behind, pose.distance + ahead)[0];
     return {
-      flashingId: flashes && pursuit ? pursuit.vehicleId : null,
+      flashingId: null,
       colour: flashColour(pose.tick),
-      pursuer: gap === null ? null : { place, offset: pursuerAcross(samples, place), flashes },
+      pursuer: pursuer && {
+        place: pursuer.place,
+        offset: pursuer.offset,
+        speed: pursuer.speed,
+        lean: pursuer.lean,
+        shake: pursuer.shake,
+        flashes: pursuer.flashes,
+      },
       trap: trap ? trapVehicle(trap) : null,
+      outOfRace: carShown ? pose.outOfRace : [],
     };
   }
 
   /**
-   * The pursuer's place across the road: the car's, eased toward the road's centre while that
-   * would put part of it past a side of the screen (spec 026 FR-003, a portrait screen).
+   * The pursuer's place across the road: the wanted offset, eased toward the road's centre while
+   * that would put part of it past a side of the screen (spec 026 FR-003, a portrait screen).
    */
-  function pursuerAcross(samples: CentreLineSamples, place: number): number {
-    if (!pointAt(samples, place, pursuerPoint)) return pose.offset;
+  function fitPursuer(place: number, offset: number): number {
+    if (lastSamples === null || !pointAt(lastSamples, place, pursuerPoint)) return offset;
     const height = vehicles.police().pursuer?.height ?? PURSUER_HEIGHT;
     const size = { ...VEHICLE_SIZE.car, height };
-    return pursuerOffset(pose.offset, pursuerPoint, size, frame, aspect);
+    return pursuerOffset(offset, pursuerPoint, size, frame, aspect);
+  }
+
+  /** A car's box on screen at a place and offset of the last drawn road (spec 028 caption). */
+  const rectPoint: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
+  function carRect(place: number, offset: number): CssRect | null {
+    if (lastSamples === null || !pointAt(lastSamples, place, rectPoint)) return null;
+    const x = rectPoint.x + offset * rectPoint.cos;
+    const z = rectPoint.z - offset * rectPoint.sin;
+    const yaw = Math.atan2(rectPoint.sin, rectPoint.cos);
+    const { length, width } = VEHICLE_SIZE.car;
+    return boxRect(x, z, yaw, length, width, 0, PURSUER_HEIGHT);
   }
 
   /** Puts the chosen car on the road in place of the one before, once its model is here. */
@@ -1389,7 +1455,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     if (drawn.trap && (drawn.trap.lightBar === 'red' || drawn.trap.lightBar === 'blue')) {
       flashingIds.push(policeDraw?.trap?.id ?? 0);
     }
-    if (drawn.pursuer && drawn.pursuer.lightBar !== 'dark') flashingIds.push(-1);
+    const pursuer = carShown ? pose.pursuer : null;
+    if (drawn.pursuer && drawn.pursuer.lightBar !== 'dark' && pursuer) flashingIds.push(pursuer.id);
     let sign: PoliceView['sign'] = null;
     for (const d of landscape.drawn()) {
       const { item } = d;
@@ -1412,6 +1479,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     return {
       pursuer: {
         shown: drawn.pursuer !== null,
+        id: drawn.pursuer && pursuer ? pursuer.id : null,
+        stage: drawn.pursuer && pursuer ? pursuer.stage : null,
+        place: pursuer?.place ?? 0,
+        offset: pursuer?.offset ?? 0,
+        speed: pursuer?.speed ?? 0,
+        lean: pursuer?.lean ?? 0,
         gap: drawn.pursuer ? pursuerShownGap : 0,
         rect: rectOf(drawn.pursuer),
       },
@@ -1427,6 +1500,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   return {
     draw,
     police: policeView,
+    fitPursuer,
+    carRect,
     redraw: () => draw(pose),
     setDayOffset(ticks) {
       dayOffset = ticks;

@@ -7,9 +7,9 @@
  * speed) and a guard that keeps its footprint out of the car's; it never reverses.
  */
 import { TICKS_PER_SECOND } from '../core/car';
-import type { Pursuit } from '../core/police';
-import { VEHICLE_SIZE, type Vehicle } from '../core/traffic';
-import { isTrapId } from '../core/police';
+import { TRAP_ID, isTrapId, trapOf, trapVehicle, type Pursuit } from '../core/police';
+import type { RaceState } from '../core/race';
+import { VEHICLE_SIZE, trafficBetween, type Vehicle } from '../core/traffic';
 import { LEAN_RATE, leanTarget } from './lively';
 
 export const MAX_ALONG_STEP = 1.0;
@@ -85,6 +85,20 @@ export interface PursuerState {
   passedTick: number | null;
   /** False once it dropped out of view after a clean end. */
   shown: boolean;
+}
+
+/** The vehicle whose crash started the race's pursuit, as on the pursuit's first tick, or null. */
+export function hitVehicleOf(race: RaceState): Vehicle | null {
+  const pursuit = race.police.pursuit;
+  if (pursuit === null || race.traffic === null) return null;
+  const id = pursuit.vehicleId;
+  if (isTrapId(id)) {
+    const trap = trapOf(race.seed, id - TRAP_ID);
+    return trap === null ? null : trapVehicle(trap);
+  }
+  const d = race.car.distance;
+  const near = trafficBetween(race.traffic, pursuit.start, d - 40, d + 40);
+  return near.find((vehicle) => vehicle.id === id) ?? null;
 }
 
 /** The kind of a hit from the hit vehicle and the car at the end of the hit tick (research R3). */

@@ -1,4 +1,4 @@
-/** Spec 026 FR-003: the light bars' lamps and flashing, and the pursuer's place behind the car. */
+/** Spec 026 FR-003: the light bars' lamps and flashing, and the pursuer's place across (its path is spec 028's, tests/render/pursuer.test.ts). */
 import { describe, expect, it } from 'vitest';
 import { trapOf, type Trap } from '../../src/core/police';
 import { ROAD_LAYOUT } from '../../src/core/road';
@@ -6,18 +6,16 @@ import { landscapeBetween } from '../../src/core/scenery';
 import { frameFor, projectShare } from '../../src/render/framing';
 import { LAMP_COLOURS, lightBarColour } from '../../src/render/lamps';
 import {
-  DROP_BACK_TICKS,
   FLASH_TICKS,
   PURSUER_EDGE_MARGIN,
-  PURSUER_GAP,
   flashColour,
   flashing,
   lightBarPlaces,
-  pursuerGap,
   pursuerOffset,
   type CentrePoint,
 } from '../../src/render/police-look';
 import { BARRIER_CONTACT } from '../../src/core/car';
+import { CHASE_GAP as PURSUER_GAP } from '../../src/render/pursuer';
 import { MAX_HEADING_DEG } from '../../src/core/road-path';
 import { difficulty } from '../../src/core/difficulty';
 import { VEHICLE_SIZE } from '../../src/core/traffic';
@@ -68,30 +66,6 @@ describe('the flashing light bar', () => {
     }
     // The halves do not overlap.
     expect(Math.abs(left.x - right.x)).toBeGreaterThanOrEqual(left.width);
-  });
-});
-
-describe('the pursuer', () => {
-  it('stands 7 to 9 m behind the car while the pursuit is under way', () => {
-    expect(PURSUER_GAP).toBeGreaterThanOrEqual(7);
-    expect(PURSUER_GAP).toBeLessThanOrEqual(9);
-    expect(pursuerGap(null, 500)).toBeNull();
-    expect(pursuerGap(PURSUIT, 444)).toBeNull();
-    expect(pursuerGap(PURSUIT, 445)).toBe(PURSUER_GAP);
-    expect(pursuerGap(PURSUIT, 1344)).toBe(PURSUER_GAP);
-  });
-
-  it('drops back after a clean end and is gone within 120 ticks', () => {
-    expect(DROP_BACK_TICKS).toBe(120);
-    let last = PURSUER_GAP;
-    for (let tick = 1346; tick < 1345 + DROP_BACK_TICKS; tick++) {
-      const gap = pursuerGap(PURSUIT, tick) as number;
-      expect(gap).toBeGreaterThan(last);
-      last = gap;
-    }
-    // Far below the bottom of the screen, which meets the ground 12 to 16 m behind the car.
-    expect(last).toBeGreaterThan(50);
-    expect(pursuerGap(PURSUIT, 1345 + DROP_BACK_TICKS)).toBeNull();
   });
 });
 
