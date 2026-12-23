@@ -32,7 +32,7 @@
 | `settleTick` | `number \| null` | The first `chase` tick |
 | `passedTick` | `number \| null` | The tick the car's centre passed the pursuer's (braking case, research R5) |
 
-Constants: `MAX_ALONG_STEP` 1.0 m, `MAX_ACROSS_STEP` 0.2 m, `MAX_SPEED` 50 m/s, `MAX_SPEED_STEP` 0.5 m/s, `CHASE_GAP` 8 m, `CHASE_SWAY` 0.5 m over `CHASE_PERIOD` 420 ticks, `MIN_GAP` 7 m, `OFFSET_LAG` 0.25 s, `SHAKE_TICKS` 30, `START_TICKS` 150, `TRAP_START_TICKS` 180, `LEAVE_TICKS` 120, `FOOTPRINT` 2.1 × 4.2 m, `SHOULDER` 7 m (the farthest the pursuer's centre goes from the road's centre line).
+Constants: `MAX_ALONG_STEP` 1.0 m, `MAX_ACROSS_STEP` 0.2 m, `MAX_SPEED` 50 m/s, `MAX_SPEED_STEP` 0.5 m/s, `CHASE_GAP` 8 m, `CHASE_SWAY` 0.5 m over `CHASE_PERIOD` 420 ticks, `MIN_GAP` 7 m, `OFFSET_LAG` 0.25 s, `SHAKE_TICKS` 30, `START_TICKS` 150, `TRAP_START_TICKS` 180, `LEAVE_TICKS` 120, `FOOTPRINT` 2.1 × 4.2 m, `SHOULDER` 7 m (the farthest the pursuer's centre goes from the road's centre line), `SETTLE_SPEED` 4 m/s (the most its speed may differ from the car's to settle, so a pursuer still much slower than the car never settles and then falls behind the range).
 
 ### `ArrestState` (`arrest.ts`)
 

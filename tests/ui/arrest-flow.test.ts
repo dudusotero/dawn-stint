@@ -11,7 +11,14 @@ import { createRoadPath } from '../../src/core/road-path';
 import { createLoop, raceDrive } from '../../src/loop';
 import { SCENE_TICKS } from '../../src/render/arrest';
 import type { CarPose } from '../../src/render/stage';
-import { endStep } from '../../src/ui/arrest-flow';
+import {
+  SKIP_CLICK_MS,
+  createSkipPointer,
+  endStep,
+  skipClick,
+  skipPointerDown,
+  skipPointerUp,
+} from '../../src/ui/arrest-flow';
 import { createScreenState, reduceScreen } from '../../src/ui/screens';
 
 let pending: FrameRequestCallback | undefined;
@@ -214,5 +221,42 @@ describe('online, the scene follows the room clock (FR-007, SC-006 unit part)', 
     expect(loop.arrest()?.k).toBe(SCENE_TICKS);
     expect(loop.arrest()?.over).toBe(true);
     expect(ends).toEqual([1438]);
+  });
+});
+
+describe('the skipping pointer (FR-006)', () => {
+  it('swallows its own release and the click that follows, and nothing after', () => {
+    const s = createSkipPointer();
+    expect(skipPointerDown(s, 7, true)).toBe(true);
+    expect(skipPointerUp(s, 7, 1000, false)).toBe(true);
+    expect(skipClick(s, 1010, 1)).toBe(true);
+    expect(skipClick(s, 1020, 1)).toBe(false);
+  });
+
+  it('a dragged touch (release, no click) never swallows a later keyboard click or a late one', () => {
+    const s = createSkipPointer();
+    skipPointerDown(s, 7, true);
+    skipPointerUp(s, 7, 1000, false);
+    expect(skipClick(s, 1100, 0)).toBe(false);
+    skipPointerDown(s, 8, true);
+    skipPointerUp(s, 8, 2000, false);
+    expect(skipClick(s, 2000 + SKIP_CLICK_MS + 1, 1)).toBe(false);
+  });
+
+  it('a cancelled touch leaves nothing set', () => {
+    const s = createSkipPointer();
+    skipPointerDown(s, 7, true);
+    expect(skipPointerUp(s, 7, 1000, true)).toBe(true);
+    expect(s).toEqual({ id: null, releasedAt: null });
+    expect(skipClick(s, 1001, 1)).toBe(false);
+  });
+
+  it('a second finger neither clears it nor is stopped once the scene is over', () => {
+    const s = createSkipPointer();
+    skipPointerDown(s, 7, true);
+    expect(skipPointerDown(s, 9, false)).toBe(false);
+    expect(skipPointerUp(s, 9, 1000, false)).toBe(false);
+    expect(skipPointerUp(s, 7, 1005, false)).toBe(true);
+    expect(skipClick(s, 1010, 1)).toBe(true);
   });
 });

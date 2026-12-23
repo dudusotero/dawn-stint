@@ -129,7 +129,13 @@ import {
 } from './ui/award';
 import { createAwardDom, type AwardDom } from './ui/award-dom';
 import { createFineDom, type FineDom } from './ui/fine-dom';
-import { endStep } from './ui/arrest-flow';
+import {
+  createSkipPointer,
+  endStep,
+  skipClick,
+  skipPointerDown,
+  skipPointerUp,
+} from './ui/arrest-flow';
 import { CAPTION_PX, captionLayout } from './ui/arrest-layout';
 import { createArrestDom, type ArrestDom } from './ui/arrest-dom';
 import { captionOpacity } from './render/arrest';
@@ -486,7 +492,7 @@ const skipKeys = new Set<string>();
 const heldKeys = new Set<string>();
 let heldAtBust: ReadonlySet<string> = new Set();
 /** The pointer that skipped the scene: its release and click reach nothing. */
-let skipPointer: number | null = null;
+const skipPointer = createSkipPointer();
 /** The scene was skipped by a pointer: the result takes the tap guard (spec 017). */
 let skippedByTap = false;
 let achievementsDom: AchievementsDom | undefined;
@@ -1020,9 +1026,7 @@ function installSceneSkip(): void {
   window.addEventListener(
     'pointerdown',
     (event) => {
-      skipPointer = null;
-      if (!running()) return;
-      skipPointer = event.pointerId;
+      if (!skipPointerDown(skipPointer, event.pointerId, running())) return;
       skippedByTap = true;
       loop?.skipArrest();
       stop(event);
@@ -1033,7 +1037,8 @@ function installSceneSkip(): void {
     window.addEventListener(
       type,
       (event) => {
-        if (skipPointer !== null && event.pointerId === skipPointer) stop(event);
+        const cancelled = type === 'pointercancel';
+        if (skipPointerUp(skipPointer, event.pointerId, event.timeStamp, cancelled)) stop(event);
       },
       capture,
     );
@@ -1041,9 +1046,7 @@ function installSceneSkip(): void {
   window.addEventListener(
     'click',
     (event) => {
-      if (skipPointer === null) return;
-      skipPointer = null;
-      stop(event);
+      if (skipClick(skipPointer, event.timeStamp, event.detail)) stop(event);
     },
     capture,
   );

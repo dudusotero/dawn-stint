@@ -40,6 +40,11 @@ export const FOOTPRINT = Object.freeze({
   width: VEHICLE_SIZE.car.width,
   length: VEHICLE_SIZE.car.length,
 });
+/**
+ * The most the pursuer's speed may differ from the car's to settle: a pursuer crossing the range
+ * still much slower than the car (a trap car from rest, a slow hit) would fall far behind first.
+ */
+export const SETTLE_SPEED = 4;
 /** Its centre never further out than the car's own reach toward a barrier. */
 export const SHOULDER = 7;
 
@@ -287,6 +292,7 @@ export function stepPursuer(state: PursuerState, input: PursuerTick): void {
     const settled =
       now >= GAP_RANGE.min &&
       now <= GAP_RANGE.max &&
+      Math.abs(state.speed - car.speed) <= SETTLE_SPEED &&
       Math.abs(state.offset - fit(state.place, state.laggedOffset)) <= 0.5;
     if (settled) {
       state.stage = 'chase';

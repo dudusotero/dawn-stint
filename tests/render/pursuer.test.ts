@@ -11,6 +11,7 @@ import {
   MAX_ALONG_STEP,
   MAX_SPEED,
   MAX_SPEED_STEP,
+  SETTLE_SPEED,
   START_TICKS,
   TRAP_START_TICKS,
   overlapsCar,
@@ -208,5 +209,23 @@ describe('the chase follows the car (US1 scenario 4) and never reverses (researc
     const settled = log.find((l) => l.stage === 'chase');
     expect(settled).toBeDefined();
     expect(settled!.tick - pursuer.passedTick!).toBeLessThanOrEqual(START_TICKS);
+  });
+
+  it('settles only near the car’s speed, so a slow start never falls behind the range (seeds 1 and 5 from day 2, trap cars from rest)', () => {
+    for (const [seed, hit] of [
+      [1, 17_357],
+      [5, 13_050],
+    ] as const) {
+      const { log, kind } = replay(seed, hit, hit + 900, 2);
+      expect(kind).toBe('trap');
+      const settleAt = log.findIndex((l) => l.stage === 'chase');
+      expect(settleAt).toBeGreaterThan(0);
+      expect(log[settleAt]!.tick - hit).toBeLessThanOrEqual(TRAP_START_TICKS);
+      for (const l of log.slice(settleAt).filter((l) => l.stage === 'chase')) {
+        expect(l.gap).toBeGreaterThanOrEqual(GAP_RANGE.min - 0.5);
+        expect(l.gap).toBeLessThanOrEqual(GAP_RANGE.max + 0.5);
+      }
+    }
+    expect(SETTLE_SPEED).toBeLessThanOrEqual(4);
   });
 });
