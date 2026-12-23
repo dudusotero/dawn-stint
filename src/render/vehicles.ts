@@ -32,6 +32,7 @@ import { TRAFFIC_DRAW_WINDOW, VEHICLE_POOL_PER_MODEL } from './traffic-window';
 import { shadowOpacity, vehicleShadow, type ShadowShape } from './vehicle-shadow';
 import { footprintScale, modelIndex } from './vehicle-fit';
 import { trafficLean, wheelRevs } from './lively';
+import { shakeAt } from './shake';
 import type { LightBar } from './police-look';
 import { centreWheels, partsOf, poseParts, wheelRadius, type CarParts } from './wheels';
 
@@ -84,13 +85,22 @@ export interface PlacedVehicle {
 export interface PoliceDraw {
   readonly flashingId: number | null;
   readonly colour: 'red' | 'blue';
-  /** The pursuer's place along and across the road, its bar flashing while `flashes`. */
+  /**
+   * The pursuer (spec 028): the hit car's place along and across the road, its speed (for the
+   * wheels), its lean in degrees and the ticks since the hit (its shake), its bar flashing while
+   * `flashes`.
+   */
   readonly pursuer: {
     readonly place: number;
     readonly offset: number;
+    readonly speed: number;
+    readonly lean: number;
+    readonly shake: number;
     readonly flashes: boolean;
   } | null;
   readonly trap: Vehicle | null;
+  /** The ids out of the player's own race (spec 028 FR-002): drawn only as the pursuer. */
+  readonly outOfRace: readonly number[];
 }
 
 /** The pursuer and the trap car as drawn by the last `update`, or null when not drawn. */
@@ -381,19 +391,24 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     path: RoadPath,
     place: Place,
     lightBar: LightBar | null,
+    own: { readonly lean: number; readonly shake: number } | null = null,
   ): boolean {
     if (model.used >= model.clones.length) return false;
     if (!pointAt(currentSamples, vehicle.place, point)) return false;
     const clone = model.clones[model.used] as Object3D;
     model.used += 1;
     const offset = vehicleOffset(vehicle);
+    // The pursuer's shake after the hit (spec 028 FR-002), on the drawing only.
+    const shake = own === null ? null : shakeAt(own.shake);
+    const drawnOffset = offset + (shake?.offset ?? 0);
     // The road's direction is (sin, cos) on the ground (x, z); its left normal is (cos, −sin).
-    clone.position.set(point.x + offset * point.cos, 0, point.z - offset * point.sin);
-    clone.rotation.set(0, Math.atan2(point.sin, point.cos), 0);
+    clone.position.set(point.x + drawnOffset * point.cos, 0, point.z - drawnOffset * point.sin);
+    clone.rotation.set(0, Math.atan2(point.sin, point.cos) + (shake?.yaw ?? 0), 0);
     clone.visible = true;
-    // The lively details (spec 010 FR-002): wheels rolled by the place, the lean from the curve.
+    // The lively details (spec 010 FR-002): wheels rolled by the place, the lean from the curve (or
+    // the pursuer's own, spec 028 FR-003).
     const accel = vehicle.speed * vehicle.speed * curvatureAt(path, vehicle.place);
-    const lean = trafficLean(vehicle.speed, curvatureAt(path, vehicle.place));
+    const lean = own?.lean ?? trafficLean(vehicle.speed, curvatureAt(path, vehicle.place));
     poseParts(model.parts[model.used - 1] as CarParts, vehicle.place, model.radius, lean);
     (model.shadows[model.used - 1] as Mesh).visible = shadowsOn || !primed;
     place.x = clone.position.x;
@@ -436,7 +451,9 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
             distance - TRAFFIC_DRAW_WINDOW.behind,
             distance + TRAFFIC_DRAW_WINDOW.ahead,
           );
+    const out = police?.outOfRace ?? [];
     for (const vehicle of vehicles) {
+      if (out.length > 0 && out.includes(vehicle.id)) continue;
       const list = models[vehicle.kind];
       const model = list[modelIndex(vehicle.id, list.length)];
       if (!model || model.used >= VEHICLE_POOL_PER_MODEL) continue;
@@ -469,12 +486,16 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     let pursuerDrawn: PlacedVehicle | null = null;
     let trapDrawn: PlacedVehicle | null = null;
     if (policeModel && police?.pursuer) {
-      const { place, offset, flashes } = police.pursuer;
-      const pursuer: Vehicle = { ...PURSUER_BASE, place, offset };
+      const { place, offset, speed, lean, shake, flashes } = police.pursuer;
+      const pursuer: Vehicle = { ...PURSUER_BASE, place, offset, speed };
       const bar = flashes ? police.colour : 'dark';
-      if (placeClone(policeModel, pursuer, path, pursuerPlace, bar)) pursuerDrawn = pursuerPlace;
+      const own = { lean, shake };
+      if (placeClone(policeModel, pursuer, path, pursuerPlace, bar, own)) {
+        pursuerDrawn = pursuerPlace;
+      }
     }
-    if (policeModel && police?.trap) {
+    // A trap car that started a pursuit is drawn only as the pursuer (spec 028 FR-002).
+    if (policeModel && police?.trap && !out.includes(police.trap.id)) {
       const trap = police.trap;
       const bar = police.flashingId === trap.id ? police.colour : 'dark';
       if (placeClone(policeModel, trap, path, trapPlace, bar)) trapDrawn = trapPlace;
