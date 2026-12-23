@@ -39,8 +39,11 @@ afterEach(() => {
   pending = undefined;
 });
 
-/** Seed 121 driven with no key in a paused loop to its bust at 1438, as `?debug=1` steps it. */
-function busted() {
+/**
+ * Seed 121 driven in a paused loop to its bust, as `?debug=1` steps it: with no key, busted at 1438;
+ * with the brake held from the tick after its hit at 1169 (spec 030), busted at 1360.
+ */
+function busted(brakeAfterHit = false) {
   const poses: CarPose[] = [];
   const stage = {
     draw: (pose: CarPose) => void poses.push({ ...pose }),
@@ -50,11 +53,13 @@ function busted() {
   const path = createRoadPath(121);
   let tracking = trackRace(createRace(121, { path }));
   const earned: [number, AchievementId][] = [];
+  let tick = 0;
   const drive = raceDrive(
     createRace(121, { path }),
     path,
-    { command: () => ({ steer: 0, brake: false }) },
+    { command: () => ({ steer: 0, brake: brakeAfterHit && tick >= 1169 }) },
     (before: RaceState, after: RaceState) => {
+      tick = after.tick;
       const step = trackTick(tracking, before, after);
       tracking = step.tracking;
       for (const id of step.earned) earned.push([after.tick, id]);
@@ -65,7 +70,7 @@ function busted() {
   loop.setDrive(drive);
   loop.start();
   frame(0);
-  loop.step(1438);
+  loop.step(brakeAfterHit ? 1360 : 1438);
   return { loop, poses, earned };
 }
 
@@ -141,6 +146,40 @@ describe('the arrest scene in the loop (FR-005, SC-003)', () => {
       expect(loop.arrest()!.skipped).toBe(skipAt !== null);
       outcomes.push(JSON.stringify({ result: loop.state()!.result, best: page.best() }));
     }
+    expect(new Set(outcomes).size).toBe(1);
+  });
+
+  it('spec 030: a scene that rolls on lasts `stop + 60` ticks, and a skip at 30 or at `stop` gives the same result and best', () => {
+    const outcomes: string[] = [];
+    let length = 0;
+    for (const skipAt of [null, 30, 'stop'] as const) {
+      const { loop } = busted(true);
+      const race = loop.state()!;
+      expect([race.tick, race.result?.reason]).toEqual([1360, 'busted']);
+      const frozen = JSON.stringify(race);
+      const scene = loop.arrest()!;
+      expect(scene.today).toBe(false);
+      expect(scene.length).toBe(scene.stop + 60);
+      expect(scene.length).toBeGreaterThan(SCENE_TICKS);
+      expect(scene.length).toBeLessThanOrEqual(300);
+      length = scene.length;
+      const page = pageEnd(loop, false, null);
+      let opened = false;
+      let ticks = 0;
+      for (let k = 0; k <= scene.length && !opened; k++) {
+        if (k === (skipAt === 'stop' ? scene.stop : skipAt)) loop.skipArrest();
+        opened = page.frame();
+        if (!opened) {
+          loop.step(1);
+          ticks += 1;
+          expect(JSON.stringify(loop.state())).toBe(frozen);
+        }
+      }
+      expect(opened).toBe(true);
+      if (skipAt === null) expect(ticks).toBe(scene.length);
+      outcomes.push(JSON.stringify({ result: loop.state()!.result, best: page.best() }));
+    }
+    expect(length).toBeGreaterThan(0);
     expect(new Set(outcomes).size).toBe(1);
   });
 
@@ -221,6 +260,38 @@ describe('online, the scene follows the room clock (FR-007, SC-006 unit part)', 
     expect(loop.arrest()?.k).toBe(SCENE_TICKS);
     expect(loop.arrest()?.over).toBe(true);
     expect(ends).toEqual([1438]);
+  });
+
+  it('spec 030: a longer scene ends on the room clock at `stop + 60`, the end sent on the busting tick', () => {
+    const path = createRoadPath(121);
+    let now = 0;
+    const ends: number[] = [];
+    const loop = createLoop({
+      stage: { draw: () => undefined, redraw: () => undefined, isReady: () => true },
+    });
+    loop.setDrive({
+      state: createRace(121, { path }),
+      path,
+      step: (current) => {
+        const next = stepRace(current, { steer: 0, brake: current.tick >= 1169 }, path);
+        if (current.result === null && next.result !== null) ends.push(next.tick);
+        return next;
+      },
+      clock: () => now,
+    });
+    loop.start();
+    now = 1360.5;
+    frame(0);
+    expect(ends).toEqual([1360]);
+    const scene = loop.arrest()!;
+    expect(scene.length).toBeGreaterThan(SCENE_TICKS);
+    now = 1360 + scene.length - 1;
+    frame(16);
+    expect(scene.over).toBe(false);
+    now = 1360 + scene.length + 0.2;
+    frame(32);
+    expect([scene.k, scene.over]).toEqual([scene.length, true]);
+    expect(ends).toEqual([1360]);
   });
 });
 

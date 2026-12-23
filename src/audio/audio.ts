@@ -11,7 +11,7 @@ import { createEnginePreview, type EnginePreview } from './engine-preview';
 import { createParamWriter } from './engine-voice';
 import { createEngines, type Later } from './engines';
 import { createRaceAudio, type RaceAudio, type RaceSoundView } from './race-audio';
-import { masterGainFor, reportedLevel } from './race-mix';
+import { masterGainFor, reportedLevel, type SceneTick } from './race-mix';
 
 /** The music's fade at Play's action, in seconds. */
 export const MUSIC_FADE_S = 0.8;
@@ -82,8 +82,8 @@ export interface Audio {
   raceWatch(state: RaceState): void;
   /** Once per frame while the race is shown, with the sky's debug day offset. */
   raceFrame(dayOffset: number): void;
-  /** The arrest scene's tick after a bust, or null (spec 028 FR-005). */
-  raceScene(k: number | null): void;
+  /** The arrest scene's tick and its car's stop after a bust, or null (spec 028 FR-005, spec 030). */
+  raceScene(scene: SceneTick | null): void;
   /**
    * The race is paused: its sounds fall silent until `raceBegin`, and its counts stay (spec 017);
    * `cut` at once, on a page that is hidden.
@@ -439,8 +439,8 @@ export function createAudio(options: AudioOptions): Audio {
       race?.frame(dayOffset);
     },
 
-    raceScene(k) {
-      race?.scene(k);
+    raceScene(scene) {
+      race?.scene(scene);
     },
 
     raceHold(cut) {

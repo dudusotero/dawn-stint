@@ -1,119 +1,138 @@
-/** Spec 028 SC-003, FR-005, User Story 2 scenario 1: the arrest scene. */
+/**
+ * Spec 028 SC-003, FR-005, User Story 2 scenario 1, and spec 030 (User Story 1, SC-001 to SC-003):
+ * the arrest scene, which always ends with the police car stopped 6 to 8 m behind the car.
+ */
 import { describe, expect, it } from 'vitest';
-import { createRace, stepRace, type RaceState } from '../../src/core/race';
-import { createRoadPath } from '../../src/core/road-path';
 import {
-  CAPTION_FROM,
+  AFTER_STOP,
+  CAR_FALL_STEP,
+  CAR_RISE_STEP,
+  LATEST_STOP,
   SCENE_STOP,
   SCENE_TICKS,
   SHOULDER_OFFSET,
-  SIREN_OUT,
   bustCar,
   captionOpacity,
   sceneDriveShare,
+  sceneOffset,
   sceneSirenShare,
   skipArrest,
   startArrest,
   stepArrest,
 } from '../../src/render/arrest';
-import {
-  MAX_ACROSS_STEP,
-  MAX_ALONG_STEP,
-  MAX_SPEED_STEP,
-  overlapsCar,
-  startPursuer,
-  stepPursuer,
-  type PursuerState,
-} from '../../src/render/pursuer';
-import { NONE } from '../core/race-helpers';
-import { hitVehicle } from './pursuer-helpers';
+import { SCRIPTS, endsBehind, playScene, toBust, type Script } from './arrest-helpers';
 
-const carOf = (race: RaceState) => ({
-  distance: race.car.distance,
-  offset: race.car.offset,
-  speed: race.car.speed,
-});
+/** The brake held from `from` ticks after the hit to `to`. */
+const brake =
+  (from: number, to = Infinity): Script =>
+  (since) => ({ steer: 0, brake: since !== null && since >= from && since < to });
 
-/** Seed `seed` with no key to its bust, the pursuer stepped beside it from the hit. */
-function toBust(seed: number): { race: RaceState; pursuer: PursuerState } {
-  const path = createRoadPath(seed);
-  let race = createRace(seed, { path });
-  let pursuer: PursuerState | null = null;
-  while (race.result === null) {
-    race = stepRace(race, NONE, path);
-    const pursuit = race.police.pursuit;
-    if (race.result !== null) break;
-    if (pursuit !== null && pursuit.start === race.tick)
-      pursuer = startPursuer(hitVehicle(race, pursuit.vehicleId), carOf(race), pursuit);
-    else if (pursuer !== null) stepPursuer(pursuer, { tick: race.tick, car: carOf(race), pursuit });
-  }
-  return { race, pursuer: pursuer! };
-}
-
-describe('the arrest scene (SC-003, US2 scenario 1)', () => {
+describe('the arrest scene (spec 028 SC-003, US2 scenario 1; spec 030 US1 scenario 4, SC-002)', () => {
   for (const [seed, bust] of [
     [121, 1438],
     [76, 3082],
   ] as const) {
-    it(`seed ${seed}: busted at ${bust}, 180 ticks to a stop on the shoulder with the pursuer behind`, () => {
-      const { race, pursuer } = toBust(seed);
+    it(`seed ${seed} with no key: busted at ${bust}, spec 028's 180 ticks, the pursuer stopped behind`, () => {
+      const { race, pursuer } = toBust(seed, SCRIPTS.none!)!;
       expect([race.tick, race.result?.reason]).toEqual([bust, 'busted']);
       const frozen = JSON.stringify(race);
-      const scene = startArrest(race.tick, bustCar(race), pursuer);
-      let aim = scene.aim;
-      let ticks = 0;
-      while (!scene.over) {
-        const before = { ...pursuer, previous: { ...pursuer.previous } };
-        const car = { ...scene.car };
-        stepArrest(scene);
-        ticks += 1;
-        // The pursuer within FR-002's limits, never into the car, never back.
-        expect(Math.abs(pursuer.place - before.place)).toBeLessThanOrEqual(MAX_ALONG_STEP + 1e-9);
-        expect(pursuer.place).toBeGreaterThanOrEqual(before.place);
-        expect(Math.abs(pursuer.offset - before.offset)).toBeLessThanOrEqual(
-          MAX_ACROSS_STEP + 1e-9,
-        );
-        expect(Math.abs(pursuer.speed - before.speed)).toBeLessThanOrEqual(MAX_SPEED_STEP + 1e-9);
-        const drawn = {
-          distance: scene.car.place,
-          offset: scene.car.offset,
-          speed: scene.car.speed,
-        };
-        expect(overlapsCar(pursuer.place, pursuer.offset, drawn)).toBe(false);
-        // The car across within 0.2 m per tick; the aim forward only, at most 1 m per tick.
-        expect(Math.abs(scene.car.offset - car.offset)).toBeLessThanOrEqual(0.2);
-        expect(scene.aim).toBeGreaterThanOrEqual(aim);
-        expect(scene.aim - aim).toBeLessThanOrEqual(1);
-        aim = scene.aim;
-        if (scene.k >= SCENE_STOP) {
-          expect(scene.car.speed).toBe(0);
-          expect(Math.abs(scene.car.offset)).toBeCloseTo(SHOULDER_OFFSET, 6);
-          if (seed === 121) {
-            const gap = scene.car.place - pursuer.place;
-            expect(gap, `k ${scene.k}`).toBeGreaterThanOrEqual(6);
-            expect(gap, `k ${scene.k}`).toBeLessThanOrEqual(8);
-            expect(pursuer.speed, `k ${scene.k}`).toBe(0);
-          }
-        }
-      }
-      expect(ticks).toBe(SCENE_TICKS);
+      const from = bustCar(race);
+      const { scene, broken } = playScene(race, pursuer);
+      expect(broken).toBeNull();
+      expect([scene.today, scene.stop, scene.length, scene.k]).toEqual([
+        true,
+        SCENE_STOP,
+        SCENE_TICKS,
+        SCENE_TICKS,
+      ]);
+      expect(endsBehind(scene)).toBe(true);
       expect(scene.skipped).toBe(false);
       // The race state stays the bust tick's.
       expect(JSON.stringify(race)).toBe(frozen);
-      expect(pursuer.stage).toBe('arrest');
+      expect(scene.pursuer?.stage).toBe('arrest');
+      // Spec 028's car at every tick: its speed falling evenly to 0 by 120, its offset eased.
+      const again = startArrest(race.tick, from, null);
+      for (let k = 1; k <= SCENE_TICKS; k++) {
+        stepArrest(again);
+        expect(again.car.speed).toBe(from.speed * Math.max(0, 1 - k / SCENE_STOP));
+        expect(again.car.offset).toBe(sceneOffset(again, k));
+      }
+      expect(Math.abs(again.car.offset)).toBeCloseTo(SHOULDER_OFFSET, 6);
+    });
+  }
+});
+
+describe('the car rolls on past the police car (spec 030 US1 scenarios 1 to 3, SC-001)', () => {
+  for (const [name, seed, day, script, bust] of [
+    ['behind, seed 121', 121, 1, brake(0), 1360],
+    ['side, seed 101', 101, 1, brake(0), 3205],
+    ['trap car, day 2 seed 60', 60, 2, brake(0), 13866],
+    ['behind, seed 112, police 7.7 m ahead', 112, 1, brake(0), 4533],
+    ['behind, seed 5, brake 90 ticks', 5, 1, brake(0, 90), 1302],
+  ] as const) {
+    it(`${name}: busted at ${bust}, ends 6 to 8 m behind within 300 ticks`, () => {
+      const found = toBust(seed, script, day)!;
+      expect([found.race.tick, found.race.result?.reason]).toEqual([bust, 'busted']);
+      const { scene, broken } = playScene(found.race, found.pursuer);
+      expect(broken).toBeNull();
+      expect(endsBehind(scene)).toBe(true);
+      expect(scene.stop).toBeLessThanOrEqual(LATEST_STOP);
+      expect(scene.length).toBe(scene.stop + AFTER_STOP);
+      expect(scene.k).toBe(scene.length);
     });
   }
 
-  it('the caption, the siren and the drive sounds fade on their ticks', () => {
-    expect(captionOpacity(0)).toBe(0);
-    expect(captionOpacity(CAPTION_FROM)).toBe(0);
+  // The Context's sweep cut to the script that holds the brake to the bust (spec 030 Notes for the
+  // plan); the build measured the whole sweep once (plan.md).
+  it('every bust of seeds 1 to 150 and day-2 seeds 1 to 60 with the brake held from the hit', () => {
+    const failed: string[] = [];
+    let busts = 0;
+    for (const [day, seeds] of [
+      [1, 150],
+      [2, 60],
+    ] as const) {
+      for (let seed = 1; seed <= seeds; seed++) {
+        const found = toBust(seed, SCRIPTS.brakeToBust!, day);
+        if (found === null) continue;
+        busts += 1;
+        const { scene, broken } = playScene(found.race, found.pursuer);
+        if (broken !== null || !endsBehind(scene) || scene.stop > LATEST_STOP)
+          failed.push(`day ${day} seed ${seed}: ${broken ?? `stop ${scene.stop}`}`);
+      }
+    }
+    expect(busts).toBeGreaterThan(100);
+    expect(failed).toEqual([]);
+  }, 120_000);
+
+  it("the car's speed keeps FR-002's steps", () => {
+    expect(CAR_RISE_STEP).toBeLessThanOrEqual(0.15);
+    expect(CAR_FALL_STEP).toBeLessThanOrEqual(0.34);
+  });
+});
+
+describe('the marks follow the stop (spec 030 FR-004, SC-003)', () => {
+  for (const s of [120, 171, 230]) {
+    it(`stop ${s}: the caption, the siren and the drive sounds`, () => {
+      expect(captionOpacity(s - 61, s)).toBe(0);
+      expect(captionOpacity(s - 60, s)).toBe(0);
+      expect(captionOpacity(s - 45, s)).toBeCloseTo(0.5);
+      expect(captionOpacity(s - 30, s)).toBe(1);
+      expect(captionOpacity(s + 60, s)).toBe(1);
+      expect(sceneSirenShare(0, s)).toBe(1);
+      expect(sceneSirenShare(s - 31, s)).toBeGreaterThan(0);
+      expect(sceneSirenShare(s - 30, s)).toBe(0);
+      expect(sceneDriveShare(s - 1, s)).toBeGreaterThan(0);
+      expect(sceneDriveShare(s, s)).toBe(0);
+    });
+  }
+
+  it("spec 028's ticks for stop 120", () => {
+    expect(captionOpacity(60)).toBe(0);
     expect(captionOpacity(75)).toBeCloseTo(0.5);
     expect(captionOpacity(90)).toBe(1);
-    expect(captionOpacity(180)).toBe(1);
-    expect(sceneSirenShare(0)).toBe(1);
-    expect(sceneSirenShare(SIREN_OUT)).toBe(0);
-    expect(sceneDriveShare(SCENE_STOP)).toBe(0);
+    expect(sceneSirenShare(90)).toBe(0);
     expect(sceneDriveShare(60)).toBe(0.5);
+    expect(sceneDriveShare(120)).toBe(0);
   });
 
   it('a skip ends it at once and steps nothing more', () => {

@@ -1,7 +1,7 @@
 /**
  * What the page does about an ended race on each frame (spec 028 FR-005, FR-006): save the best
  * once, on the first frame after the end, before any arrest scene; open the result once the scene
- * is over (its 180th tick or a skip), or at once for a race that ended any other way. Pure: `main.ts`
+ * is over (its last tick or a skip), or at once for a race that ended any other way. Pure: `main.ts`
  * acts on the answer.
  */
 export interface EndStep {
