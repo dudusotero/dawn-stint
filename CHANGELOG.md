@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.23.1
+
+The arrest scene no longer ends with the police car in the wrong place (#135; PR #138, spec PR #137).
+
+### What you can see
+
+- If you braked right after hitting a police car and were busted a few seconds later, the arrest scene could end with the police car beside or ahead of your car. Now every arrest scene ends with the police car stopped 6 to 8 m behind your car, on the shoulder.
+- The scene may now last up to 5 s instead of 3 s. Any key or tap still skips it, and the result, your best and your achievements are those of the moment of the crash.
+- This removes the known limit of v0.23.0. Online behaves the same.
+
+### Under the hood
+
+- Presentation only: nothing changes in `src/core/`, save data, the network or the fixed-tick loop.
+- `src/render/arrest.ts`: `planArrest` fixes the scene's `stop` and `length` once, at scene tick 0. The scene's audio and caption marks follow the stop.
+- The debug snapshot adds `police.scene.stop` and `police.scene.length` (`specs/030-arrest-stops-behind/contracts/debug-api.md`).
+- Tooling only: CI deletes a pull request's Cloudflare preview when the pull request closes (#132; PR #134, spec PR #133).
+
 ## v0.23.0
 
 The police pursuit is now one continuous scene, with a 3 s arrest when you are busted (#127; PR #130, spec PR #128, constitution PR #129).
