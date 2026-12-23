@@ -1,0 +1,73 @@
+name: Preview cleanup
+
+# Deletes the Cloudflare Worker Preview `pr-<n>` of a pull request when it closes, merged or not, so
+# the previews (each with two Durable Object namespaces of its own) never fill the account (spec 029).
+# Run by hand, it tries the preview of every closed pull request, to clear those left from before.
+# It deletes only names `pr-<number>` (scripts/preview-names.ts) with `wrangler preview delete`: never
+# the dawn-stint Worker, its production deployments or its Durable Objects, and it deploys nothing.
+# A failed cleanup never fails a check; the log says what failed.
+
+on:
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+
+# On a close it joins CI's group for that pull request (`ci-refs/pull/<n>/merge`) without cancelling,
+# so it waits for a CI run still in progress and deletes after that run's Preview step, and a CI run
+# still pending is dropped. A run by hand has its own group, so a push to main never cancels it.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || 'preview-cleanup-backlog' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  cleanup:
+    name: delete previews
+    # Only branches of this repo get a preview; a fork's pull request never gets secrets.
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # The backlog is about 130 names, one wrangler start each (2 to 5 s, at most 60 s).
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Installs the pnpm version from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - name: Install
+        continue-on-error: true
+        run: pnpm install --frozen-lockfile
+
+      - name: Delete previews
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: 'false'
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            numbers="$PR"
+          else
+            set -o pipefail
+            if ! numbers=$(gh api --paginate "repos/$REPO/pulls?state=closed&per_page=100" --jq '.[].number' | sort -n); then
+              echo "Could not list the closed pull requests: nothing deleted."
+              exit 0
+            fi
+          fi
+          echo "Closed pull requests: $(echo $numbers | wc -w)"
+          # shellcheck disable=SC2086 # one argument per number
+          node scripts/preview-cleanup.ts $numbers

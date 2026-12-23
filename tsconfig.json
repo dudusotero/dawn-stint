@@ -13,7 +13,9 @@
     "verbatimModuleSyntax": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // scripts/ runs on Node's own type stripping, which needs the .ts extension in imports.
+    "allowImportingTsExtensions": true
   },
-  "include": ["src", "tests", "worker", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src", "tests", "worker", "scripts", "vite.config.ts", "vitest.config.ts"]
 }
