@@ -600,7 +600,11 @@ function startDay(): void {
 const stageCanvas = document.querySelector<HTMLCanvasElement>('#stage')!;
 const handoverCanvas = document.querySelector<HTMLCanvasElement>('#handover')!;
 const menuRoot = document.querySelector<HTMLDivElement>('#menu')!;
-const keyboard = createKeyboard(window);
+// Space is the nitro only while the player's race is on screen with no menu over it (spec 033).
+const keyboard = createKeyboard(
+  window,
+  () => raceShown() && watch === null && raceMenu.view === null,
+);
 
 /** The menu screen drawn last; the race keeps its layout while that menu leaves. */
 let lastMenu: MenuScreen = 'first';
@@ -1956,7 +1960,9 @@ function quickPlace(area: TouchArea): Box {
   const sweep = stage ? [toRect(stage.view().carSweep)] : [];
   const bar =
     watch && scoreboard ? Object.values(watchLayout(viewport, scoreboard.view().rect)) : [];
-  return quickButtonLayout(area, [...sweep, widestRows(area), ...markerAvoid(), ...bar]);
+  // The online race menu's first place too (spec 033: above the nitro button it could meet it).
+  const panel = raceMenuLayout(area, []).panel;
+  return quickButtonLayout(area, [...sweep, widestRows(area), ...markerAvoid(), ...bar, panel]);
 }
 
 /** The Menu button of an online race (spec 023 FR-006): above the messages button. */

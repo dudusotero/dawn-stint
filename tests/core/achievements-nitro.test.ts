@@ -1,0 +1,105 @@
+/**
+ * The nitro's four achievements (spec 033 FR-006, SC-003, US2 scenarios 1 to 4): each earned on
+ * exactly the tick its condition is met, on pinned seeds and press scripts.
+ */
+import { describe, expect, it } from 'vitest';
+import {
+  ACHIEVEMENTS,
+  trackRace,
+  trackTick,
+  type AchievementId,
+} from '../../src/core/achievements';
+import { autopilotCommand } from '../../src/core/autopilot';
+import { speedShown } from '../../src/core/police';
+import {
+  createRace,
+  stepRace,
+  type InputCommand,
+  type RaceOptions,
+  type RaceState,
+} from '../../src/core/race';
+import { createRoadPath } from '../../src/core/road-path';
+
+const NONE: InputCommand = { steer: 0, brake: false };
+
+interface Earned {
+  readonly id: AchievementId;
+  readonly tick: number;
+  readonly race: RaceState;
+}
+
+/** Drives `seed` to `until` with no key (or the autopilot), pressing the nitro on `presses`. */
+function earnedIn(
+  seed: number,
+  options: RaceOptions & { auto?: boolean },
+  until: number,
+  presses: readonly number[],
+): Earned[] {
+  const path = createRoadPath(seed);
+  let race = createRace(seed, { ...options, path });
+  let tracking = trackRace(race);
+  const earned: Earned[] = [];
+  while (race.tick < until && race.result === null) {
+    const base = options.auto ? autopilotCommand(race.car, path) : NONE;
+    const next = stepRace(race, { ...base, nitro: presses.includes(race.tick + 1) }, path);
+    const step = trackTick(tracking, race, next);
+    tracking = step.tracking;
+    for (const id of step.earned) earned.push({ id, tick: next.tick, race: next });
+    race = next;
+  }
+  return earned;
+}
+
+const first = (list: readonly Earned[], id: AchievementId): Earned | undefined =>
+  list.find((e) => e.id === id);
+
+describe('the list (SC-003)', () => {
+  it('has nineteen identifiers, the fifteen first in today’s order', () => {
+    expect(ACHIEVEMENTS).toHaveLength(19);
+    expect(ACHIEVEMENTS.slice(15)).toEqual(['fullSend', 'pureEngine', 'turboGetaway', 'sayCheese']);
+    expect(ACHIEVEMENTS.slice(0, 3)).toEqual(['day1', 'days5', 'days10']);
+    expect(ACHIEVEMENTS[14]).toBe('signalReader');
+  });
+});
+
+describe('US2: the nitro with the police, the traps and the achievements', () => {
+  it('scenario 1: a trap passed on nitro at 269 km/h is fined and earns Say cheese on that tick', () => {
+    const earned = earnedIn(9, { startDay: 2 }, 15_200, [15_070]);
+    const cheese = first(earned, 'sayCheese');
+    expect(cheese?.tick).toBe(15_121);
+    const police = cheese!.race.police;
+    expect(police.lastFine).toMatchObject({ tick: 15_121, shown: 269, added: 3 });
+    expect(speedShown(cheese!.race.car.speed)).toBe(269);
+    // Without the nitro the same trap is passed under 250: fined, no Say cheese.
+    expect(first(earnedIn(9, { startDay: 2 }, 15_200, []), 'sayCheese')).toBeUndefined();
+  });
+
+  it('scenario 2: a nitro used in a pursuit that ends clean earns Turbo getaway with Clean getaway', () => {
+    const earned = earnedIn(55, {}, 1_400, [500]);
+    expect(first(earned, 'turboGetaway')?.tick).toBe(1_345);
+    expect(first(earned, 'cleanGetaway')?.tick).toBe(1_345);
+    // The same pursuit with no nitro: Clean getaway only.
+    const plain = earnedIn(55, {}, 1_400, []);
+    expect(first(plain, 'cleanGetaway')?.tick).toBe(1_345);
+    expect(first(plain, 'turboGetaway')).toBeUndefined();
+  });
+
+  it('scenario 3: the fifth overtake of one nitro earns Full send on its tick', () => {
+    const press = 43_920;
+    const earned = earnedIn(44, { startDay: 5, auto: true }, press + 400, [press]);
+    const send = first(earned, 'fullSend');
+    expect(send?.tick).toBe(44_186);
+    // Still inside the window: after its 3 s, above 200 km/h shown.
+    expect(send!.race.nitro!.start).toBe(press);
+    expect(speedShown(send!.race.car.speed)).toBeGreaterThan(200);
+    expect(first(earnedIn(44, { startDay: 5, auto: true }, press + 400, []), 'fullSend')).toBeUndefined();
+  });
+
+  it('scenario 4: a day’s target met with no nitro used that day earns Pure engine on that tick', () => {
+    const earned = earnedIn(2, { target: 1 }, 600, []);
+    expect(first(earned, 'pureEngine')?.tick).toBe(526);
+    expect(first(earned, 'beforeSunset')?.tick).toBe(526);
+    // A nitro used before the target is met that day gives it up.
+    expect(first(earnedIn(2, { target: 1 }, 600, [100]), 'pureEngine')).toBeUndefined();
+  });
+});

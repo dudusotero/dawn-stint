@@ -31,6 +31,10 @@ export const STEER_ANGLE_MAX = 8 * DEG;
 export const SNOW_STEER_SHARE = 0.5;
 /** Radians per second the car turns to the road's direction after a release in full snow (16°/s). */
 export const SLIDE_RATE = 16 * DEG;
+/** The car's limit on the road while a nitro is under way: 280 km/h shown (spec 033 FR-001). */
+export const NITRO_SPEED = 56;
+/** The gain while a nitro is under way: the brake's rate, nearly twice the normal acceleration. */
+export const NITRO_ACCELERATION = BRAKE_DECELERATION;
 /** Full steering in an input command. */
 export const STEER_MAX = 15;
 
@@ -59,10 +63,10 @@ export function createCar(): CarState {
   return { distance: 0, offset: START.x, speed: 0, heading: 0, surface: 'road', slideTo: null };
 }
 
-function speedCap(surface: Surface): number {
+function speedCap(surface: Surface, boost: boolean): number {
   if (surface === 'barrier') return TOP_SPEED * BARRIER_SPEED_SHARE;
   if (surface === 'shoulder') return TOP_SPEED * SHOULDER_SPEED_SHARE;
-  return TOP_SPEED;
+  return boost ? NITRO_SPEED : TOP_SPEED;
 }
 
 /** The share of the dry steering rate under a snow cover of 0 to 1 (spec 018 FR-002). */
@@ -81,7 +85,8 @@ function turnToward(heading: number, target: number, step: number): number {
  * One tick of the car. `previousSteer` is the steering of the previous tick's command; `cover` is
  * the snow's cover at the tick, 0 to 1 (spec 018 FR-002): the steering turns at `steerShare(cover)`
  * of the dry rate, and a release turns the car to the road's direction at `SLIDE_RATE / cover`, at
- * once on a clear road.
+ * once on a clear road. `boost` is a nitro under way (spec 033 FR-001): on the road the limit is
+ * `NITRO_SPEED` and the gain `NITRO_ACCELERATION`; the shoulder and the barrier keep their limits.
  */
 export function stepCar(
   car: CarState,
@@ -89,6 +94,7 @@ export function stepCar(
   previousSteer: number,
   path: RoadPath,
   cover = 0,
+  boost = false,
 ): CarState {
   const roadHeading = headingAt(path, car.distance);
 
@@ -117,11 +123,12 @@ export function stepCar(
   }
 
   // Speed, capped by the surface of the previous tick.
-  const cap = speedCap(car.surface);
+  const boosted = boost && car.surface === 'road';
+  const cap = speedCap(car.surface, boosted);
   let speed = car.speed;
   if (command.brake) speed = Math.max(0, speed - BRAKE_DECELERATION * DT);
   else if (speed > cap) speed = Math.max(cap, speed - OFFROAD_DECELERATION * DT);
-  else speed = Math.min(cap, speed + ACCELERATION * DT);
+  else speed = Math.min(cap, speed + (boosted ? NITRO_ACCELERATION : ACCELERATION) * DT);
 
   // Move along and across the road.
   const angle = heading - roadHeading;

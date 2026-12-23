@@ -158,6 +158,7 @@ export function awayRace(value: unknown, params: RaceParams): RaceState | null {
     day: { number, target, left, met: left === 0, firstTarget },
     result: null,
     police: value.police,
+    nitro: value.nitro,
   };
 }
 

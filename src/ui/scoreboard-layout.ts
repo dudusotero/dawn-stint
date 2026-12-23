@@ -7,7 +7,8 @@
  * the edges, never above the sweep's top and 6 px clear of the sweep; when none fits at the full
  * size, the text shrinks by steps down to the minimums. With the touch controls on, a place that
  * would overlap the brake button (`avoid`, plus the same margin) is skipped, so on a landscape
- * phone the board takes the other bottom corner (spec 006 FR-005, research R5). Pure, so the three
+ * phone the board takes the other bottom corner (spec 006 FR-005, research R5); under the sweep it
+ * moves sideways just clear of them first (spec 033). Pure, so the three
  * Web QA sizes are tested.
  */
 
@@ -102,7 +103,18 @@ export function scoreboardLayout(
       { place: 'left' as const, left: EDGE, top: bottomTop },
       { place: 'right' as const, left: viewport.width - EDGE - width, top: bottomTop },
     ];
-    const candidates = viewport.width > viewport.height ? [...corners, under] : [under, ...corners];
+    // Under the sweep, moved sideways just clear of the touch buttons when its centre meets them
+    // (spec 033: the nitro button above the brake).
+    const unders = [under];
+    if (avoid) {
+      const away =
+        (avoid.left + avoid.right) / 2 > viewport.width / 2
+          ? avoid.left - SWEEP_MARGIN - width
+          : avoid.right + SWEEP_MARGIN;
+      unders.push({ ...under, left: away });
+    }
+    const candidates =
+      viewport.width > viewport.height ? [...corners, ...unders] : [...unders, ...corners];
     for (const { place, left, top } of candidates) {
       const box = { left, top, right: left + width, bottom: top + height };
       const layout = {

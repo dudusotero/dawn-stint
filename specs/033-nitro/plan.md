@@ -26,7 +26,7 @@ Two slices (see the size estimate): slice 1 is the playable rule (core, input, t
 
 **Constraints**: `src/core/` deterministic and pure; spec 011's day-one fingerprints (road and traffic) unchanged; the scene keeps 3 lights; no field added to any relay message (FR-007); the horizon line stays where it is at every nitro (constitution VIII, research R5).
 
-**Scale/Scope**: about 2 100 changed lines outside tests and docs (estimate below, corrected by the last five features' actual/estimate ratio of about 1.3); two slices, both `Risk: high` for slice 1 and `Risk: medium` for slice 2, label `ui` on both.
+**Scale/Scope**: about 2 100 changed lines outside tests and docs (estimate below, corrected by the last five features' actual/estimate ratio of about 1.3); two slices, both `Risk: high` for slice 1 and `Risk: normal` for slice 2, label `ui` on both.
 
 ## Decisions
 
@@ -82,7 +82,7 @@ Post-design re-check: unchanged, Pass.
 | Wiring and debug | `main.ts`, `loop.ts`, `debug/api.ts` | ~200 | ~60 |
 | **Total** | | **~1 145** | **~560** |
 
-About 1 700 lines as listed, about 2 100 with the last five features' actual/estimate ratio (spec 031: 1 270 estimated, 1 691 built): over the 1 500-line bound for one PR. Proposed split: slice 1 (Risk: high) is everything a player needs to collect and use a nitro and everything that touches determinism, collisions, save data and online; slice 2 (Risk: medium, labels `ui` and `audio`) adds the flames, the wider view, the speed lines, the ghosts' flames and the nitro sound, which waits for the owner's pick on #144 anyway. Slice 1 alone meets US1 scenarios 1 to 5 except the look, US2 and US3 scenarios 1 and 3; slice 2 meets FR-005's look and US3-2.
+About 1 700 lines as listed, about 2 100 with the last five features' actual/estimate ratio (spec 031: 1 270 estimated, 1 691 built): over the 1 500-line bound for one PR. Proposed split: slice 1 (Risk: high) is everything a player needs to collect and use a nitro and everything that touches determinism, collisions, save data and online; slice 2 (Risk: normal, labels `ui` and `audio`) adds the flames, the wider view, the speed lines, the ghosts' flames and the nitro sound, which waits for the owner's pick on #144 anyway. Slice 1 alone meets US1 scenarios 1 to 5 except the look, US2 and US3 scenarios 1 and 3; slice 2 meets FR-005's look and US3-2.
 
 ## Project Structure
 

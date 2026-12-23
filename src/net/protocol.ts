@@ -4,10 +4,11 @@
  * shapes, or longer than its limit, parses to null and is dropped.
  */
 import { carOr, type CarId } from '../assets/cars';
-import { TOP_SPEED } from '../core/car';
+import { NITRO_SPEED } from '../core/car';
 import { hasControl } from '../core/crash';
 import { DAY_TICKS } from '../core/day-clock';
-import { FINE, MAX_OUT_OF_RACE, PURSUIT_TICKS } from '../core/police';
+import { CANISTERS_PER_DAY, NITRO_MAX, NITRO_TICKS } from '../core/nitro';
+import { FINE, MAX_OUT_OF_RACE, PURSUIT_TICKS, speedShown } from '../core/police';
 import type { RaceState } from '../core/race';
 import { isValidNickname } from './nickname';
 import type { QuickId } from './quick';
@@ -20,9 +21,9 @@ export const STATUS_LIMIT = 100;
 export const AWAY_LIMIT = 8192;
 /** The highest tick an away state may hold: 100 race days, far past any race a player can drive. */
 export const MAX_AWAY_TICK = 100 * DAY_TICKS;
-/** Metres a car may be past a car kept at top speed from the start (contacts push by a few). */
+/** Metres a car may be past a car kept at nitro speed from the start (contacts push by a few). */
 export const AWAY_DISTANCE_SLACK = 100;
-/** Bounds no honest car comes near: its speed stays within 40 m/s, its place within 7 m, its heading within 0.3 rad. */
+/** Bounds no honest car comes near: its speed stays within 56 m/s, its place within 7 m, its heading within 0.3 rad. */
 const MAX_AWAY_SPEED = 60;
 const MAX_AWAY_OFFSET = 20;
 const MAX_AWAY_HEADING = 1.5;
@@ -179,10 +180,16 @@ const SEAT_KEY = /^[A-Za-z0-9_-]{16,64}$/;
 const isTick = (value: unknown): value is number => isInt(value, -1, MAX_AWAY_TICK);
 const isCount = (value: unknown): value is number => isInt(value, 0, 0x7fffffff);
 
-/** The greatest distance a car can have at `tick`: at top speed since the start, plus the slack. */
+/**
+ * The greatest distance a car can have at `tick`: at the nitro's speed since the start, plus the
+ * slack (spec 033 FR-007). The pages and the relay share it, as does `report`'s clamp.
+ */
 export function reachAt(tick: number): number {
-  return (TOP_SPEED * tick) / 60 + AWAY_DISTANCE_SLACK;
+  return (NITRO_SPEED * tick) / 60 + AWAY_DISTANCE_SLACK;
 }
+
+/** The highest speedometer reading a trap can record: the nitro's 280 km/h (spec 033 FR-007). */
+const MAX_SHOWN = speedShown(NITRO_SPEED);
 
 /**
  * Whether a car can be at `distance` at `tick`: bounded by a car at top speed since the start (a
@@ -250,7 +257,7 @@ function isDay(value: unknown): boolean {
 /** A trap's pass (spec 031 FR-005): its tick, road day and the speedometer's reading. */
 function isTrapPass(value: unknown): boolean {
   if (!isRecord(value) || !keysAre(value, ['tick', 'roadDay', 'shown'])) return false;
-  return isTick(value.tick) && isInt(value.roadDay, 2, 1000) && isInt(value.shown, 0, 250);
+  return isTick(value.tick) && isInt(value.roadDay, 2, 1000) && isInt(value.shown, 0, MAX_SHOWN);
 }
 
 /** The police part of a race (spec 026): exactly its fields, a pursuit 900 ticks long. */
@@ -281,8 +288,18 @@ function isPoliceState(value: unknown): boolean {
     isTick(lastFine.tick) &&
     isInt(lastFine.roadDay, 2, 1000) &&
     isInt(lastFine.added, 0, FINE) &&
-    isInt(lastFine.shown, 0, 250)
+    isInt(lastFine.shown, 0, MAX_SHOWN)
   );
+}
+
+/** The nitro part of a race (spec 033): exactly its fields, a nitro at most 180 ticks long. */
+function isNitroState(value: unknown): boolean {
+  if (!isRecord(value) || !keysAre(value, ['count', 'start', 'end', 'lastTaken'])) return false;
+  const { count, start, end, lastTaken } = value;
+  if (!isInt(count, 0, NITRO_MAX)) return false;
+  if (lastTaken !== null && !isInt(lastTaken, CANISTERS_PER_DAY, 0x7fffffff)) return false;
+  if (start === null || end === null) return start === null && end === null;
+  return isTick(start) && isTick(end) && end >= start && end - start <= NITRO_TICKS;
 }
 
 /**
@@ -300,6 +317,8 @@ export function isAwayState(value: unknown, seed: number | null = null): value i
   if (!isCar(v.car, v.tick) || !isCrash(v.crash) || !isOvertakes(v.overtakes)) return false;
   if (!isRecord(v.lastCommand) || !isInt(v.lastCommand.steer, -1000, 1000)) return false;
   if (typeof v.lastCommand.brake !== 'boolean') return false;
+  if (v.lastCommand.nitro !== undefined && typeof v.lastCommand.nitro !== 'boolean') return false;
+  if (!isNitroState(v.nitro)) return false;
   const traffic = v.traffic;
   if (!isRecord(traffic) || traffic.seed !== v.seed) return false;
   if (!isTriple(traffic.laneSpeeds) || !isTriple(traffic.lanePhases)) return false;

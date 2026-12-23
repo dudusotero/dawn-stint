@@ -28,6 +28,8 @@ export interface Text {
   readonly overtakes: string;
   /** The touch brake button's label (spec 006). */
   readonly brake: string;
+  /** The touch nitro button's label and the scoreboard's nitro row (spec 033). */
+  readonly nitro: string;
   /** The sides button's two labels: the brake on the left, the brake on the right. */
   readonly brakeLeft: string;
   readonly brakeRight: string;
@@ -178,6 +180,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     languageName: 'English',
     overtakes: 'Overtakes',
     brake: 'Brake',
+    nitro: 'Nitro',
     brakeLeft: 'Brake: left',
     brakeRight: 'Brake: right',
     effectsFull: 'Effects: full',
@@ -187,8 +190,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     targetMet: 'Target met',
     kmh: '{value} km/h',
     km: '{value} km',
-    tipKeys: 'Steer between the vehicles with ← → or A D, brake with ↓ or S',
-    tipTouch: 'Drag on the {side} to steer, hold Brake to slow down',
+    tipKeys: 'Steer between the vehicles with ← → or A D, brake with ↓ or S, nitro with Space',
+    tipTouch: 'Drag on the {side} to steer, hold Brake to slow down, tap Nitro to boost',
     tipSideLeft: 'left',
     tipSideRight: 'right',
     tipTarget: 'Overtake {n} vehicles before the next sunrise',
@@ -289,6 +292,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     languageName: 'Português',
     overtakes: 'Ultrapassagens',
     brake: 'Freio',
+    nitro: 'Nitro',
     brakeLeft: 'Freio: esquerda',
     brakeRight: 'Freio: direita',
     effectsFull: 'Efeitos: completos',
@@ -298,8 +302,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     targetMet: 'Meta cumprida',
     kmh: '{value} km/h',
     km: '{value} km',
-    tipKeys: 'Desvie dos veículos com ← → ou A D, freie com ↓ ou S',
-    tipTouch: 'Arraste {side} para virar, segure Freio para frear',
+    tipKeys: 'Desvie dos veículos com ← → ou A D, freie com ↓ ou S, nitro com Espaço',
+    tipTouch: 'Arraste {side} para virar, segure Freio para frear, toque Nitro para acelerar',
     tipSideLeft: 'à esquerda',
     tipSideRight: 'à direita',
     tipTarget: 'Ultrapasse {n} veículos antes do próximo nascer do sol',
@@ -453,6 +457,13 @@ export const ACHIEVEMENT_TEXT: Readonly<
       name: 'Signal reader',
       condition: 'Overtake 25 signalling cars or vans without a crash',
     },
+    fullSend: { name: 'Full send', condition: 'Make 5 overtakes during a single nitro' },
+    pureEngine: { name: 'Pure engine', condition: 'Meet a day’s target without using a nitro' },
+    turboGetaway: {
+      name: 'Turbo getaway',
+      condition: 'Use a nitro in a pursuit and outlast it',
+    },
+    sayCheese: { name: 'Say cheese', condition: 'Pass a radar above 250 km/h' },
   },
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
@@ -491,6 +502,13 @@ export const ACHIEVEMENT_TEXT: Readonly<
       name: 'Leitor de setas',
       condition: 'Ultrapasse 25 carros ou vans dando seta, sem bater',
     },
+    fullSend: { name: 'Pé embaixo', condition: 'Faça 5 ultrapassagens em um único nitro' },
+    pureEngine: { name: 'Motor puro', condition: 'Bata a meta de um dia sem usar nitro' },
+    turboGetaway: {
+      name: 'Fuga turbinada',
+      condition: 'Use um nitro numa perseguição e aguente até o fim',
+    },
+    sayCheese: { name: 'Sorria para a foto', condition: 'Passe por um radar acima de 250 km/h' },
   },
 };
 

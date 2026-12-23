@@ -86,4 +86,4 @@
 
 ## Implementation strategy
 
-Slice 1 (T001 to T022, T028 to T030) is the MVP and one PR (Risk: high, label `ui`); slice 2 (T023 to T027, with T029's look notes and T030) is a second PR (Risk: medium, labels `ui` and `audio`).
+Slice 1 (T001 to T022, T028 to T030) is the MVP and one PR (Risk: high, label `ui`); slice 2 (T023 to T027, with T029's look notes and T030) is a second PR (Risk: normal, labels `ui` and `audio`).

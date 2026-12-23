@@ -71,7 +71,7 @@ describe('the list keeps the eleven first (FR-005)', () => {
       'onlineFinish',
       'onlineWin',
     ]);
-    expect(ACHIEVEMENTS.slice(11)).toEqual([
+    expect(ACHIEVEMENTS.slice(11, 15)).toEqual([
       'cleanGetaway',
       'byTheBook',
       'emergencyConvoy',

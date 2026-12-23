@@ -87,7 +87,7 @@ describe('a race’s ends (spec 014 research R11)', () => {
       '["e",1,1,-1,0,0]',
       '["e",1,1,1.5,0,0]',
       '["e",1,1,1080001,0,0]',
-      '["e",1,0,10800,7301,0]',
+      '["e",1,0,10800,10181,0]',
       '["e",1,0,10800,-101,0]',
       '["e",1,0,10800,null,0]',
       '["e",1,0,10800,100,-1]',
@@ -101,7 +101,7 @@ describe('a race’s ends (spec 014 research R11)', () => {
   it('refuses a status no car can have', () => {
     for (const bad of [
       '["s",1080001,0,0,0,0,0,0]',
-      '["s",60,141,0,0,0,0,0]',
+      '["s",60,157,0,0,0,0,0]',
       '["s",60,0,21,0,0,0,0]',
       '["s",60,0,0,61,0,0,0]',
       '["s",60,0,0,-1,0,0,0]',
@@ -271,12 +271,20 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       { ...good, police: { ...police, lastFine: { ...fine, roadDay: 1 } } },
       { ...good, police: { ...police, lastFine: { tick: 1, roadDay: 2 } } },
       { ...good, police: { ...police, lastFine: { tick: 1, roadDay: 2, added: 10 } } },
-      { ...good, police: { ...police, lastFine: { ...fine, shown: 251 } } },
+      { ...good, police: { ...police, lastFine: { ...fine, shown: 281 } } },
       { ...good, police: { ...police, lastPass: { ...lastPass, shown: 1.5 } } },
       { ...good, police: { ...police, lastPass: { ...lastPass, extra: 1 } } },
       { ...good, police: { ...police, lastPass: undefined } },
       { ...good, police: { ...police, officerHit: 1 } },
       { ...good, police: { ...police, officerHit: '2' } },
+      // The nitro (spec 033): exactly its fields, at most 2 kept, a nitro at most 180 ticks long.
+      { ...good, nitro: undefined },
+      { ...good, nitro: { ...(good.nitro as object), count: 3 } },
+      { ...good, nitro: { ...(good.nitro as object), extra: 1 } },
+      { ...good, nitro: { ...(good.nitro as object), start: 10, end: 191 } },
+      { ...good, nitro: { ...(good.nitro as object), start: 10, end: null } },
+      { ...good, nitro: { ...(good.nitro as object), lastTaken: 0.5 } },
+      { ...good, lastCommand: { ...(good.lastCommand as object), nitro: 1 } },
     ]) {
       expect(isAwayState(bad)).toBe(false);
       expect(parseClient(JSON.stringify({ t: 'away', state: bad }))).toBeNull();

@@ -1,13 +1,15 @@
 /**
- * The achievements (spec 021 FR-001, FR-002; spec 027 FR-001, FR-002): the fifteen identifiers and
- * the rules of the thirteen a race earns, read from the race's states before and after each tick. They stand beside the race: nothing
+ * The achievements (spec 021 FR-001, FR-002; spec 027 FR-001, FR-002; spec 033 FR-006): the nineteen
+ * identifiers and the rules of the seventeen a race earns, read from the race's states before and after each tick. They stand beside the race: nothing
  * of them is in `RaceState` and no rule reads them. The two online ones follow from the room's table
  * (`onlineEarned` in `src/net/standings.ts`). Pure functions and plain data only.
  */
 import { TICKS_PER_SECOND } from './car';
 import { DAY_TICKS } from './day-clock';
 import { COUNT_WINDOW } from './overtakes';
-import { speedShown, trapsBetween } from './police';
+import { NITRO_TICKS } from './nitro';
+import { SPEEDOMETER_FACTOR, pursuitUnderWay, speedShown, trapsBetween } from './police';
+import { TOP_SPEED } from './car';
 import type { RaceState } from './race';
 import { ROLES, vehicleRole, type VehicleRole } from './roles';
 import { trafficBetween, type Vehicle } from './traffic';
@@ -30,6 +32,10 @@ export const ACHIEVEMENTS = [
   'byTheBook',
   'emergencyConvoy',
   'signalReader',
+  'fullSend',
+  'pureEngine',
+  'turboGetaway',
+  'sayCheese',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENTS)[number];
 
@@ -45,6 +51,13 @@ const SIGNALLING = new Set(['signal', 'move', 'signalBack', 'moveBack']);
 export const SUNSET_TICK = 117 * TICKS_PER_SECOND;
 /** The last 10 s of the day start at this tick; the sunrise that ends it counts. */
 export const LAST_SECONDS_TICK = DAY_TICKS - 10 * TICKS_PER_SECOND;
+
+/** The overtakes during a single nitro that `fullSend` asks for (spec 033 FR-006). */
+export const BURST_NEEDED = 5;
+/** The speed shown above which a trap's pass earns `sayCheese`. */
+export const CHEESE_SHOWN = 250;
+/** A nitro's window for `fullSend` closes after its 3 s on the first tick shown at or under this. */
+const TOP_SHOWN = TOP_SPEED * SPEEDOMETER_FACTOR;
 
 const NOTHING: readonly AchievementId[] = [];
 
@@ -80,6 +93,12 @@ export interface Tracking {
   readonly signals: number;
   /** No crash in the race as far as the rules have seen it. */
   readonly crashFree: boolean;
+  /** The nitro whose overtakes `fullSend` counts (spec 033): its press tick and its passes. */
+  readonly burst: { readonly start: number; readonly passes: number } | null;
+  /** No nitro used yet in the day under way, from a sunrise the tracking saw (`pureEngine`). */
+  readonly pureOpen: boolean;
+  /** The start of the pursuit a nitro was used in (`turboGetaway`), or null. */
+  readonly turbo: number | null;
 }
 
 /** The snow's ticks of `day`, with its build-up and its melting (spec 018 FR-001). */
@@ -123,6 +142,9 @@ export function trackRace(state: RaceState): Tracking {
     roles: [],
     signals: 0,
     crashFree: state.crash.last === null,
+    burst: null,
+    pureOpen: dayTick === 0,
+    turbo: null,
   };
 }
 
@@ -149,6 +171,40 @@ function trapsCounted(before: RaceState, after: RaceState): number {
   return trapsBetween(after.seed, before.car.distance, after.car.distance).filter(
     (trap) => shown <= trap.limit,
   ).length;
+}
+
+/** The traps the car's centre passed on the tick above `CHEESE_SHOWN` (spec 033 `sayCheese`). */
+function trapsSnapped(before: RaceState, after: RaceState): number {
+  if (after.traffic === null || after.result?.reason === 'busted') return 0;
+  if (speedShown(after.car.speed) <= CHEESE_SHOWN) return 0;
+  return trapsBetween(after.seed, before.car.distance, after.car.distance).length;
+}
+
+/**
+ * `fullSend`'s window after the tick (spec 033 research R6): a press opens a new one, the tick's
+ * passes count while it is open, and it closes once its nitro was stopped early, or after its 3 s on
+ * the first tick shown at 200 or under.
+ */
+function nextBurst(
+  burst: Tracking['burst'],
+  after: RaceState,
+  passes: number,
+): Tracking['burst'] {
+  const nitro = after.nitro;
+  if (nitro === null) return null;
+  const { tick } = after;
+  let open = burst;
+  if (nitro.start === tick) open = { start: tick, passes: 0 };
+  if (open === null) return null;
+  return { start: open.start, passes: open.passes + passes };
+}
+
+function burstCloses(burst: NonNullable<Tracking['burst']>, after: RaceState): boolean {
+  const nitro = after.nitro;
+  if (nitro === null || nitro.start !== burst.start || nitro.end === null) return true;
+  if (after.tick < nitro.end) return false;
+  if (nitro.end - nitro.start < NITRO_TICKS) return true;
+  return speedShown(after.car.speed) <= TOP_SHOWN;
 }
 
 /**
@@ -187,6 +243,24 @@ export function trackTick(
   const convoy = tracking.roles.length < ROLES.length && roles.length === ROLES.length;
   const reader = crashFree && tracking.signals < SIGNALS_NEEDED && signals >= SIGNALS_NEEDED;
 
+  // The nitro's four (spec 033 FR-006). A press always sets the nitro's `start` to its tick.
+  const pressed = after.nitro !== null && after.nitro.start === tick;
+  const passes = after.overtakes.passes - before.overtakes.passes;
+  const opened = nextBurst(tracking.burst, after, passes);
+  const send =
+    opened !== null &&
+    opened.passes >= BURST_NEEDED &&
+    (tracking.burst?.start !== opened.start || tracking.burst.passes < BURST_NEEDED);
+  const burst = opened !== null && burstCloses(opened, after) ? null : opened;
+  const pureOpen = tracking.pureOpen && !pressed;
+  const pure = pureOpen && !before.day.met && (after.day.met || after.day.number > before.day.number);
+  const turbo =
+    pressed && pursuitUnderWay(before.police.pursuit, tick)
+      ? (before.police.pursuit?.start ?? null)
+      : tracking.turbo;
+  const turboEarned = getaway && turbo !== null && turbo === pursuit?.start;
+  const cheese = trapsSnapped(before, after) > 0;
+
   const completed = after.day.number > before.day.number;
   const snowDone = snowOpen && tick === tracking.snow?.to;
   const fogDone = fogOpen && tick === tracking.fog?.to;
@@ -194,7 +268,7 @@ export function trackTick(
   const met = !before.day.met && (after.day.met || completed);
 
   let earned = NOTHING;
-  const more = getaway || book || convoy || reader;
+  const more = getaway || book || convoy || reader || send || pure || cheese;
   if (completed || snowDone || fogDone || met || hundred !== tracking.hundred || more) {
     const dayTick = tick - tracking.dayStart;
     earned = [
@@ -209,11 +283,15 @@ export function trackTick(
       ...(book ? (['byTheBook'] as const) : NOTHING),
       ...(convoy ? (['emergencyConvoy'] as const) : NOTHING),
       ...(reader ? (['signalReader'] as const) : NOTHING),
+      ...(send ? (['fullSend'] as const) : NOTHING),
+      ...(pure ? (['pureEngine'] as const) : NOTHING),
+      ...(turboEarned ? (['turboGetaway'] as const) : NOTHING),
+      ...(cheese ? (['sayCheese'] as const) : NOTHING),
     ];
   }
 
   // At a sunrise the day's roles start again, after the sunrise tick's own passes (spec 027 FR-001).
-  const race = { hundred, traps, signals, crashFree };
+  const race = { hundred, traps, signals, crashFree, burst, turbo };
   if (tick % DAY_TICKS === 0) return { tracking: { ...trackRace(after), ...race }, earned };
   const same =
     clean === tracking.clean &&
@@ -223,9 +301,12 @@ export function trackTick(
     traps === tracking.traps &&
     roles === tracking.roles &&
     signals === tracking.signals &&
-    crashFree === tracking.crashFree;
+    crashFree === tracking.crashFree &&
+    burst === tracking.burst &&
+    pureOpen === tracking.pureOpen &&
+    turbo === tracking.turbo;
   return {
-    tracking: same ? tracking : { ...tracking, clean, snowOpen, fogOpen, roles, ...race },
+    tracking: same ? tracking : { ...tracking, clean, snowOpen, fogOpen, roles, pureOpen, ...race },
     earned,
   };
 }

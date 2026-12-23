@@ -18,7 +18,7 @@ import {
 } from './menu-layout';
 import { QUICK_COUNT } from '../net/quick';
 import { EDGE, SWEEP_MARGIN, type Box, type Viewport } from './scoreboard-layout';
-import { brakeRect, type TouchArea } from './touch-layout';
+import { brakeRect, nitroRect, ringOverhang, type TouchArea } from './touch-layout';
 
 /** The smallest text of the standings' rows. */
 export const MIN_ROW_PX = 14;
@@ -197,6 +197,8 @@ export function watchLayout(viewport: Viewport, scoreboard: Box): WatchLayout {
 
 /** Room between the messages button and the brake, and between the messages. */
 const QUICK_GAP_PX = 12;
+/** Room between the button and the nitro button under it (spec 033 plan D10). */
+const ABOVE_NITRO_PX = 8;
 const CHOICE_GAP_PX = 10;
 
 const overlaps = (a: Rect, b: Rect, margin: number): boolean =>
@@ -207,17 +209,23 @@ const overlaps = (a: Rect, b: Rect, margin: number): boolean =>
 
 /**
  * The messages button on the brake's half (spec 015 FR-007), and in a single-player race the pause
- * button in its place (spec 017 FR-002): above the brake's place when that is clear of `avoid`, else on the brake's bottom line, the first clear place from beside the brake's
- * towards the middle. With no clear place, the first one.
+ * button in its place (spec 017 FR-002), moved by spec 033 (plan D10), whose nitro button stands
+ * above the brake: (a) above the nitro button, centred on it, when that is clear of `avoid`, of the
+ * nitro button and of the joystick's overhang; else (b) on the brake's bottom line, the first clear
+ * place from beside the brake towards the middle; else (c) up the column of (a) towards the horizon,
+ * the first clear place under it. With no clear place, (a).
  */
 export function quickButtonLayout(area: TouchArea, avoid: readonly Rect[]): Rect {
   const brake = brakeRect(area);
+  const nitro = nitroRect(area);
   const size = MIN_BUTTON_PX;
   const onLeft = area.side === 'left';
+  const others = [...avoid, nitro, ringOverhang(area)];
   const at = (x: number, y: number): Rect => ({ x, y, width: size, height: size });
   const clear = (place: Rect): boolean =>
-    avoid.every((other) => !overlaps(place, other, SWEEP_MARGIN));
-  const above = at(onLeft ? brake.x : brake.x + brake.width - size, brake.y - QUICK_GAP_PX - size);
+    others.every((other) => !overlaps(place, other, SWEEP_MARGIN));
+  const column = nitro.x + (nitro.width - size) / 2;
+  const above = at(column, nitro.y - ABOVE_NITRO_PX - size);
   if (clear(above)) return above;
   const y = brake.y + brake.height - size;
   const middle = area.width / 2;
@@ -226,6 +234,11 @@ export function quickButtonLayout(area: TouchArea, avoid: readonly Rect[]): Rect
     const beside = at(x, y);
     if (clear(beside)) return beside;
     x += onLeft ? 1 : -1;
+  }
+  const top = Math.max(area.horizonY, area.safe.top) + UNDER_HORIZON_PX;
+  for (let up = above.y - 1; up >= top; up -= 1) {
+    const higher = at(column, up);
+    if (clear(higher)) return higher;
   }
   return above;
 }

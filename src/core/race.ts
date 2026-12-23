@@ -38,6 +38,14 @@ import {
   withoutOutOfRace,
   type PoliceState,
 } from './police';
+import {
+  collectCanisters,
+  createNitro,
+  endNitro,
+  nitroUnderWay,
+  pressNitro,
+  type NitroState,
+} from './nitro';
 import { headingAt, type RoadPath } from './road-path';
 import { trafficBetween, trafficPlan, type TrafficPlan } from './traffic';
 import { snowCover, weatherPlan, type WeatherPlan } from './weather';
@@ -49,6 +57,8 @@ export interface InputCommand {
   /** Integer from −15 to 15; positive steers right, negative left. */
   steer: number;
   brake: boolean;
+  /** A fresh press of the nitro's control on this tick (spec 033 FR-002); absent means none. */
+  nitro?: boolean;
 }
 
 export interface RaceState {
@@ -69,6 +79,8 @@ export interface RaceState {
   result: RaceResult | null;
   /** The police pursuit and the speed traps' fines (spec 026). */
   police: PoliceState;
+  /** The nitros kept and the current or last one (spec 033); null for a race with no target. */
+  nitro: NitroState | null;
 }
 
 /** Metres around the car searched for contact: the longest half-lengths plus a tick's travel. */
@@ -81,7 +93,11 @@ export function normalizeCommand(command: InputCommand): InputCommand {
   const raw = Number.isFinite(command.steer) ? command.steer : 0;
   const rounded = raw < 0 ? -Math.round(-raw) : Math.round(raw);
   const steer = Math.min(STEER_MAX, Math.max(-STEER_MAX, rounded));
-  return { steer: steer === 0 ? 0 : steer, brake: command.brake === true };
+  return {
+    steer: steer === 0 ? 0 : steer,
+    brake: command.brake === true,
+    ...(command.nitro === true && { nitro: true }),
+  };
 }
 
 export interface RaceOptions {
@@ -136,6 +152,7 @@ export function createRace(seed: number, options: RaceOptions = {}): RaceState {
     day: options.target === false ? null : firstDay(first, options.target),
     result: null,
     police: createPoliceState(),
+    nitro: options.target === false ? null : createNitro(),
   };
 }
 
@@ -154,7 +171,13 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
   const previousSteer = hasControl(state.crash, state.tick) ? state.lastCommand.steer : 0;
   // The snow's cover at the tick being stepped changes the steering (spec 018 FR-002).
   const cover = snowCover(state.weather, tick);
-  const stepped = stepCar(state.car, effective, previousSteer, path, cover);
+  // The nitro (spec 033 FR-001, FR-002): a press with control uses one, the brake ends one under
+  // way, and the car steps with the boost of the nitro under way on this tick.
+  let nitro = state.nitro;
+  if (nitro !== null && effective.nitro === true) nitro = pressNitro(nitro, tick);
+  if (nitro !== null && effective.brake) nitro = endNitro(nitro, tick);
+  const boost = nitroUnderWay(nitro, tick);
+  const stepped = stepCar(state.car, effective, previousSteer, path, cover, boost);
   let car = stepped;
   let { crash, overtakes, police } = state;
   let day = state.day;
@@ -177,6 +200,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
         lastCommand: next,
         police: { ...police, officerHit: hit.roadDay },
         result: resultNow(ended, 'busted'),
+        nitro: nitro && endNitro(nitro, tick),
       };
     }
   }
@@ -213,6 +237,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
           ? Math.max(crashed.car.speed, contact.touched.speed)
           : crashed.car.speed;
       car = { ...crashed.car, speed };
+      if (nitro !== null) nitro = endNitro(nitro, tick);
       const last = crashed.crash.last as CrashRecord;
       crash = {
         ...crashed.crash,
@@ -229,6 +254,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
           lastCommand: next,
           crash,
           result: resultNow(ended, 'busted'),
+          nitro,
         };
       }
       police = afterCrash(police, contact.touched, tick);
@@ -240,6 +266,8 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
     );
     overtakes = updateOvertakes(overtakes, near, car);
   }
+  // The canisters the car's footprint swept over this tick, up to the place after the push.
+  if (nitro !== null) nitro = collectCanisters(nitro, state.seed, state.car, car);
 
   // The day's count from this tick's passes, then the speed traps' fines, then the turn of the day
   // at sunrise: the overtakes counted on the sunrise tick count for the day that ends (spec 007
@@ -269,6 +297,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
         day = startDay(day.number + 1, day.firstTarget);
       } else {
         result = resultNow({ tick, day, car, overtakes });
+        if (nitro !== null) nitro = endNitro(nitro, tick);
       }
     }
   }
@@ -285,6 +314,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
     day,
     result,
     police,
+    nitro,
   };
 }
 
