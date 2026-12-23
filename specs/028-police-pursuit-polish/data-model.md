@@ -32,7 +32,7 @@
 | `settleTick` | `number \| null` | The first `chase` tick |
 | `passedTick` | `number \| null` | The tick the car's centre passed the pursuer's (braking case, research R5) |
 
-Constants: `MAX_ALONG_STEP` 1.0 m, `MAX_ACROSS_STEP` 0.2 m, `MAX_SPEED` 50 m/s, `MAX_SPEED_STEP` 0.5 m/s, `CHASE_GAP` 8 m, `CHASE_SWAY` 0.5 m over `CHASE_PERIOD` 420 ticks, `MIN_GAP` 7 m, `OFFSET_LAG` 0.25 s, `SHAKE_TICKS` 30, `START_TICKS` 150, `TRAP_START_TICKS` 180, `LEAVE_TICKS` 120, `FOOTPRINT` 2.1 × 4.2 m.
+Constants: `MAX_ALONG_STEP` 1.0 m, `MAX_ACROSS_STEP` 0.2 m, `MAX_SPEED` 50 m/s, `MAX_SPEED_STEP` 0.5 m/s, `CHASE_GAP` 8 m, `CHASE_SWAY` 0.5 m over `CHASE_PERIOD` 420 ticks, `MIN_GAP` 7 m, `OFFSET_LAG` 0.25 s, `SHAKE_TICKS` 30, `START_TICKS` 150, `TRAP_START_TICKS` 180, `LEAVE_TICKS` 120, `FOOTPRINT` 2.1 × 4.2 m, `SHOULDER` 7 m (the farthest the pursuer's centre goes from the road's centre line).
 
 ### `ArrestState` (`arrest.ts`)
 
@@ -46,7 +46,7 @@ Constants: `MAX_ALONG_STEP` 1.0 m, `MAX_ACROSS_STEP` 0.2 m, `MAX_SPEED` 50 m/s, 
 | `pursuer` | `PursuerState` | Stepped in stage `arrest` |
 | `aim` | `number` | The camera's aim point, forward only |
 
-Closed forms: car speed `from.speed × max(0, 1 − k/120)`; place `from.place + Σ speed / 60`; offset `from.offset + (6.5 × side − from.offset) × smoothstep(min(1, k/120))`; caption opacity `clamp((k − 60)/30, 0, 1)`; siren share `atBust × max(0, 1 − k/90)`; engine, wind and tyres `× max(0, 1 − k/120)`. `SCENE_TICKS` 180, `SCENE_STOP` 120, `SIREN_OUT` 90, `CAPTION_FROM` 60, `CAPTION_FADE` 30, `ARREST_GAP` 7 m (6 to 8 m), `SHOULDER_OFFSET` 6.5 m, `RESULT_FADE_MS` 300.
+Closed forms: car speed `from.speed × max(0, 1 − k/120)` (`from.speed` the car's speed before the busting crash, `crash.last.speedBefore`); place `from.place + Σ speed / 60`; offset `from.offset + (6.5 × side − from.offset) × smoothstep(min(1, k/120))`; caption opacity `clamp((k − 60)/30, 0, 1)`; siren share `atBust × max(0, 1 − k/90)`; engine, wind and tyres `× max(0, 1 − k/120)`. `SCENE_TICKS` 180, `SCENE_STOP` 120, `SIREN_OUT` 90, `CAPTION_FROM` 60, `CAPTION_FADE` 30, `ARREST_GAP` 7 m (6 to 8 m), `SHOULDER_OFFSET` 6.5 m, `RESULT_FADE_MS` 300.
 
 ### Audio (`race-mix.ts`)
 
