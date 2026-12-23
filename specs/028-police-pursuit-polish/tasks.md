@@ -55,11 +55,11 @@
 
 ## Phase 5: Polish and cross-cutting
 
-Build part 1 (2026-12-23) did T001 to T025 and ran `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` (all pass); left for part 2: T026, T027, the Web QA runs of T028 and T029.
+Build part 1 (2026-12-23) did T001 to T025 and ran `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build` (all pass); left for part 2: T026, T027, the Web QA runs of T028 and T029. Build part 2 (2026-12-23) did T026 to T028: the design document, CLAUDE.md and the plan text; two fixes from the self-review of part 1 (the pursuer settles only within 4 m/s of the car's speed, `SETTLE_SPEED`; the pointer that skipped the scene is cleared at its own release or cancel), each with a test; quickstart's Web QA steps 1 to 7 on `pnpm preview` and step 8 on `pnpm preview:online`, all passing. T029 (the PR) is left to the Coordinator.
 
-- [ ] T026 [P] Update docs/game-design.md: User Story 10's introduction (line 192: the copies identical except the police car that chases a player), scenario 12 (line 209: the busted player watches after a short arrest scene), section 8's "Police pursuit" row (the hit car gives chase; a bust plays a 3 s arrest scene) and FR-081 (as constitution 1.3.1: a player's own race may take the police car that chases them out of their contacts and overtake count while every other player keeps it) (FR-008, plan D17)
-- [ ] T027 [P] Update CLAUDE.md's architecture and debug lines for `outOfRace`, `pursuer.ts`, `arrest.ts`, the getaway notice and spec 028's contract and seeds (seed 121 for a bust, seed 26 now a clean getaway), and README.md if it describes the pursuit
-- [ ] T028 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; then quickstart.md's Web QA steps 1 to 7 on `pnpm preview` and step 8 on `pnpm preview:online` once each
+- [x] T026 [P] Update docs/game-design.md: User Story 10's introduction (line 192: the copies identical except the police car that chases a player), scenario 12 (line 209: the busted player watches after a short arrest scene), section 8's "Police pursuit" row (the hit car gives chase; a bust plays a 3 s arrest scene) and FR-081 (as constitution 1.3.1: a player's own race may take the police car that chases them out of their contacts and overtake count while every other player keeps it) (FR-008, plan D17)
+- [x] T027 [P] Update CLAUDE.md's architecture and debug lines for `outOfRace`, `pursuer.ts`, `arrest.ts`, the getaway notice and spec 028's contract and seeds (seed 121 for a bust, seed 26 now a clean getaway), and README.md if it describes the pursuit
+- [x] T028 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; then quickstart.md's Web QA steps 1 to 7 on `pnpm preview` and step 8 on `pnpm preview:online` once each
 - [ ] T029 The PR description says the owner wants to play this version before approving the release and repeats quickstart.md's "Play it on the PR preview" table, so the release's approval request carries it (FR-008)
 
 ## Dependencies
