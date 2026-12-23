@@ -32,4 +32,4 @@
 ## Notes
 
 - The spec names code identifiers (`lastFine`, `TRAP_ID`, `src/core/`, `src/ui/text.ts`, snapshot fields) where the project's earlier specs do, to tie numbers to the code they come from and to the debug API QA reads; the behaviour itself is stated without implementation.
-- The camera sound's recipe is copied from the owner's comment on issue #136 unchanged, as the owner decided it.
+- The camera sound's recipe is copied from the owner's comment on issue #136 unchanged and rendered at its 44.1 kHz, as the owner decided it.
