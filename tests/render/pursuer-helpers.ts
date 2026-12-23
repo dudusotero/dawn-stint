@@ -10,4 +10,3 @@ export function hitVehicle(race: RaceState, id: number): Vehicle {
   if (!found) throw new Error(`no vehicle ${id}`);
   return found;
 }
-

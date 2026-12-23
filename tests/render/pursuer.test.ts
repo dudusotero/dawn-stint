@@ -1,9 +1,8 @@
 /** Spec 028 SC-002, FR-002 to FR-004, User Story 1 scenarios 1, 2, 4 and 5: the pursuer as drawn. */
 import { describe, expect, it } from 'vitest';
-import { trapOf, trapVehicle, TRAP_ID, isTrapId, type Pursuit } from '../../src/core/police';
+import type { Pursuit } from '../../src/core/police';
 import { createRace, stepRace, type InputCommand, type RaceState } from '../../src/core/race';
 import { createRoadPath, type RoadPath } from '../../src/core/road-path';
-import { trafficBetween, type Vehicle } from '../../src/core/traffic';
 import {
   DRAWN_BEHIND,
   GAP_RANGE,
@@ -41,7 +40,16 @@ interface Replay {
   readonly race: RaceState;
   readonly pursuer: PursuerState;
   readonly kind: string;
-  readonly log: { tick: number; place: number; offset: number; speed: number; gap: number; stage: string; shown: boolean; lagged: number }[];
+  readonly log: {
+    tick: number;
+    place: number;
+    offset: number;
+    speed: number;
+    gap: number;
+    stage: string;
+    shown: boolean;
+    lagged: number;
+  }[];
 }
 
 /** A race driven by `command` with the pursuer stepped beside it, checking FR-002's limits each tick. */
@@ -128,9 +136,12 @@ describe('every hit of the spec’s table (SC-002, US1 scenarios 1, 2, 5)', () =
       const until = row.end === 'clean' ? row.at + LEAVE_TICKS + 1 : row.at;
       const { race, kind, log } = replay(row.seed, row.hit, until, row.day);
       expect(kind).toBe(row.kind);
-      if (row.end === 'busted') expect([race.tick, race.result?.reason]).toEqual([row.at, 'busted']);
+      if (row.end === 'busted')
+        expect([race.tick, race.result?.reason]).toEqual([row.at, 'busted']);
       const deadline = row.hit + (row.kind === 'trap' ? TRAP_START_TICKS : START_TICKS);
-      const chase = log.filter((l) => l.tick >= deadline && l.tick < row.hit + 900 && l.stage !== 'gone');
+      const chase = log.filter(
+        (l) => l.tick >= deadline && l.tick < row.hit + 900 && l.stage !== 'gone',
+      );
       for (const l of chase) {
         expect(l.stage, `tick ${l.tick}`).toBe('chase');
         expect(l.gap, `tick ${l.tick}`).toBeGreaterThanOrEqual(GAP_RANGE.min);

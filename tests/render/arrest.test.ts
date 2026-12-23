@@ -70,9 +70,15 @@ describe('the arrest scene (SC-003, US2 scenario 1)', () => {
         // The pursuer within FR-002's limits, never into the car, never back.
         expect(Math.abs(pursuer.place - before.place)).toBeLessThanOrEqual(MAX_ALONG_STEP + 1e-9);
         expect(pursuer.place).toBeGreaterThanOrEqual(before.place);
-        expect(Math.abs(pursuer.offset - before.offset)).toBeLessThanOrEqual(MAX_ACROSS_STEP + 1e-9);
+        expect(Math.abs(pursuer.offset - before.offset)).toBeLessThanOrEqual(
+          MAX_ACROSS_STEP + 1e-9,
+        );
         expect(Math.abs(pursuer.speed - before.speed)).toBeLessThanOrEqual(MAX_SPEED_STEP + 1e-9);
-        const drawn = { distance: scene.car.place, offset: scene.car.offset, speed: scene.car.speed };
+        const drawn = {
+          distance: scene.car.place,
+          offset: scene.car.offset,
+          speed: scene.car.speed,
+        };
         expect(overlapsCar(pursuer.place, pursuer.offset, drawn)).toBe(false);
         // The car across within 0.2 m per tick; the aim forward only, at most 1 m per tick.
         expect(Math.abs(scene.car.offset - car.offset)).toBeLessThanOrEqual(0.2);

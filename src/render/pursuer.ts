@@ -262,7 +262,15 @@ export function stepPursuer(state: PursuerState, input: PursuerTick): void {
   const chaseOffset = fit(state.place, state.laggedOffset);
   if (state.stage === 'leaving') {
     const k = tick - state.end;
-    movePursuer(state, car, tick, car.speed - LEAVE_RATE * k, chaseOffset, input.curvature, MIN_GAP);
+    movePursuer(
+      state,
+      car,
+      tick,
+      car.speed - LEAVE_RATE * k,
+      chaseOffset,
+      input.curvature,
+      MIN_GAP,
+    );
     if (k >= LEAVE_TICKS || car.distance - state.place > DRAWN_BEHIND) state.shown = false;
     return;
   }

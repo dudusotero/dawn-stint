@@ -129,7 +129,11 @@ import {
 } from './ui/award';
 import { createAwardDom, type AwardDom } from './ui/award-dom';
 import { createFineDom, type FineDom } from './ui/fine-dom';
-import { fineLayout, fineTicksLeft } from './ui/fine-layout';
+import { endStep } from './ui/arrest-flow';
+import { CAPTION_PX, captionLayout } from './ui/arrest-layout';
+import { createArrestDom, type ArrestDom } from './ui/arrest-dom';
+import { captionOpacity } from './render/arrest';
+import { fineLayout, policeNotice } from './ui/fine-layout';
 import { createTrapSignDom, type TrapSignDom } from './ui/trap-sign-dom';
 import {
   bestLine,
@@ -255,21 +259,25 @@ function trafficSnapshot(state: RaceState): RaceSnapshot['traffic'] {
   if (plan === null) return { laneSpeeds: [0, 0, 0], vehicles: [], upcoming: [] };
   const { car } = state;
   const half = carSize.length / 2;
+  // The ids out of the race are no longer part of it (spec 028 FR-001).
+  const out = state.police.outOfRace;
   const vehicles = trafficBetween(
     plan,
     state.tick,
     car.distance - SNAPSHOT_WINDOW.behind,
     car.distance + SNAPSHOT_WINDOW.ahead,
-  ).map((v) => {
-    const relation = relationOf(v, car);
-    const gap =
-      relation === 'ahead'
-        ? v.place - v.length / 2 - (car.distance + half)
-        : relation === 'behind'
-          ? car.distance - half - (v.place + v.length / 2)
-          : 0;
-    return { ...v, gap, relation, role: vehicleRole(v) };
-  });
+  )
+    .filter((v) => !out.includes(v.id))
+    .map((v) => {
+      const relation = relationOf(v, car);
+      const gap =
+        relation === 'ahead'
+          ? v.place - v.length / 2 - (car.distance + half)
+          : relation === 'behind'
+            ? car.distance - half - (v.place + v.length / 2)
+            : 0;
+      return { ...v, gap, relation, role: vehicleRole(v) };
+    });
   // Spec 025: the changes about to signal, from the current window and the next.
   const upcoming = [];
   const window = Math.floor(state.tick / CHANGE_WINDOW_TICKS);
@@ -400,6 +408,7 @@ function policeRaceSnapshot(state: RaceState): RaceSnapshot['police'] {
     nextTrap: trap && { ...trap, ahead: trap.place - state.car.distance },
     fines,
     lastFine: lastFine && { ...lastFine },
+    outOfRace: [...state.police.outOfRace],
   };
 }
 
@@ -411,8 +420,24 @@ function policeSnapshot(drawn: Stage): DebugSnapshot['police'] {
   const rect = (r: { left: number; top: number; right: number; bottom: number } | null) =>
     r && { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
   const label = trapSignDom?.view() ?? null;
+  const scene = loop?.arrest() ?? null;
+  const caption = arrestDom?.view() ?? null;
   return {
     pursuer: { ...view.pursuer, rect: rect(view.pursuer.rect) },
+    scene: scene && {
+      tick: scene.k,
+      bustTick: scene.bustTick,
+      skipped: scene.skipped,
+      over: scene.over,
+      car: { ...scene.car },
+      aim: scene.aim,
+      caption: {
+        text: TEXT[settings.language].busted,
+        rect: caption && { ...caption.rect },
+        opacity: caption?.opacity ?? 0,
+        px: CAPTION_PX,
+      },
+    },
     flashing: [...view.flashing],
     trapCar: { shown: view.trapCar.shown, rect: rect(view.trapCar.rect) },
     sign: {
@@ -425,16 +450,14 @@ function policeSnapshot(drawn: Stage): DebugSnapshot['police'] {
   };
 }
 
-/** The fine's notice as drawn (spec 026's contract). */
-function fineNoticeSnapshot(): DebugSnapshot['fineNotice'] {
+/** The fine's notice or the getaway's as drawn (spec 026's and spec 028's contracts). */
+function policeNoticeSnapshot(kind: 'fine' | 'getaway'): DebugSnapshot['fineNotice'] {
   const view = fineDom?.view() ?? null;
   const state = loop?.state();
   if (!view || !state) return null;
-  return {
-    text: view.text,
-    rect: { ...view.rect },
-    ticksLeft: fineTicksLeft(state.police.lastFine, state.tick),
-  };
+  const shown = policeNotice(state.police.lastFine, state.police.pursuit, state.result, state.tick);
+  if (shown === null || shown.kind !== kind) return null;
+  return { text: view.text, rect: { ...view.rect }, ticksLeft: shown.ticksLeft };
 }
 
 let stage: Stage | undefined;
@@ -451,6 +474,21 @@ let awardDom: AwardDom | undefined;
 /** The police (spec 026): the fine's notice and the text of a speed trap's sign. */
 let fineDom: FineDom | undefined;
 let trapSignDom: TrapSignDom | undefined;
+/** The arrest scene's caption (spec 028 FR-005). */
+let arrestDom: ArrestDom | undefined;
+/** What waits for the arrest scene's end: the result, or online the notice and watching (FR-007). */
+let afterScene: (() => void) | null = null;
+/** The ended race whose best was saved (once per race, on the frame after its end, FR-006). */
+let savedEnd: object | null = null;
+/** Keys that skipped the arrest scene: their repeats and release reach nothing (FR-006). */
+const skipKeys = new Set<string>();
+/** Keys held now, from the window's own events, so a key held since the bust never skips. */
+const heldKeys = new Set<string>();
+let heldAtBust: ReadonlySet<string> = new Set();
+/** The pointer that skipped the scene: its release and click reach nothing. */
+let skipPointer: number | null = null;
+/** The scene was skipped by a pointer: the result takes the tap guard (spec 017). */
+let skippedByTap = false;
 let achievementsDom: AchievementsDom | undefined;
 /** The list of achievements is on screen. */
 let achievementsOn = false;
@@ -718,8 +756,16 @@ function updatePolice(): void {
   const state = loop.state();
   const onRace = raceShown() && state !== undefined;
   const text = TEXT[settings.language];
-  const left = onRace && !watch ? fineTicksLeft(state.police.lastFine, state.tick) : 0;
-  fineDom?.set(left > 0 ? text.speeding : '', fineRect);
+  // The fine's notice or the getaway's, the newer of the two in the same place (spec 028 FR-004).
+  const shown =
+    onRace && !watch
+      ? policeNotice(state.police.lastFine, state.police.pursuit, state.result, state.tick)
+      : null;
+  fineDom?.set(
+    shown === null ? '' : shown.kind === 'fine' ? text.speeding : text.gotAway,
+    fineRect,
+  );
+  updateCaption(onRace);
   const sign = onRace ? stage.police().sign : null;
   const near = sign !== null && sign.ahead >= 0 && sign.ahead <= SIGN_LABEL_AHEAD;
   let board = near ? sign.rect : null;
@@ -729,6 +775,43 @@ function updatePolice(): void {
     board = { ...board, top, bottom: Math.max(board.bottom, top + 1) };
   }
   trapSignDom?.set(text.radarSign, board, sign?.fog ?? 0);
+}
+
+/** The arrest scene now (spec 028), or null when none runs on the race shown. */
+const sceneNow = () => {
+  const scene = loop?.arrest() ?? null;
+  return scene !== null && !scene.over ? scene : null;
+};
+
+/**
+ * The arrest scene's caption over the road ahead of the car (spec 028 FR-005), faded in from scene
+ * tick 60; and the scene's tick for the race's sounds.
+ */
+function updateCaption(onRace: boolean): void {
+  // The scene's last picture keeps its caption until the result opens over it (or `?race=1`).
+  const onTop = flags.race || screen.screen === 'race';
+  const scene = onRace && !watch && onTop ? (loop?.arrest() ?? null) : null;
+  audio?.raceScene(scene === null ? null : scene.k);
+  if (!stage || scene === null) {
+    arrestDom?.set('', 0, () => raceSweep);
+    return;
+  }
+  const opacity = captionOpacity(scene.k);
+  const drawn = stage.police();
+  const car = stage.carRect(scene.car.place, scene.car.offset);
+  const rectOf = (r: { left: number; top: number; right: number; bottom: number } | null) =>
+    r && { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
+  const layout = (width: number) =>
+    captionLayout(touchArea, width, rectOf(car), rectOf(drawn.pursuer.rect));
+  arrestDom?.set(opacity > 0 ? TEXT[settings.language].busted : '', opacity, layout);
+}
+
+/** Runs what waited for the arrest scene once it is over (a skip or its 180th tick). */
+function afterSceneCheck(): void {
+  if (afterScene === null || sceneNow() !== null) return;
+  const next = afterScene;
+  afterScene = null;
+  next();
 }
 
 /** Opens or closes the list of achievements with its screen (spec 021 FR-007). */
@@ -869,11 +952,101 @@ function checkRaceEnd(): void {
   if (flags.race || onlineRace || screen.screen !== 'race' || !raceShown()) return;
   const ended = loop?.state()?.result;
   if (!ended) return;
-  newBest = false;
-  saveIfBest({ days: ended.days, distance: ended.distance, overtakes: ended.overtakes });
-  feed({ kind: 'raceEnded' });
+  // The best is saved on the frame after the end, once, before any scene; a bust plays the arrest
+  // scene first, and its end or a skip opens the result (spec 028 FR-005, FR-006).
+  const scene = loop?.arrest() ?? null;
+  const step = endStep(savedEnd === ended, scene, skippedByTap);
+  if (step.save) {
+    savedEnd = ended;
+    newBest = false;
+    saveIfBest({ days: ended.days, distance: ended.distance, overtakes: ended.overtakes });
+  }
+  if (!step.open) return;
+  feed({ kind: 'raceEnded', tap: step.tap });
   showResult();
-  resultDom?.show(true);
+  resultDom?.show(true, step.fade);
+}
+
+/**
+ * A fresh key or any pointer press during the arrest scene ends it at once and does nothing else
+ * (spec 028 FR-006): caught on the window before every other listener, with the key's repeats and
+ * release and the pointer's release and click.
+ */
+function installSceneSkip(): void {
+  const capture = { capture: true } as const;
+  let scene: object | null = null;
+  const running = (): boolean => {
+    const now = sceneNow();
+    if (now !== scene) {
+      scene = now;
+      if (now !== null) heldAtBust = new Set(heldKeys);
+    }
+    return now !== null;
+  };
+  const stop = (event: Event) => {
+    event.stopImmediatePropagation();
+    event.preventDefault();
+  };
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (skipKeys.has(event.code)) return stop(event);
+      if (running() && !event.repeat && !heldAtBust.has(event.code)) {
+        skipKeys.add(event.code);
+        skippedByTap = false;
+        loop?.skipArrest();
+        return stop(event);
+      }
+      heldKeys.add(event.code);
+    },
+    capture,
+  );
+  window.addEventListener(
+    'keyup',
+    (event) => {
+      heldKeys.delete(event.code);
+      if (skipKeys.delete(event.code)) stop(event);
+    },
+    capture,
+  );
+  window.addEventListener(
+    'blur',
+    () => {
+      heldKeys.clear();
+      skipKeys.clear();
+    },
+    capture,
+  );
+  window.addEventListener(
+    'pointerdown',
+    (event) => {
+      skipPointer = null;
+      if (!running()) return;
+      skipPointer = event.pointerId;
+      skippedByTap = true;
+      loop?.skipArrest();
+      stop(event);
+    },
+    capture,
+  );
+  for (const type of ['pointerup', 'pointercancel'] as const) {
+    window.addEventListener(
+      type,
+      (event) => {
+        if (skipPointer !== null && event.pointerId === skipPointer) stop(event);
+      },
+      capture,
+    );
+  }
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (skipPointer === null) return;
+      skipPointer = null;
+      stop(event);
+    },
+    capture,
+  );
 }
 
 /**
@@ -1258,6 +1431,8 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   };
   const race = createRace(raceSeed, options);
   raceStart = race;
+  // A new race ends an arrest scene under way at once (spec 028 research R8).
+  afterScene = null;
   tracking = null;
   awards = NO_AWARDS;
   onlineRace = true;
@@ -1330,6 +1505,16 @@ function onOwnEnd(end: End): void {
     holdPicture();
     return;
   }
+  // A bust plays the arrest scene first: the notice and the watching follow it (spec 028 FR-007).
+  if (sceneNow() !== null) {
+    afterScene = () => watchAfterEnd(end);
+    return;
+  }
+  watchAfterEnd(end);
+}
+
+/** The out notice, then the watching view (spec 014 FR-002). */
+function watchAfterEnd(end: End): void {
   startWatching();
   notice = {
     texts: noticeTexts(end, newBest, settings.language),
@@ -1435,6 +1620,11 @@ function saveTableEnd(): void {
 
 /** Every player's race has ended: the standings, over the race's last picture or the title drive. */
 function openStandings(): void {
+  // A bust that ended the race: the standings follow its arrest scene (spec 028 FR-007).
+  if (sceneNow() !== null) {
+    afterScene = openStandings;
+    return;
+  }
   menuInput({ kind: 'close' });
   ownRacing = false;
   saveTableEnd();
@@ -2309,6 +2499,8 @@ if (hasWebGL2()) {
     tipsDom = createTipsDom(document.body);
     trapSignDom = createTrapSignDom(document.body);
     fineDom = createFineDom(document.body);
+    arrestDom = createArrestDom(document.body);
+    installSceneSkip();
     touchDom = createTouchDom(document.body);
     touchArea = measureTouchArea();
     if (flags.race) {
@@ -2336,6 +2528,7 @@ if (hasWebGL2()) {
           session.noteAwake(Date.now());
           feed({ kind: 'time', ms: elapsedMs });
           stepHandover(frameMs);
+          afterSceneCheck();
           checkRaceEnd();
           updateOnline();
           updateRaceSound();
@@ -2694,7 +2887,8 @@ if (flags.debug) {
       dust: stage.dust(),
       trail: stage.trail(),
       police: policeSnapshot(stage),
-      fineNotice: fineNoticeSnapshot(),
+      fineNotice: policeNoticeSnapshot('fine'),
+      getaway: policeNoticeSnapshot('getaway'),
     };
   };
   installDebugApi(read, controls);

@@ -13,13 +13,7 @@ import { stepTitleDrive, type TitleDrive } from './core/title-drive';
 import { snowCover } from './core/weather';
 import { pursuitUnderWay } from './core/police';
 import { curvatureAt, headingAt } from './core/road-path';
-import {
-  bustCar,
-  skipArrest,
-  startArrest,
-  stepArrest,
-  type ArrestState,
-} from './render/arrest';
+import { bustCar, skipArrest, startArrest, stepArrest, type ArrestState } from './render/arrest';
 import { createLively, stepLively, type LivelyState } from './render/lively';
 import {
   hitVehicleOf,
@@ -186,7 +180,12 @@ function poseBetween(
         headingAt(police.path, pose.distance) + own * Math.max(0, 1 - Math.max(0, k) / 120);
     }
     pose.brakeLights = b2.speed > 0;
-    pose.arrest = { k: Math.max(0, k), bustTick: arrest.bustTick, aim: arrest.aim, speed: b2.speed };
+    pose.arrest = {
+      k: Math.max(0, k),
+      bustTick: arrest.bustTick,
+      aim: arrest.aim,
+      speed: b2.speed,
+    };
   }
   const p = police.pursuer;
   if (p === null) {
@@ -195,7 +194,8 @@ function poseBetween(
     const view = (pose.pursuer ?? {}) as {
       -readonly [K in keyof PursuerPose]: PursuerPose[K];
     };
-    const at = previous === current && arrest === null ? 1 : arrest !== null ? (arrest.over ? 1 : t) : t;
+    const at =
+      previous === current && arrest === null ? 1 : arrest !== null ? (arrest.over ? 1 : t) : t;
     const between = pursuerBetween(p, at);
     view.id = p.id;
     view.stage = p.stage;
@@ -205,7 +205,8 @@ function poseBetween(
     view.lean = between.lean;
     view.shake = pose.tick - p.hitTick;
     view.flashes =
-      p.stage === 'arrest' || (p.stage !== 'leaving' && pursuitUnderWay(current.police.pursuit, pose.tick));
+      p.stage === 'arrest' ||
+      (p.stage !== 'leaving' && pursuitUnderWay(current.police.pursuit, pose.tick));
     pose.pursuer = view;
   }
   // The lively details between the two ticks (spec 010): the tick before's values at t = 0.
