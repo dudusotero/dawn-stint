@@ -10,7 +10,8 @@ import { createRace, stepRace, type InputCommand, type RaceState } from '../../s
 import { ROAD_LAYOUT, laneCentre } from '../../src/core/road';
 import { createRoadPath } from '../../src/core/road-path';
 import { awayRace } from '../../src/net/ghost';
-import { encodeClient, parseClient, reachAt } from '../../src/net/protocol';
+import { encodeClient, parseClient, reachAt, statusOf } from '../../src/net/protocol';
+import { flameSize } from '../../src/render/nitro-look';
 import { holdOffset } from '../core/nitro-helpers';
 
 const lane0 = laneCentre(ROAD_LAYOUT, 0);
@@ -58,5 +59,16 @@ describe('US3: online with nitro', () => {
     const b = stepRace(away!, { steer: 0, brake: false }, path);
     expect(b.car).toEqual(a.car);
     expect(b.nitro).toEqual(a.nitro);
+  });
+
+  it('scenario 2: a ghost shows flames above 200 km/h shown from its status speed, growing with it', () => {
+    const before = driveTo(29, 400, () => false);
+    expect(flameSize(statusOf(before).speed)).toBe(0);
+    const boosted = driveTo(29, 460, (t) => t === 401);
+    const speed = statusOf(boosted).speed;
+    expect(speed).toBeGreaterThan(40.1);
+    expect(flameSize(speed)).toBeGreaterThan(0);
+    expect(flameSize(56)).toBeGreaterThan(flameSize(speed - 4));
+    expect(flameSize(40)).toBe(0);
   });
 });

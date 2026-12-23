@@ -24,6 +24,9 @@ import type { CarId } from '../assets/cars';
 import { applyBend, type BendUniforms } from './bend';
 import type { CentreLineSamples } from '../core/road-path';
 import { pointAt, type RoadPoint } from './props';
+import { ROAD_LAYOUT, startCarPlace } from '../core/road';
+import { createFlames, type Flames } from './flames';
+import { flameSize } from './nitro-look';
 
 export const MAX_GHOSTS = 7;
 const PARKED_Y = -1000;
@@ -42,6 +45,8 @@ export interface GhostDraw {
   readonly opacity: number;
   /** The player's car; another one is drawn until its model arrives. */
   readonly car: CarId;
+  /** The speed of its status, m/s: flames above 200 km/h shown (spec 033 FR-007). */
+  readonly speed?: number;
 }
 
 export interface Ghosts {
@@ -49,14 +54,20 @@ export interface Ghosts {
   /** The model of `car` has arrived: every slot can show it from now on. Called before it is posed. */
   add(car: CarId, model: Object3D): void;
   /** Places `list` (at most `MAX_GHOSTS`) on the road of `samples`; parks the rest. */
-  update(list: readonly GhostDraw[], samples: CentreLineSamples): void;
+  update(list: readonly GhostDraw[], samples: CentreLineSamples, tick?: number): void;
   /** Each slot's world position (around the floating origin), or null when not drawn. */
   places(): readonly (Vector3 | null)[];
   /** Each slot's opacity as drawn. */
   opacities(): readonly number[];
   /** The car each slot is drawn with, or null when it is not drawn. */
   cars(): readonly (CarId | null)[];
+  /** Each slot's flames as drawn, 0 to 1 (spec 033). */
+  flames(): readonly number[];
+  /** Reduce effects: smaller flames with no glow. */
+  setReduced(on: boolean): void;
 }
+
+const FLAME_LENGTH = startCarPlace(ROAD_LAYOUT).length;
 
 /** A round soft glow: white in the middle, fading to nothing at the edge. */
 function glowTexture(): DataTexture {
@@ -94,6 +105,9 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
   const clones: Map<CarId, Object3D>[] = [];
   const shown: (CarId | null)[] = [];
   const cars: (CarId | null)[] = [];
+  const flames: Flames[] = [];
+  const flameSizes: number[] = [];
+  let reduced = false;
   for (let i = 0; i < MAX_GHOSTS; i++) {
     const body = new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false });
     applyBend(body, uniforms, { fog: 'none' });
@@ -112,6 +126,10 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
     glows.push(glow);
     const slot = new Group();
     slot.add(glow);
+    const flame = createFlames(uniforms, { fog: 'none' });
+    slot.add(flame.group);
+    flames.push(flame);
+    flameSizes.push(0);
     slot.position.set(0, PARKED_Y, 0);
     group.add(slot);
     slots.push(slot);
@@ -154,7 +172,7 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
         if (shown[i] === null) show(i, car);
       });
     },
-    update(list, samples) {
+    update(list, samples, tick = 0) {
       for (let i = 0; i < MAX_GHOSTS; i++) {
         const slot = slots[i] as Group;
         const ghost = list[i];
@@ -163,6 +181,7 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
           drawn[i] = null;
           opacity[i] = 0;
           cars[i] = null;
+          flameSizes[i] = 0;
           continue;
         }
         const x = point.x + ghost.offset * point.cos;
@@ -177,6 +196,15 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
         glow.opacity = ghost.opacity * GLOW_OPACITY_SHARE;
         drawn[i] = (vectors[i] as Vector3).set(x, 0, z);
         opacity[i] = ghost.opacity;
+        const flame = flames[i] as Flames;
+        flame.set(
+          flameSize(ghost.speed ?? 0, reduced),
+          FLAME_LENGTH,
+          !reduced,
+          tick,
+          ghost.opacity,
+        );
+        flameSizes[i] = flame.size();
         show(i, ghost.car);
         cars[i] = shown[i] ?? null;
       }
@@ -184,5 +212,9 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
     places: () => drawn,
     opacities: () => opacity,
     cars: () => cars,
+    flames: () => flameSizes,
+    setReduced(on) {
+      reduced = on;
+    },
   };
 }

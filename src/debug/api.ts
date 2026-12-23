@@ -848,6 +848,8 @@ export interface OnlineSnapshot {
     readonly car: CarId;
     /** The car it is drawn with now; null when it is not drawn. */
     readonly drawnCar: CarId | null;
+    /** Its nitro flames as drawn, 0 to 1 from its status speed (spec 033 FR-007). */
+    readonly flames: number;
     readonly statusTick: number | null;
     readonly statusAgeMs: number | null;
     readonly distance: number;
@@ -1167,6 +1169,8 @@ export interface RaceSoundSnapshot {
   };
   /** The police siren (spec 026). */
   readonly siren: VoiceSnapshot;
+  /** The nitro's sound (spec 033). */
+  readonly nitro: VoiceSnapshot;
   readonly events: {
     readonly crash: number;
     readonly barrier: number;
@@ -1297,6 +1301,13 @@ export interface DebugSnapshot {
   readonly drawnVehicles?: readonly DrawnVehicleSnapshot[];
   /** The ids of the nitro canisters drawn now (spec 033): a taken one is not among them. */
   readonly drawnCanisters?: readonly number[];
+  /** The nitro's look as drawn (spec 033): flames 0 to 1, the speed lines drawn, the camera's field of view and pull-back. */
+  readonly nitro?: {
+    readonly flames: number;
+    readonly speedLines: number;
+    readonly fovDeg: number;
+    readonly widen: number;
+  };
   readonly camera?: CameraSnapshot & { readonly horizonShare: number };
   readonly viewport?: ViewportSnapshot & { readonly orientation: 'portrait' | 'landscape' };
   readonly renderer?: RendererSnapshot;

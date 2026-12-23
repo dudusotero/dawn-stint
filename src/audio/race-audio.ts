@@ -41,6 +41,8 @@ import {
 import { CAMERA_RATE, renderCamera } from './camera';
 import { SIREN_RATE, renderSiren } from './siren';
 import { SYNTH_RATE, renderSound } from './synth';
+import { NITRO_FADE_S, NITRO_LEVEL, NITRO_RATE, renderNitro } from './nitro-sound';
+import { NITRO_TICKS } from '../core/nitro';
 
 /** The continuous sounds but the engine, each a looping source for the whole race. */
 const LOOPS = [
@@ -121,6 +123,8 @@ export interface RaceSoundView {
   readonly scrape: Voice;
   /** The police siren (spec 026). */
   readonly siren: Voice;
+  /** The nitro's one shot (spec 033): sounding from a press to its end, or faded by an early end. */
+  readonly nitro: Voice;
   readonly ambience: { readonly inForce: DayPhase } & Readonly<Record<DayPhase, Voice>>;
   readonly events: Readonly<Record<EventKind, number>>;
   readonly played: Readonly<Record<CueKind, number>>;
@@ -197,6 +201,12 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   const fading = new Set<AudioBufferSourceNode>();
   const cues = new Set<AudioBufferSourceNode>();
   let built = false;
+  // The nitro's sound (spec 033): its buffer and gain, made with the others, and the shot under way.
+  let nitroBuffer: AudioBuffer | null = null;
+  let nitroGain: GainNode | null = null;
+  let nitroSource: AudioBufferSourceNode | null = null;
+  /** What the last ticks asked of it: a press to start it, an early end to fade it. */
+  let nitroAsk: 'start' | 'fade' | null = null;
 
   let latest: RaceState | null = null;
   /** The engine at `latest`'s tick. */
@@ -243,6 +253,46 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     }
     for (const kind of Object.keys(CUE_KEYS) as CueKind[]) {
       gains.get(CUE_KEYS[kind])!.gain.value = CUE_LEVELS[kind];
+    }
+    nitroBuffer = bufferFor(renderNitro(), NITRO_RATE);
+    nitroGain = context.createGain();
+    nitroGain.gain.value = 0;
+    nitroGain.connect(bus);
+  }
+
+  /** The nitro's shot from its start, at its level (spec 033 FR-005). */
+  function startNitro(): void {
+    endNitroSound(0);
+    if (!deps.audible() || nitroBuffer === null || nitroGain === null) return;
+    const now = context.currentTime;
+    nitroGain.gain.cancelScheduledValues(now);
+    nitroGain.gain.setValueAtTime(NITRO_LEVEL, now);
+    const node = context.createBufferSource();
+    node.buffer = nitroBuffer;
+    node.connect(nitroGain);
+    node.onended = () => {
+      node.disconnect();
+      if (nitroSource === node) nitroSource = null;
+    };
+    node.start(now);
+    nitroSource = node;
+  }
+
+  /** Ends the shot under way, faded over `fade` seconds (0: at once). */
+  function endNitroSound(fade: number): void {
+    const node = nitroSource;
+    if (node === null || nitroGain === null) return;
+    nitroSource = null;
+    const now = context.currentTime;
+    if (fade > 0) {
+      nitroGain.gain.cancelScheduledValues(now);
+      // Down by 99 % within the fade (five time constants), then stopped.
+      nitroGain.gain.setTargetAtTime(0, now, fade / 5);
+    }
+    try {
+      node.stop(now + fade);
+    } catch {
+      node.disconnect();
     }
   }
 
@@ -395,6 +445,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       watched = false;
       startEngine();
       queued.clear();
+      nitroAsk = null;
       if (held) {
         // The paused race goes on: its counts too, and the engine as it was.
         held = false;
@@ -413,6 +464,18 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
         before.car.speed,
         after.car.speed,
       );
+      const was = before.nitro;
+      const now = after.nitro;
+      if (now !== null && now.start !== null && now.start !== was?.start) nitroAsk = 'start';
+      else if (
+        now !== null &&
+        now.start !== null &&
+        now.end !== null &&
+        now.end !== was?.end &&
+        now.end < now.start + NITRO_TICKS
+      ) {
+        nitroAsk = 'fade';
+      }
       const found = raceEvents(before, after);
       for (const kind of EVENT_KINDS) {
         if (!found[kind]) continue;
@@ -426,6 +489,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       latest = state;
       watched = true;
       queued.clear();
+      nitroAsk = null;
+      endNitroSound(NITRO_FADE_S);
     },
 
     scene(scene) {
@@ -443,6 +508,9 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       if (engine !== null) voice?.set(engine);
       for (const kind of queued) playCue(kind);
       queued.clear();
+      if (nitroAsk === 'start' && !watched) startNitro();
+      else if (nitroAsk === 'fade') endNitroSound(NITRO_FADE_S);
+      nitroAsk = null;
     },
 
     hold(cut) {
@@ -450,6 +518,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       this.stop();
       held = true;
       silenceCues(true);
+      endNitroSound(cut ? 0 : NITRO_FADE_S);
       if (cut) {
         dropFading();
         drop(cues);
@@ -461,6 +530,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       if (!on) return;
       on = false;
       queued.clear();
+      nitroAsk = null;
+      endNitroSound(NITRO_FADE_S);
       for (const key of ['sound.engine', ...LOOPS] as const) write(gains.get(key)!.gain, 0, FADE_S);
       release(context.currentTime + STOP_AFTER_S);
     },
@@ -494,6 +565,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
         },
         scrape: voice(mix.scrape),
         siren: voice(mix.siren),
+        nitro: voice(nitroSource !== null ? NITRO_LEVEL : 0),
         ambience: { inForce: mix.ambience.inForce, ...ambience },
         events: { ...events },
         played: { ...played },

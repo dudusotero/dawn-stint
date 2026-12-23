@@ -4,7 +4,7 @@
 
 **Tests**: the constitution asks for unit tests of the core logic and one test per acceptance scenario (principle VI); they are listed with their stories.
 
-**Slices** (plan.md, size estimate): tasks marked **[S2]** belong to slice 2 (the look and the nitro sound); every other task is slice 1.
+**One pull request** (plan.md, size estimate): tasks marked **[S2]** were first a second slice (the look and the nitro sound); since slice 1 came out at +873/−71 lines they are built in the same pull request.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -59,11 +59,11 @@
 
 ## Phase 6: Slice 2 — the look and the nitro sound
 
-- [ ] T023 [P] [US1] [S2] `src/render/nitro-look.ts` (pure: the share, the camera widen of plan D12, flame size, speed-line segments) with tests in `tests/render/nitro-look.test.ts`
-- [ ] T024 [US1] [S2] The camera pulled back and the sweep cached from the normal frame in `src/render/stage.ts`; flames at the car's exhaust; speed lines; Reduce effects softer
-- [ ] T025 [US3] [S2] The ghosts' flames from the status speed in `src/render/ghosts.ts`; acceptance test US3-2
-- [ ] T026 [US1] [S2] The nitro sound from the owner's recipe on #144 in `src/audio/nitro-sound.ts`, played by `src/audio/race-audio.ts` while a nitro is under way
-- [ ] T027 [S2] Snapshot fields of slice 2 in `src/debug/api.ts`
+- [x] T023 [P] [US1] [S2] `src/render/nitro-look.ts` (pure: the share, the camera widen of plan D12, flame size, speed-line segments) with tests in `tests/render/nitro-look.test.ts`
+- [x] T024 [US1] [S2] The camera pulled back and the sweep cached from the normal frame in `src/render/stage.ts`; flames at the car's exhaust; speed lines; Reduce effects softer
+- [x] T025 [US3] [S2] The ghosts' flames from the status speed in `src/render/ghosts.ts`; acceptance test US3-2
+- [x] T026 [US1] [S2] The nitro sound from the owner's recipe on #144 in `src/audio/nitro-sound.ts`, played by `src/audio/race-audio.ts` while a nitro is under way
+- [x] T027 [S2] Snapshot fields of slice 2 in `src/debug/api.ts`
 
 ## Phase 7: Polish
 
@@ -77,7 +77,7 @@
 - US1: T007, T008, T011, T012, T013 in parallel after T004; T009 after T008; T010, T015 after T008, T009; T016 last.
 - US2: T017 after T004; T018 after T017. T019 independent.
 - US3: T021 after T004; T022 after T021.
-- Slice 2 after slice 1 is merged; T026 waits for the owner's pick.
+- The [S2] tasks after the rest; T026 from the owner's pick (sound A, Turbo whoosh, on #144).
 
 ## Parallel examples
 
@@ -86,4 +86,4 @@
 
 ## Implementation strategy
 
-Slice 1 (T001 to T022, T028 to T030) is the MVP and one PR (Risk: high, label `ui`); slice 2 (T023 to T027, with T029's look notes and T030) is a second PR (Risk: normal, labels `ui` and `audio`).
+Every task, T001 to T030, is one PR (Risk: high, labels `ui` and `audio`).

@@ -104,6 +104,8 @@ import { hasWebGL2 } from './render/probe';
 import { createStage, type Stage } from './render/stage';
 import { registerFonts } from './ui/fonts';
 import { transitionAt, type TransitionFrame } from './ui/handover';
+import { createSpeedLinesDom, type SpeedLinesDom } from './ui/speed-lines-dom';
+import { speedLines } from './render/nitro-look';
 import { createMenuDom, type MenuDom } from './ui/menu-dom';
 import { createScoreboard, type ScoreboardDom } from './ui/scoreboard-dom';
 import { hitTest, menuLayout, type MenuScreen } from './ui/menu-layout';
@@ -560,6 +562,7 @@ let stage: Stage | undefined;
 let loop: Loop | undefined;
 let menuDom: MenuDom | undefined;
 let scoreboard: ScoreboardDom | undefined;
+let speedLinesDom: SpeedLinesDom | undefined;
 let resultDom: ResultDom | undefined;
 let tipsDom: TipsDom | undefined;
 /** Set on resize and when a race starts: the tip is laid out again in the next frame. */
@@ -865,6 +868,24 @@ const SIGN_LABEL_AHEAD = 60;
  * on the player's own race only, and the text of a speed trap's sign over its board as last drawn,
  * kept below the horizon line.
  */
+/** The snapshot's `nitro` block (spec 033 contract): the look as last drawn. */
+function nitroLookSnapshot(view: Stage): DebugSnapshot['nitro'] {
+  const { flames, fovDeg, widen } = view.nitro();
+  return { flames, fovDeg, widen, speedLines: speedLinesDom?.count() ?? 0 };
+}
+
+/** The nitro's speed lines (spec 033 FR-005), from the car as the stage last drew it. */
+function updateNitroLook(): void {
+  if (!stage || !speedLinesDom) return;
+  const { speed, distance } = stage.nitro();
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const lines = raceShown()
+    ? speedLines(speed, distance, width, height, touchArea.horizonY, settings.reduceEffects)
+    : [];
+  speedLinesDom.draw(lines, width, height);
+}
+
 function updatePolice(): void {
   if (!stage || !loop) return;
   const state = loop.state();
@@ -2273,7 +2294,8 @@ function updateOnline(): void {
     const opacity = stale ? STALE_OPACITY : GHOST_OPACITY;
     const name = nameOf(room, ghost.number);
     const slot = draws.length;
-    if (drawn) draws.push({ ...place, color, car: player.car, opacity });
+    const speed = cars.get(ghost.number)?.speed ?? 0;
+    if (drawn) draws.push({ ...place, color, car: player.car, opacity, speed });
     frames.push({
       number: ghost.number,
       nickname: name,
@@ -2449,6 +2471,12 @@ function drawnAs(f: GhostFrame): CarId | null {
   return stage?.ghostCars()[slot] ?? null;
 }
 
+/** Ghost `f`'s flames as drawn (spec 033 FR-007), 0 when it is not drawn. */
+function flamesOf(f: GhostFrame): number {
+  const slot = ghostFrames.filter((ghost) => ghost.drawn).indexOf(f);
+  return slot < 0 ? 0 : (stage?.ghostFlames()[slot] ?? 0);
+}
+
 /** The snapshot's `online` block (contracts/debug-api.md). */
 function onlineSnapshot(): DebugSnapshot['online'] {
   if (!onlineOpened) return null;
@@ -2489,6 +2517,7 @@ function onlineSnapshot(): DebugSnapshot['online'] {
     ghosts: ghostFrames.map((f) => ({
       car: f.car,
       drawnCar: drawnAs(f),
+      flames: flamesOf(f),
       number: f.number,
       nickname: f.nickname,
       color: hexOf(f.color),
@@ -2617,6 +2646,7 @@ if (hasWebGL2()) {
     // has loaded and on resize, with no loop and no timer (FR-001), at the start of its day.
     stage.draw({ tick: race.tick, distance, offset, heading, shake: -1, brakeLights: false });
     scoreboard = createScoreboard(document.body);
+    speedLinesDom = createSpeedLinesDom(stageCanvas);
     tipsDom = createTipsDom(document.body);
     trapSignDom = createTrapSignDom(document.body);
     fineDom = createFineDom(document.body);
@@ -2637,6 +2667,7 @@ if (hasWebGL2()) {
           updateTip();
           updateTouch();
           updatePolice();
+          updateNitroLook();
         },
       });
       loop.start();
@@ -2661,6 +2692,7 @@ if (hasWebGL2()) {
           updateRaceMenu();
           updateAward();
           updatePolice();
+          updateNitroLook();
         },
       });
     }
@@ -2990,6 +3022,7 @@ if (flags.debug) {
       // On every screen that draws the scene: [] on the title drive's empty road.
       drawnVehicles: stage.drawnVehicles(),
       drawnCanisters: stage.canisters(),
+      nitro: nitroLookSnapshot(stage),
       camera: stage.camera(),
       viewport: { ...viewport, orientation: isLandscape() ? 'landscape' : 'portrait' },
       renderer,

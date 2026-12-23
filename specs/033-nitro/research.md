@@ -71,8 +71,9 @@ Measured on `main`'s production build with `?debug=1&race=1` (`view.carSweep`, `
 ## R10. The nitro sound
 
 - Issue #144 has no comment with the owner's pick when the plan starts. Asked through the coordinator on 2026-12-23; the coordinator is having three code-made candidates rendered and will send the chosen recipe. The sound is slice 2's last task; nothing else waits for it.
+- Decision: the owner picked A, Turbo whoosh, on 2026-12-23 (issue #144). `src/audio/nitro-sound.ts` renders its recipe exactly (4 s, noise seed 1441, the band-pass whoosh, the air, the whistle, the envelope and the pssh, normalized to 0.8); `race-audio.ts` plays it once per press at the recipe's level 0.55 into the master gain (so it follows the volume and the mute), and an early end (a crash, the brake, a bust, the race's end) fades it out within 0.25 s.
 
-### Measured on the build (slice 1)
+## R11. Balance measured on the build
 
 The real core, 200 seeds, each of days 1 to 5 from its sunrise with the target set to 1, the standard driver of `tests/balance/nitro-balance.test.ts` (means per day run; busted is runs out of 200). The largest gain is 3.0 % (day 5), under SC-004's 5 %, so the target does not change.
 
