@@ -3,7 +3,7 @@
  * beside the scoreboard. Pure: `main.ts` gives it the drawn race tick and the boxes on screen, and
  * `fine-dom.ts` draws it.
  */
-import type { Fine } from '../core/police';
+import type { Fine, Pursuit } from '../core/police';
 import type { Rect } from './menu-layout';
 import { EDGE, LABEL_PX, SWEEP_MARGIN, valuePx } from './scoreboard-layout';
 import type { TouchArea } from './touch-layout';
@@ -20,6 +20,38 @@ const UNDER_HORIZON_PX = 8;
 export function fineTicksLeft(fine: Fine | null, tick: number): number {
   if (fine === null || tick < fine.tick) return 0;
   return Math.max(0, fine.tick + FINE_NOTICE_TICKS - tick);
+}
+
+/**
+ * Ticks the getaway notice (spec 028 FR-004) still shows at the drawn `tick`: 180 race ticks from a
+ * pursuit's clean end, the race not ended on its end tick; 0 when none.
+ */
+export function getawayTicksLeft(
+  pursuit: Pursuit | null,
+  result: { readonly endTick: number } | null,
+  tick: number,
+): number {
+  if (pursuit === null || tick < pursuit.end) return 0;
+  if (result !== null && result.endTick <= pursuit.end) return 0;
+  return Math.max(0, pursuit.end + FINE_NOTICE_TICKS - tick);
+}
+
+/**
+ * Which notice holds the fine notice's place at the drawn `tick` (spec 028 research R9): the fine's
+ * or the getaway's, the newer when both are inside their 180 ticks, with its ticks left; or null.
+ */
+export function policeNotice(
+  fine: Fine | null,
+  pursuit: Pursuit | null,
+  result: { readonly endTick: number } | null,
+  tick: number,
+): { readonly kind: 'fine' | 'getaway'; readonly ticksLeft: number } | null {
+  const fineLeft = fineTicksLeft(fine, tick);
+  const getawayLeft = getawayTicksLeft(pursuit, result, tick);
+  if (fineLeft > 0 && (getawayLeft === 0 || (fine as Fine).tick >= (pursuit as Pursuit).end)) {
+    return { kind: 'fine', ticksLeft: fineLeft };
+  }
+  return getawayLeft > 0 ? { kind: 'getaway', ticksLeft: getawayLeft } : null;
 }
 
 const overlaps = (a: Rect, b: Rect): boolean =>
