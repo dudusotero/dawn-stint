@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.25.0
+
+Nitro: collect canisters on the road and go over the top speed for a moment (#144; PR #149, spec 033).
+
+### What you can see
+
+- Nitro canisters stand in the lanes of the road, 8 per race day, the same for every player. Drive through one to collect it; you start every race with 1 nitro and can keep at most 2.
+- Press Space, or the new touch button above the brake, to use one: the car goes up to 280 km/h on the speedometer for 3 s, then eases back to 200 km/h. A crash, the brake, a bust or the end of the race ends it at once.
+- The scoreboard shows how many nitros you have and the time left on the one in use. Tips and texts are in English and Portuguese, and the pause, message and Menu buttons moved above the nitro button or beside the brake.
+- Flames come out of the exhaust (on other players' ghost cars too, when they go above 200 km/h), the view pulls back a little and speed lines streak at the screen's sides. With Reduce effects they are smaller and fainter.
+- New sounds: a collect cue and the nitro's turbo whoosh, which follow the volume and the mute.
+- The speed traps still read your speed: a pass on nitro above 120 km/h is fined. The police car chasing you keeps up with a nitro, and the arrest scene stops a little later when you are busted at high speed.
+- Four new achievements, nineteen in all: Full send (Pé embaixo, 5 overtakes during one nitro), Pure engine (Motor puro, a day's target met without a nitro), Turbo getaway (Fuga turbinada, a nitro used in a pursuit that you get away from) and Say cheese (Sorria para a foto, a speed trap passed above 250 km/h).
+- Online: reload any page that was open before this update before you play online, as older pages' `away` messages are dropped and their speeds are out of reach of the new limits.
+
+### Under the hood
+
+- Spec 033: `src/core/nitro.ts` (`RaceState.nitro`, canisters from the seed and the road day, `CANISTERS_PER_DAY` 8 to tune), `stepCar`'s `boost` up to `NITRO_SPEED` 56 m/s, `InputCommand.nitro`, the four achievements, and `render/nitro-look.ts`, `render/flames.ts`, `ui/speed-lines-dom.ts` and `audio/nitro-sound.ts` for the look and sound (#144; PR #149).
+- `src/net/protocol.ts`: the away state now requires the nitro state, and the reach and shown-speed caps follow a car at 56 m/s. `src/net/ghost.ts` draws a ghost's flames from the status speed already sent, with no new message field (PR #149).
+- `docs/game-design.md` and `README.md` now allow the nitro alone as the one boost; still no other items, fuel or damage. Balance (SC-004): the best gain in overtakes is 4.1 %, so the day targets are unchanged (`specs/033-nitro/research.md`, R11).
+
 ## v0.24.1
 
 No gameplay changes: nothing you can see or play differs from v0.24.0.
