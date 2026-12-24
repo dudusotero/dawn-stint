@@ -628,6 +628,22 @@ export interface ViewSnapshot {
 }
 
 /** A rectangle in CSS px. */
+/** A drawn nitro canister's look (spec 034 contract). */
+export interface CanisterLookSnapshot {
+  readonly id: number;
+  readonly scale: number;
+  /** The body's bottom above the road, m. */
+  readonly float: number;
+  /** The body's turn, radians. */
+  readonly angle: number;
+  /** The beam's opacity at its brightest now. */
+  readonly beamStrength: number;
+  /** The fog's veil of the beam at the canister's place, 0 to 1. */
+  readonly beamVeil: number;
+  readonly bodyRect: CssRect | null;
+  readonly beamRect: CssRect | null;
+}
+
 export interface CssRect {
   readonly left: number;
   readonly top: number;
@@ -1301,6 +1317,8 @@ export interface DebugSnapshot {
   readonly drawnVehicles?: readonly DrawnVehicleSnapshot[];
   /** The ids of the nitro canisters drawn now (spec 033): a taken one is not among them. */
   readonly drawnCanisters?: readonly number[];
+  /** Each drawn canister's look (spec 034), in the order of `drawnCanisters`. */
+  readonly canisterLooks?: readonly CanisterLookSnapshot[];
   /** The nitro's look as drawn (spec 033): flames 0 to 1, the speed lines drawn, the camera's field of view and pull-back. */
   readonly nitro?: {
     readonly flames: number;

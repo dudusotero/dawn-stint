@@ -3022,6 +3022,7 @@ if (flags.debug) {
       // On every screen that draws the scene: [] on the title drive's empty road.
       drawnVehicles: stage.drawnVehicles(),
       drawnCanisters: stage.canisters(),
+      canisterLooks: stage.canisterLooks(),
       nitro: nitroLookSnapshot(stage),
       camera: stage.camera(),
       viewport: { ...viewport, orientation: isLandscape() ? 'landscape' : 'portrait' },
