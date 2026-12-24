@@ -52,6 +52,11 @@ export interface WeatherOptions {
    */
   readonly snow?: { readonly tint: number; readonly mix: number };
   readonly fog?: FogMode;
+  /**
+   * The fog's distances for this material, from the car's centre (spec 009's 15 m and 25 m by
+   * default). Another reach is another program, compiled with the material's first draw.
+   */
+  readonly fogReach?: { readonly clear: number; readonly hidden: number };
 }
 
 /**
@@ -122,13 +127,15 @@ const SNOW_FRAGMENT = /* glsl */ `
 
 // At <fog_fragment>, after the lights and the output conversion, so the fog wins over the beam
 // (research R5): the share by the ground distance from the car's centre.
-const FOG_SHARE = /* glsl */ `
-float weatherFog = uFogAmount * clamp( ( length( vWeatherXZ - uWeatherCar ) - ${glslFloat(FOG_CLEAR)} ) / ${glslFloat(FOG_HIDDEN - FOG_CLEAR)}, 0.0, 1.0 );
+const fogShare = (clear: number, hidden: number): string => /* glsl */ `
+float weatherFog = uFogAmount * clamp( ( length( vWeatherXZ - uWeatherCar ) - ${glslFloat(clear)} ) / ${glslFloat(hidden - clear)}, 0.0, 1.0 );
 `;
-const FOG_FRAGMENT: Record<FogMode, string> = {
-  mix: `${FOG_SHARE}gl_FragColor.rgb = mix( gl_FragColor.rgb, uFogColor, weatherFog );\n`,
-  fade: `${FOG_SHARE}gl_FragColor.a *= 1.0 - weatherFog;\n`,
-  none: '',
+const fogFragment = (fog: FogMode, clear: number, hidden: number): string => {
+  if (fog === 'none') return '';
+  const share = fogShare(clear, hidden);
+  return fog === 'mix'
+    ? `${share}gl_FragColor.rgb = mix( gl_FragColor.rgb, uFogColor, weatherFog );\n`
+    : `${share}gl_FragColor.a *= 1.0 - weatherFog;\n`;
 };
 
 // Replaces <project_vertex>: the same transforms, split at the world position so the drop applies
@@ -172,7 +179,11 @@ export function applyBend(
   if (bent.has(material)) return;
   bent.add(material);
   const fog = weather.fog ?? 'mix';
-  const key = `${material.customProgramCacheKey()}|dawn-bend|fog-${fog}`;
+  const clear = weather.fogReach?.clear ?? FOG_CLEAR;
+  const hidden = weather.fogReach?.hidden ?? FOG_HIDDEN;
+  const reach = weather.fogReach === undefined ? '' : `-${clear}-${hidden}`;
+  const key = `${material.customProgramCacheKey()}|dawn-bend|fog-${fog}${reach}`;
+  const fogGlsl = fogFragment(fog, clear, hidden);
   // This material's own snow tint, in linear values like its diffuse colour.
   const own = {
     uSnowTint: { value: linearOf(weather.snow?.tint ?? 0xffffff) },
@@ -188,7 +199,7 @@ export function applyBend(
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAGMENT_DECLARATIONS}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${SNOW_FRAGMENT}`)
-      .replace('#include <fog_fragment>', `#include <fog_fragment>\n${FOG_FRAGMENT[fog]}`);
+      .replace('#include <fog_fragment>', `#include <fog_fragment>\n${fogGlsl}`);
   };
   material.customProgramCacheKey = () => key;
   material.needsUpdate = true;

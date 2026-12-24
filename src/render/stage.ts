@@ -50,6 +50,7 @@ import type { WeatherPlan } from '../core/weather';
 import type {
   BodySnapshot,
   CameraSnapshot,
+  CanisterLookSnapshot,
   CssRect,
   RendererSnapshot,
   SkySnapshot,
@@ -118,6 +119,15 @@ import { RADAR_GUN, officerGeometry } from './officer-mesh';
 import { OFFICER_HEIGHT, OFFICER_WINDOW, type OfficerPoseName } from './officer';
 import { SIGN_FACE, SIGN_PLATE, trapSignGeometry } from './trap-sign-mesh';
 import { createCanisters } from './canister-mesh';
+import {
+  BEAM_HEIGHT,
+  BEAM_WIDTH,
+  CANISTER_HEIGHT,
+  CANISTER_SCALE,
+  CANISTER_WIDTH,
+  FLOAT_HEIGHT,
+  beamVeil,
+} from './canister-look';
 import { createFlames } from './flames';
 import { flameSize, widenFor } from './nitro-look';
 import type { PursuerStage } from './pursuer';
@@ -531,6 +541,8 @@ export interface Stage {
   police(): PoliceView;
   /** The ids of the nitro canisters drawn now (spec 033). */
   canisters(): readonly number[];
+  /** Each drawn canister's look and rectangles on screen (spec 034; fresh objects). */
+  canisterLooks(): readonly CanisterLookSnapshot[];
   /** The nitro's look as last drawn (spec 033 plan D12, D13). */
   nitro(): NitroView;
   /**
@@ -830,6 +842,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       pose.distance,
       next.lastTaken ?? null,
       samples,
+      pose.tick,
+      reduced,
+      uniforms.uBendHeading.value.x,
+      uniforms.uBendHeading.value.y,
     );
     carLively.speed = next.lively?.speed ?? 0;
     carLively.rolled = next.lively?.rolled ?? 0;
@@ -1771,6 +1787,30 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     return { left: left * width, top: top * height, right: right * width, bottom: bottom * height };
   }
 
+  /** The canisters' looks as last drawn (spec 034 contract). */
+  function canisterLooks(): CanisterLookSnapshot[] {
+    const heading = uniforms.uBendHeading.value;
+    const beamYaw = Math.atan2(heading.x, heading.y);
+    return canisters.drawn().map((c) => ({
+      id: c.id,
+      scale: CANISTER_SCALE,
+      float: FLOAT_HEIGHT,
+      angle: c.look.angle,
+      beamStrength: c.look.beamStrength,
+      beamVeil: beamVeil(Math.hypot(c.x - carAt.x, c.z - carAt.z), fogNow.amount),
+      bodyRect: boxRect(
+        c.x,
+        c.z,
+        c.look.angle,
+        CANISTER_WIDTH,
+        CANISTER_WIDTH,
+        FLOAT_HEIGHT,
+        FLOAT_HEIGHT + CANISTER_HEIGHT,
+      ),
+      beamRect: boxRect(c.x, c.z, beamYaw, 0, BEAM_WIDTH, 0, BEAM_HEIGHT),
+    }));
+  }
+
   /** The police as last drawn (spec 026 contract). */
   function policeView(): PoliceView {
     const drawn = vehicles.police();
@@ -1923,6 +1963,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     night,
     setReduced,
     canisters: () => canisters.drawn().map((c) => c.id),
+    canisterLooks,
     nitro: () => ({
       flames: carFlames.size(),
       fovDeg: frame.fovDeg,
