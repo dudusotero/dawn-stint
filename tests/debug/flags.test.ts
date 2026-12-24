@@ -10,6 +10,7 @@ describe('url flags', () => {
       tod: undefined,
       target: undefined,
       day: undefined,
+      nitro: undefined,
     });
   });
 
@@ -21,6 +22,7 @@ describe('url flags', () => {
       tod: undefined,
       target: undefined,
       day: undefined,
+      nitro: undefined,
     });
   });
 
@@ -32,6 +34,7 @@ describe('url flags', () => {
       tod: undefined,
       target: undefined,
       day: undefined,
+      nitro: undefined,
     });
   });
 
@@ -79,6 +82,15 @@ describe('url flags', () => {
     expect(readUrlFlags('?day=5').day).toBeUndefined();
     for (const bad of ['0', '21', '2.5', '-1', 'x', '', '005']) {
       expect(readUrlFlags(`?debug=1&day=${bad}`).day).toBeUndefined();
+    }
+  });
+
+  it('read a start count of nitros from 0 to 2 only in debug mode (spec 035 FR-007)', () => {
+    expect(readUrlFlags('?debug=1&nitro=2').nitro).toBe(2);
+    expect(readUrlFlags('?debug=1&nitro=0').nitro).toBe(0);
+    expect(readUrlFlags('?nitro=2').nitro).toBeUndefined();
+    for (const bad of ['3', '-1', '1.5', 'x', '', '02']) {
+      expect(readUrlFlags(`?debug=1&nitro=${bad}`).nitro).toBeUndefined();
     }
   });
 });

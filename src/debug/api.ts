@@ -253,8 +253,22 @@ export interface ScoreboardSnapshot {
   readonly valuePx: number;
   /** Where the layout put it: under the car's sweep or in the bottom-left or bottom-right corner. */
   readonly place: 'under' | 'left' | 'right' | null;
-  /** The nitro row as drawn (spec 033): '' while hidden. */
+  /** The nitro tanks' accessible text as drawn (spec 035 FR-005): '' while hidden. */
   readonly nitro: string;
+  /** The nitro tanks as drawn (spec 035 contract), or null while hidden. */
+  readonly tanks: null | {
+    readonly count: number;
+    readonly inUse: boolean;
+    readonly share: number;
+    readonly full: boolean;
+    readonly tanks: number;
+    readonly fills: readonly number[];
+    /** "FULL" / "CHEIO" as drawn, '' while hidden. */
+    readonly label: string;
+    readonly highlight: 'blinking' | 'still' | 'none';
+    readonly blinkOff: boolean;
+    readonly rect: CssRect;
+  };
   /** The speed trap's warning as drawn (spec 031 FR-002). */
   readonly radar: {
     readonly shown: boolean;
@@ -640,6 +654,8 @@ export interface CanisterLookSnapshot {
   readonly beamStrength: number;
   /** The fog's veil of the beam at the canister's place, 0 to 1. */
   readonly beamVeil: number;
+  /** Drawn dimmed: no beam, no turn, darker, while the player keeps 2 nitros (spec 035 FR-002). */
+  readonly dimmed: boolean;
   readonly bodyRect: CssRect | null;
   readonly beamRect: CssRect | null;
 }
@@ -1196,6 +1212,8 @@ export interface RaceSoundSnapshot {
     readonly fine: number;
     /** Nitro canisters collected (spec 033). */
     readonly canister: number;
+    /** Canisters passed over while both tanks were full (spec 035). */
+    readonly canisterFull: number;
   };
   readonly played: {
     readonly crash: number;
@@ -1203,9 +1221,11 @@ export interface RaceSoundSnapshot {
     readonly dayTurn: number;
     readonly fine: number;
     readonly canister: number;
+    readonly canisterFull: number;
   };
   readonly lastEvent: null | {
-    readonly kind: 'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine' | 'canister';
+    readonly kind:
+      'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull';
     readonly tick: number;
   };
   readonly sources: Readonly<Record<RaceSoundKeySnapshot, 'file' | 'generated'>>;

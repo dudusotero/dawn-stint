@@ -10,6 +10,7 @@ import { DAY_TICKS, PHASE_STARTS, timeOfDay, type DayPhase } from '../core/day-c
 import { pursuitUnderWay } from '../core/police';
 import type { RaceState } from '../core/race';
 import { snowCover } from '../core/weather';
+import { fullPass } from '../ui/nitro-tanks';
 
 /** The tyres' sound on a clear road, and with the snow's. */
 export type DryTyreKind = 'asphalt' | 'shoulder' | 'none';
@@ -40,6 +41,8 @@ export const CUE_LEVELS = {
   dayTurn: 0.5,
   fine: 0.5,
   canister: 0.45,
+  /** A canister passed over with both tanks full (spec 035 FR-003): below the collect cue. */
+  canisterFull: 0.2,
 } as const;
 /**
  * The siren's level at full (spec 026 FR-007): the lowest step of 0.05 at which the siren alone is
@@ -94,6 +97,8 @@ export interface RaceEvents {
   readonly fine: boolean;
   /** A nitro canister was collected (spec 033). */
   readonly canister: boolean;
+  /** A canister passed over with both tanks full (spec 035 FR-003). */
+  readonly canisterFull: boolean;
 }
 
 /** The siren's share of its level at the bust on arrest scene tick `k`: 0 by `stop − 30` (spec 030). */
@@ -268,5 +273,6 @@ export function raceEvents(before: RaceState, after: RaceState): RaceEvents {
     after.nitro !== null &&
     before.nitro !== null &&
     after.nitro.lastTaken !== before.nitro.lastTaken;
-  return { crash, barrier, target, dayTurn, end, fine, canister };
+  const canisterFull = fullPass(before, after);
+  return { crash, barrier, target, dayTurn, end, fine, canister, canisterFull };
 }

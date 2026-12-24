@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AMBIENCE_FULL,
   AMBIENCE_PHASES,
+  CUE_LEVELS,
   ambienceLevels,
   raceEvents,
   raceMix,
@@ -343,5 +344,23 @@ describe('a watched race (spec 014 FR-002)', () => {
     expect([watched.wind, watched.tyres.level, watched.scrape]).toEqual([0, 0, 0]);
     expect(watched.ambience).toEqual(raceMix(state, 0).ambience);
     expect(watched.ambience.levels[watched.ambience.inForce]).toBeGreaterThan(0);
+  });
+});
+
+describe('the full cue (spec 035 FR-003)', () => {
+  it('is found once for a canister passed over with both tanks full, quieter than the collect cue', () => {
+    const path = createRoadPath(20);
+    const race = createRace(20);
+    let state: RaceState = { ...race, nitro: { ...race.nitro!, count: 2 } };
+    const found: number[] = [];
+    for (let i = 0; i < 600; i++) {
+      const next = stepRace(state, { steer: 0, brake: false }, path);
+      const events = raceEvents(state, next);
+      if (events.canisterFull) found.push(next.tick);
+      expect(events.canister).toBe(false);
+      state = next;
+    }
+    expect(found).toEqual([367]);
+    expect(CUE_LEVELS.canisterFull).toBeLessThan(CUE_LEVELS.canister);
   });
 });

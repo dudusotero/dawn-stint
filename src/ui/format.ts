@@ -6,7 +6,8 @@
 import { radarWarning, type RadarState } from './radar';
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
-import { nitroTicksLeft, type NitroState } from '../core/nitro';
+import type { NitroState } from '../core/nitro';
+import { createTanksView, tanksView, type TanksView } from './nitro-tanks';
 import { SPEEDOMETER_FACTOR, speedShown } from '../core/police';
 import { shownNickname } from '../net/nickname';
 import type { QuickId, Said } from '../net/quick';
@@ -75,8 +76,12 @@ export interface ScoreboardTexts {
   readonly radar: RadarState | null;
   /** "Radar 120". */
   readonly radarText: string;
-  /** "Nitro 2", or "Nitro 1 · 2.4 s" while one runs (spec 033 FR-004); '' with no nitro shown. */
+  /** The tanks' accessible text (spec 035 FR-005): "Nitro 1 of 2, 2.4 s left"; '' with no tanks. */
   readonly nitro: string;
+  /** The nitro tanks as drawn (spec 035 FR-001), or null where no nitro shows. */
+  readonly tanks: TanksView | null;
+  /** "FULL" / "CHEIO" beside the tanks while 2 are kept (spec 035 FR-002), else ''. */
+  readonly nitroFull: string;
 }
 
 /** The scoreboard's lines for a race state. */
@@ -93,6 +98,12 @@ export function scoreboardTexts(
   language: Language,
   /** False while another player's race is watched: the warning is the driver's own. */
   own = true,
+  /** The tick of the last full pass (spec 035 FR-003), or null. */
+  lastPass: number | null = null,
+  /** Reduce effects: a still highlight in place of the blink (spec 035 FR-004). */
+  reduced = false,
+  /** The tanks' view, written in place (made once by the caller; FR-008). */
+  tanksOut: TanksView = createTanksView(),
 ): ScoreboardTexts {
   const text = TEXT[language];
   const day = race.day;
@@ -102,17 +113,13 @@ export function scoreboardTexts(
       ? radarWarning(race.seed, race.car.distance, race.car.speed, race.result != null).state
       : null;
   const nitro = own ? (race.nitro ?? null) : null;
-  const left = nitroTicksLeft(nitro, race.tick);
-  const seconds = (Math.ceil(left / 6) / 10).toFixed(1);
+  const tanks = nitro === null ? null : tanksView(tanksOut, nitro, race.tick, lastPass, reduced);
   return {
     radar,
     radarText: text.radarWarning,
-    nitro:
-      nitro === null
-        ? ''
-        : (left > 0 ? text.nitroLeft : text.nitroKept)
-            .replace('{n}', String(nitro.count))
-            .replace('{s}', language === 'pt' ? seconds.replace('.', ',') : seconds),
+    nitro: tanks === null ? '' : nitroAria(tanks, language),
+    tanks,
+    nitroFull: tanks?.full === true ? text.nitroFull : '',
     day: text.day.replace('{n}', String(day?.number ?? 1)),
     label: met ? '' : text.overtakesLeft,
     text: met ? text.targetMet : String(day?.left ?? 0),
@@ -121,6 +128,22 @@ export function scoreboardTexts(
     distance: distanceText(race.car.distance, language),
     progress: timeOfDay(race.tick).share,
   };
+}
+
+/** The tanks' accessible text in `language` (spec 035 FR-005). */
+export function nitroAria(tanks: TanksView, language: Language): string {
+  const text = TEXT[language];
+  const seconds = tanks.secondsLeft.toFixed(1);
+  const template = tanks.full
+    ? tanks.inUse
+      ? text.nitroAriaFullLeft
+      : text.nitroAriaFull
+    : tanks.inUse
+      ? text.nitroAriaLeft
+      : text.nitroAria;
+  return template
+    .replace('{n}', String(tanks.count))
+    .replace('{s}', language === 'pt' ? seconds.replace('.', ',') : seconds);
 }
 
 export interface ResultRow {

@@ -279,6 +279,24 @@ function canister(rate: number): Float32Array {
   return normalize(out, 0.8);
 }
 
+/**
+ * A canister passed over with both tanks full (spec 035 FR-003): one soft low blip falling from
+ * 330 Hz to 247 Hz (0.2 s), unlike the collect cue's two bright rising notes.
+ */
+function canisterFull(rate: number): Float32Array {
+  const length = 0.2;
+  const out = new Float32Array(Math.round(rate * length));
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    const f = 330 + (247 - 330) * (t / length);
+    phase += (TAU * f) / rate;
+    const envelope = Math.min(1, i / (rate * 0.005)) * Math.exp(-t / (length / 5));
+    out[i] = Math.sin(phase) * envelope;
+  }
+  return normalize(out, 0.8);
+}
+
 /** The turn of the day: three notes going up (1.4 s). */
 function dayTurn(rate: number): Float32Array {
   const out = new Float32Array(Math.round(rate * 1.4));
@@ -298,6 +316,7 @@ const RENDERERS: Readonly<Record<SynthKey, (rate: number) => Float32Array>> = {
   'sound.target': target,
   'sound.dayTurn': dayTurn,
   'sound.canister': canister,
+  'sound.canisterFull': canisterFull,
   'sound.ambience.sunrise': sunrise,
   'sound.ambience.daylight': daylight,
   'sound.ambience.dusk': dusk,

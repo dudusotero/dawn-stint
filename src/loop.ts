@@ -4,6 +4,7 @@
  * title drive or the race, `advanceClock`) and draws the car's pose between the last two ticks. The
  * rules stay in the core; this module only decides when the drive steps and what is drawn.
  */
+import { NITRO_MAX } from './core/nitro';
 import { advanceClock, createTickClock, TICK_MS, type TickClock } from './core/ticks';
 import { hasControl } from './core/crash';
 import { brakeLightsOn } from './render/lamps';
@@ -157,6 +158,7 @@ function poseBetween(
     officer: OfficerPose | null;
     fine: RaceState['police']['lastFine'];
     lastTaken: number | null;
+    nitroFull: boolean;
   };
   pose.tick = previous.tick + (current.tick - previous.tick) * t;
   pose.distance = a.distance + (b.distance - a.distance) * t;
@@ -174,6 +176,8 @@ function poseBetween(
   // The camera's flash follows the race's last fine (spec 031 FR-004).
   pose.fine = current.police.lastFine;
   pose.lastTaken = current.nitro?.lastTaken ?? null;
+  // Both tanks full on the current tick (spec 035 FR-002): the canisters are drawn dimmed.
+  pose.nitroFull = (current.nitro?.count ?? 0) >= NITRO_MAX;
   // The officer's leap (spec 031 FR-007), between its last two loop ticks.
   const o = police.officer;
   if (o === null || o.officer === null) {
@@ -290,6 +294,7 @@ export function createLoop(options: LoopOptions): Loop {
     officer: null,
     fine: null,
     lastTaken: null,
+    nitroFull: false,
     lively: { speed: 0, rolled: 0, lean: 0, lateralAccel: 0, state: undefined },
   };
   // The trap's officer stepped beside the player's own race (spec 031 FR-007), never a watched one.

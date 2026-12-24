@@ -108,6 +108,7 @@ import { createSpeedLinesDom, type SpeedLinesDom } from './ui/speed-lines-dom';
 import { speedLines } from './render/nitro-look';
 import { createMenuDom, type MenuDom } from './ui/menu-dom';
 import { createScoreboard, type ScoreboardDom } from './ui/scoreboard-dom';
+import { createTanksView, fullPass } from './ui/nitro-tanks';
 import { hitTest, menuLayout, type MenuScreen } from './ui/menu-layout';
 import {
   createScreenState,
@@ -230,6 +231,10 @@ const achievements = createAchievementsStore(storage);
 if (best) achievements.earn(earnedByDays(best.days));
 /** What the achievements' rules remember of the race this page drives, or null with none. */
 let tracking: Tracking | null = null;
+/** The tick of the last full pass of the race this page drives (spec 035 FR-003), or null. */
+let lastFullPass: number | null = null;
+/** The scoreboard's nitro tanks, written in place each frame (spec 035 FR-008). */
+const tanksOut = createTanksView();
 /** The notices waiting and the one showing. */
 let awards = NO_AWARDS;
 /** The tips are due on the race on top: no race had ended on the device when it started (FR-004). */
@@ -245,7 +250,13 @@ function newRace(): { race: RaceState; path: RoadPath } {
   tipsDue = best === null;
   const racePath = createRoadPath(raceSeed);
   const options = flags.day === undefined ? raceOptions : { ...raceOptions, startDay: flags.day };
-  return { race: createRace(raceSeed, { ...options, path: racePath }), path: racePath };
+  const race = createRace(raceSeed, { ...options, path: racePath });
+  // `?nitro` (debug only, spec 035 FR-007): the start count, on the plain state before its first tick.
+  const nitro =
+    flags.nitro === undefined || race.nitro === null
+      ? race.nitro
+      : { ...race.nitro, count: flags.nitro };
+  return { race: { ...race, nitro }, path: racePath };
 }
 
 // With `?race=1` this is the first race; otherwise only the first screen's picture, so Play's race
@@ -778,6 +789,7 @@ function startRace(): void {
   const { race: next, path: nextPath } = newRace();
   racePath = nextPath;
   tracking = trackRace(next);
+  lastFullPass = null;
   awards = NO_AWARDS;
   loop.setDrive(raceDrive(next, racePath, controls, raceTick));
   startDay();
@@ -796,6 +808,7 @@ function startRace(): void {
  */
 function raceTick(before: RaceState, after: RaceState): void {
   audio?.raceTick(before, after);
+  if (fullPass(before, after)) lastFullPass = after.tick;
   if (tracking === null) return;
   const step = trackTick(tracking, before, after);
   tracking = step.tracking;
@@ -1337,7 +1350,19 @@ function updateScoreboard(): void {
   const state = loop.state();
   // A wider board may reach the messages button (spec 015 FR-007).
   // The speed trap's warning belongs to the race the player drives (spec 031 FR-002).
-  if (state && scoreboard.update(scoreboardTexts(state, settings.language, !watch))) {
+  if (
+    state &&
+    scoreboard.update(
+      scoreboardTexts(
+        state,
+        settings.language,
+        !watch,
+        lastFullPass,
+        settings.reduceEffects,
+        tanksOut,
+      ),
+    )
+  ) {
     quickStale = true;
     touchStale = true;
   }
@@ -1574,6 +1599,7 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   // A new race ends an arrest scene under way at once (spec 028 research R8).
   afterScene = null;
   tracking = null;
+  lastFullPass = null;
   awards = NO_AWARDS;
   onlineRace = true;
   ownRacing = false;

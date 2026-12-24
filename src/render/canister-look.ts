@@ -30,6 +30,13 @@ export const BEAM_FOG_HIDDEN = 90;
 /** The beam's core is the canister's colour times this, so it reads over white snow and fog. */
 export const BEAM_CORE_SHADE = 0.55;
 
+/**
+ * While the player keeps 2 nitros a canister gives nothing (spec 035 FR-002): drawn still and without
+ * its beam, its body at this share of its brightness and its glow at this share of its opacity.
+ */
+export const DIM_BODY = 0.5;
+export const DIM_GLOW = 0.3;
+
 /** The body's width as drawn (spec 033's 0.45 m times the scale). */
 export const CANISTER_WIDTH = 0.45 * CANISTER_SCALE;
 /** The body's height as drawn (spec 033's 0.8 m times the scale). */
@@ -42,16 +49,34 @@ export interface CanisterLook {
   readonly angle: number;
   /** The beam's opacity at its brightest now. */
   readonly beamStrength: number;
+  /** Dimmed while the player keeps 2 nitros (spec 035). */
+  readonly dimmed: boolean;
 }
 
 const frac = (x: number): number => x - Math.floor(x);
 
-/** The look at the drawn tick (fractional while interpolating): still and steady with Reduce effects. */
-export function canisterLook(tick: number, reduced: boolean): CanisterLook {
-  if (reduced) return { angle: 0, beamStrength: BEAM_STRENGTH * REDUCED_BEAM_SHARE };
+/** The dimmed look (spec 035 FR-002): still, no beam. */
+const DIMMED: CanisterLook = Object.freeze({ angle: 0, beamStrength: 0, dimmed: true });
+const REDUCED: CanisterLook = Object.freeze({
+  angle: 0,
+  beamStrength: BEAM_STRENGTH * REDUCED_BEAM_SHARE,
+  dimmed: false,
+});
+
+/**
+ * The look at the drawn tick (fractional while interpolating): still and steady with Reduce effects,
+ * still and without a beam while `dimmed`.
+ */
+export function canisterLook(tick: number, reduced: boolean, dimmed = false): CanisterLook {
+  if (dimmed) return DIMMED;
+  if (reduced) return REDUCED;
   const angle = TURN * frac(tick / (SPIN_SECONDS * TICKS_PER_SECOND));
   const wave = 0.5 + 0.5 * Math.cos(TURN * frac(tick / (PULSE_SECONDS * TICKS_PER_SECOND)));
-  return { angle, beamStrength: BEAM_STRENGTH * (PULSE_LOW + (1 - PULSE_LOW) * wave) };
+  return {
+    angle,
+    beamStrength: BEAM_STRENGTH * (PULSE_LOW + (1 - PULSE_LOW) * wave),
+    dimmed: false,
+  };
 }
 
 /** The fog's veil of the beam at `distance` m from the car's centre; the shader computes the same. */

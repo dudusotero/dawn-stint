@@ -1,3 +1,4 @@
+import type { NitroState } from '../../src/core/nitro';
 import { describe, expect, it } from 'vitest';
 import { startDay } from '../../src/core/days';
 import {
@@ -60,25 +61,41 @@ describe('scoreboardTexts', () => {
       // No trap warning on a state with no road (spec 031 FR-002, tests/ui/radar.test.ts).
       radar: null,
       radarText: 'Radar 120',
-      // No nitro row on a state with no nitro (spec 033).
+      // No nitro tanks on a state with no nitro (spec 033, spec 035).
       nitro: '',
+      tanks: null,
+      nitroFull: '',
     });
   });
 
-  it('shows the nitros kept and the seconds left of one under way (spec 033 FR-004)', () => {
+  it('reads the tanks aloud and labels them full, in both languages (spec 035 FR-002, FR-005)', () => {
     const day = startDay(1, 60);
-    const kept = { count: 2, start: null, end: null, lastTaken: null };
-    expect(scoreboardTexts({ tick: 100, car, day, nitro: kept }, 'en').nitro).toBe('Nitro 2');
-    const running = { count: 1, start: 100, end: 280, lastTaken: null };
-    expect(scoreboardTexts({ tick: 136, car, day, nitro: running }, 'en').nitro).toBe(
-      'Nitro 1 · 2.4 s',
-    );
-    expect(scoreboardTexts({ tick: 136, car, day, nitro: running }, 'pt').nitro).toBe(
-      'Nitro 1 · 2,4 s',
-    );
-    expect(scoreboardTexts({ tick: 280, car, day, nitro: running }, 'en').nitro).toBe('Nitro 1');
-    // Watching another player: the row is the driver's own.
-    expect(scoreboardTexts({ tick: 136, car, day, nitro: running }, 'en', false).nitro).toBe('');
+    const read = (nitro: NitroState, tick: number, language: 'en' | 'pt', own = true) =>
+      scoreboardTexts({ tick, car, day, nitro }, language, own);
+    const kept = (count: number): NitroState => ({
+      count,
+      start: null,
+      end: null,
+      lastTaken: null,
+    });
+    expect(read(kept(1), 100, 'en').nitro).toBe('Nitro 1 of 2');
+    expect(read(kept(1), 100, 'en').nitroFull).toBe('');
+    expect(read(kept(2), 100, 'en')).toMatchObject({
+      nitro: 'Nitro 2 of 2, full',
+      nitroFull: 'FULL',
+    });
+    expect(read(kept(2), 100, 'pt')).toMatchObject({
+      nitro: 'Nitro 2 de 2, cheio',
+      nitroFull: 'CHEIO',
+    });
+    const running = { count: 0, start: 100, end: 280, lastTaken: null };
+    expect(read(running, 136, 'en').nitro).toBe('Nitro 0 of 2, 2.4 s left');
+    expect(read(running, 136, 'pt').nitro).toBe('Nitro 0 de 2, faltam 2,4 s');
+    const fullRunning = { count: 2, start: 100, end: 280, lastTaken: 9 };
+    expect(read(fullRunning, 136, 'en').nitro).toBe('Nitro 2 of 2, full, 2.4 s left');
+    expect(read(fullRunning, 136, 'pt').nitro).toBe('Nitro 2 de 2, cheio, faltam 2,4 s');
+    // Watching another player: the tanks are the driver's own.
+    expect(read(running, 136, 'en', false)).toMatchObject({ nitro: '', tanks: null });
   });
 
   it('says the target is met in place of the overtakes left', () => {
