@@ -26,6 +26,7 @@ import { isBetterResult, resultNow } from './core/days';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
 import { PHASE_AT } from './core/lane-change';
+import { canistersBetween, nitroTicksLeft } from './core/nitro';
 import { nextTrap, officerOf, pursuitUnderWay } from './core/police';
 import { CHANGE_WINDOW_TICKS, changesInWindow, trafficBetween } from './core/traffic';
 import {
@@ -103,6 +104,8 @@ import { hasWebGL2 } from './render/probe';
 import { createStage, type Stage } from './render/stage';
 import { registerFonts } from './ui/fonts';
 import { transitionAt, type TransitionFrame } from './ui/handover';
+import { createSpeedLinesDom, type SpeedLinesDom } from './ui/speed-lines-dom';
+import { speedLines } from './render/nitro-look';
 import { createMenuDom, type MenuDom } from './ui/menu-dom';
 import { createScoreboard, type ScoreboardDom } from './ui/scoreboard-dom';
 import { hitTest, menuLayout, type MenuScreen } from './ui/menu-layout';
@@ -194,7 +197,7 @@ import { createTipsDom, type TipsDom } from './ui/tips-dom';
 import { stepVolume, type Settings } from './ui/settings';
 import { ACHIEVEMENT_TEXT, TEXT } from './ui/text';
 import { createTouchDom, type TouchDom } from './ui/touch-dom';
-import { brakeRect, ringOverhang, type Rect, type TouchArea } from './ui/touch-layout';
+import { brakeRect, nitroRect, ringOverhang, type Rect, type TouchArea } from './ui/touch-layout';
 
 const flags = readUrlFlags(window.location.search);
 // Randomness is picked here, in the adapter; the game rules only ever receive the seed.
@@ -380,7 +383,12 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
       control: hasControl(crash, state.tick),
       protected: isProtected(crash, state.tick),
     },
-    input: { steer: lastCommand.steer, steerMax: STEER_MAX, brake: lastCommand.brake },
+    input: {
+      steer: lastCommand.steer,
+      steerMax: STEER_MAX,
+      brake: lastCommand.brake,
+      nitro: lastCommand.nitro === true,
+    },
     road: {
       at: roadAt(road, car.distance),
       headingDeg: roadHeading * DEG,
@@ -404,8 +412,27 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
     roadDay: roadDayAt(car.distance),
     curvesAhead: curvesAhead(road, car.distance),
     police: policeRaceSnapshot(state),
+    ...nitroSnapshot(state),
     status: state.result === null ? 'running' : 'ended',
     result: state.result && { ...state.result },
+  };
+}
+
+/** The nitro and the canisters near the car (spec 033's contract). */
+function nitroSnapshot(state: RaceState): Pick<RaceSnapshot, 'nitro' | 'canisters'> {
+  const { nitro, car } = state;
+  if (nitro === null) return { nitro: null, canisters: [] };
+  const left = nitroTicksLeft(nitro, state.tick);
+  return {
+    nitro: { ...nitro, active: left > 0, ticksLeft: left },
+    canisters: canistersBetween(state.seed, car.distance - 20, car.distance + 300).map((c) => ({
+      id: c.id,
+      place: c.place,
+      lane: c.lane,
+      offset: c.offset,
+      gap: c.place - car.distance,
+      taken: c.id === nitro.lastTaken,
+    })),
   };
 }
 
@@ -535,6 +562,7 @@ let stage: Stage | undefined;
 let loop: Loop | undefined;
 let menuDom: MenuDom | undefined;
 let scoreboard: ScoreboardDom | undefined;
+let speedLinesDom: SpeedLinesDom | undefined;
 let resultDom: ResultDom | undefined;
 let tipsDom: TipsDom | undefined;
 /** Set on resize and when a race starts: the tip is laid out again in the next frame. */
@@ -600,7 +628,11 @@ function startDay(): void {
 const stageCanvas = document.querySelector<HTMLCanvasElement>('#stage')!;
 const handoverCanvas = document.querySelector<HTMLCanvasElement>('#handover')!;
 const menuRoot = document.querySelector<HTMLDivElement>('#menu')!;
-const keyboard = createKeyboard(window);
+// Space is the nitro only while the player's race is on screen with no menu over it (spec 033).
+const keyboard = createKeyboard(
+  window,
+  () => raceShown() && watch === null && raceMenu.view === null,
+);
 
 /** The menu screen drawn last; the race keeps its layout while that menu leaves. */
 let lastMenu: MenuScreen = 'first';
@@ -667,14 +699,27 @@ const canPause = (): boolean =>
 
 /** The race's player: the keys and the fingers merged into one command per tick (FR-001). */
 const controls = {
-  command: () => mergeCommands(keyboard.command(), touch.command()),
+  command: () => {
+    const command = mergeCommands(keyboard.command(), touch.command());
+    // While the online race menu is open its buttons take the presses, never the nitro (spec 033).
+    return raceMenu.view !== null && command.nitro ? { ...command, nitro: false } : command;
+  },
 };
 
-/** The brake button's box for the scoreboard to keep clear of, while the touch controls are on. */
+/**
+ * The brake button and the nitro button above it (spec 033), one box for the scoreboard, the
+ * notices and the markers to keep clear of, while the touch controls are on.
+ */
 function brakeBox() {
   if (!touchOn || watch !== null) return undefined;
   const r = brakeRect(touchArea);
-  return { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height };
+  const n = nitroRect(touchArea);
+  return {
+    left: Math.min(r.x, n.x),
+    top: n.y,
+    right: Math.max(r.x + r.width, n.x + n.width),
+    bottom: r.y + r.height,
+  };
 }
 
 /** The pause button's place by the brake (spec 017 FR-002), clear of what the race shows. */
@@ -696,11 +741,12 @@ function updateTouch(): void {
     const pause = flags.race ? null : onlineRace ? menuPlace(area) : pausePlace(area);
     touchArea = { ...area, pause };
     touch.relayout(false);
-    touchDom.layout(brakeRect(touchArea), pause, onlineRace);
+    touchDom.layout(brakeRect(touchArea), pause, onlineRace, nitroRect(touchArea));
     const text = TEXT[settings.language];
-    touchDom.setLabels(text.brake, onlineRace ? text.menu : text.pause);
+    touchDom.setLabels(text.brake, onlineRace ? text.menu : text.pause, text.nitro);
     touchStale = false;
   }
+  touchDom.setNitroKept(loop?.state()?.nitro?.count ?? 0);
   touchDom.update(touch.state());
 }
 
@@ -822,6 +868,24 @@ const SIGN_LABEL_AHEAD = 60;
  * on the player's own race only, and the text of a speed trap's sign over its board as last drawn,
  * kept below the horizon line.
  */
+/** The snapshot's `nitro` block (spec 033 contract): the look as last drawn. */
+function nitroLookSnapshot(view: Stage): DebugSnapshot['nitro'] {
+  const { flames, fovDeg, widen } = view.nitro();
+  return { flames, fovDeg, widen, speedLines: speedLinesDom?.count() ?? 0 };
+}
+
+/** The nitro's speed lines (spec 033 FR-005), from the car as the stage last drew it. */
+function updateNitroLook(): void {
+  if (!stage || !speedLinesDom) return;
+  const { speed, distance } = stage.nitro();
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const lines = raceShown()
+    ? speedLines(speed, distance, width, height, touchArea.horizonY, settings.reduceEffects)
+    : [];
+  speedLinesDom.draw(lines, width, height);
+}
+
 function updatePolice(): void {
   if (!stage || !loop) return;
   const state = loop.state();
@@ -1956,7 +2020,9 @@ function quickPlace(area: TouchArea): Box {
   const sweep = stage ? [toRect(stage.view().carSweep)] : [];
   const bar =
     watch && scoreboard ? Object.values(watchLayout(viewport, scoreboard.view().rect)) : [];
-  return quickButtonLayout(area, [...sweep, widestRows(area), ...markerAvoid(), ...bar]);
+  // The online race menu's first place too (spec 033: above the nitro button it could meet it).
+  const panel = raceMenuLayout(area, []).panel;
+  return quickButtonLayout(area, [...sweep, widestRows(area), ...markerAvoid(), ...bar, panel]);
 }
 
 /** The Menu button of an online race (spec 023 FR-006): above the messages button. */
@@ -2228,7 +2294,8 @@ function updateOnline(): void {
     const opacity = stale ? STALE_OPACITY : GHOST_OPACITY;
     const name = nameOf(room, ghost.number);
     const slot = draws.length;
-    if (drawn) draws.push({ ...place, color, car: player.car, opacity });
+    const speed = cars.get(ghost.number)?.speed ?? 0;
+    if (drawn) draws.push({ ...place, color, car: player.car, opacity, speed });
     frames.push({
       number: ghost.number,
       nickname: name,
@@ -2404,6 +2471,12 @@ function drawnAs(f: GhostFrame): CarId | null {
   return stage?.ghostCars()[slot] ?? null;
 }
 
+/** Ghost `f`'s flames as drawn (spec 033 FR-007), 0 when it is not drawn. */
+function flamesOf(f: GhostFrame): number {
+  const slot = ghostFrames.filter((ghost) => ghost.drawn).indexOf(f);
+  return slot < 0 ? 0 : (stage?.ghostFlames()[slot] ?? 0);
+}
+
 /** The snapshot's `online` block (contracts/debug-api.md). */
 function onlineSnapshot(): DebugSnapshot['online'] {
   if (!onlineOpened) return null;
@@ -2444,6 +2517,7 @@ function onlineSnapshot(): DebugSnapshot['online'] {
     ghosts: ghostFrames.map((f) => ({
       car: f.car,
       drawnCar: drawnAs(f),
+      flames: flamesOf(f),
       number: f.number,
       nickname: f.nickname,
       color: hexOf(f.color),
@@ -2572,6 +2646,7 @@ if (hasWebGL2()) {
     // has loaded and on resize, with no loop and no timer (FR-001), at the start of its day.
     stage.draw({ tick: race.tick, distance, offset, heading, shake: -1, brakeLights: false });
     scoreboard = createScoreboard(document.body);
+    speedLinesDom = createSpeedLinesDom(stageCanvas);
     tipsDom = createTipsDom(document.body);
     trapSignDom = createTrapSignDom(document.body);
     fineDom = createFineDom(document.body);
@@ -2592,6 +2667,7 @@ if (hasWebGL2()) {
           updateTip();
           updateTouch();
           updatePolice();
+          updateNitroLook();
         },
       });
       loop.start();
@@ -2616,6 +2692,7 @@ if (hasWebGL2()) {
           updateRaceMenu();
           updateAward();
           updatePolice();
+          updateNitroLook();
         },
       });
     }
@@ -2785,8 +2862,8 @@ function progressSnapshot(): AchievementsSnapshot['progress'] {
   const driving =
     screen.screen === 'race' || screen.screen === 'pause' || screen.screen === 'giveUp';
   if (tracking === null || watch !== null || !driving) return null;
-  const { traps, roles, signals, crashFree } = tracking;
-  return { traps, roles, signals, crashFree };
+  const { traps, roles, signals, crashFree, burst, pureOpen, turbo } = tracking;
+  return { traps, roles, signals, crashFree, burst, pureOpen, turbo };
 }
 
 /** The snapshot's audio block where no audio is created (`?race=1`). */
@@ -2863,7 +2940,13 @@ if (flags.debug) {
         on: touchOn,
         side: settings.brakeSide,
         safeArea: touchDom?.insets() ?? { top: 0, right: 0, bottom: 0, left: 0 },
-        ...(touchDom?.view() ?? { brake: null, joystick: null, pause: null, menu: null }),
+        ...(touchDom?.view() ?? {
+          brake: null,
+          joystick: null,
+          pause: null,
+          menu: null,
+          nitro: null,
+        }),
         horizonY: touchArea.horizonY,
       },
       menu: {
@@ -2938,6 +3021,8 @@ if (flags.debug) {
       }),
       // On every screen that draws the scene: [] on the title drive's empty road.
       drawnVehicles: stage.drawnVehicles(),
+      drawnCanisters: stage.canisters(),
+      nitro: nitroLookSnapshot(stage),
       camera: stage.camera(),
       viewport: { ...viewport, orientation: isLandscape() ? 'landscape' : 'portrait' },
       renderer,

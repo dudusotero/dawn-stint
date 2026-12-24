@@ -66,9 +66,11 @@ import { SIGNAL_GLOW_SIZE, createLampMeshes, radialTexture } from './lamp-meshes
 import { LAMP_DEPTH, brakeLightsOn, signalPlaces } from './lamps';
 import { carGlow, darkened, nightShare } from './night';
 import {
+  BASE_DISTANCE,
   bendPoint,
   FAR,
   frameFor,
+  RACE_CAMERA,
   NEAR,
   TITLE_CAMERA,
   titleAimSide,
@@ -115,6 +117,9 @@ import {
 import { RADAR_GUN, officerGeometry } from './officer-mesh';
 import { OFFICER_HEIGHT, OFFICER_WINDOW, type OfficerPoseName } from './officer';
 import { SIGN_FACE, SIGN_PLATE, trapSignGeometry } from './trap-sign-mesh';
+import { createCanisters } from './canister-mesh';
+import { createFlames } from './flames';
+import { flameSize, widenFor } from './nitro-look';
 import type { PursuerStage } from './pursuer';
 import { createGhosts, type GhostDraw } from './ghosts';
 import { createSnowfall } from './snowfall';
@@ -191,6 +196,18 @@ export interface CarPose {
   readonly officer?: OfficerPose | null;
   /** The race's last fine (spec 026), for the camera's flash (spec 031 FR-004), or none. */
   readonly fine?: Fine | null;
+  /** The last nitro canister the drawn race took (spec 033), hidden from the road. */
+  readonly lastTaken?: number | null;
+}
+
+/** The nitro's look as last drawn (spec 033 contract): the flames' size, the camera and its pull-back. */
+export interface NitroView {
+  readonly flames: number;
+  readonly fovDeg: number;
+  readonly widen: number;
+  /** The drawn car's speed (0 while it is hidden) and distance, for the speed lines. */
+  readonly speed: number;
+  readonly distance: number;
 }
 
 /** The officer as drawn (spec 031): its road day, place across, rise, turn and pose. */
@@ -455,6 +472,8 @@ export interface Stage {
   loadedCars(): CarId[];
   /** Each ghost slot's car as drawn last, or null. */
   ghostCars(): readonly (CarId | null)[];
+  /** Each ghost slot's flames as drawn, 0 to 1 (spec 033 FR-007). */
+  ghostFlames(): readonly number[];
   /** True once a car model is loaded and drawn. */
   isReady(): boolean;
   /** The camera's values for the current size and frame (a fresh object). */
@@ -510,6 +529,10 @@ export interface Stage {
   fog(): FogView;
   /** The police as last drawn (spec 026; a fresh object). */
   police(): PoliceView;
+  /** The ids of the nitro canisters drawn now (spec 033). */
+  canisters(): readonly number[];
+  /** The nitro's look as last drawn (spec 033 plan D12, D13). */
+  nitro(): NitroView;
   /**
    * The pursuer's place across the road at `place` for a wanted `offset`: eased toward the road's
    * centre while its box would cross a side of the screen (spec 026 FR-003), on the last drawn road.
@@ -562,6 +585,14 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const ghosts = createGhosts(uniforms);
   let ghostList: readonly GhostDraw[] = [];
   scene.add(ghosts.group);
+  // The nitro canisters (spec 033): two made at load, moved into the drawn stretch.
+  const canisters = createCanisters(uniforms);
+  scene.add(canisters.group);
+  // The player car's nitro flames (spec 033 plan D13): made at load, placed with the car.
+  const carFlames = createFlames(uniforms);
+  scene.add(carFlames.group);
+  // The race camera's pull-back (plan D12): 1 normally, up to 1.10 at the nitro's speed.
+  let widen = 1;
   // The speed trap's sign, its officer and the camera's flash (spec 031): each made once at load,
   // drawn from the first frame (parked under the ground) and moved to the trap in the drawn stretch.
   // The sign and the officer share one lit material with a light floor at night (spec 008's car's).
@@ -792,14 +823,26 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     lastSamples = samples;
     policeDraw = policeAt();
     vehicles.update(traffic, pose.tick, pose.distance, samples, path, policeDraw);
-    ghosts.update(ghostList, samples);
+    ghosts.update(ghostList, samples, pose.tick);
     placeTrap(samples, next);
+    canisters.update(
+      traffic === null ? null : path.seed,
+      pose.distance,
+      next.lastTaken ?? null,
+      samples,
+    );
     carLively.speed = next.lively?.speed ?? 0;
     carLively.rolled = next.lively?.rolled ?? 0;
     carLively.lean = next.lively?.lean ?? 0;
     carLively.lateralAccel = next.lively?.lateralAccel ?? 0;
     livelyState = next.lively?.state;
     loadedCar?.setLively(carLively.rolled, carLively.lean);
+    const boostSpeed = carShown ? carLively.speed : 0;
+    const nextWiden = frameChoice === 'race' ? widenFor(boostSpeed, reduced) : 1;
+    if (nextWiden !== widen) {
+      widen = nextWiden;
+      applyFrame();
+    }
 
     // The anchor is the origin; the car stands at its offset along the road's normal there.
     const left = anchorNormal(pose.distance);
@@ -810,7 +853,15 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       car.position.set(carAt.x + shake.offset * left.x, 0, carAt.z + shake.offset * left.z);
       // Rotation about +Y turns +Z toward +X, the road's left: the same sign as the heading.
       car.rotation.set(0, pose.heading + shake.yaw, 0);
+      carFlames.group.position.copy(car.position);
+      carFlames.group.rotation.copy(car.rotation);
     }
+    carFlames.set(
+      car ? flameSize(boostSpeed, reduced) : 0,
+      loadedCar?.length ?? CAR_SIZE.length,
+      !reduced,
+      pose.tick,
+    );
 
     // The weather (spec 009): from the race's own tick, never the debug day offset.
     const look = weatherLookAt(weather, pose.tick);
@@ -1246,6 +1297,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     lamps.setGlow(!on);
     backdrop.setStarCount(on ? STAR_COUNT / 2 : STAR_COUNT);
     snowfall.setReduced(on);
+    ghosts.setReduced(on);
     landscape.setShadows(!on);
     dustTrail.setReduced(on);
   }
@@ -1420,8 +1472,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
   /** Points the camera at `frameChoice` for the current aspect (the lights follow at the next draw). */
   function applyFrame(): void {
-    if (frameChoice === 'race') frame = frameFor(aspect);
-    else if (frameChoice === 'title') {
+    if (frameChoice === 'race') {
+      frame = frameFor(aspect, { ...RACE_CAMERA, baseDistance: BASE_DISTANCE * widen });
+    } else if (frameChoice === 'title') {
       frame = frameFor(aspect, { ...TITLE_CAMERA, aimSide: titleAimSide(aspect) });
     } else frame = frameChoice;
     camera.fov = frame.fovDeg;
@@ -1487,7 +1540,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
     // The car's box, turned by its heading at its offset along the road's normal.
     const box = carBoxAt(carAt.x, carAt.z, pose.heading, loadedCar?.height);
-    const carSweep = sweep();
+    const carSweep = normalSweep();
     // The nose of a vehicle at the traffic draw window's near end.
     const nearEnd = -TRAFFIC_DRAW_WINDOW.behind + VEHICLE_SIZE.truck.length / 2;
     const near = sampleCentreLine(path, pose.distance, pose.distance + nearEnd, 1, 1);
@@ -1533,6 +1586,19 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
    * it (±`STEER_ANGLE_MAX`), so one layout of the scoreboard holds on every curve. The camera never
    * turns, so it depends on the viewport and the frame only.
    */
+  function normalSweep(): CssRect {
+    // Measured from the normal frame (spec 033 plan D12), so nothing laid out from it moves while
+    // the nitro pulls the camera back; the car drawn smaller stays inside it.
+    if (widen === 1) return sweep();
+    const now = widen;
+    widen = 1;
+    applyFrame();
+    const box = sweep();
+    widen = now;
+    applyFrame();
+    return box;
+  }
+
   function sweep(): CssRect {
     let left = Infinity;
     let top = Infinity;
@@ -1833,6 +1899,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         : null,
     loadedCars: () => models.loaded(),
     ghostCars: () => ghosts.cars(),
+    ghostFlames: () => ghosts.flames(),
     isReady: () => ready,
     camera: cameraValues,
     view,
@@ -1855,6 +1922,14 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     drawnVehicles: nightVehicles,
     night,
     setReduced,
+    canisters: () => canisters.drawn().map((c) => c.id),
+    nitro: () => ({
+      flames: carFlames.size(),
+      fovDeg: frame.fovDeg,
+      widen,
+      speed: carShown && frameChoice === 'race' ? carLively.speed : 0,
+      distance: pose.distance,
+    }),
     effects,
     setWeather(plan) {
       weather = plan;

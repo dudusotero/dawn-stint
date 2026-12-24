@@ -156,6 +156,7 @@ function poseBetween(
     arrest: ArrestPose | null;
     officer: OfficerPose | null;
     fine: RaceState['police']['lastFine'];
+    lastTaken: number | null;
   };
   pose.tick = previous.tick + (current.tick - previous.tick) * t;
   pose.distance = a.distance + (b.distance - a.distance) * t;
@@ -172,6 +173,7 @@ function poseBetween(
   pose.outOfRace = current.police.outOfRace;
   // The camera's flash follows the race's last fine (spec 031 FR-004).
   pose.fine = current.police.lastFine;
+  pose.lastTaken = current.nitro?.lastTaken ?? null;
   // The officer's leap (spec 031 FR-007), between its last two loop ticks.
   const o = police.officer;
   if (o === null || o.officer === null) {
@@ -287,6 +289,7 @@ export function createLoop(options: LoopOptions): Loop {
     arrest: null,
     officer: null,
     fine: null,
+    lastTaken: null,
     lively: { speed: 0, rolled: 0, lean: 0, lateralAccel: 0, state: undefined },
   };
   // The trap's officer stepped beside the player's own race (spec 031 FR-007), never a watched one.

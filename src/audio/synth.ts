@@ -271,6 +271,14 @@ function target(rate: number): Float32Array {
   return normalize(out, 0.8);
 }
 
+/** A nitro canister collected (spec 033 FR-005): two quick bright notes going up (0.3 s). */
+function canister(rate: number): Float32Array {
+  const out = new Float32Array(Math.round(rate * 0.3));
+  note(out, rate, 0, 1174.66, 0.16);
+  note(out, rate, 0.07, 1760, 0.23);
+  return normalize(out, 0.8);
+}
+
 /** The turn of the day: three notes going up (1.4 s). */
 function dayTurn(rate: number): Float32Array {
   const out = new Float32Array(Math.round(rate * 1.4));
@@ -289,6 +297,7 @@ const RENDERERS: Readonly<Record<SynthKey, (rate: number) => Float32Array>> = {
   'sound.crash': crash,
   'sound.target': target,
   'sound.dayTurn': dayTurn,
+  'sound.canister': canister,
   'sound.ambience.sunrise': sunrise,
   'sound.ambience.daylight': daylight,
   'sound.ambience.dusk': dusk,

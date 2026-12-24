@@ -470,6 +470,8 @@ function onKey(state: ScreenState, input: Extract<MenuInput, { kind: 'key' }>): 
         return { state: open(tracked, opens), action: 'back', cue: null };
       }
       if (PRESS_KEYS.has(code)) {
+        // Space is the nitro in a race (spec 033): on the result it would press Race again unseen.
+        if (tracked.screen === 'result' && code === 'Space') return NOTHING(tracked);
         return tracked.highlighted === null
           ? NOTHING(tracked)
           : press(tracked, tracked.highlighted);

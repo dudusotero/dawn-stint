@@ -13,6 +13,9 @@ export const KNOB_RADIUS = 24;
 export const DEAD_ZONE = 8;
 export const BRAKE_SIZE = 88;
 export const BRAKE_EDGE = 16;
+/** The nitro button (spec 033 FR-004): this size, above the brake, this far from it. */
+export const NITRO_SIZE = 64;
+export const NITRO_GAP = 12;
 
 /** A rectangle in CSS px. */
 export interface Box {
@@ -91,6 +94,20 @@ export function brakeRect(area: TouchArea): Rect {
   const { safe } = area;
   const x = area.side === 'left' ? safe.left + BRAKE_EDGE : safe.right - BRAKE_EDGE - BRAKE_SIZE;
   return { x, y: safe.bottom - BRAKE_EDGE - BRAKE_SIZE, width: BRAKE_SIZE, height: BRAKE_SIZE };
+}
+
+/**
+ * The nitro button: 64 px, directly above the brake, 12 px from it, on the brake's outer edge so it
+ * keeps clear of the scoreboard under the car (spec 033 FR-004).
+ */
+export function nitroRect(area: TouchArea): Rect {
+  const brake = brakeRect(area);
+  return {
+    x: area.side === 'left' ? brake.x : brake.x + BRAKE_SIZE - NITRO_SIZE,
+    y: brake.y - NITRO_GAP - NITRO_SIZE,
+    width: NITRO_SIZE,
+    height: NITRO_SIZE,
+  };
 }
 
 /**

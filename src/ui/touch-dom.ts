@@ -1,6 +1,6 @@
 /**
  * The touch controls' DOM adapter (spec 006, research R8): one `#touch` layer with the brake
- * button, the joystick's ring and its knob, created once and afterwards only moved, shown or hidden;
+ * button, the nitro button above it (spec 033), the joystick's ring and its knob, created once and afterwards only moved, shown or hidden;
  * a style is written only when its value changed. It holds no rule: the finger reducer
  * (`src/input/touch.ts`) decides what is held, `touch-layout.ts` where things go. The layer takes no
  * pointer: fingers are read on `window`.
@@ -22,6 +22,8 @@ export interface TouchView {
   readonly pause: null | { rect: Rect; label: string };
   /** The Menu button of an online race (spec 023), in the pause button's node; null where there is none. */
   readonly menu: null | { rect: Rect; label: string };
+  /** The nitro button (spec 033 FR-004), null where there is none; `empty` while none is kept. */
+  readonly nitro: null | { rect: Rect; label: string; pressed: boolean; empty: boolean };
   readonly joystick: null | {
     centre: { x: number; y: number };
     knob: { x: number; y: number };
@@ -39,8 +41,10 @@ export interface TouchDom {
    * Places the brake button, and the pause button or none; `menu` marks that button as the Menu
    * button of an online race (spec 023).
    */
-  layout(brake: Rect, pause: Rect | null, menu?: boolean): void;
-  setLabels(brake: string, pause: string): void;
+  layout(brake: Rect, pause: Rect | null, menu?: boolean, nitro?: Rect | null): void;
+  setLabels(brake: string, pause: string, nitro?: string): void;
+  /** Dims the nitro button while no nitro is kept (spec 033). */
+  setNitroKept(count: number): void;
   /** Draws the fingers' state; call it on every frame the layer is shown. */
   update(state: TouchState): void;
   view(): TouchView;
@@ -61,6 +65,8 @@ export function createTouchDom(root: HTMLElement): TouchDom {
   layer.hidden = true;
   const brake = element('touch-brake', layer);
   const pause = element('touch-pause', layer);
+  const nitro = element('touch-nitro', layer);
+  nitro.hidden = true;
   pause.setAttribute('role', 'button');
   const ring = element('touch-ring', layer);
   const knob = element('touch-knob', layer);
@@ -73,6 +79,8 @@ export function createTouchDom(root: HTMLElement): TouchDom {
   let shown = false;
   let brakeRect: Rect = { x: 0, y: 0, width: 0, height: 0 };
   let pauseRect: Rect | null = null;
+  let nitroRect: Rect | null = null;
+  let nitroEmpty = false;
   let isMenu = false;
   let last: TouchState | null = null;
   let ringTransform = '';
@@ -83,6 +91,7 @@ export function createTouchDom(root: HTMLElement): TouchDom {
     last = state;
     brake.classList.toggle('is-pressed', state.brake !== null);
     pause.classList.toggle('is-pressed', state.pause !== null);
+    nitro.classList.toggle('is-pressed', state.nitro != null);
     const { joystick } = state;
     ring.hidden = knob.hidden = joystick === null;
     if (joystick === null) return;
@@ -108,7 +117,10 @@ export function createTouchDom(root: HTMLElement): TouchDom {
       layer.hidden = !on;
     },
     isShown: () => shown,
-    layout(brakeAt, pauseAt, menu = false) {
+    layout(brakeAt, pauseAt, menu = false, nitroAt = null) {
+      nitroRect = nitroAt;
+      nitro.hidden = nitroAt === null;
+      if (nitroAt) put(nitro, nitroAt);
       brakeRect = brakeAt;
       pauseRect = pauseAt;
       isMenu = menu;
@@ -117,13 +129,19 @@ export function createTouchDom(root: HTMLElement): TouchDom {
       pause.hidden = pauseAt === null;
       if (pauseAt) put(pause, pauseAt);
     },
-    setLabels(brakeLabel, pauseLabel) {
+    setLabels(brakeLabel, pauseLabel, nitroLabel = '') {
       if (brake.textContent !== brakeLabel) brake.textContent = brakeLabel;
+      if (nitro.textContent !== nitroLabel) nitro.textContent = nitroLabel;
       pause.setAttribute('aria-label', pauseLabel);
+    },
+    setNitroKept(count) {
+      if (nitroEmpty === (count === 0)) return;
+      nitroEmpty = count === 0;
+      nitro.classList.toggle('is-empty', nitroEmpty);
     },
     update,
     view() {
-      if (!shown) return { brake: null, joystick: null, pause: null, menu: null };
+      if (!shown) return { brake: null, joystick: null, pause: null, menu: null, nitro: null };
       const button = pauseRect && {
         rect: { ...pauseRect },
         label: pause.getAttribute('aria-label') ?? '',
@@ -134,6 +152,12 @@ export function createTouchDom(root: HTMLElement): TouchDom {
           rect: { ...brakeRect },
           label: brake.textContent ?? '',
           pressed: last?.brake != null,
+        },
+        nitro: nitroRect && {
+          rect: { ...nitroRect },
+          label: nitro.textContent ?? '',
+          pressed: last?.nitro != null,
+          empty: nitroEmpty,
         },
         pause: isMenu ? null : button,
         menu: isMenu ? button : null,

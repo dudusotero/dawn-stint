@@ -8,7 +8,9 @@ import { STEER_MAX, type InputCommand } from '../core/race';
 const LEFT_CODES: readonly string[] = ['ArrowLeft', 'KeyA'];
 const RIGHT_CODES: readonly string[] = ['ArrowRight', 'KeyD'];
 const BRAKE_CODES: readonly string[] = ['ArrowDown', 'KeyS'];
-/** The arrows scroll the page by default; the game takes them. */
+/** The nitro (spec 033 FR-004): one press, one nitro; its repeats count for nothing. */
+const NITRO_CODE = 'Space';
+/** The arrows scroll the page by default; the game takes them (and Space while it races). */
 const PREVENTED_CODES: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowDown'];
 
 /**
@@ -35,8 +37,12 @@ export interface Keyboard {
   dispose(): void;
 }
 
-/** Listens to the keys of `target` (the page's window) until `dispose()`. */
-export function createKeyboard(target: Window): Keyboard {
+/**
+ * Listens to the keys of `target` (the page's window) until `dispose()`. `racing` says whether a
+ * press of Space is the nitro's now (a race on screen, no menu over it); elsewhere Space keeps its
+ * meaning for the page and its menus.
+ */
+export function createKeyboard(target: Window, racing: () => boolean = () => true): Keyboard {
   const held = new Set<string>();
   let steer = 0;
   /**
@@ -44,6 +50,8 @@ export function createKeyboard(target: Window): Keyboard {
    * then keeps sending repeats, which must not bring it back.
    */
   let anew: Set<string> | null = null;
+  /** A fresh press of Space not yet handed to a tick (spec 033 FR-002). */
+  let nitroPressed = false;
 
   const isHeld = (codes: readonly string[]): boolean => codes.some((code) => held.has(code));
 
@@ -53,11 +61,14 @@ export function createKeyboard(target: Window): Keyboard {
   const onKeyDown = (event: KeyboardEvent): void => {
     if (typing(event)) return;
     if (PREVENTED_CODES.includes(event.code)) event.preventDefault();
+    const nitroKey = event.code === NITRO_CODE && racing();
+    if (nitroKey) event.preventDefault();
     if (anew !== null) {
       if (!event.repeat) anew.add(event.code);
       else if (!anew.has(event.code)) return;
     }
     held.add(event.code);
+    if (nitroKey && !event.repeat) nitroPressed = true;
   };
   const onKeyUp = (event: KeyboardEvent): void => {
     if (!typing(event) && PREVENTED_CODES.includes(event.code)) event.preventDefault();
@@ -78,11 +89,14 @@ export function createKeyboard(target: Window): Keyboard {
   return {
     command(): InputCommand {
       steer = nextSteer(steer, isHeld(LEFT_CODES), isHeld(RIGHT_CODES));
-      return { steer, brake: isHeld(BRAKE_CODES) };
+      const nitro = nitroPressed;
+      nitroPressed = false;
+      return { steer, brake: isHeld(BRAKE_CODES), ...(nitro && { nitro: true }) };
     },
     release(): void {
       releaseAll();
       steer = 0;
+      nitroPressed = false;
       anew = new Set();
     },
     dispose(): void {

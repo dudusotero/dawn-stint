@@ -22,6 +22,8 @@ export interface ScoreboardView {
   readonly labelPx: number;
   readonly valuePx: number;
   readonly place: ScoreboardLayout['place'] | null;
+  /** The nitro row as drawn (spec 033 FR-004): '' while hidden. */
+  readonly nitro: string;
   /** The speed trap's warning as drawn (spec 031 FR-002). */
   readonly radar: {
     readonly shown: boolean;
@@ -70,6 +72,9 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
   const speed = span(values, 'scoreboard-speed');
   span(values, 'scoreboard-dot').textContent = '·';
   const distance = span(values, 'scoreboard-distance');
+  // The nitros kept and the seconds left of one under way (spec 033 FR-004).
+  const nitro = span(element, 'scoreboard-nitro');
+  nitro.hidden = true;
   // The speed trap's warning (spec 031 FR-002): a mark and "Radar 120" under the speed, shown only
   // between a trap's sign and its pass; the mark tells the state as well as the colour.
   const radar = span(element, 'scoreboard-radar');
@@ -150,6 +155,11 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
       relayout = write(distance, texts.distance) || relayout;
       label.hidden = texts.label === '';
       write(radarText, texts.radarText);
+      if ((texts.nitro === '') !== nitro.hidden) {
+        nitro.hidden = texts.nitro === '';
+        relayout = true;
+      }
+      relayout = write(nitro, texts.nitro) || relayout;
       if (texts.radar !== radarState) {
         // Shown or hidden, the board's height changes: it is laid out again.
         if ((texts.radar === null) !== (radarState === null)) relayout = true;
@@ -185,6 +195,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
         valuePx: placed?.valuePx ?? 0,
         place: placed?.place ?? null,
         radar: radarView(),
+        nitro: nitro.hidden ? '' : (nitro.textContent ?? ''),
       };
     },
   };

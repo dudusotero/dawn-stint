@@ -34,7 +34,13 @@ export const AMBIENCE_FULL = 0.2;
 /** The ambience changes over the 6 s (360 ticks) before each phase begins (FR-005). */
 export const AMBIENCE_FADE_TICKS = 360;
 /** One-shot cues' levels. */
-export const CUE_LEVELS = { crash: 0.7, target: 0.5, dayTurn: 0.5, fine: 0.5 } as const;
+export const CUE_LEVELS = {
+  crash: 0.7,
+  target: 0.5,
+  dayTurn: 0.5,
+  fine: 0.5,
+  canister: 0.45,
+} as const;
 /**
  * The siren's level at full (spec 026 FR-007): the lowest step of 0.05 at which the siren alone is
  * at least as loud at the output as the engine alone at top speed (tests/audio/siren.test.ts).
@@ -86,6 +92,8 @@ export interface RaceEvents {
   readonly end: boolean;
   /** A speed trap fined the player (spec 026). */
   readonly fine: boolean;
+  /** A nitro canister was collected (spec 033). */
+  readonly canister: boolean;
 }
 
 /** The siren's share of its level at the bust on arrest scene tick `k`: 0 by `stop − 30` (spec 030). */
@@ -256,5 +264,9 @@ export function raceEvents(before: RaceState, after: RaceState): RaceEvents {
   const target = a !== null && b !== null && !a.met && (dayTurn || b.met);
   const end = before.result === null && after.result !== null;
   const fine = after.police.fines > before.police.fines;
-  return { crash, barrier, target, dayTurn, end, fine };
+  const canister =
+    after.nitro !== null &&
+    before.nitro !== null &&
+    after.nitro.lastTaken !== before.nitro.lastTaken;
+  return { crash, barrier, target, dayTurn, end, fine, canister };
 }

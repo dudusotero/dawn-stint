@@ -47,20 +47,29 @@ describe('nextSteer', () => {
 
 describe('a key held through a pause (spec 017 FR-003)', () => {
   /** A window that only keeps the keyboard's listeners. */
-  function page() {
+  function page(racing: () => boolean = () => true) {
     const listeners = new Map<string, (event: unknown) => void>();
     const on = {
       addEventListener: (type: string, listener: (event: unknown) => void) =>
         void listeners.set(type, listener),
       removeEventListener: () => undefined,
     };
-    const keyboard = createKeyboard({
-      ...on,
-      document: { ...on, visibilityState: 'visible' },
-    } as unknown as Window);
+    const keyboard = createKeyboard(
+      {
+        ...on,
+        document: { ...on, visibilityState: 'visible' },
+      } as unknown as Window,
+      racing,
+    );
+    const prevented: string[] = [];
     const key = (type: string, code: string, repeat = false) =>
-      listeners.get(type)?.({ code, repeat, target: null, preventDefault: () => undefined });
-    return { keyboard, key };
+      listeners.get(type)?.({
+        code,
+        repeat,
+        target: null,
+        preventDefault: () => void prevented.push(code),
+      });
+    return { keyboard, key, prevented };
   }
 
   it('US1-3: neither steers nor brakes, repeating too, until it is pressed anew', () => {
@@ -83,6 +92,31 @@ describe('a key held through a pause (spec 017 FR-003)', () => {
     expect(keyboard.command()).toEqual({ steer: 1, brake: false });
     key('keydown', 'KeyS', true);
     expect(keyboard.command()).toEqual({ steer: 2, brake: false });
+    vi.unstubAllGlobals();
+  });
+
+  it('spec 033: Space is one nitro press, its repeats nothing, and only while racing', () => {
+    vi.stubGlobal('HTMLInputElement', class {});
+    vi.stubGlobal('HTMLTextAreaElement', class {});
+    let racing = true;
+    const { keyboard, key, prevented } = page(() => racing);
+    key('keydown', 'Space');
+    key('keydown', 'Space', true);
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false, nitro: true });
+    key('keydown', 'Space', true);
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false });
+    expect(prevented).toContain('Space');
+    // A press dropped by the resume never comes back.
+    key('keyup', 'Space');
+    key('keydown', 'Space');
+    keyboard.release();
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false });
+    // Off the race (a menu, the online race menu), Space is the page's.
+    racing = false;
+    prevented.length = 0;
+    key('keydown', 'Space');
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false });
+    expect(prevented).not.toContain('Space');
     vi.unstubAllGlobals();
   });
 });

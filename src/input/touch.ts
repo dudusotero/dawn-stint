@@ -13,6 +13,7 @@ import {
   inRect,
   joystickCentre,
   knobOffset,
+  nitroRect,
   onJoystickHalf,
   steerFor,
   type TouchArea,
@@ -31,6 +32,8 @@ export interface TouchState {
   readonly brake: { readonly pointerId: number } | null;
   /** The finger that landed on the pause button, until it lifts. */
   readonly pause: { readonly pointerId: number } | null;
+  /** The finger that landed on the nitro button (spec 033), until it lifts; its landing is the press. */
+  readonly nitro?: { readonly pointerId: number } | null;
 }
 
 /** One finger's event, in CSS px of the viewport. */
@@ -45,6 +48,8 @@ export interface TouchEventLike {
 export interface TouchCommand {
   readonly steer: number | null;
   readonly brake: boolean;
+  /** A finger landed on the nitro button since the last tick (spec 033 FR-004). */
+  readonly nitro?: boolean;
 }
 
 export const NO_TOUCH: TouchState = Object.freeze({ joystick: null, brake: null, pause: null });
@@ -56,6 +61,9 @@ export function reduceTouch(state: TouchState, event: TouchEventLike, area: Touc
     case 'down': {
       if (area.pause && inRect(area.pause, x, y)) {
         return pause === null ? { ...state, pause: { pointerId } } : state;
+      }
+      if (inRect(nitroRect(area), x, y)) {
+        return state.nitro ? state : { ...state, nitro: { pointerId } };
       }
       if (inRect(brakeRect(area), x, y)) {
         return brake === null ? { ...state, brake: { pointerId } } : state;
@@ -77,6 +85,7 @@ export function reduceTouch(state: TouchState, event: TouchEventLike, area: Touc
       if (joystick?.pointerId === pointerId) next = { ...next, joystick: null };
       if (brake?.pointerId === pointerId) next = { ...next, brake: null };
       if (pause?.pointerId === pointerId) next = { ...next, pause: null };
+      if (state.nitro?.pointerId === pointerId) next = { ...next, nitro: null };
       return next;
     }
   }
@@ -128,7 +137,12 @@ export function touchCommand(state: TouchState): TouchCommand {
  * joystick's steering while one is held, else the keys'.
  */
 export function mergeCommands(keys: InputCommand, touch: TouchCommand): InputCommand {
-  return { steer: touch.steer ?? keys.steer, brake: keys.brake || touch.brake };
+  const nitro = keys.nitro === true || touch.nitro === true;
+  return {
+    steer: touch.steer ?? keys.steer,
+    brake: keys.brake || touch.brake,
+    ...(nitro && { nitro: true }),
+  };
 }
 
 export interface TouchHooks {
@@ -169,6 +183,8 @@ export type TouchTarget = Pick<Window, 'addEventListener' | 'removeEventListener
 export function createTouch(target: TouchTarget, hooks: TouchHooks): Touch {
   let state: TouchState = NO_TOUCH;
   let on = false;
+  /** A finger landed on the nitro button and no tick has taken the press yet. */
+  let nitroPressed = false;
 
   const onPointer = (event: PointerEvent): void => {
     if (event.pointerType !== 'touch') return;
@@ -182,11 +198,14 @@ export function createTouch(target: TouchTarget, hooks: TouchHooks): Touch {
     if (!hooks.active() && phase === 'down') return;
     const finger = { phase, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
     const pauses = pausesOn(state, finger, hooks.area());
+    const before = state;
     state = reduceTouch(state, finger, hooks.area());
+    if (!before.nitro && state.nitro) nitroPressed = true;
     if (pauses) hooks.onPause();
   };
   const release = (): void => {
     state = NO_TOUCH;
+    nitroPressed = false;
   };
   const onVisibilityChange = (): void => {
     if (target.document.visibilityState === 'hidden') release();
@@ -198,7 +217,12 @@ export function createTouch(target: TouchTarget, hooks: TouchHooks): Touch {
   target.document.addEventListener('visibilitychange', onVisibilityChange);
 
   return {
-    command: () => touchCommand(state),
+    command() {
+      const command = touchCommand(state);
+      const nitro = nitroPressed;
+      nitroPressed = false;
+      return nitro ? { ...command, nitro } : command;
+    },
     state: () => state,
     relayout(turned) {
       state = relayoutTouch(state, hooks.area(), turned);

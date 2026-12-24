@@ -325,7 +325,7 @@ describe('what a page reports (research R2)', () => {
     const base = state(DAY_TICKS, 1e6);
     const wild = { ...base, overtakes: { ...base.overtakes, count: 0x7fffffff } };
     const end = endFor(table(null, out(1)), 1, keptOf(wild));
-    expect(end).toMatchObject({ distance: 7300, overtakes: 100_000 });
+    expect(end).toMatchObject({ distance: 10180, overtakes: 100_000 });
     expect(parseClient(encodeClient({ t: 'e', n: 1, end: end! }))).not.toBeNull();
   });
 

@@ -24,6 +24,10 @@ type Earned = [tick: number, id: AchievementId][];
 type Driver = (race: RaceState, path: RoadPath) => InputCommand;
 
 /** Steps `ticks` ticks from `race`; `edit` may change a tick's state before the rules see it. */
+/** The fifteen of specs 021 and 027: spec 033's four are tested in `achievements-nitro.test.ts`. */
+const fifteen = (ids: readonly AchievementId[]): AchievementId[] =>
+  ids.filter((id) => ACHIEVEMENTS.indexOf(id) < 15);
+
 function drive(
   start: RaceState,
   path: RoadPath,
@@ -38,7 +42,7 @@ function drive(
     const next = edit(stepRace(race, driver(race, path), path));
     const step = trackTick(tracking, race, next);
     tracking = step.tracking;
-    for (const id of step.earned) earned.push([next.tick, id]);
+    for (const id of fifteen(step.earned)) earned.push([next.tick, id]);
     race = next;
   }
   return { race, earned };
@@ -109,12 +113,12 @@ function meetAt(dayTick: number) {
 }
 
 describe('the list (FR-001)', () => {
-  it('has the fifteen with a name and a condition in both languages', () => {
-    expect(ACHIEVEMENTS).toHaveLength(15);
+  it('has the nineteen with a name and a condition in both languages', () => {
+    expect(ACHIEVEMENTS).toHaveLength(19);
     for (const language of LANGUAGES) {
       const texts = ACHIEVEMENTS.map((id) => ACHIEVEMENT_TEXT[language][id]);
-      expect(new Set(texts.map((t) => t.name)).size).toBe(15);
-      expect(new Set(texts.map((t) => t.condition)).size).toBe(15);
+      expect(new Set(texts.map((t) => t.name)).size).toBe(19);
+      expect(new Set(texts.map((t) => t.condition)).size).toBe(19);
     }
   });
 });
@@ -249,7 +253,7 @@ describe('the snow and the fog', () => {
             const next = { ...state, tick: state.tick + 1 };
             const step = trackTick(tracking, state, next.tick === tick ? spoil(next) : next);
             tracking = step.tracking;
-            earned.push(...step.earned);
+            earned.push(...fifteen(step.earned));
             state = next;
           }
           expect(earned, `${id} ${tick}`).toEqual(kept ? [id] : []);
@@ -336,7 +340,7 @@ describe('beside the race (FR-002)', () => {
           const next = stepRace(race, commands[i]!, path);
           const step = trackTick(tracking, race, next);
           tracking = step.tracking;
-          for (const id of step.earned) earned.push([next.tick, id]);
+          for (const id of fifteen(step.earned)) earned.push([next.tick, id]);
           expect(next).toEqual(states[i + 1]);
           race = next;
         }

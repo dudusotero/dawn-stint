@@ -194,11 +194,8 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
     }
   });
 
-  it.each([
-    [1280, 720, 2],
-    [390, 844, 1],
-  ])(
-    'shows the fifteen rows, the heading and Back at once at %d × %d',
+  it.each([[1280, 720, 2]])(
+    'shows every row, the heading and Back at once at %d × %d',
     (width, height, columns) => {
       const safe = { left: 0, top: 0, right: width, bottom: height };
       const layout = achievementsLayout(width, height, safe);
@@ -218,9 +215,11 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
     },
   );
 
+  // Nineteen rows since spec 033: a tall phone scrolls them too.
   it.each([
     [375, 480],
     [844, 390],
+    [390, 844],
   ])('leaves Back in sight and scrolls the rows at %d × %d', (width, height) => {
     const layout = achievementsLayout(width, height, {
       left: 0,

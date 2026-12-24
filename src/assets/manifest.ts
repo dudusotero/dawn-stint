@@ -189,7 +189,8 @@ export type RaceSoundKey =
   | 'sound.ambience.dusk'
   | 'sound.ambience.night'
   | 'sound.siren'
-  | 'sound.fine';
+  | 'sound.fine'
+  | 'sound.canister';
 
 /** Every race sound key, in a fixed order. */
 export const RACE_SOUND_KEYS: readonly RaceSoundKey[] = Object.freeze([
@@ -209,6 +210,8 @@ export const RACE_SOUND_KEYS: readonly RaceSoundKey[] = Object.freeze([
   // The police (spec 026): the pursuit's siren and the speed trap's fine.
   'sound.siren',
   'sound.fine',
+  // The nitro (spec 033): a canister collected.
+  'sound.canister',
 ]);
 
 /** Every sound reaches the game through one of these keys (constitution II). */

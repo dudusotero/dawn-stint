@@ -170,3 +170,22 @@ describe('the arrest scene after hitting the officer (spec 031 FR-007, US2 scena
     expect(officerPursuer(found.race)?.id).toBe(TRAP_ID + 2);
   });
 });
+
+describe('a bust on the nitro (spec 033 FR-002)', () => {
+  it('seeds 1, 5 and 40 busted at 56 m/s stop later, within the steps, 6 to 8 m behind', () => {
+    for (const seed of [1, 5, 40]) {
+      const bust = toBust(seed, (since) => ({
+        steer: 0,
+        brake: false,
+        nitro: since !== null && since % 200 === 1,
+      }));
+      expect(bust, `seed ${seed}`).not.toBeNull();
+      if (bust === null) continue;
+      expect(bust.race.crash.last?.speedBefore).toBe(56);
+      const { scene, broken } = playScene(bust.race, bust.pursuer);
+      expect(broken, `seed ${seed}`).toBeNull();
+      expect(endsBehind(scene), `seed ${seed}`).toBe(true);
+      expect(scene.stop).toBe(168);
+    }
+  });
+});

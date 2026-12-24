@@ -62,7 +62,13 @@ export interface RaceSnapshot {
     readonly protected: boolean;
   };
   /** The last input command; steer > 0 is right. */
-  readonly input: { readonly steer: number; readonly steerMax: number; readonly brake: boolean };
+  readonly input: {
+    readonly steer: number;
+    readonly steerMax: number;
+    readonly brake: boolean;
+    /** A nitro press on the last tick (spec 033). */
+    readonly nitro: boolean;
+  };
   readonly road: {
     /** The road at the car. */
     readonly at: 'straight' | 'left' | 'right';
@@ -149,6 +155,24 @@ export interface RaceSnapshot {
   readonly curvesAhead: readonly (CurveSnapshot & { readonly sharpestRadius: number })[];
   /** The police pursuit and the speed traps (spec 026). */
   readonly police: PoliceRaceSnapshot;
+  /** The nitro (spec 033): null on the title drive. */
+  readonly nitro: null | {
+    readonly count: number;
+    readonly active: boolean;
+    readonly ticksLeft: number;
+    readonly start: number | null;
+    readonly end: number | null;
+    readonly lastTaken: number | null;
+  };
+  /** The canisters from 20 m behind the car to 300 m ahead (spec 033); empty on the title drive. */
+  readonly canisters: readonly {
+    readonly id: number;
+    readonly place: number;
+    readonly lane: number;
+    readonly offset: number;
+    readonly gap: number;
+    readonly taken: boolean;
+  }[];
   readonly status: 'running' | 'ended';
   /** Null while running. */
   readonly result: null | {
@@ -229,6 +253,8 @@ export interface ScoreboardSnapshot {
   readonly valuePx: number;
   /** Where the layout put it: under the car's sweep or in the bottom-left or bottom-right corner. */
   readonly place: 'under' | 'left' | 'right' | null;
+  /** The nitro row as drawn (spec 033): '' while hidden. */
+  readonly nitro: string;
   /** The speed trap's warning as drawn (spec 031 FR-002). */
   readonly radar: {
     readonly shown: boolean;
@@ -822,6 +848,8 @@ export interface OnlineSnapshot {
     readonly car: CarId;
     /** The car it is drawn with now; null when it is not drawn. */
     readonly drawnCar: CarId | null;
+    /** Its nitro flames as drawn, 0 to 1 from its status speed (spec 033 FR-007). */
+    readonly flames: number;
     readonly statusTick: number | null;
     readonly statusAgeMs: number | null;
     readonly distance: number;
@@ -977,6 +1005,10 @@ export interface AchievementsSnapshot {
     readonly roles: readonly ('ambulance' | 'fireTruck' | 'police')[];
     readonly signals: number;
     readonly crashFree: boolean;
+    /** Spec 033: `fullSend`'s window, `pureEngine`'s day still open, `turboGetaway`'s pursuit. */
+    readonly burst: { readonly start: number; readonly passes: number } | null;
+    readonly pureOpen: boolean;
+    readonly turbo: number | null;
   };
   /** The list as drawn on 'achievements'; null elsewhere. */
   readonly list: null | {
@@ -1020,6 +1052,13 @@ export interface TouchSnapshot {
   readonly pause: null | { readonly rect: RectSnapshot; readonly label: string };
   /** The Menu button of an online race; null without one (`specs/023-online-race-menu/contracts/debug-api.md`). */
   readonly menu: null | { readonly rect: RectSnapshot; readonly label: string };
+  /** The nitro button above the brake (spec 033); `empty` while no nitro is kept. */
+  readonly nitro: null | {
+    readonly rect: RectSnapshot;
+    readonly label: string;
+    readonly pressed: boolean;
+    readonly empty: boolean;
+  };
   /** The joystick as drawn while a finger holds it; null otherwise. */
   readonly joystick: null | {
     readonly centre: { readonly x: number; readonly y: number };
@@ -1130,6 +1169,8 @@ export interface RaceSoundSnapshot {
   };
   /** The police siren (spec 026). */
   readonly siren: VoiceSnapshot;
+  /** The nitro's sound (spec 033). */
+  readonly nitro: VoiceSnapshot;
   readonly events: {
     readonly crash: number;
     readonly barrier: number;
@@ -1137,15 +1178,18 @@ export interface RaceSoundSnapshot {
     readonly dayTurn: number;
     /** Speed trap fines (spec 026). */
     readonly fine: number;
+    /** Nitro canisters collected (spec 033). */
+    readonly canister: number;
   };
   readonly played: {
     readonly crash: number;
     readonly target: number;
     readonly dayTurn: number;
     readonly fine: number;
+    readonly canister: number;
   };
   readonly lastEvent: null | {
-    readonly kind: 'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine';
+    readonly kind: 'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine' | 'canister';
     readonly tick: number;
   };
   readonly sources: Readonly<Record<RaceSoundKeySnapshot, 'file' | 'generated'>>;
@@ -1255,6 +1299,15 @@ export interface DebugSnapshot {
   /** Present when `scene` is `race` (spec 005). */
   readonly scoreboard?: ScoreboardSnapshot;
   readonly drawnVehicles?: readonly DrawnVehicleSnapshot[];
+  /** The ids of the nitro canisters drawn now (spec 033): a taken one is not among them. */
+  readonly drawnCanisters?: readonly number[];
+  /** The nitro's look as drawn (spec 033): flames 0 to 1, the speed lines drawn, the camera's field of view and pull-back. */
+  readonly nitro?: {
+    readonly flames: number;
+    readonly speedLines: number;
+    readonly fovDeg: number;
+    readonly widen: number;
+  };
   readonly camera?: CameraSnapshot & { readonly horizonShare: number };
   readonly viewport?: ViewportSnapshot & { readonly orientation: 'portrait' | 'landscape' };
   readonly renderer?: RendererSnapshot;

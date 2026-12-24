@@ -27,16 +27,16 @@ describe('the tips of a first race (spec 007 FR-004, SC-005)', () => {
 
   it('names the controls in use and the day target, in both languages', () => {
     expect(tipText('controls', 'en', false, 'left', 60)).toBe(
-      'Steer between the vehicles with ← → or A D, brake with ↓ or S',
+      'Steer between the vehicles with ← → or A D, brake with ↓ or S, nitro with Space',
     );
     expect(tipText('controls', 'en', true, 'left', 60)).toBe(
-      'Drag on the right to steer, hold Brake to slow down',
+      'Drag on the right to steer, hold Brake to slow down, tap Nitro to boost',
     );
     expect(tipText('controls', 'en', true, 'right', 60)).toBe(
-      'Drag on the left to steer, hold Brake to slow down',
+      'Drag on the left to steer, hold Brake to slow down, tap Nitro to boost',
     );
     expect(tipText('controls', 'pt', true, 'left', 60)).toBe(
-      'Arraste à direita para virar, segure Freio para frear',
+      'Arraste à direita para virar, segure Freio para frear, toque Nitro para acelerar',
     );
     expect(tipText('controls', 'pt', true, 'right', 60)).toContain('à esquerda');
     expect(tipText('controls', 'pt', false, 'left', 60)).toBe(TEXT.pt.tipKeys);

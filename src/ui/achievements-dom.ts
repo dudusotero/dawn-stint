@@ -75,7 +75,9 @@ export function createAchievementsDom(root: HTMLElement): AchievementsDom {
       const text = TEXT[language];
       earnedCount = earned.length;
       heading.textContent = text.achievements;
-      count.textContent = text.achievementsCount.replace('{n}', String(earned.length));
+      count.textContent = text.achievementsCount
+        .replace('{n}', String(earned.length))
+        .replace('{total}', String(ACHIEVEMENTS.length));
       for (const { id, row, name, condition } of rows) {
         row.classList.toggle('is-earned', earned.includes(id));
         name.textContent = ACHIEVEMENT_TEXT[language][id].name;
