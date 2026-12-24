@@ -4,6 +4,7 @@ import { createRoadPath } from '../../src/core/road-path';
 import type { NitroState } from '../../src/core/nitro';
 import {
   BLINK_TICKS,
+  REWARD_FILL_TICKS,
   createTanksView,
   fullPass,
   tanksView,
@@ -93,5 +94,24 @@ describe('a canister passed over with both tanks full (spec 035 US3)', () => {
       expect(view.highlight).toBe(t < 367 + BLINK_TICKS ? 'still' : 'none');
       expect(view.blinkOff).toBe(false);
     }
+  });
+});
+
+describe('a nitro from a radar’s line (spec 036 FR-002)', () => {
+  const fill = (nitro: NitroState, tick: number, rewardTick: number | null, reduced = false) =>
+    drawn(tanksView(createTanksView(), nitro, tick, null, reduced, rewardTick));
+
+  it('fills its tank over 30 ticks from the line tick', () => {
+    expect(REWARD_FILL_TICKS).toBe(30);
+    expect(fill(kept(1), 500, 500)).toEqual([1 / 30, 0]);
+    expect(fill(kept(1), 514, 500)).toEqual([0.5, 0]);
+    expect(fill(kept(1), 529, 500)).toEqual([1, 0]);
+    expect(fill(kept(2), 510, 500)).toEqual([1, 11 / 30]);
+    expect(fill(kept(2), 530, 500)).toEqual([1, 1]);
+  });
+
+  it('fills at once with Reduce effects, and leaves the tanks alone with no reward', () => {
+    expect(fill(kept(1), 500, 500, true)).toEqual([1, 0]);
+    expect(fill(kept(2), 505, null)).toEqual([1, 1]);
   });
 });
