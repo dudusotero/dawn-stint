@@ -17,14 +17,25 @@ export const NITRO_TICKS = 180;
 export const NITRO_MAX = 2;
 /** The nitros every race starts with. */
 export const NITRO_START = 1;
-/** Canisters per road day (spec 011's 7 200 m), one in each quarter. */
-export const CANISTERS_PER_DAY = 4;
+/**
+ * Canisters per road day (spec 011's 7 200 m), one in each of as many equal stretches of the day:
+ * the one number to tune (the owner's decision of 2026-12-23 on issue #144: 8, one in each eighth).
+ * Everything about their layout below is derived from it.
+ */
+export const CANISTERS_PER_DAY = 8;
 /** A canister's footprint for the rules: a square this many metres along and across. */
 export const CANISTER_SIZE = 0.8;
-/** Each canister stands this far into its quarter of the road day, plus up to `CANISTER_SPAN − 1`. */
-const QUARTER = DAY_DISTANCE / CANISTERS_PER_DAY;
-const CANISTER_FROM = 300;
-const CANISTER_SPAN = 1201;
+/** The stretch of the road day each canister stands in: 900 m with 8 a day. */
+const STRETCH = DAY_DISTANCE / CANISTERS_PER_DAY;
+/**
+ * Each canister stands this far into its stretch, plus up to `CANISTER_SPAN − 1`: a sixth of the
+ * stretch kept clear at both ends, so two canisters are at least a third of a stretch apart (300 m
+ * with 8 a day).
+ */
+const CANISTER_FROM = Math.floor(STRETCH / 6);
+const CANISTER_SPAN = STRETCH - 2 * CANISTER_FROM + 1;
+/** The least distance between two canisters, from the layout above. */
+export const CANISTER_MIN_GAP = STRETCH - (CANISTER_SPAN - 1);
 
 const SALT_CANISTER = 0x5bd1e995;
 
@@ -64,7 +75,7 @@ export function endNitro(nitro: NitroState, tick: number): NitroState {
   return nitroUnderWay(nitro, tick) ? { ...nitro, end: tick } : nitro;
 }
 
-/** A canister: its road day, its quarter `k`, its place, its lane and its offset across. */
+/** A canister: its road day, its stretch `k`, its place, its lane and its offset across. */
 export interface Canister {
   readonly id: number;
   readonly roadDay: number;
@@ -74,7 +85,7 @@ export interface Canister {
   readonly offset: number;
 }
 
-/** An unsigned 32-bit mix of the seed, the road day and the quarter, with the canisters' salt. */
+/** An unsigned 32-bit mix of the seed, the road day and the stretch, with the canisters' salt. */
 function canisterHash(seed: number, roadDay: number, k: number): number {
   let h =
     Math.imul(seed >>> 0, 0x9e3779b1) ^
@@ -86,7 +97,7 @@ function canisterHash(seed: number, roadDay: number, k: number): number {
   return (h ^ (h >>> 16)) >>> 0;
 }
 
-/** Canister `k` (0 to 3) of road day `roadDay` (1 for the first). */
+/** Canister `k` (0 to `CANISTERS_PER_DAY − 1`) of road day `roadDay` (1 for the first). */
 export function canisterOf(seed: number, roadDay: number, k: number): Canister {
   const h = canisterHash(seed, roadDay, k);
   const lane = (h >>> 12) % ROAD_LAYOUT.laneCount;
@@ -94,7 +105,7 @@ export function canisterOf(seed: number, roadDay: number, k: number): Canister {
     id: roadDay * CANISTERS_PER_DAY + k,
     roadDay,
     k,
-    place: (roadDay - 1) * DAY_DISTANCE + k * QUARTER + CANISTER_FROM + (h % CANISTER_SPAN),
+    place: (roadDay - 1) * DAY_DISTANCE + k * STRETCH + CANISTER_FROM + (h % CANISTER_SPAN),
     lane,
     offset: laneCentre(ROAD_LAYOUT, lane),
   };

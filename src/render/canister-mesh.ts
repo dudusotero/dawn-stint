@@ -2,8 +2,8 @@
  * The nitro canisters as drawn (spec 033 FR-005, plan D14): a short upright cylinder 0.45 m across
  * and 0.8 m tall in the canisters' aqua with a white band and a dark cap, unlike any vehicle in
  * shape and colour, lit like the scene with a light floor of its own so it reads at night, and one
- * additive glow over each. Built in code from the palette, no asset; two of each made once at load
- * (canisters stand at least 600 m apart, so at most one is in the drawn stretch) and parked under
+ * additive glow over each. Built in code from the palette, no asset; as many of each made once at load
+ * as the drawn stretch can hold (canisters stand at least 300 m apart, so two in its 320 m) and parked under
  * the ground when unused. It reads the rules' canisters and the last one taken; it decides nothing.
  */
 import {
@@ -19,7 +19,7 @@ import {
   PointsMaterial,
 } from 'three';
 import { swatch } from '../assets/palette';
-import { canistersBetween } from '../core/nitro';
+import { CANISTER_MIN_GAP, canistersBetween } from '../core/nitro';
 import { applyBend, type BendUniforms } from './bend';
 import { radialTexture } from './lamp-meshes';
 import type { CentreLineSamples } from '../core/road-path';
@@ -30,10 +30,11 @@ import { colouredPart, mergeParts } from './trap-sign-mesh';
 export const CANISTER_COLOUR = swatch('player7');
 const RADIUS = 0.225;
 const HEIGHT = 0.8;
-const POOL = 2;
 const PARKED_Y = -1000;
 /** The stretch drawn: from 20 m behind the car to 300 m ahead, as the snapshot lists them. */
 export const CANISTER_WINDOW = Object.freeze({ behind: 20, ahead: 300 });
+/** The most canisters the drawn stretch can hold: 2 with 8 a day, more if the number is raised. */
+const POOL = Math.floor((CANISTER_WINDOW.behind + CANISTER_WINDOW.ahead) / CANISTER_MIN_GAP) + 1;
 /** The glow's size in metres, centred a little above the canister. */
 const GLOW_SIZE = 2.2;
 const GLOW_Y = 0.5;

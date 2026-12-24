@@ -23,7 +23,7 @@
 
 - Decision: D5 and D6. The hash is `trapHash`'s mix with its own salt and `k` mixed in. The swept box uses the car's footprint (`startCarPlace(ROAD_LAYOUT)`, as `touchesOfficer`) from `min/max` of the previous and the final distance and offset.
 - Rationale: at 56 m/s the car moves 0.93 m per tick, more than the canister's 0.8 m, so a point test could skip one; the union box is exact along the road and generous by at most a tick's sideways drift (≤ 0.13 m) across. The previous-to-final box follows the review's note: a car pushed back by a contact never collects ahead of where it stays.
-- `lastTaken` is enough: canisters are ≥ 600 m apart, the car never moves backwards, and the snapshot and the drawing list canisters from 20 m behind only.
+- `lastTaken` is enough: canisters are ≥ 300 m apart, the car never moves backwards, and the snapshot and the drawing list canisters from 20 m behind only.
 - Alternatives: a list of taken ids (rejected: grows with the race, and the away state is capped at 8 KiB).
 
 ## R5. A "slightly wider" view that keeps the horizon
@@ -75,12 +75,12 @@ Measured on `main`'s production build with `?debug=1&race=1` (`view.carSweep`, `
 
 ## R11. Balance measured on the build
 
-The real core, 200 seeds, each of days 1 to 5 from its sunrise with the target set to 1, the standard driver of `tests/balance/nitro-balance.test.ts` (means per day run; busted is runs out of 200). The largest gain is 3.0 % (day 5), under SC-004's 5 %, so the target does not change.
+The real core with 8 canisters per road day (the owner's decision of 2026-12-23 on #144; the first measure, with 4, had a largest gain of 3.0 %), 200 seeds, each of days 1 to 5 from its sunrise with the target set to 1, the standard driver of `tests/balance/nitro-balance.test.ts` (means per day run; busted is runs out of 200). The largest gain is 4.1 % (day 5), under SC-004's 5 %, so the target does not change.
 
 | Day | Overtakes, no nitro | Once | Smart | Gain, best (%) | Crashes no / once / smart | Nitros used once / smart | Canisters once / smart | Busted no / once / smart |
 |---|---|---|---|---|---|---|---|---|
-| 1 | 73.0 | 73.9 | 74.6 | 2.2 | 0.8 / 1.1 / 1.0 | 2.3 / 2.1 | 1.3 / 1.3 | 0 / 3 / 0 |
-| 2 | 69.7 | 69.2 | 70.3 | 0.8 | 1.6 / 2.3 / 1.9 | 2.2 / 1.8 | 1.2 / 1.1 | 3 / 3 / 1 |
-| 3 | 63.8 | 64.1 | 64.0 | 0.5 | 1.9 / 2.5 / 2.2 | 2.0 / 1.6 | 1.0 / 1.0 | 1 / 0 / 2 |
-| 4 | 56.6 | 57.3 | 57.3 | 1.3 | 2.3 / 2.6 / 2.5 | 1.9 / 1.3 | 0.9 / 0.9 | 1 / 2 / 3 |
-| 5 | 50.0 | 51.5 | 51.2 | 3.0 | 2.5 / 2.9 / 2.7 | 1.9 / 1.0 | 0.9 / 0.8 | 13 / 14 / 13 |
+| 1 | 73.0 | 72.7 | 74.2 | 1.6 | 0.8 / 1.8 / 1.2 | 3.3 / 2.9 | 2.3 / 2.2 | 0 / 7 / 3 |
+| 2 | 69.7 | 70.1 | 70.3 | 0.8 | 1.6 / 2.8 / 1.9 | 3.4 / 2.5 | 2.4 / 2.1 | 3 / 3 / 1 |
+| 3 | 63.8 | 62.2 | 64.5 | 1.2 | 1.9 / 2.9 / 2.3 | 3.1 / 2.1 | 2.1 / 1.8 | 1 / 11 / 3 |
+| 4 | 56.6 | 56.4 | 57.4 | 1.5 | 2.3 / 3.0 / 2.6 | 2.9 / 1.7 | 1.9 / 1.6 | 1 / 4 / 3 |
+| 5 | 50.0 | 52.1 | 51.4 | 4.1 | 2.5 / 3.1 / 2.7 | 2.7 / 1.1 | 1.7 / 1.3 | 13 / 12 / 13 |

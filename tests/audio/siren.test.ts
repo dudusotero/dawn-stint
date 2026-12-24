@@ -188,7 +188,11 @@ describe('the siren through a pursuit (SC-003)', () => {
     expect(view.events.crash).toBe(2);
     expect(view.played.crash).toBe(2);
     expect(view.siren.level).toBe(0);
-    const cues = context.sources.filter((s) => !s.loop).map((s) => keyOf(context, s));
+    // The car with no key also drives over a canister on the way (spec 033); its cue is not a crash's.
+    const cues = context.sources
+      .filter((s) => !s.loop)
+      .map((s) => keyOf(context, s))
+      .filter((key) => key !== 'sound.canister');
     expect(cues).toEqual(['sound.crash', 'sound.crash']);
   });
 });

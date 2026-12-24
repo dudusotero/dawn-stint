@@ -17,7 +17,7 @@
 - [x] T002 Create `src/core/nitro.ts`: the constants of plan D1 and D5, `NitroState` (data-model.md `NitroState.count`, `NitroState.start`, `NitroState.end`, `NitroState.lastTaken`), `createNitro()`, `nitroUnderWay(nitro, tick)`, `ticksLeft`, the canister hash and `canisterOf`/`canistersBetween` (data-model.md `Canister.id`, `Canister.roadDay`, `Canister.k`, `Canister.place`, `Canister.lane`, `Canister.offset`), and `touchesCanister(previousCar, car, canister)` (the swept box of plan D6)
 - [x] T003 Add the `boost` parameter to `stepCar` in `src/core/car.ts` (road cap `NITRO_SPEED`, gain `NITRO_ACCELERATION`; shoulder and barrier unchanged)
 - [x] T004 Add `nitro?: boolean` to `InputCommand` and `normalizeCommand` (data-model.md `InputCommand.nitro`), `RaceState.nitro` (null when `target: false`), and the tick order of plan D4 in `src/core/race.ts`
-- [x] T005 [P] Unit tests in `tests/core/nitro.test.ts`: canisters (SC-001: 4 per road day, ≥ 600 m apart, lane centres, seed and road day only, none under the trap car or officer), the boost's timing (SC-002: 280 within 61 ticks, held to press + 180, back to 200 within 115), presses that use nothing, determinism of two runs with presses, the title drive has no nitro
+- [x] T005 [P] Unit tests in `tests/core/nitro.test.ts`: canisters (SC-001: 8 per road day, ≥ 300 m apart, lane centres, seed and road day only, none under the trap car or officer), the boost's timing (SC-002: 280 within 61 ticks, held to press + 180, back to 200 within 115), presses that use nothing, determinism of two runs with presses, the title drive has no nitro
 
 ## Phase 3: User Story 1 — collect a canister and use the nitro (P1)
 

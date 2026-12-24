@@ -8,6 +8,7 @@ import { ROAD_EDGE, SHOULDER_SPEED_SHARE, TOP_SPEED } from '../../src/core/car';
 import { DAY_DISTANCE } from '../../src/core/difficulty';
 import {
   CANISTERS_PER_DAY,
+  CANISTER_MIN_GAP,
   NITRO_MAX,
   NITRO_SPEED,
   NITRO_TICKS,
@@ -56,7 +57,9 @@ function emptyRoadAtTopSpeed(seed = 4): { race: RaceState; path: RoadPath } {
 }
 
 describe('the canisters (FR-003, SC-001)', () => {
-  it('are 4 per road day at lane centres, at least 600 m apart, from the seed and the road day only', () => {
+  it('are 8 per road day at lane centres, at least 300 m apart, from the seed and the road day only', () => {
+    expect(CANISTERS_PER_DAY).toBe(8);
+    expect(CANISTER_MIN_GAP).toBe(300);
     const lanes = [0, 1, 2].map((lane) => laneCentre(ROAD_LAYOUT, lane));
     for (let seed = 1; seed <= 50; seed++) {
       const list = canistersBetween(seed, 0, 10 * DAY_DISTANCE);
@@ -67,7 +70,7 @@ describe('the canisters (FR-003, SC-001)', () => {
         expect(Math.abs(c.offset)).toBeLessThan(ROAD_EDGE);
         expect(c.id).toBe(c.roadDay * CANISTERS_PER_DAY + c.k);
         expect(Math.floor(c.place / DAY_DISTANCE) + 1).toBe(c.roadDay);
-        if (i > 0) expect(c.place - list[i - 1]!.place).toBeGreaterThanOrEqual(600);
+        if (i > 0) expect(c.place - list[i - 1]!.place).toBeGreaterThanOrEqual(CANISTER_MIN_GAP);
         // Nothing static stands on a canister: the trap car and the officer are on the shoulder.
         if (trapsBetween(seed, c.place - 10, c.place + 10).length > 0)
           expect(Math.abs(TRAP_OFFSET - c.offset)).toBeGreaterThan(2);
@@ -159,7 +162,7 @@ describe('US1: collect a canister and use the nitro', () => {
       (r) => holdOffset(r.car, path, lane0),
       (r) => nitroOf(r).lastTaken !== null,
     );
-    expect(race.tick).toBe(622);
+    expect(race.tick).toBe(570);
     expect(race.crash.last).toBeNull();
     expect(nitroOf(race)).toMatchObject({ count: 2, lastTaken: canister.id });
     // With 2 kept the same drive takes nothing and the canister is not taken.
@@ -232,7 +235,7 @@ describe('US1: collect a canister and use the nitro', () => {
       createRace(seed),
       path,
       (r) => holdOffset(r.car, path, lane0),
-      (r) => r.tick >= 621,
+      (r) => r.tick >= 569,
     );
     expect(nitroOf(stepRace(at, holdOffset(at.car, path, lane0), path)).count).toBe(2);
     const busted: RaceState = {

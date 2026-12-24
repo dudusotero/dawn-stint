@@ -4,14 +4,14 @@
 
 | Field | Type | Rule |
 |---|---|---|
-| `id` | integer | `roadDay × 4 + k` |
+| `id` | integer | `roadDay × 8 + k` |
 | `roadDay` | integer ≥ 1 | spec 011's 7 200 m day |
-| `k` | 0 to 3 | its quarter of the road day |
-| `place` | metres | `(roadDay − 1) × 7200 + k × 1800 + 300 + h % 1201` |
+| `k` | 0 to 7 | its eighth of the road day |
+| `place` | metres | `(roadDay − 1) × 7200 + k × 900 + 150 + h % 601` |
 | `lane` | 0 to 2 | `(h >>> 12) % 3` |
 | `offset` | metres | `laneCentre(ROAD_LAYOUT, lane)` |
 
-`h` = an unsigned 32-bit mix of the seed, `roadDay` and `k` with the canisters' salt. Two neighbours are at least 600 m apart.
+`h` = an unsigned 32-bit mix of the seed, `roadDay` and `k` with the canisters' salt. Two neighbours are at least 300 m apart. The 8 is `CANISTERS_PER_DAY`, the one number to tune: the stretch (900 m), the 150 m kept clear at each end of it (a sixth), the 601 and the 300 m gap (a third of the stretch, `CANISTER_MIN_GAP`) are derived from it.
 
 ## NitroState (core, in `RaceState.nitro`; null on the title drive)
 
