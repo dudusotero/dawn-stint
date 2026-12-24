@@ -420,12 +420,24 @@ describe('the result screen (spec 007 FR-005)', () => {
     const menu = run(resultScreen(), [
       keyDown('ArrowDown'),
       keyUp('ArrowDown'),
-      keyDown('Space'),
+      keyDown('Enter'),
       time(5000),
     ]);
     expect(menu.actions).toEqual(['menu']);
     expect(menu.state.screen).toBe('title');
     expect(menu.state.highlighted).toBe('play');
+  });
+
+  it('ignores Space, the nitro, so a boost just after the end never starts a new race', () => {
+    const { actions, state } = run(resultScreen(), [
+      time(1000),
+      keyDown('Space'),
+      keyUp('Space'),
+      time(5000),
+    ]);
+    expect(actions).toEqual([]);
+    expect(state.screen).toBe('result');
+    expect(state.highlighted).toBe('raceAgain');
   });
 
   it('presses Menu with Esc', () => {

@@ -16,6 +16,7 @@ import {
   type SoundSource,
 } from '../assets/manifest';
 import type { DayPhase } from '../core/day-clock';
+import { TICKS_PER_SECOND } from '../core/car';
 import type { RaceState } from '../core/race';
 import { characterOf, settledEngine, stepEngine, type EngineState } from './engine-drive';
 import {
@@ -42,7 +43,7 @@ import { CAMERA_RATE, renderCamera } from './camera';
 import { SIREN_RATE, renderSiren } from './siren';
 import { SYNTH_RATE, renderSound } from './synth';
 import { NITRO_FADE_S, NITRO_LEVEL, NITRO_RATE, renderNitro } from './nitro-sound';
-import { NITRO_TICKS } from '../core/nitro';
+import { NITRO_TICKS, nitroUnderWay } from '../core/nitro';
 
 /** The continuous sounds but the engine, each a looping source for the whole race. */
 const LOOPS = [
@@ -207,6 +208,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   let nitroSource: AudioBufferSourceNode | null = null;
   /** What the last ticks asked of it: a press to start it, an early end to fade it. */
   let nitroAsk: 'start' | 'fade' | null = null;
+  /** Seconds into a nitro still running when a paused race resumes: its whoosh goes on from there. */
+  let nitroResumeS: number | null = null;
 
   let latest: RaceState | null = null;
   /** The engine at `latest`'s tick. */
@@ -261,7 +264,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   }
 
   /** The nitro's shot from its start, at its level (spec 033 FR-005). */
-  function startNitro(): void {
+  function startNitro(offsetS = 0): void {
     endNitroSound(0);
     if (!deps.audible() || nitroBuffer === null || nitroGain === null) return;
     const now = context.currentTime;
@@ -274,7 +277,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       node.disconnect();
       if (nitroSource === node) nitroSource = null;
     };
-    node.start(now);
+    node.start(now, offsetS);
     nitroSource = node;
   }
 
@@ -446,9 +449,12 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       startEngine();
       queued.clear();
       nitroAsk = null;
+      nitroResumeS = null;
       if (held) {
-        // The paused race goes on: its counts too, and the engine as it was.
+        // The paused race goes on: its counts too, the engine as it was, and a nitro still running.
         held = false;
+        if (nitroUnderWay(state.nitro, state.tick) && state.nitro?.start != null)
+          nitroResumeS = (state.tick - state.nitro.start) / TICKS_PER_SECOND;
         return;
       }
       events = zeroCounts<EventKind>(EVENT_KINDS);
@@ -466,7 +472,9 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       );
       const was = before.nitro;
       const now = after.nitro;
-      if (now !== null && now.start !== null && now.start !== was?.start) nitroAsk = 'start';
+      // A press on the brake's tick spends a nitro that never runs (`end` = `start`): no whoosh.
+      if (now !== null && now.start !== null && now.start !== was?.start && now.end !== now.start)
+        nitroAsk = 'start';
       else if (
         now !== null &&
         now.start !== null &&
@@ -508,9 +516,11 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       if (engine !== null) voice?.set(engine);
       for (const kind of queued) playCue(kind);
       queued.clear();
-      if (nitroAsk === 'start' && !watched) startNitro();
+      if (nitroResumeS !== null && !watched) startNitro(nitroResumeS);
+      else if (nitroAsk === 'start' && !watched) startNitro();
       else if (nitroAsk === 'fade') endNitroSound(NITRO_FADE_S);
       nitroAsk = null;
+      nitroResumeS = null;
     },
 
     hold(cut) {
