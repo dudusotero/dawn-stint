@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.25.1
+
+The nitro canister is easier to see on the road (#151; PR #155, spec 034).
+
+### What you can see
+
+- The canister is drawn about 2.5 times larger, floats a little above the road and turns slowly.
+- A cyan light beam rises from it and shows through fog from about 60 m. In full fog or snow the beam is still a thin sliver at 40 to 60 m.
+- With Reduce effects the canister stays still and the beam is softer and steady.
+
+### Under the hood
+
+- Presentation only, nothing in `src/core/` changes. `render/canister-mesh.ts` draws the canister and the beam, and every tunable number is in the pure `render/canister-look.ts` (the beam's `BEAM_STRENGTH` is a constant to tune) (#151; PR #155, spec 034).
+
 ## v0.25.0
 
 Nitro: collect canisters on the road and go over the top speed for a moment (#144; PR #149, spec 033).
