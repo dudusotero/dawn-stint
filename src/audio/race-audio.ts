@@ -59,7 +59,7 @@ const LOOPS = [
   'sound.siren',
 ] as const satisfies readonly RaceSoundKey[];
 
-type CueKind = 'crash' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull';
+type CueKind = 'crash' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull' | 'radarNitro';
 const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
   crash: 'sound.crash',
   target: 'sound.target',
@@ -67,6 +67,8 @@ const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
   fine: 'sound.fine',
   canister: 'sound.canister',
   canisterFull: 'sound.canisterFull',
+  // A radar's nitro plays the collect cue, counted on its own (spec 036 FR-002).
+  radarNitro: 'sound.canister',
 };
 const CUE_KINDS = [
   'crash',
@@ -75,6 +77,7 @@ const CUE_KINDS = [
   'fine',
   'canister',
   'canisterFull',
+  'radarNitro',
 ] as const satisfies readonly CueKind[];
 const EVENT_KINDS = [
   'crash',
@@ -84,6 +87,7 @@ const EVENT_KINDS = [
   'fine',
   'canister',
   'canisterFull',
+  'radarNitro',
 ] as const satisfies readonly EventKind[];
 const DRY_TYRE_KEYS: Readonly<Record<Exclude<DryTyreKind, 'none'>, RaceSoundKey>> = {
   asphalt: 'sound.tyres.asphalt',
@@ -102,7 +106,7 @@ const FADE_S = 0.1;
 const STOP_AFTER_S = 1;
 
 export type EventKind =
-  'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull';
+  'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull' | 'radarNitro';
 
 interface Voice {
   readonly playing: boolean;

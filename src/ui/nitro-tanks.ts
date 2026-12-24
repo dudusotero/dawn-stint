@@ -18,6 +18,8 @@ import type { CarState } from '../core/car';
 export const BLINK_TICKS = 54;
 /** Each blink hides the tanks this many ticks, then shows them as many: 3 blinks in `BLINK_TICKS`. */
 export const BLINK_STEP = 9;
+/** A nitro added by a radar's line fills its tank over this many ticks (spec 036 FR-002). */
+export const REWARD_FILL_TICKS = 30;
 /** The most tanks drawn: 2 kept and one draining. */
 export const MAX_TANKS = NITRO_MAX + 1;
 
@@ -61,7 +63,9 @@ export function createTanksView(): TanksView {
 
 /**
  * Writes the tanks for `nitro` on `tick` into `out`: the kept nitros full, then the draining one,
- * then the empty places (FR-001); the highlight of the last full pass at `lastPass` (FR-003, FR-004).
+ * then the empty places (FR-001); the highlight of the last full pass at `lastPass` (FR-003, FR-004);
+ * the newest kept tank filling over `REWARD_FILL_TICKS` from a radar's nitro at `rewardTick`, at
+ * once with Reduce effects (spec 036 FR-002).
  */
 export function tanksView(
   out: TanksView,
@@ -69,6 +73,7 @@ export function tanksView(
   tick: number,
   lastPass: number | null,
   reduced: boolean,
+  rewardTick: number | null = null,
 ): TanksView {
   const left = nitroTicksLeft(nitro, tick);
   out.count = nitro.count;
@@ -79,6 +84,10 @@ export function tanksView(
   out.tanks = out.inUse && out.full ? MAX_TANKS : NITRO_MAX;
   for (let i = 0; i < MAX_TANKS; i++) {
     out.fills[i] = i < nitro.count ? 1 : i === nitro.count && out.inUse ? out.share : 0;
+  }
+  const filling = rewardTick === null || reduced ? -1 : tick - rewardTick;
+  if (filling >= 0 && filling < REWARD_FILL_TICKS && nitro.count > 0) {
+    out.fills[nitro.count - 1] = (filling + 1) / REWARD_FILL_TICKS;
   }
   const since = lastPass === null ? -1 : tick - lastPass;
   const on = since >= 0 && since < BLINK_TICKS;

@@ -27,7 +27,7 @@ import { createRace, stepRace, type RaceOptions, type RaceState } from './core/r
 import { difficulty, roadDayAt } from './core/difficulty';
 import { PHASE_AT } from './core/lane-change';
 import { canistersBetween, nitroTicksLeft } from './core/nitro';
-import { nextTrap, officerOf, pursuitUnderWay } from './core/police';
+import { STRETCH_LENGTH, nextTrap, officerOf, pursuitUnderWay, trapOf } from './core/police';
 import { CHANGE_WINDOW_TICKS, changesInWindow, trafficBetween } from './core/traffic';
 import {
   dayOf,
@@ -449,7 +449,7 @@ function nitroSnapshot(state: RaceState): Pick<RaceSnapshot, 'nitro' | 'canister
 
 /** The race's police in the snapshot (spec 026's contract). */
 function policeRaceSnapshot(state: RaceState): RaceSnapshot['police'] {
-  const { pursuit, fines, lastFine, lastPass, officerHit } = state.police;
+  const { pursuit, fines, lastFine, lastPass, officerHit, stretch } = state.police;
   const busted = state.result?.reason === 'busted';
   const underWay = !busted && pursuitUnderWay(pursuit, state.tick);
   const trap = state.traffic === null ? null : nextTrap(state.seed, state.car.distance);
@@ -464,8 +464,25 @@ function policeRaceSnapshot(state: RaceState): RaceSnapshot['police'] {
     lastFine: lastFine && { ...lastFine },
     outOfRace: [...state.police.outOfRace],
     lastPass: lastPass && { ...lastPass },
+    stretch: trapStretchSnapshot(state, stretch),
     officerHit,
     nextOfficer: trap && officerSnapshot(trap, state.car.distance),
+  };
+}
+
+/** The controlled stretch under way (spec 036's contract). */
+function trapStretchSnapshot(
+  state: RaceState,
+  stretch: RaceState['police']['stretch'],
+): RaceSnapshot['police']['stretch'] {
+  const trap = stretch && trapOf(state.seed, stretch.roadDay);
+  if (stretch === null || trap === null) return null;
+  return {
+    roadDay: stretch.roadDay,
+    start: trap.place - STRETCH_LENGTH,
+    top: stretch.top,
+    over: stretch.top > trap.limit,
+    toLine: trap.place - state.car.distance,
   };
 }
 
@@ -513,6 +530,7 @@ function policeSnapshot(drawn: Stage): DebugSnapshot['police'] {
     },
     flashing: [...view.flashing],
     trapCar: { shown: view.trapCar.shown, rect: rect(view.trapCar.rect) },
+    stretchMark: { ...view.stretchMark, rect: rect(view.stretchMark.rect) },
     sign: {
       shown: label !== null,
       ahead: view.sign?.ahead ?? null,
@@ -2888,8 +2906,8 @@ function progressSnapshot(): AchievementsSnapshot['progress'] {
   const driving =
     screen.screen === 'race' || screen.screen === 'pause' || screen.screen === 'giveUp';
   if (tracking === null || watch !== null || !driving) return null;
-  const { traps, roles, signals, crashFree, burst, pureOpen, turbo } = tracking;
-  return { traps, roles, signals, crashFree, burst, pureOpen, turbo };
+  const { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros } = tracking;
+  return { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros };
 }
 
 /** The snapshot's audio block where no audio is created (`?race=1`). */

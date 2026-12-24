@@ -30,8 +30,8 @@ import {
   afterCrash,
   bustsAt,
   createPoliceState,
-  fineTraps,
   officersBetween,
+  passTraps,
   touchesOfficer,
   trapVehicle,
   trapsBetween,
@@ -269,7 +269,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
   // The canisters the car's footprint swept over this tick, up to the place after the push.
   if (nitro !== null) nitro = collectCanisters(nitro, state.seed, state.car, car);
 
-  // The day's count from this tick's passes, then the speed traps' fines, then the turn of the day
+  // The day's count from this tick's passes, then the speed traps' stretches and lines, then the turn of the day
   // at sunrise: the overtakes counted on the sunrise tick count for the day that ends (spec 007
   // research R2, R3; spec 026 research R2).
   let result: RaceResult | null = null;
@@ -280,17 +280,20 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
       overtakes.passedBy - state.overtakes.passedBy,
     );
     if (plan !== null) {
-      const fined = fineTraps(
+      // The controlled stretch and its line, after the tick's canister pickup (spec 036 FR-002).
+      const passed = passTraps(
         police,
         day,
+        nitro,
         state.seed,
         state.car.distance,
         car.distance,
         car.speed,
         tick,
       );
-      police = fined.police;
-      day = fined.day as DayState;
+      police = passed.police;
+      day = passed.day as DayState;
+      nitro = passed.nitro;
     }
     if (tick % DAY_TICKS === 0) {
       if (day.met) {

@@ -8,7 +8,7 @@ import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
 import type { NitroState } from '../core/nitro';
 import { createTanksView, tanksView, type TanksView } from './nitro-tanks';
-import { SPEEDOMETER_FACTOR, speedShown } from '../core/police';
+import { SPEEDOMETER_FACTOR, speedShown, type PoliceState } from '../core/police';
 import { shownNickname } from '../net/nickname';
 import type { QuickId, Said } from '../net/quick';
 import {
@@ -74,8 +74,10 @@ export interface ScoreboardTexts {
   readonly progress: number;
   /** The speed trap's warning (spec 031 FR-002): its state, or null while not shown. */
   readonly radar: RadarState | null;
-  /** "Radar 120". */
+  /** "Radar 120 · 240 m" (spec 036 FR-006), '' while not shown. */
   readonly radarText: string;
+  /** The metres in the warning, or null while not shown. */
+  readonly radarMetres: number | null;
   /** The tanks' accessible text (spec 035 FR-005): "Nitro 1 of 2, 2.4 s left"; '' with no tanks. */
   readonly nitro: string;
   /** The nitro tanks as drawn (spec 035 FR-001), or null where no nitro shows. */
@@ -94,6 +96,7 @@ export function scoreboardTexts(
     readonly traffic?: unknown;
     readonly result?: unknown;
     readonly nitro?: NitroState | null;
+    readonly police?: Pick<PoliceState, 'stretch' | 'lastPass'>;
   },
   language: Language,
   /** False while another player's race is watched: the warning is the driver's own. */
@@ -108,15 +111,28 @@ export function scoreboardTexts(
   const text = TEXT[language];
   const day = race.day;
   const met = day?.met ?? false;
-  const radar =
+  const warning =
     own && race.seed !== undefined && race.traffic !== null && race.traffic !== undefined
-      ? radarWarning(race.seed, race.car.distance, race.car.speed, race.result != null).state
+      ? radarWarning(
+          race.seed,
+          race.car.distance,
+          race.car.speed,
+          race.result != null,
+          race.police?.stretch ?? null,
+        )
       : null;
+  const radar = warning?.state ?? null;
+  const radarMetres = warning?.metres ?? null;
   const nitro = own ? (race.nitro ?? null) : null;
-  const tanks = nitro === null ? null : tanksView(tanksOut, nitro, race.tick, lastPass, reduced);
+  // A nitro added by a radar's line fills its tank (spec 036 FR-002).
+  const pass = race.police?.lastPass ?? null;
+  const rewardTick = pass !== null && pass.reward > 0 ? pass.tick : null;
+  const tanks =
+    nitro === null ? null : tanksView(tanksOut, nitro, race.tick, lastPass, reduced, rewardTick);
   return {
     radar,
-    radarText: text.radarWarning,
+    radarText: radarMetres === null ? '' : text.radarWarning.replace('{n}', String(radarMetres)),
+    radarMetres,
     nitro: tanks === null ? '' : nitroAria(tanks, language),
     tanks,
     nitroFull: tanks?.full === true ? text.nitroFull : '',

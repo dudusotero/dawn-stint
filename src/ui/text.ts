@@ -264,7 +264,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedMark: 'Busted',
     fineRead: '{speed} km/h: +{added}',
     radarOk: 'Radar: OK',
-    radarWarning: 'Radar 120',
+    radarWarning: 'Radar 120 · {n} m',
     nitroFull: 'FULL',
     nitroAria: 'Nitro {n} of 2',
     nitroAriaLeft: 'Nitro {n} of 2, {s} s left',
@@ -381,7 +381,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedMark: 'Preso',
     fineRead: '{speed} km/h: +{added}',
     radarOk: 'Radar: OK',
-    radarWarning: 'Radar 120',
+    radarWarning: 'Radar 120 · {n} m',
     nitroFull: 'CHEIO',
     nitroAria: 'Nitro {n} de 2',
     nitroAriaLeft: 'Nitro {n} de 2, faltam {s} s',
@@ -468,7 +468,10 @@ export const ACHIEVEMENT_TEXT: Readonly<
     onlineFinish: { name: 'In good company', condition: 'Finish an online race' },
     onlineWin: { name: 'Last car rolling', condition: 'Win an online race' },
     cleanGetaway: { name: 'Clean getaway', condition: 'Outlast a pursuit without a crash' },
-    byTheBook: { name: 'By the book', condition: 'Pass 5 radars at 120 km/h or less in one race' },
+    byTheBook: {
+      name: 'By the book',
+      condition: 'Pass 5 radar stretches at 120 km/h or less in one race',
+    },
     emergencyConvoy: {
       name: 'Emergency convoy',
       condition: 'Overtake ambulance, fire truck and police in a day',
@@ -484,6 +487,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
       condition: 'Use a nitro in a pursuit and outlast it',
     },
     sayCheese: { name: 'Say cheese', condition: 'Pass a radar above 250 km/h' },
+    goodDeal: { name: 'Good deal', condition: 'Earn 3 nitros from radars in one race' },
   },
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
@@ -512,7 +516,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
     cleanGetaway: { name: 'Fuga limpa', condition: 'Aguente uma perseguição inteira sem bater' },
     byTheBook: {
       name: 'Dentro da lei',
-      condition: 'Passe por 5 radares a até 120 km/h em uma corrida',
+      condition: 'Passe 5 trechos de radar a até 120 km/h em uma corrida',
     },
     emergencyConvoy: {
       name: 'Comboio de emergência',
@@ -529,6 +533,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
       condition: 'Use um nitro numa perseguição e aguente até o fim',
     },
     sayCheese: { name: 'Sorria para a foto', condition: 'Passe por um radar acima de 250 km/h' },
+    goodDeal: { name: 'Bom negócio', condition: 'Ganhe 3 nitros de radares em uma corrida' },
   },
 };
 

@@ -6,6 +6,7 @@
  */
 import { TICKS_PER_SECOND, type CarState } from './car';
 import { DAY_DISTANCE } from './difficulty';
+import { NITRO_MAX, type NitroState } from './nitro';
 import { ROAD_LAYOUT, startCarPlace } from './road';
 import { VEHICLE_SIZE, type Vehicle } from './traffic';
 
@@ -26,6 +27,13 @@ export const SIGN_BEFORE = 300;
 export const SPEED_LIMIT_SHOWN = 120;
 /** The overtakes left a fine adds, capped at the day's target. */
 export const FINE = 10;
+/**
+ * The controlled stretch (spec 036 FR-001): the road from this many metres before a trap's place to
+ * its place, every tick of which reads the speedometer. The one number to tune.
+ */
+export const STRETCH_LENGTH = 100;
+/** The nitros a wholly clean stretch adds at the line, while a place is free (spec 036 FR-002). */
+export const TRAP_REWARD = 1;
 /** The trap cars' ids: `TRAP_ID + road day`, far above every traffic id. */
 export const TRAP_ID = 1 << 26;
 /** The trap car's centre across the road: on the right shoulder. */
@@ -68,7 +76,7 @@ export interface Pursuit {
 
 /**
  * A fine: its tick, the road day of its trap, the overtakes left it added (0 to 10) and the
- * speedometer's reading on that tick (spec 031 FR-004).
+ * stretch's highest reading of the speedometer (spec 031 FR-004, spec 036 FR-001).
  */
 export interface Fine {
   readonly tick: number;
@@ -77,11 +85,22 @@ export interface Fine {
   readonly shown: number;
 }
 
-/** A trap passed, fined or not (spec 031 FR-005): its tick, road day and the speedometer's reading. */
+/**
+ * A trap passed, fined or not (spec 031 FR-005, spec 036 FR-004): its line tick, its road day, the
+ * speedometer's reading on that tick, the stretch's highest reading and the nitros the line added.
+ */
 export interface TrapPass {
   readonly tick: number;
   readonly roadDay: number;
   readonly shown: number;
+  readonly top: number;
+  readonly reward: number;
+}
+
+/** The controlled stretch under way (spec 036): its trap's road day and the highest reading so far. */
+export interface TrapStretch {
+  readonly roadDay: number;
+  readonly top: number;
 }
 
 /** The away state's parse accepts at most this many ids out of the race (spec 028 research R2). */
@@ -101,6 +120,8 @@ export interface PoliceState {
   readonly lastPass: TrapPass | null;
   /** The road day of the officer who busted the car, set on the busting tick (spec 031 FR-006). */
   readonly officerHit: number | null;
+  /** The controlled stretch under way, null outside one (spec 036 FR-004). */
+  readonly stretch: TrapStretch | null;
 }
 
 export function createPoliceState(): PoliceState {
@@ -111,6 +132,7 @@ export function createPoliceState(): PoliceState {
     outOfRace: [],
     lastPass: null,
     officerHit: null,
+    stretch: null,
   };
 }
 
@@ -263,37 +285,65 @@ export function touchesOfficer(
 }
 
 /**
- * The police state and the day's overtakes left after the car's centre went from `from` to `to`
- * on `tick` at `speed`: each trap passed fines a day whose target is not met when the speed shows
- * above the limit; the overtakes left never rise above the target. Every trap passed is recorded as
- * `lastPass` with the speedometer's reading (spec 031 FR-005).
+ * The trap whose controlled stretch the car's centre is in after going from `from` to `to`: its line
+ * not yet passed before the tick and its stretch's start reached (spec 036 FR-001). Traps are
+ * thousands of metres apart, so there is at most one.
  */
-export function fineTraps<
+export function stretchTrap(seed: number, from: number, to: number): Trap | null {
+  for (const trap of trapsBetween(seed, from, to + STRETCH_LENGTH)) {
+    if (trap.place - STRETCH_LENGTH <= to) return trap;
+  }
+  return null;
+}
+
+/**
+ * The police state, the day and the nitro after the car's centre went from `from` to `to` on `tick`
+ * at `speed` (spec 036 FR-001 to FR-003): every tick of a trap's controlled stretch, its line tick
+ * included, reads the speedometer into the stretch's top; on the line tick only, an over stretch
+ * (top above the limit) fines a day whose target is not met, never above the target, and a clean one
+ * adds `TRAP_REWARD` nitro while a place is free, on every day. Every line passed is recorded as
+ * `lastPass` with its reading, the top and the nitros added.
+ */
+export function passTraps<
   D extends { readonly target: number; readonly left: number; readonly met: boolean },
 >(
   police: PoliceState,
   day: D | null,
+  nitro: NitroState | null,
   seed: number,
   from: number,
   to: number,
   speed: number,
   tick: number,
-): { police: PoliceState; day: D | null } {
-  if (day === null || to <= from) return { police, day };
-  let nextPolice = police;
-  let nextDay = day;
+): { police: PoliceState; day: D | null; nitro: NitroState | null } {
+  if (day === null || to <= from) return { police, day, nitro };
+  const trap = stretchTrap(seed, from, to);
+  if (trap === null) return { police, day, nitro };
   const shown = speedShown(speed);
-  for (const trap of trapsBetween(seed, from, to)) {
-    nextPolice = { ...nextPolice, lastPass: { tick, roadDay: trap.roadDay, shown } };
-    if (nextDay.met || shown <= trap.limit) continue;
-    const left = Math.min(nextDay.target, nextDay.left + FINE);
-    const added = left - nextDay.left;
-    nextDay = { ...nextDay, left };
-    nextPolice = {
-      ...nextPolice,
-      fines: nextPolice.fines + 1,
-      lastFine: { tick, roadDay: trap.roadDay, added, shown },
-    };
+  const open = police.stretch;
+  const top = open !== null && open.roadDay === trap.roadDay ? Math.max(open.top, shown) : shown;
+  // Inside the stretch, before its line: only the top changes.
+  if (to < trap.place)
+    return { police: { ...police, stretch: { roadDay: trap.roadDay, top } }, day, nitro };
+  let nextDay = day;
+  let nextNitro = nitro;
+  let nextPolice: PoliceState = { ...police, stretch: null };
+  let reward = 0;
+  if (top > trap.limit) {
+    if (!day.met) {
+      const left = Math.min(day.target, day.left + FINE);
+      const added = left - day.left;
+      nextDay = { ...day, left };
+      nextPolice = {
+        ...nextPolice,
+        fines: nextPolice.fines + 1,
+        lastFine: { tick, roadDay: trap.roadDay, added, shown: top },
+      };
+    }
+  } else if (nitro !== null && nitro.count < NITRO_MAX) {
+    reward = Math.min(TRAP_REWARD, NITRO_MAX - nitro.count);
+    nextNitro = { ...nitro, count: nitro.count + reward };
   }
-  return { police: nextPolice, day: nextDay };
+  nextPolice = { ...nextPolice, lastPass: { tick, roadDay: trap.roadDay, shown, top, reward } };
+  return { police: nextPolice, day: nextDay, nitro: nextNitro };
 }
