@@ -43,6 +43,8 @@ export interface ScoreboardView {
     readonly shown: boolean;
     readonly state: RadarState | null;
     readonly text: string;
+    /** The metres in the text (spec 036 FR-006), null while hidden. */
+    readonly metres: number | null;
     readonly mark: 'warning' | 'check' | null;
     readonly colour: string | null;
     readonly px: number;
@@ -119,6 +121,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
   radar.append(mark);
   const radarText = span(radar, 'scoreboard-radar-text');
   let radarState: RadarState | null = null;
+  let radarMetres: number | null = null;
   element.style.visibility = 'hidden';
   root.append(element);
 
@@ -210,13 +213,23 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
 
   function radarView(): ScoreboardView['radar'] {
     if (radarState === null) {
-      return { shown: false, state: null, text: '', mark: null, colour: null, px: 0, rect: null };
+      return {
+        shown: false,
+        state: null,
+        text: '',
+        metres: null,
+        mark: null,
+        colour: null,
+        px: 0,
+        rect: null,
+      };
     }
     const r = radar.getBoundingClientRect();
     return {
       shown: shown,
       state: radarState,
       text: radarText.textContent ?? '',
+      metres: radarMetres,
       mark: radarState === 'over' ? 'warning' : 'check',
       colour: hexOf(getComputedStyle(radar).color),
       px: placed?.labelPx ?? 0,
@@ -239,6 +252,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
       relayout = write(distance, texts.distance) || relayout;
       label.hidden = texts.label === '';
       write(radarText, texts.radarText);
+      radarMetres = texts.radarMetres;
       relayout = updateTanks(texts) || relayout;
       if (texts.radar !== radarState) {
         // Shown or hidden, the board's height changes: it is laid out again.

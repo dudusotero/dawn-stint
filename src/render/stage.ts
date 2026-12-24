@@ -39,6 +39,7 @@ import {
 } from '../core/scenery';
 import {
   OFFICER_OFFSET,
+  STRETCH_LENGTH,
   officerOf,
   trapVehicle,
   trapsBetween,
@@ -118,6 +119,7 @@ import {
 import { RADAR_GUN, officerGeometry } from './officer-mesh';
 import { OFFICER_HEIGHT, OFFICER_WINDOW, type OfficerPoseName } from './officer';
 import { SIGN_FACE, SIGN_PLATE, trapSignGeometry } from './trap-sign-mesh';
+import { STRETCH_MARK, stretchMarkGeometry } from './stretch-mark-mesh';
 import { createCanisters } from './canister-mesh';
 import {
   BEAM_HEIGHT,
@@ -293,6 +295,14 @@ export interface PoliceView {
     readonly rect: CssRect | null;
     readonly fog: number;
   } | null;
+  /** The controlled stretch's road mark as drawn (spec 036 FR-007). */
+  readonly stretchMark: {
+    readonly shown: boolean;
+    readonly roadDay: number | null;
+    readonly place: number | null;
+    readonly ahead: number | null;
+    readonly rect: CssRect | null;
+  };
   /** The camera's flash (spec 031 FR-004): flashes drawn since the race began, the one now. */
   readonly flash: {
     readonly count: number;
@@ -615,7 +625,16 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   applyBend(trapMaterial, uniforms);
   const trapSign = new Mesh(trapSignGeometry(), trapMaterial);
   const officerMesh = new Mesh(officerGeometry(), trapMaterial);
-  for (const mesh of [trapSign, officerMesh]) {
+  // The controlled stretch's start (spec 036 FR-007), flat on the road: the trap's material with a
+  // polygon offset beyond the road's lines (−2), so the road's layers never win its depth test.
+  const markMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  markMaterial.emissive.setRGB(0, 0, 0);
+  markMaterial.polygonOffset = true;
+  markMaterial.polygonOffsetFactor = -4;
+  markMaterial.polygonOffsetUnits = -4;
+  applyBend(markMaterial, uniforms);
+  const stretchMark = new Mesh(stretchMarkGeometry(), markMaterial);
+  for (const mesh of [trapSign, officerMesh, stretchMark]) {
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     mesh.position.set(0, PARKED_Y, 0);
@@ -652,6 +671,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   };
   // The trap's sign and officer as last placed (around the floating origin), or null.
   const signDrawn = { shown: false, x: 0, z: 0, yaw: 0, ahead: 0, across: 0 };
+  const markDrawn = { shown: false, x: 0, z: 0, yaw: 0, roadDay: 0, place: 0, ahead: 0 };
   const officerDrawn = {
     shown: false,
     x: 0,
@@ -925,6 +945,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     // The trap's sign and officer keep the car's light floor at night (spec 031 FR-001, FR-003).
     const trapGlow = (glow * LEVEL_UNIT) / Math.PI;
     trapMaterial.emissive.setRGB(trapGlow, trapGlow, trapGlow);
+    markMaterial.emissive.setRGB(trapGlow, trapGlow, trapGlow);
     shadowPass = !reduced && drawnSky.shadows.visibility > 0;
     light(drawnSky, level0 > 0 ? sceneLevel / level0 : 1);
     vehicles.shade(keyDirection, drawnSky.light.key.strength, drawnSky.shadows.visibility);
@@ -965,7 +986,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   function placeTrap(samples: CentreLineSamples, next: CarPose): void {
     signDrawn.shown = false;
     officerDrawn.shown = false;
+    markDrawn.shown = false;
     trapSign.position.set(0, PARKED_Y, 0);
+    stretchMark.position.set(0, PARKED_Y, 0);
     officerMesh.position.set(0, PARKED_Y, 0);
     flashMaterial.opacity = 0;
     flashState.opacity = 0;
@@ -1002,6 +1025,22 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         yaw,
         ahead: trap.signPlace - pose.distance,
         across: offset - pose.offset,
+      });
+    }
+    // The stretch's start: a band across the lanes, on the centre line, turned to the road.
+    const markPlace = trap.place - STRETCH_LENGTH;
+    if (pointAt(samples, markPlace, trapPoint)) {
+      const yaw = Math.atan2(trapPoint.sin, trapPoint.cos);
+      stretchMark.position.set(trapPoint.x, 0, trapPoint.z);
+      stretchMark.rotation.set(0, yaw, 0);
+      Object.assign(markDrawn, {
+        shown: true,
+        x: trapPoint.x,
+        z: trapPoint.z,
+        yaw,
+        roadDay: trap.roadDay,
+        place: markPlace,
+        ahead: markPlace - pose.distance,
       });
     }
     // The officer: as stepped for the player's own car, else standing at the rules' place.
@@ -1893,6 +1932,23 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       trapCar: { shown: drawn.trap !== null, rect: rectOf(drawn.trap) },
       sign,
       officer,
+      stretchMark: {
+        shown: markDrawn.shown,
+        roadDay: markDrawn.shown ? markDrawn.roadDay : null,
+        place: markDrawn.shown ? markDrawn.place : null,
+        ahead: markDrawn.shown ? markDrawn.ahead : null,
+        rect: markDrawn.shown
+          ? boxRect(
+              markDrawn.x,
+              markDrawn.z,
+              markDrawn.yaw,
+              STRETCH_MARK.along,
+              STRETCH_MARK.across,
+              STRETCH_MARK.top - STRETCH_MARK.thick,
+              STRETCH_MARK.top,
+            )
+          : null,
+      },
       flash: {
         count: flashState.count,
         opacity: flashState.opacity,

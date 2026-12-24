@@ -1,6 +1,7 @@
 /**
- * The achievements (spec 021 FR-001, FR-002; spec 027 FR-001, FR-002; spec 033 FR-006): the nineteen
- * identifiers and the rules of the seventeen a race earns, read from the race's states before and after each tick. They stand beside the race: nothing
+ * The achievements (spec 021 FR-001, FR-002; spec 027 FR-001, FR-002; spec 033 FR-006; spec 036
+ * FR-005): the twenty identifiers and the rules of the eighteen a race earns, read from the race's
+ * states before and after each tick. They stand beside the race: nothing
  * of them is in `RaceState` and no rule reads them. The two online ones follow from the room's table
  * (`onlineEarned` in `src/net/standings.ts`). Pure functions and plain data only.
  */
@@ -8,7 +9,13 @@ import { TICKS_PER_SECOND } from './car';
 import { DAY_TICKS } from './day-clock';
 import { COUNT_WINDOW } from './overtakes';
 import { NITRO_TICKS } from './nitro';
-import { SPEEDOMETER_FACTOR, pursuitUnderWay, speedShown, trapsBetween } from './police';
+import {
+  SPEEDOMETER_FACTOR,
+  SPEED_LIMIT_SHOWN,
+  pursuitUnderWay,
+  speedShown,
+  type TrapPass,
+} from './police';
 import { TOP_SPEED } from './car';
 import type { RaceState } from './race';
 import { ROLES, vehicleRole, type VehicleRole } from './roles';
@@ -36,12 +43,15 @@ export const ACHIEVEMENTS = [
   'pureEngine',
   'turboGetaway',
   'sayCheese',
+  'goodDeal',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENTS)[number];
 
 const DAYS_NEEDED = { day1: 1, days5: 5, days10: 10 } as const;
 const OVERTAKES_NEEDED = 100;
-/** The traps passed at the limit or under it that `byTheBook` asks for in one race. */
+/** The nitros added by clean radar stretches that `goodDeal` asks for in one race (spec 036 FR-005). */
+export const RADAR_NITROS_NEEDED = 3;
+/** The traps whose whole stretch was at the limit or under it that `byTheBook` asks for in one race. */
 export const TRAPS_NEEDED = 5;
 /** The overtakes of a signalling car or van that `signalReader` asks for in one race. */
 export const SIGNALS_NEEDED = 25;
@@ -85,8 +95,10 @@ export interface Tracking {
   readonly fogOpen: boolean;
   /** The 100 overtakes were already counted in this race. */
   readonly hundred: boolean;
-  /** The traps of the race passed at the limit or under it (spec 027 `byTheBook`). */
+  /** The traps of the race whose whole stretch was at the limit or under it (`byTheBook`). */
   readonly traps: number;
+  /** The nitros added by clean radar stretches in the race (spec 036 `goodDeal`). */
+  readonly radarNitros: number;
   /** The roles overtaken today, in the order of `ROLES` (`emergencyConvoy`). */
   readonly roles: readonly VehicleRole[];
   /** The overtakes of a signalling car or van in the race (`signalReader`). */
@@ -139,6 +151,7 @@ export function trackRace(state: RaceState): Tracking {
     fogOpen: fog !== null && state.tick < fog.from,
     hundred: false,
     traps: 0,
+    radarNitros: 0,
     roles: [],
     signals: 0,
     crashFree: state.crash.last === null,
@@ -163,21 +176,14 @@ function overtaken(before: RaceState, after: RaceState): Vehicle[] {
   );
 }
 
-/** The traps the car's centre passed on the tick at the limit or under it, as `fineTraps` sees them. */
-function trapsCounted(before: RaceState, after: RaceState): number {
-  // `stepRace` fines no trap on a bust's tick nor in a race with no traffic (spec 026).
-  if (after.traffic === null || after.result?.reason === 'busted') return 0;
-  const shown = speedShown(after.car.speed);
-  return trapsBetween(after.seed, before.car.distance, after.car.distance).filter(
-    (trap) => shown <= trap.limit,
-  ).length;
-}
-
-/** The traps the car's centre passed on the tick above `CHEESE_SHOWN` (spec 033 `sayCheese`). */
-function trapsSnapped(before: RaceState, after: RaceState): number {
-  if (after.traffic === null || after.result?.reason === 'busted') return 0;
-  if (speedShown(after.car.speed) <= CHEESE_SHOWN) return 0;
-  return trapsBetween(after.seed, before.car.distance, after.car.distance).length;
+/**
+ * The trap line the car passed on this tick, as `stepRace` recorded it (spec 036 FR-004), or null: a
+ * bust's tick and a race with no traffic record none.
+ */
+function linePassed(before: RaceState, after: RaceState): TrapPass | null {
+  const pass = after.police.lastPass;
+  if (pass === null || pass === before.police.lastPass || pass.tick !== after.tick) return null;
+  return pass;
 }
 
 /**
@@ -224,7 +230,9 @@ export function trackTick(
   const fogOpen = tracking.fogOpen && !(spoiled && within(tracking.fog));
   const hundred = tracking.hundred || after.overtakes.count >= OVERTAKES_NEEDED;
   const crashFree = tracking.crashFree && !crashed;
-  const traps = tracking.traps + trapsCounted(before, after);
+  const line = linePassed(before, after);
+  const traps = tracking.traps + (line !== null && line.top <= SPEED_LIMIT_SHOWN ? 1 : 0);
+  const radarNitros = tracking.radarNitros + (line?.reward ?? 0);
   let { roles, signals } = tracking;
   for (const vehicle of overtaken(before, after)) {
     const role = vehicleRole(vehicle);
@@ -236,6 +244,7 @@ export function trackTick(
   const pursuit = after.police.pursuit;
   const getaway = pursuit !== null && pursuit.end === tick && after.result === null;
   const book = tracking.traps < TRAPS_NEEDED && traps >= TRAPS_NEEDED;
+  const deal = tracking.radarNitros < RADAR_NITROS_NEEDED && radarNitros >= RADAR_NITROS_NEEDED;
   const convoy = tracking.roles.length < ROLES.length && roles.length === ROLES.length;
   const reader = crashFree && tracking.signals < SIGNALS_NEEDED && signals >= SIGNALS_NEEDED;
 
@@ -256,7 +265,7 @@ export function trackTick(
       ? (before.police.pursuit?.start ?? null)
       : tracking.turbo;
   const turboEarned = getaway && turbo !== null && turbo === pursuit?.start;
-  const cheese = trapsSnapped(before, after) > 0;
+  const cheese = line !== null && line.shown > CHEESE_SHOWN;
 
   const completed = after.day.number > before.day.number;
   const snowDone = snowOpen && tick === tracking.snow?.to;
@@ -265,7 +274,7 @@ export function trackTick(
   const met = !before.day.met && (after.day.met || completed);
 
   let earned = NOTHING;
-  const more = getaway || book || convoy || reader || send || pure || cheese;
+  const more = getaway || book || convoy || reader || send || pure || cheese || deal;
   if (completed || snowDone || fogDone || met || hundred !== tracking.hundred || more) {
     const dayTick = tick - tracking.dayStart;
     earned = [
@@ -284,11 +293,12 @@ export function trackTick(
       ...(pure ? (['pureEngine'] as const) : NOTHING),
       ...(turboEarned ? (['turboGetaway'] as const) : NOTHING),
       ...(cheese ? (['sayCheese'] as const) : NOTHING),
+      ...(deal ? (['goodDeal'] as const) : NOTHING),
     ];
   }
 
   // At a sunrise the day's roles start again, after the sunrise tick's own passes (spec 027 FR-001).
-  const race = { hundred, traps, signals, crashFree, burst, turbo };
+  const race = { hundred, traps, radarNitros, signals, crashFree, burst, turbo };
   if (tick % DAY_TICKS === 0) return { tracking: { ...trackRace(after), ...race }, earned };
   const same =
     clean === tracking.clean &&
@@ -296,6 +306,7 @@ export function trackTick(
     fogOpen === tracking.fogOpen &&
     hundred === tracking.hundred &&
     traps === tracking.traps &&
+    radarNitros === tracking.radarNitros &&
     roles === tracking.roles &&
     signals === tracking.signals &&
     crashFree === tracking.crashFree &&

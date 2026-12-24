@@ -60,7 +60,8 @@ describe('scoreboardTexts', () => {
       progress: 0.5,
       // No trap warning on a state with no road (spec 031 FR-002, tests/ui/radar.test.ts).
       radar: null,
-      radarText: 'Radar 120',
+      radarText: '',
+      radarMetres: null,
       // No nitro tanks on a state with no nitro (spec 033, spec 035).
       nitro: '',
       tanks: null,

@@ -34,15 +34,19 @@ export const SCRAPE_FULL = 0.4;
 export const AMBIENCE_FULL = 0.2;
 /** The ambience changes over the 6 s (360 ticks) before each phase begins (FR-005). */
 export const AMBIENCE_FADE_TICKS = 360;
+/** The collect cue's level, for a canister and for a radar's nitro (they share its gain). */
+const COLLECT_LEVEL = 0.45;
 /** One-shot cues' levels. */
 export const CUE_LEVELS = {
   crash: 0.7,
   target: 0.5,
   dayTurn: 0.5,
   fine: 0.5,
-  canister: 0.45,
+  canister: COLLECT_LEVEL,
   /** A canister passed over with both tanks full (spec 035 FR-003): below the collect cue. */
   canisterFull: 0.2,
+  /** A radar's nitro (spec 036 FR-002): the collect cue itself. */
+  radarNitro: COLLECT_LEVEL,
 } as const;
 /**
  * The siren's level at full (spec 026 FR-007): the lowest step of 0.05 at which the siren alone is
@@ -99,6 +103,8 @@ export interface RaceEvents {
   readonly canister: boolean;
   /** A canister passed over with both tanks full (spec 035 FR-003). */
   readonly canisterFull: boolean;
+  /** A radar's line added a nitro (spec 036 FR-002). */
+  readonly radarNitro: boolean;
 }
 
 /** The siren's share of its level at the bust on arrest scene tick `k`: 0 by `stop − 30` (spec 030). */
@@ -274,5 +280,7 @@ export function raceEvents(before: RaceState, after: RaceState): RaceEvents {
     before.nitro !== null &&
     after.nitro.lastTaken !== before.nitro.lastTaken;
   const canisterFull = fullPass(before, after);
-  return { crash, barrier, target, dayTurn, end, fine, canister, canisterFull };
+  const pass = after.police.lastPass;
+  const radarNitro = pass !== null && pass !== before.police.lastPass && pass.reward > 0;
+  return { crash, barrier, target, dayTurn, end, fine, canister, canisterFull, radarNitro };
 }

@@ -238,7 +238,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-004**: Hitting a vehicle MUST reduce the speed to a fixed fraction and take control away for a short instant; the race does NOT end because of crashes, and there is no damage. The only exception is the police pursuit (spec 026): running into a police car starts a 15 s pursuit, and a crash with any vehicle during it ends the race at once as Busted, counted as a race that ended at that moment. Hitting the officer who stands on the right shoulder at each speed trap (spec 031) also ends the race at once as Busted, with or without a pursuit, outside the protection after a crash; the officer leaps clear and is never shown hurt.
 - **FR-005**: On the shoulder, the speed MUST drop little by little to a low floor and recover on returning to the road.
 - **FR-006**: Beyond the shoulder there MUST be a barrier on both sides that the car does not go through; scraping it takes speed away.
-- **FR-007**: The game MUST NOT have items, fuel or anything to collect other than the nitro: canisters on the road, at most 2 kept, each giving one 3 s boost to 280 km/h (`specs/033-nitro/spec.md`, issue #144); no other boost.
+- **FR-007**: The game MUST NOT have items, fuel or anything to collect other than the nitro: canisters on the road, and one nitro for a speed trap's stretch passed wholly at 120 km/h or less (`specs/036-radar-stretch/spec.md`, issue #153), at most 2 kept, each giving one 3 s boost to 280 km/h (`specs/033-nitro/spec.md`, issue #144); no other boost.
 - **FR-008**: The player MUST be able to choose one of three cars on the title screen, all free from the start, by seeing each one and hearing its engine. The choice changes only the look and the engine's sound, never the speed, the handling or the size in a crash; a future choice of color changes only the look.
 
 ### Road
@@ -268,7 +268,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects and the side of the controls, and the achievements earned, and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
 - **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
-- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the nineteen kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`).
+- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the twenty kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`, `specs/036-radar-stretch/spec.md`).
 
 ### Horizon, day cycle and weather
 
@@ -373,7 +373,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Horizon | 15% to 20% of the screen height |
 | Trophy (the achievement "Dawn trophy") | 5 completed days |
 | Police pursuit | 15 s after hitting a police car, the hit car giving chase; a crash during it ends the race as Busted and plays an arrest scene of 3 to 5 s, which ends with the police car stopped behind the player's car, before the result |
-| Speed trap | one per road day from day 2, 120 km/h, +10 overtakes left (never above the day's target); a speed limit sign 300 m before, a "Radar 120" warning on the scoreboard, an officer with a radar gun on the shoulder (hitting the officer ends the race as Busted), a flash and a camera sound on a fine |
+| Speed trap | one per road day from day 2, 120 km/h over a controlled stretch of the last 100 m before it (marked on the road): above 120 at any moment of it means +10 overtakes left at the trap, once (never above the day's target, never on a met day); a stretch wholly at 120 or less gives 1 nitro on every day (at most 2 kept); a speed limit sign 300 m before, a "Radar 120 · {n} m" warning on the scoreboard, an officer with a radar gun on the shoulder (hitting the officer ends the race as Busted), a flash and a camera sound on a fine |
 | Online room | 2 to 8 players; 3 s countdown |
 | Nickname | up to 12 characters |
 

@@ -364,3 +364,31 @@ describe('the full cue (spec 035 FR-003)', () => {
     expect(CUE_LEVELS.canisterFull).toBeLessThan(CUE_LEVELS.canister);
   });
 });
+
+describe('the radar’s nitro cue (spec 036 FR-002)', () => {
+  const race = createRace(9);
+  const pass = (reward: number) => ({ tick: 101, roadDay: 2, shown: 110, top: 111, reward });
+  const step = (reward: number | null): [RaceState, RaceState] => {
+    const before: RaceState = { ...race, tick: 100 };
+    const after: RaceState = {
+      ...before,
+      tick: 101,
+      police: { ...before.police, lastPass: reward === null ? null : pass(reward) },
+    };
+    return [before, after];
+  };
+
+  it('is found on the line tick that added a nitro, with the collect cue’s level, and never as a pickup', () => {
+    const events = raceEvents(...step(1));
+    expect(events.radarNitro).toBe(true);
+    expect(events.canister).toBe(false);
+    expect(CUE_LEVELS.radarNitro).toBe(CUE_LEVELS.canister);
+  });
+
+  it('is not found with full tanks, on an over stretch or on a tick with no line', () => {
+    expect(raceEvents(...step(0)).radarNitro).toBe(false);
+    expect(raceEvents(...step(null)).radarNitro).toBe(false);
+    const [, after] = step(1);
+    expect(raceEvents(after, { ...after, tick: 102 }).radarNitro).toBe(false);
+  });
+});
