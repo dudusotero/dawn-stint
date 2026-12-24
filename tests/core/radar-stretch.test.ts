@@ -14,6 +14,7 @@ import {
   trapOf,
   type Trap,
 } from '../../src/core/police';
+import { canistersBetween } from '../../src/core/nitro';
 import { createRace, stepRace, type InputCommand, type RaceState } from '../../src/core/race';
 import { createRoadPath, type RoadPath } from '../../src/core/road-path';
 import { ROAD_LAYOUT, laneCentre } from '../../src/core/road';
@@ -287,6 +288,85 @@ describe('the clean pass’s nitro (spec 036 FR-002, FR-003, SC-001)', () => {
     expect(at(19, 'none', 3)[0]).toBe(30_594);
     expect(at(19, 'none', 3)[2]).toBe(true);
     expect(at(23, 'brake', 3)).toEqual([29_492, 87, false]);
+  });
+});
+
+describe('the end, a sunrise and a canister around the line (spec 036 FR-003, the self-review)', () => {
+  /** Day 2 of `SEED` placed `before` metres before the line on `tick`, the first lane whose step meets nobody. */
+  function stepFrom(tick: number, speed: number, before: number, options: Placing, top: number) {
+    for (const lane of [1, 2, 0]) {
+      const { race, path } = placedAt(tick, laneCentre(ROAD_LAYOUT, lane), speed, before, options);
+      const inside = { ...race, police: { ...race.police, stretch: { roadDay: 2, top } } };
+      const after = stepRace(inside, NO_KEY(), path);
+      if (after.crash.last === null) return after;
+    }
+    throw new Error('no calm lane');
+  }
+
+  it('a missed sunrise inside the stretch, before its line tick, ends the race and records nothing', () => {
+    const after = stepFrom(2 * DAY_TICKS - 1, 22, 50, {}, 110);
+    expect(after.tick).toBe(2 * DAY_TICKS);
+    expect(after.car.distance).toBeLessThan(TRAP.place);
+    expect(after.result?.reason).toBe('sunrise');
+    expect(after.police.lastPass).toBeNull();
+    expect(after.police.fines).toBe(0);
+    expect(after.nitro?.count).toBe(1);
+  });
+
+  it('a met sunrise inside the stretch lets it go on to its line', () => {
+    const after = stepFrom(2 * DAY_TICKS - 1, 22, 50, { left: 0, met: true }, 110);
+    expect(after.result).toBeNull();
+    expect(after.day?.number).toBe(3);
+    expect(after.police.stretch?.roadDay).toBe(2);
+    expect(after.police.lastPass).toBeNull();
+  });
+
+  it('a missed sunrise on the line tick passes the line first, as the spec’s Assumption says', () => {
+    const after = stepFrom(2 * DAY_TICKS - 1, 22, 0.05, {}, 110);
+    expect(after.car.distance).toBeGreaterThanOrEqual(TRAP.place);
+    expect(after.result?.reason).toBe('sunrise');
+    expect(after.police.lastPass).toMatchObject({ tick: 2 * DAY_TICKS, reward: 1 });
+    expect(after.police.lastPass?.top).toBeLessThanOrEqual(120);
+    expect(after.police.fines).toBe(0);
+    expect(after.police.stretch).toBeNull();
+  });
+
+  it('a canister taken on the line tick comes first: the line rewards only into a free place', () => {
+    // The first seed whose road day 2 has a canister within the car's footprint of its trap's place.
+    let found: { seed: number; trap: Trap; offset: number } | null = null;
+    for (let seed = 1; seed < 5000 && found === null; seed++) {
+      const trap = trapOf(seed, 2) as Trap;
+      const near = canistersBetween(seed, trap.place - 1, trap.place + 1)[0];
+      if (near !== undefined) found = { seed, trap, offset: near.offset };
+    }
+    expect(found).not.toBeNull();
+    const { seed, trap, offset } = found!;
+    const outcome = [0, 1].map((count) => {
+      for (let tick = DAY_TICKS; tick < 2 * DAY_TICKS; tick += 60) {
+        const { race, path } = placedRace(seed, tick, {
+          distance: trap.place - 0.05,
+          offset,
+          speed: 22,
+        });
+        const day = { ...startDay(2, 60), left: 40 };
+        const nitro = { ...race.nitro!, count };
+        const inside = {
+          ...race,
+          day,
+          nitro,
+          police: { ...race.police, stretch: { roadDay: 2, top: 110 } },
+        };
+        const after = stepRace(inside, NO_KEY(), path);
+        if (after.crash.last !== null) continue;
+        expect(after.nitro?.lastTaken).not.toBeNull();
+        return [after.nitro?.count, after.police.lastPass?.reward];
+      }
+      throw new Error('no calm tick');
+    });
+    expect(outcome).toEqual([
+      [2, 1],
+      [2, 0],
+    ]);
   });
 });
 

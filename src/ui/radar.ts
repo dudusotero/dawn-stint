@@ -13,7 +13,7 @@ export interface RadarWarning {
   readonly shown: boolean;
   readonly state: RadarState | null;
   readonly mark: 'warning' | 'check' | null;
-  /** Metres from the car's centre to the trap's place, rounded down to a multiple of 10. */
+  /** Metres from the car's centre to the trap's place, rounded up to a multiple of 10, so the stretch starts at 100. */
   readonly metres: number | null;
 }
 
@@ -36,6 +36,6 @@ export function radarWarning(
   if (distance < trap.signPlace) return HIDDEN;
   const spoiled = stretch !== null && stretch.roadDay === trap.roadDay && stretch.top > trap.limit;
   const over = spoiled || speedShown(speed) > trap.limit;
-  const metres = Math.max(0, Math.floor((trap.place - distance) / 10) * 10);
+  const metres = Math.max(0, Math.ceil((trap.place - distance) / 10) * 10);
   return { shown: true, state: over ? 'over' : 'within', mark: over ? 'warning' : 'check', metres };
 }

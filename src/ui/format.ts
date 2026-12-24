@@ -7,7 +7,7 @@ import { radarWarning, type RadarState } from './radar';
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
 import type { NitroState } from '../core/nitro';
-import { createTanksView, tanksView, type TanksView } from './nitro-tanks';
+import { createTanksView, rewardFillTick, tanksView, type TanksView } from './nitro-tanks';
 import { SPEEDOMETER_FACTOR, speedShown, type PoliceState } from '../core/police';
 import { shownNickname } from '../net/nickname';
 import type { QuickId, Said } from '../net/quick';
@@ -125,8 +125,10 @@ export function scoreboardTexts(
   const radarMetres = warning?.metres ?? null;
   const nitro = own ? (race.nitro ?? null) : null;
   // A nitro added by a radar's line fills its tank (spec 036 FR-002).
-  const pass = race.police?.lastPass ?? null;
-  const rewardTick = pass !== null && pass.reward > 0 ? pass.tick : null;
+  const rewardTick =
+    race.seed === undefined
+      ? null
+      : rewardFillTick(race.seed, race.police?.lastPass ?? null, nitro);
   const tanks =
     nitro === null ? null : tanksView(tanksOut, nitro, race.tick, lastPass, reduced, rewardTick);
   return {

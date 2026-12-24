@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
-import type { NitroState } from '../../src/core/nitro';
+import { canistersBetween, type NitroState } from '../../src/core/nitro';
+import { trapOf, type Trap, type TrapPass } from '../../src/core/police';
 import {
   BLINK_TICKS,
   REWARD_FILL_TICKS,
   createTanksView,
   fullPass,
+  rewardFillTick,
   tanksView,
   type TanksView,
 } from '../../src/ui/nitro-tanks';
@@ -113,5 +115,36 @@ describe('a nitro from a radar’s line (spec 036 FR-002)', () => {
   it('fills at once with Reduce effects, and leaves the tanks alone with no reward', () => {
     expect(fill(kept(1), 500, 500, true)).toEqual([1, 0]);
     expect(fill(kept(2), 505, null)).toEqual([1, 1]);
+  });
+});
+
+describe('the reward fill’s tick (spec 036 FR-002, the self-review)', () => {
+  const trap = trapOf(9, 3) as Trap;
+  const pass = (reward: number): TrapPass => ({
+    tick: 500,
+    roadDay: 3,
+    shown: 111,
+    top: 111,
+    reward,
+  });
+  const before = canistersBetween(9, 0, trap.place).at(-1);
+  const after = canistersBetween(9, trap.place, trap.place + 7200)[0];
+
+  it('is the line tick of a pass that added a nitro', () => {
+    expect(rewardFillTick(9, pass(1), kept(1))).toBe(500);
+    expect(rewardFillTick(9, pass(0), kept(2))).toBeNull();
+    expect(rewardFillTick(9, null, kept(1))).toBeNull();
+    expect(rewardFillTick(9, pass(1), { ...kept(1), lastTaken: before?.id ?? null })).toBe(500);
+  });
+
+  it('stops once a nitro is pressed or a canister is taken after the line', () => {
+    expect(rewardFillTick(9, pass(1), { count: 1, start: 400, end: 580, lastTaken: null })).toBe(
+      500,
+    );
+    expect(rewardFillTick(9, pass(1), { count: 1, start: 505, end: 685, lastTaken: null })).toBe(
+      null,
+    );
+    expect(after).toBeDefined();
+    expect(rewardFillTick(9, pass(1), { ...kept(2), lastTaken: after?.id ?? null })).toBeNull();
   });
 });

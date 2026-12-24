@@ -24,11 +24,13 @@ describe('the radar warning (spec 031 FR-002)', () => {
       shown: true,
       state: 'within',
       mark: 'check',
-      metres: 0,
+      metres: 10,
     });
-    // The metres round down to a multiple of 10.
-    expect(radarWarning(9, trap.place - 109.9, 20, false).metres).toBe(100);
-    expect(radarWarning(9, trap.place - 99.4, 20, false).metres).toBe(90);
+    // The metres round up to a multiple of 10, so the stretch's first tick reads 100.
+    expect(radarWarning(9, trap.place - 109.9, 20, false).metres).toBe(110);
+    expect(radarWarning(9, trap.place - 100, 20, false).metres).toBe(100);
+    expect(radarWarning(9, trap.place - 99.4, 20, false).metres).toBe(100);
+    expect(radarWarning(9, trap.place - 90, 20, false).metres).toBe(90);
     // Spec 036: an over stretch stays red after braking, for its own trap only.
     const over = { roadDay: 2, top: 164 };
     expect(radarWarning(9, trap.place - 30, 20, false, over).state).toBe('over');
@@ -47,7 +49,7 @@ describe('the radar warning (spec 031 FR-002)', () => {
   it('is on the scoreboard in both languages, never while another player is watched', () => {
     const path = createRoadPath(9);
     const race = createRace(9, { startDay: 2, path });
-    const at = { ...race, car: { ...race.car, distance: trap.signPlace + 1, speed: 40 } };
+    const at = { ...race, car: { ...race.car, distance: trap.signPlace + 10, speed: 40 } };
     for (const language of ['en', 'pt'] as const) {
       const texts = scoreboardTexts(at, language);
       expect(texts.radar).toBe('over');
