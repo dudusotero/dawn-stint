@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.26.0
+
+The scoreboard now shows your nitro tanks, and canisters you cannot use are dimmed (#152; PR #158, spec 035).
+
+### What you can see
+
+- Two cyan tanks on the scoreboard replace the "Nitro 2" text. A kept nitro is a full tank and a free place is an empty outline. The nitro in use drains its tank over its 3 s, and with 2 kept a third tank drains beside the two full ones.
+- With 2 nitros kept, "FULL" ("CHEIO") shows beside the tanks, and every canister on the road is drawn still, dim and without its beam, because it would give you nothing.
+- Driving over a canister with 2 kept blinks the tanks 3 times and plays a soft falling blip. With Reduce effects the blink is a still cyan border. The tanks have an accessible text in English and Portuguese.
+- The scoreboard is 10 px taller than before.
+
+### Under the hood
+
+- Presentation only, nothing in `src/core/` changes: the rules, the balance and the online messages are untouched. `ui/nitro-tanks.ts` is pure (`tanksView`, `fullPass`), `scoreboard-dom.ts` builds the row once and updates it in place, `canister-look.ts` holds the dimming (`DIM_BODY`, `DIM_GLOW`), and `sound.canisterFull` is built in code (#152; PR #158, spec 035).
+- Debug: `?nitro=<0-2>` with `?debug=1` sets the start count of the page's offline races, and the snapshot gains `scoreboard.tanks`, `canisterLooks[].dimmed` and `audio.race.events.canisterFull`.
+
 ## v0.25.1
 
 The nitro canister is easier to see on the road (#151; PR #155, spec 034).
