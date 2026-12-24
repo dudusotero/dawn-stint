@@ -37,6 +37,7 @@ describe('the canister look', () => {
       expect(canisterLook(tick, true)).toEqual({
         angle: 0,
         beamStrength: BEAM_STRENGTH * REDUCED_BEAM_SHARE,
+        dimmed: false,
       });
     }
   });

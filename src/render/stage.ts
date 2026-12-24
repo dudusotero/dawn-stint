@@ -208,6 +208,8 @@ export interface CarPose {
   readonly fine?: Fine | null;
   /** The last nitro canister the drawn race took (spec 033), hidden from the road. */
   readonly lastTaken?: number | null;
+  /** The drawn race keeps 2 nitros (spec 035): its canisters are dimmed while the own car shows. */
+  readonly nitroFull?: boolean;
 }
 
 /** The nitro's look as last drawn (spec 033 contract): the flames' size, the camera and its pull-back. */
@@ -846,6 +848,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       reduced,
       uniforms.uBendHeading.value.x,
       uniforms.uBendHeading.value.y,
+      // A watched race carries the own player's last nitro, but the own car is hidden then (spec 035).
+      carShown && next.nitroFull === true,
     );
     carLively.speed = next.lively?.speed ?? 0;
     carLively.rolled = next.lively?.rolled ?? 0;
@@ -1798,6 +1802,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       angle: c.look.angle,
       beamStrength: c.look.beamStrength,
       beamVeil: beamVeil(Math.hypot(c.x - carAt.x, c.z - carAt.z), fogNow.amount),
+      dimmed: c.look.dimmed,
       bodyRect: boxRect(
         c.x,
         c.z,

@@ -24,6 +24,11 @@ export interface UrlFlags {
    */
   readonly day: number | undefined;
   /**
+   * `?nitro=<n>` with `?debug=1`: every offline race of the page starts with n nitros kept, 0 to 2
+   * (spec 035 FR-007). Undefined without debug mode or with any other value.
+   */
+  readonly nitro: number | undefined;
+  /**
    * `?room=<CODE>` opens straight into that online room's lobby (spec 013 FR-001): 4 letters
    * without I and O, case-insensitive. Undefined for any other value. Not a debug flag.
    */
@@ -53,6 +58,9 @@ export function readUrlFlags(search: string): UrlFlags {
     debug && rawTarget !== null && /^\d{1,3}$/.test(rawTarget) ? Number(rawTarget) : undefined;
   const rawDay = params.get('day');
   const day = debug && rawDay !== null && /^\d{1,2}$/.test(rawDay) ? Number(rawDay) : undefined;
+  const rawNitro = params.get('nitro');
+  const nitro =
+    debug && rawNitro !== null && /^[0-2]$/.test(rawNitro) ? Number(rawNitro) : undefined;
   return {
     debug,
     seed,
@@ -60,6 +68,7 @@ export function readUrlFlags(search: string): UrlFlags {
     tod,
     target: target !== undefined && target >= 1 && target <= MAX_TARGET ? target : undefined,
     day: day !== undefined && day >= 1 && day <= MAX_DAY ? day : undefined,
+    nitro,
     room: roomOf(params.get('room')),
   };
 }

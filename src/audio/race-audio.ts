@@ -59,13 +59,14 @@ const LOOPS = [
   'sound.siren',
 ] as const satisfies readonly RaceSoundKey[];
 
-type CueKind = 'crash' | 'target' | 'dayTurn' | 'fine' | 'canister';
+type CueKind = 'crash' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull';
 const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
   crash: 'sound.crash',
   target: 'sound.target',
   dayTurn: 'sound.dayTurn',
   fine: 'sound.fine',
   canister: 'sound.canister',
+  canisterFull: 'sound.canisterFull',
 };
 const CUE_KINDS = [
   'crash',
@@ -73,6 +74,7 @@ const CUE_KINDS = [
   'dayTurn',
   'fine',
   'canister',
+  'canisterFull',
 ] as const satisfies readonly CueKind[];
 const EVENT_KINDS = [
   'crash',
@@ -81,6 +83,7 @@ const EVENT_KINDS = [
   'dayTurn',
   'fine',
   'canister',
+  'canisterFull',
 ] as const satisfies readonly EventKind[];
 const DRY_TYRE_KEYS: Readonly<Record<Exclude<DryTyreKind, 'none'>, RaceSoundKey>> = {
   asphalt: 'sound.tyres.asphalt',
@@ -98,7 +101,8 @@ const FADE_S = 0.1;
 /** The sources stop this long after the fade starts. */
 const STOP_AFTER_S = 1;
 
-export type EventKind = 'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine' | 'canister';
+export type EventKind =
+  'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull';
 
 interface Voice {
   readonly playing: boolean;

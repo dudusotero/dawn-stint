@@ -250,14 +250,64 @@ body {
 }
 
 .scoreboard-nitro {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  box-sizing: border-box;
+  min-height: 1.2em;
   margin-top: 3px;
+  padding: 1px 4px;
+  /* Always there, so the still highlight (spec 035 FR-004) changes no size. */
+  border: 2px solid transparent;
+  border-radius: 4px;
   color: #5ef2d6;
   font-family: 'Barlow Condensed', system-ui, sans-serif;
   font-weight: 800;
   font-style: normal;
   font-size: var(--value-px);
+  line-height: 1.2;
   letter-spacing: 0.04em;
+}
+
+/*
+ * A nitro tank (spec 035 FR-001): an outline as tall as the row's text, filled from the bottom by the
+ * nitro kept (full), draining (a part) or none (empty), so the state reads by shape, not colour alone.
+ */
+.scoreboard-tank {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 0.6em;
+  height: 1em;
+  border: 2px solid #5ef2d6;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.scoreboard-tank-fill {
+  position: absolute;
+  inset: 0;
+  background: #5ef2d6;
+  transform-origin: 50% 100%;
+  transform: scaleY(0);
+}
+
+.scoreboard-tank[hidden],
+.scoreboard-nitro-full[hidden] {
+  display: none;
+}
+
+.scoreboard-nitro-full {
+  margin-left: 0.15em;
+}
+
+/* A full pass (spec 035 FR-003, FR-004): the tanks blink, or a still ring with Reduce effects. */
+.scoreboard-nitro.is-blink-off .scoreboard-tank {
+  visibility: hidden;
+}
+
+.scoreboard-nitro.is-still {
+  border-color: #5ef2d6;
 }
 
 .scoreboard-nitro[hidden] {

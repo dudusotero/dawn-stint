@@ -190,7 +190,8 @@ export type RaceSoundKey =
   | 'sound.ambience.night'
   | 'sound.siren'
   | 'sound.fine'
-  | 'sound.canister';
+  | 'sound.canister'
+  | 'sound.canisterFull';
 
 /** Every race sound key, in a fixed order. */
 export const RACE_SOUND_KEYS: readonly RaceSoundKey[] = Object.freeze([
@@ -212,6 +213,8 @@ export const RACE_SOUND_KEYS: readonly RaceSoundKey[] = Object.freeze([
   'sound.fine',
   // The nitro (spec 033): a canister collected.
   'sound.canister',
+  // The nitro tanks (spec 035): a canister passed over while both tanks are full.
+  'sound.canisterFull',
 ]);
 
 /** Every sound reaches the game through one of these keys (constitution II). */

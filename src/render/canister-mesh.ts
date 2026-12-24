@@ -35,6 +35,8 @@ import {
   BEAM_ROWS,
   CANISTER_HEIGHT,
   CANISTER_SCALE,
+  DIM_BODY,
+  DIM_GLOW,
   FLOAT_HEIGHT,
   GLOW_SIZE,
   canisterLook,
@@ -59,6 +61,9 @@ export const CANISTER_WINDOW = Object.freeze({ behind: 20, ahead: 300 });
 const POOL = Math.floor((CANISTER_WINDOW.behind + CANISTER_WINDOW.ahead) / CANISTER_MIN_GAP) + 1;
 /** The glow's centre: the body's middle. */
 const GLOW_Y = FLOAT_HEIGHT + CANISTER_HEIGHT / 2;
+
+/** The glow's opacity while lit; `DIM_GLOW` of it while dimmed. */
+const GLOW_OPACITY = 0.7;
 
 const at = (x: number, y: number, z: number) => new Matrix4().makeTranslation(x, y, z);
 
@@ -149,6 +154,8 @@ export interface Canisters {
     reduced: boolean,
     headingX: number,
     headingZ: number,
+    /** The player keeps 2 nitros (spec 035 FR-002): still, darker, no beam. */
+    dimmed: boolean,
   ): void;
   /** The canisters drawn now, for the snapshot. */
   drawn(): readonly CanisterView[];
@@ -159,6 +166,8 @@ export function createCanisters(uniforms: BendUniforms): Canisters {
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   // A light floor of its own, so the canister stays bright at night (spec 008's car's floor).
   material.emissive.setHex(CANISTER_COLOUR).multiplyScalar(0.35);
+  const litEmissive = material.emissive.clone();
+  const dimEmissive = litEmissive.clone().multiplyScalar(DIM_BODY);
   applyBend(material, uniforms);
   const geometry = canisterGeometry();
   const glowMaterial = new PointsMaterial({
@@ -167,7 +176,7 @@ export function createCanisters(uniforms: BendUniforms): Canisters {
     map: radialTexture(),
     color: CANISTER_COLOUR,
     transparent: true,
-    opacity: 0.7,
+    opacity: GLOW_OPACITY,
     blending: AdditiveBlending,
     depthWrite: false,
   });
@@ -211,13 +220,21 @@ export function createCanisters(uniforms: BendUniforms): Canisters {
   }
   const point: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
   let shown: CanisterView[] = [];
+  let wasDimmed = false;
 
   return {
     group,
-    update(seed, distance, lastTaken, samples, tick, reduced, headingX, headingZ) {
+    update(seed, distance, lastTaken, samples, tick, reduced, headingX, headingZ, dimmed) {
       shown = [];
-      const look = canisterLook(tick, reduced);
+      const look = canisterLook(tick, reduced, dimmed);
       beamMaterial.opacity = look.beamStrength;
+      // Material values only (spec 035 FR-008): the beams stay in the scene, so nothing recompiles.
+      if (dimmed !== wasDimmed) {
+        wasDimmed = dimmed;
+        material.color.setScalar(dimmed ? DIM_BODY : 1);
+        material.emissive.copy(dimmed ? dimEmissive : litEmissive);
+        glowMaterial.opacity = GLOW_OPACITY * (dimmed ? DIM_GLOW : 1);
+      }
       // Turned about +Y, +Z toward +X: the quad's face toward the camera's heading.
       const beamYaw = Math.atan2(headingX, headingZ);
       const list =

@@ -135,9 +135,16 @@ export interface Text {
   readonly fineRead: string;
   readonly radarOk: string;
   readonly radarWarning: string;
-  /** The scoreboard's nitro row (spec 033 FR-004): the nitros kept, and the seconds left of one. */
-  readonly nitroKept: string;
-  readonly nitroLeft: string;
+  /** The nitro tanks' label while both are full (spec 035 FR-002). */
+  readonly nitroFull: string;
+  /**
+   * The nitro tanks' accessible text (spec 035 FR-005): the count kept out of 2, full, and the
+   * seconds left of one in use.
+   */
+  readonly nitroAria: string;
+  readonly nitroAriaLeft: string;
+  readonly nitroAriaFull: string;
+  readonly nitroAriaFullLeft: string;
   readonly limit: string;
   readonly radarPlate: string;
   /** The notice of a clean end of a pursuit, in the fine notice's place (spec 028 FR-004). */
@@ -258,8 +265,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     fineRead: '{speed} km/h: +{added}',
     radarOk: 'Radar: OK',
     radarWarning: 'Radar 120',
-    nitroKept: 'Nitro {n}',
-    nitroLeft: 'Nitro {n} · {s} s',
+    nitroFull: 'FULL',
+    nitroAria: 'Nitro {n} of 2',
+    nitroAriaLeft: 'Nitro {n} of 2, {s} s left',
+    nitroAriaFull: 'Nitro 2 of 2, full',
+    nitroAriaFullLeft: 'Nitro 2 of 2, full, {s} s left',
     limit: '120',
     radarPlate: 'Radar',
     gotAway: 'You got away!',
@@ -372,8 +382,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     fineRead: '{speed} km/h: +{added}',
     radarOk: 'Radar: OK',
     radarWarning: 'Radar 120',
-    nitroKept: 'Nitro {n}',
-    nitroLeft: 'Nitro {n} · {s} s',
+    nitroFull: 'CHEIO',
+    nitroAria: 'Nitro {n} de 2',
+    nitroAriaLeft: 'Nitro {n} de 2, faltam {s} s',
+    nitroAriaFull: 'Nitro 2 de 2, cheio',
+    nitroAriaFullLeft: 'Nitro 2 de 2, cheio, faltam {s} s',
     limit: '120',
     radarPlate: 'Radar',
     gotAway: 'Escapou!',

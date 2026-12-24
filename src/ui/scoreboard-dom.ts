@@ -7,6 +7,7 @@
  * again only when a text that sets its width changes length.
  */
 import type { ScoreboardTexts } from './format';
+import { MAX_TANKS, type TanksHighlight } from './nitro-tanks';
 import type { RadarState } from './radar';
 import { scoreboardLayout, valuePx, type Box, type ScoreboardLayout } from './scoreboard-layout';
 
@@ -22,8 +23,21 @@ export interface ScoreboardView {
   readonly labelPx: number;
   readonly valuePx: number;
   readonly place: ScoreboardLayout['place'] | null;
-  /** The nitro row as drawn (spec 033 FR-004): '' while hidden. */
+  /** The nitro tanks' accessible text as drawn (spec 035 FR-005): '' while hidden. */
   readonly nitro: string;
+  /** The nitro tanks as drawn (spec 035 contract), or null while hidden. */
+  readonly tanks: null | {
+    readonly count: number;
+    readonly inUse: boolean;
+    readonly share: number;
+    readonly full: boolean;
+    readonly tanks: number;
+    readonly fills: readonly number[];
+    readonly label: string;
+    readonly highlight: TanksHighlight;
+    readonly blinkOff: boolean;
+    readonly rect: { left: number; top: number; right: number; bottom: number };
+  };
   /** The speed trap's warning as drawn (spec 031 FR-002). */
   readonly radar: {
     readonly shown: boolean;
@@ -72,9 +86,26 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
   const speed = span(values, 'scoreboard-speed');
   span(values, 'scoreboard-dot').textContent = '·';
   const distance = span(values, 'scoreboard-distance');
-  // The nitros kept and the seconds left of one under way (spec 033 FR-004).
+  // The nitro tanks (spec 035): made once, a tank per nitro kept or draining, "FULL" beside them;
+  // the row's accessible text is the whole state, read on demand (no live region).
   const nitro = span(element, 'scoreboard-nitro');
   nitro.hidden = true;
+  nitro.setAttribute('role', 'img');
+  const tanks: HTMLSpanElement[] = [];
+  const fills: HTMLSpanElement[] = [];
+  const fillsDrawn: number[] = [];
+  for (let i = 0; i < MAX_TANKS; i++) {
+    const tank = span(nitro, 'scoreboard-tank');
+    tank.setAttribute('aria-hidden', 'true');
+    tank.hidden = i >= MAX_TANKS - 1;
+    tanks.push(tank);
+    fills.push(span(tank, 'scoreboard-tank-fill'));
+    fillsDrawn.push(0);
+  }
+  const fullLabel = span(nitro, 'scoreboard-nitro-full');
+  fullLabel.setAttribute('aria-hidden', 'true');
+  fullLabel.hidden = true;
+  let tanksDrawn: ScoreboardTexts['tanks'] = null;
   // The speed trap's warning (spec 031 FR-002): a mark and "Radar 120" under the speed, shown only
   // between a trap's sign and its pass; the mark tells the state as well as the colour.
   const radar = span(element, 'scoreboard-radar');
@@ -124,6 +155,59 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
     return before.length !== text.length;
   }
 
+  /** The tanks in place (spec 035); true when the row's size may have changed (plan D6). */
+  function updateTanks(texts: ScoreboardTexts): boolean {
+    const view = texts.tanks;
+    tanksDrawn = view;
+    let relayout = false;
+    if ((view === null) !== nitro.hidden) {
+      nitro.hidden = view === null;
+      relayout = true;
+    }
+    if (view === null) return relayout;
+    if (nitro.getAttribute('aria-label') !== texts.nitro)
+      nitro.setAttribute('aria-label', texts.nitro);
+    for (let i = 0; i < MAX_TANKS; i++) {
+      const hidden = i >= view.tanks;
+      if (tanks[i]!.hidden !== hidden) {
+        tanks[i]!.hidden = hidden;
+        relayout = true;
+      }
+      const fill = Math.round((view.fills[i] ?? 0) * 1000) / 1000;
+      if (fill !== fillsDrawn[i]) {
+        fillsDrawn[i] = fill;
+        fills[i]!.style.transform = `scaleY(${fill})`;
+      }
+    }
+    if ((texts.nitroFull === '') !== fullLabel.hidden) {
+      fullLabel.hidden = texts.nitroFull === '';
+      relayout = true;
+    }
+    relayout = write(fullLabel, texts.nitroFull) || relayout;
+    // The highlight changes no size: a border always there, and the tanks' visibility.
+    nitro.classList.toggle('is-still', view.highlight === 'still');
+    nitro.classList.toggle('is-blink-off', view.blinkOff);
+    return relayout;
+  }
+
+  function tanksView(): ScoreboardView['tanks'] {
+    const view = tanksDrawn;
+    if (view === null || nitro.hidden) return null;
+    const r = nitro.getBoundingClientRect();
+    return {
+      count: view.count,
+      inUse: view.inUse,
+      share: view.share,
+      full: view.full,
+      tanks: view.tanks,
+      fills: view.fills.slice(0, view.tanks),
+      label: fullLabel.hidden ? '' : (fullLabel.textContent ?? ''),
+      highlight: view.highlight,
+      blinkOff: view.blinkOff,
+      rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+    };
+  }
+
   function radarView(): ScoreboardView['radar'] {
     if (radarState === null) {
       return { shown: false, state: null, text: '', mark: null, colour: null, px: 0, rect: null };
@@ -155,11 +239,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
       relayout = write(distance, texts.distance) || relayout;
       label.hidden = texts.label === '';
       write(radarText, texts.radarText);
-      if ((texts.nitro === '') !== nitro.hidden) {
-        nitro.hidden = texts.nitro === '';
-        relayout = true;
-      }
-      relayout = write(nitro, texts.nitro) || relayout;
+      relayout = updateTanks(texts) || relayout;
       if (texts.radar !== radarState) {
         // Shown or hidden, the board's height changes: it is laid out again.
         if ((texts.radar === null) !== (radarState === null)) relayout = true;
@@ -195,7 +275,8 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
         valuePx: placed?.valuePx ?? 0,
         place: placed?.place ?? null,
         radar: radarView(),
-        nitro: nitro.hidden ? '' : (nitro.textContent ?? ''),
+        nitro: nitro.hidden ? '' : (nitro.getAttribute('aria-label') ?? ''),
+        tanks: tanksView(),
       };
     },
   };
