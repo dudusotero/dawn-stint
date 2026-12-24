@@ -625,8 +625,15 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   applyBend(trapMaterial, uniforms);
   const trapSign = new Mesh(trapSignGeometry(), trapMaterial);
   const officerMesh = new Mesh(officerGeometry(), trapMaterial);
-  // The controlled stretch's start (spec 036 FR-007), flat on the road, sharing the trap's material.
-  const stretchMark = new Mesh(stretchMarkGeometry(), trapMaterial);
+  // The controlled stretch's start (spec 036 FR-007), flat on the road: the trap's material with a
+  // polygon offset beyond the road's lines (−2), so the road's layers never win its depth test.
+  const markMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  markMaterial.emissive.setRGB(0, 0, 0);
+  markMaterial.polygonOffset = true;
+  markMaterial.polygonOffsetFactor = -4;
+  markMaterial.polygonOffsetUnits = -4;
+  applyBend(markMaterial, uniforms);
+  const stretchMark = new Mesh(stretchMarkGeometry(), markMaterial);
   for (const mesh of [trapSign, officerMesh, stretchMark]) {
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
@@ -938,6 +945,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     // The trap's sign and officer keep the car's light floor at night (spec 031 FR-001, FR-003).
     const trapGlow = (glow * LEVEL_UNIT) / Math.PI;
     trapMaterial.emissive.setRGB(trapGlow, trapGlow, trapGlow);
+    markMaterial.emissive.setRGB(trapGlow, trapGlow, trapGlow);
     shadowPass = !reduced && drawnSky.shadows.visibility > 0;
     light(drawnSky, level0 > 0 ? sceneLevel / level0 : 1);
     vehicles.shade(keyDirection, drawnSky.light.key.strength, drawnSky.shadows.visibility);
