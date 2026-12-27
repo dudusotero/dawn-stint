@@ -6,7 +6,7 @@
  * pointer. Where it goes is `photo-layout.ts`'s decision, when it shows `radar-look.ts`'s.
  */
 import type { Rect } from './menu-layout';
-import { PHOTO_BORDER, captionHeight, type PhotoPlace } from './photo-layout';
+import { PHOTO_BORDER, captionHeight, captionWidth, type PhotoPlace } from './photo-layout';
 
 /** The picture's backing size, px (3 : 2, the largest size shown). */
 export const PHOTO_CANVAS = Object.freeze({ width: 336, height: 224 });
@@ -83,14 +83,16 @@ export function createPhotoDom(root: HTMLElement): PhotoDom {
       }
       if (place !== drawnPlace) {
         drawnPlace = place;
-        const { rect, picture, captionPx } = place;
+        const { rect, picture, captionPx, form } = place;
+        element.classList.toggle('is-beside', form === 'beside');
         element.style.transform = `translate(${rect.x}px, ${rect.y}px)`;
         element.style.width = `${rect.width}px`;
         element.style.height = `${rect.height}px`;
         element.style.padding = `${PHOTO_BORDER}px`;
         canvas.style.width = `${picture.width}px`;
         canvas.style.height = `${picture.height}px`;
-        caption.style.height = `${captionHeight(captionPx)}px`;
+        caption.style.height = form === 'beside' ? '' : `${captionHeight(captionPx)}px`;
+        caption.style.width = form === 'beside' ? `${captionWidth(captionPx)}px` : '';
         caption.style.fontSize = `${captionPx}px`;
       }
       element.hidden = false;

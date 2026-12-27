@@ -1596,6 +1596,19 @@ body {
   color: #ff6b5e;
 }
 
+.fine-photo.is-beside {
+  flex-direction: row;
+}
+
+.fine-photo.is-beside .fine-photo-caption {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.3em;
+  margin: 0 0 0 2px;
+  padding: 0 6px;
+}
+
 /* Read by screen readers only (spec 037: the photo's announcement). */
 .visually-hidden {
   position: fixed;

@@ -9,7 +9,7 @@ import { EDGE, SWEEP_MARGIN } from './scoreboard-layout';
 import type { Box, TouchArea } from './touch-layout';
 
 /** The print's border around the picture, px. */
-export const PHOTO_BORDER = 5;
+export const PHOTO_BORDER = 4;
 /** The picture's sizes tried, largest first: 3 : 2, never under 96 × 64 (FR-006). */
 export const PHOTO_SIZES: readonly {
   readonly width: number;
@@ -21,8 +21,13 @@ export const PHOTO_SIZES: readonly {
   { width: 120, height: 80, captionPx: 14 },
   { width: 96, height: 64, captionPx: 12 },
 ];
-/** The caption row's height for its text size. */
-export const captionHeight = (px: number): number => Math.round(px * 1.35);
+/** The caption row's height for its text size, under the picture. */
+export const captionHeight = (px: number): number => Math.round(px * 1.35) + 2;
+/** The caption column's width for its text size, beside the picture ("200 km/h" over "+10"). */
+export const captionWidth = (px: number): number => Math.round(px * 4.2) + 12;
+
+/** The caption under the picture, or beside it where a short band is all there is. */
+export type PhotoForm = 'under' | 'beside';
 /** Room kept under the horizon line. */
 const UNDER_HORIZON_PX = 8;
 /** The search's step, px. */
@@ -51,6 +56,7 @@ export interface PhotoPlace {
   /** The picture inside it. */
   readonly picture: Rect;
   readonly captionPx: number;
+  readonly form: PhotoForm;
 }
 
 const overlaps = (a: Rect, b: Rect): boolean =>
@@ -88,9 +94,13 @@ export function photoLayout(input: PhotoInput): PhotoPlace | null {
   const others = [...avoid, sweep, board];
   const bx = board.x + board.width / 2;
   const by = board.y + board.height / 2;
-  for (const size of PHOTO_SIZES) {
-    const width = size.width + PHOTO_BORDER * 2;
-    const height = size.height + PHOTO_BORDER * 2 + captionHeight(size.captionPx);
+  const tries = PHOTO_SIZES.flatMap((size) =>
+    (['under', 'beside'] as const).map((form) => ({ size, form })),
+  );
+  for (const { size, form } of tries) {
+    const beside = form === 'beside';
+    const width = size.width + PHOTO_BORDER * 2 + (beside ? captionWidth(size.captionPx) : 0);
+    const height = size.height + PHOTO_BORDER * 2 + (beside ? 0 : captionHeight(size.captionPx));
     let best: Rect | null = null;
     let bestScore = Infinity;
     for (let y = top; y + height <= bottom; y += STEP) {
@@ -115,6 +125,7 @@ export function photoLayout(input: PhotoInput): PhotoPlace | null {
           height: size.height,
         },
         captionPx: size.captionPx,
+        form,
       };
     }
   }
