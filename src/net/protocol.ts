@@ -8,7 +8,7 @@ import { NITRO_SPEED } from '../core/car';
 import { hasControl } from '../core/crash';
 import { DAY_TICKS } from '../core/day-clock';
 import { CANISTERS_PER_DAY, NITRO_MAX, NITRO_TICKS } from '../core/nitro';
-import { FINE, MAX_OUT_OF_RACE, PURSUIT_TICKS, speedShown } from '../core/police';
+import { FINE, MAX_OUT_OF_RACE, PURSUIT_TICKS, TRAP_REWARD, speedShown } from '../core/police';
 import type { RaceState } from '../core/race';
 import { isValidNickname } from './nickname';
 import type { QuickId } from './quick';
@@ -254,18 +254,36 @@ function isDay(value: unknown): boolean {
   );
 }
 
-/** A trap's pass (spec 031 FR-005): its tick, road day and the speedometer's reading. */
+/**
+ * A trap's pass (spec 031 FR-005, spec 036 FR-004): its tick, road day, the line's reading, the
+ * stretch's highest reading and the nitros the line added.
+ */
 function isTrapPass(value: unknown): boolean {
-  if (!isRecord(value) || !keysAre(value, ['tick', 'roadDay', 'shown'])) return false;
-  return isTick(value.tick) && isInt(value.roadDay, 2, 1000) && isInt(value.shown, 0, MAX_SHOWN);
+  if (!isRecord(value) || !keysAre(value, ['tick', 'roadDay', 'shown', 'top', 'reward'])) {
+    return false;
+  }
+  return (
+    isTick(value.tick) &&
+    isInt(value.roadDay, 2, 1000) &&
+    isInt(value.shown, 0, MAX_SHOWN) &&
+    isInt(value.top, 0, MAX_SHOWN) &&
+    isInt(value.reward, 0, TRAP_REWARD)
+  );
+}
+
+/** The controlled stretch under way (spec 036 FR-004): its road day and its highest reading. */
+function isTrapStretch(value: unknown): boolean {
+  if (!isRecord(value) || !keysAre(value, ['roadDay', 'top'])) return false;
+  return isInt(value.roadDay, 2, 1000) && isInt(value.top, 0, MAX_SHOWN);
 }
 
 /** The police part of a race (spec 026): exactly its fields, a pursuit 900 ticks long. */
 function isPoliceState(value: unknown): boolean {
-  const keys = ['pursuit', 'fines', 'lastFine', 'outOfRace', 'lastPass', 'officerHit'];
+  const keys = ['pursuit', 'fines', 'lastFine', 'outOfRace', 'lastPass', 'officerHit', 'stretch'];
   if (!isRecord(value) || !keysAre(value, keys)) return false;
   if (!isCount(value.fines)) return false;
-  const { pursuit, lastFine, outOfRace, lastPass, officerHit } = value;
+  const { pursuit, lastFine, outOfRace, lastPass, officerHit, stretch } = value;
+  if (stretch !== null && !isTrapStretch(stretch)) return false;
   // Spec 031: the latest trap passed and the officer who busted the car (null in a running race).
   if (lastPass !== null && !isTrapPass(lastPass)) return false;
   if (officerHit !== null && !isInt(officerHit, 2, 1000)) return false;

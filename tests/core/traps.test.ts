@@ -8,7 +8,7 @@ import {
   TRAP_ID,
   TRAP_OFFSET,
   createPoliceState,
-  fineTraps,
+  passTraps,
   trapOf,
   trapVehicle,
   trapsBetween,
@@ -24,6 +24,20 @@ import { runTrap } from './trap-seeds';
 
 const CAR = startCarPlace(ROAD_LAYOUT);
 const SEED = 5;
+
+/** A line crossed in one tick from inside the stretch's last metre, with no nitro (spec 036). */
+const fineTraps = (...args: Parameters<typeof lineOnly>) => lineOnly(...args);
+function lineOnly(
+  police: ReturnType<typeof createPoliceState>,
+  day: Parameters<typeof passTraps>[1],
+  seed: number,
+  from: number,
+  to: number,
+  speed: number,
+  tick: number,
+) {
+  return passTraps(police, day, null, seed, from, to, speed, tick);
+}
 
 /** A trap of `SEED` (road day 2, 7 928 m; research R3). */
 const TRAP = trapOf(SEED, 2) as Trap;
@@ -113,7 +127,10 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
     const shown120 = fineTraps(police, day, SEED, from, TRAP.place, 24.09, 100);
     expect(shown120.day).toBe(day);
     // Spec 031 FR-005: the pass within the limit is recorded, nothing else changes.
-    expect(shown120.police).toEqual({ ...police, lastPass: { tick: 100, roadDay: 2, shown: 120 } });
+    expect(shown120.police).toEqual({
+      ...police,
+      lastPass: { tick: 100, roadDay: 2, shown: 120, top: 120, reward: 0 },
+    });
     const shown121 = fineTraps(police, day, SEED, from, TRAP.place, 24.1, 100);
     expect(shown121.day?.left).toBe(40 + FINE);
     expect(shown121.police).toEqual({
@@ -121,8 +138,9 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
       fines: 1,
       lastFine: { tick: 100, roadDay: 2, added: 10, shown: 121 },
       outOfRace: [],
-      lastPass: { tick: 100, roadDay: 2, shown: 121 },
+      lastPass: { tick: 100, roadDay: 2, shown: 121, top: 121, reward: 0 },
       officerHit: null,
+      stretch: null,
     });
   });
 
@@ -162,8 +180,10 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
     expect(after.day?.left).toBe(40);
     expect(after.police).toEqual({
       ...race.police,
-      lastPass: { tick: after.tick, roadDay: 2, shown: 120 },
+      lastPass: { tick: after.tick, roadDay: 2, shown: 120, top: 120, reward: 1 },
     });
+    // Spec 036 FR-002: a clean stretch with a free place adds a nitro.
+    expect(after.nitro?.count).toBe((race.nitro?.count ?? 0) + 1);
   });
 
   it('fines each trap at most once, and the trap car never enters the count', () => {
@@ -245,7 +265,7 @@ describe('the speed read and the pass (spec 031 FR-004, FR-005, US1 scenarios 3 
     const after = fineTraps(createPoliceState(), met, SEED, TRAP.place - 1, TRAP.place, 40, 9);
     expect(after.police.fines).toBe(0);
     expect(after.police.lastFine).toBeNull();
-    expect(after.police.lastPass).toEqual({ tick: 9, roadDay: 2, shown: 200 });
+    expect(after.police.lastPass).toEqual({ tick: 9, roadDay: 2, shown: 200, top: 200, reward: 0 });
   });
 
   it('seed 9 from day 2 with no key is fined at 15 130 at 200 km/h, +3 (pinned, tests/core/trap-seeds.ts)', () => {
@@ -255,10 +275,34 @@ describe('the speed read and the pass (spec 031 FR-004, FR-005, US1 scenarios 3 
     expect(run.officerHit).toBeNull();
   });
 
-  it('seed 1 from day 2 braking from the sign passes at 17 382 at 102 km/h, unfined (pinned)', () => {
+  it('seed 1 from day 2 braking from the sign is rear-ended in its stretch and fined at 17 382 at 102 km/h, top 164 (pinned, spec 036 SC-002)', () => {
     const run = runTrap(1, 'brake');
-    expect(run.pass).toEqual({ tick: 17_382, shown: 102, fined: false, added: 0, met: false });
-    expect(run.race.police.lastPass).toEqual({ tick: 17_382, roadDay: 2, shown: 102 });
+    expect(run.pass).toEqual({ tick: 17_382, shown: 102, fined: true, added: 1, met: false });
+    expect(run.race.police.lastPass).toEqual({
+      tick: 17_382,
+      roadDay: 2,
+      shown: 102,
+      top: 164,
+      reward: 0,
+    });
+    expect(run.race.police.lastFine?.shown).toBe(164);
+    expect(run.race.police.fines).toBe(1);
+  });
+
+  it('seed 9 from day 3 braking from the sign passes clean at 26 314, top 111 (the new "Radar: OK" address, spec 036)', () => {
+    const run = runTrap(9, 'brake', 0, 3);
+    expect(run.pass).toEqual({
+      tick: 26_314,
+      shown: run.pass?.shown,
+      fined: false,
+      added: 0,
+      met: false,
+    });
+    expect(run.race.police.lastPass).toMatchObject({
+      tick: 26_314,
+      roadDay: 3,
+      top: 111,
+    });
     expect(run.race.police.fines).toBe(0);
   });
 });

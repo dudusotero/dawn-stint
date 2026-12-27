@@ -5,19 +5,24 @@
  * race states and is never written back.
  */
 import {
+  CANISTERS_PER_DAY,
   NITRO_MAX,
   NITRO_TICKS,
+  canisterOf,
   canistersBetween,
   nitroTicksLeft,
   touchesCanister,
   type NitroState,
 } from '../core/nitro';
 import type { CarState } from '../core/car';
+import { trapOf, type TrapPass } from '../core/police';
 
 /** A full pass blinks the tanks for this many ticks (0.9 s; FR-003). */
 export const BLINK_TICKS = 54;
 /** Each blink hides the tanks this many ticks, then shows them as many: 3 blinks in `BLINK_TICKS`. */
 export const BLINK_STEP = 9;
+/** A nitro added by a radar's line fills its tank over this many ticks (spec 036 FR-002). */
+export const REWARD_FILL_TICKS = 30;
 /** The most tanks drawn: 2 kept and one draining. */
 export const MAX_TANKS = NITRO_MAX + 1;
 
@@ -61,7 +66,9 @@ export function createTanksView(): TanksView {
 
 /**
  * Writes the tanks for `nitro` on `tick` into `out`: the kept nitros full, then the draining one,
- * then the empty places (FR-001); the highlight of the last full pass at `lastPass` (FR-003, FR-004).
+ * then the empty places (FR-001); the highlight of the last full pass at `lastPass` (FR-003, FR-004);
+ * the newest kept tank filling over `REWARD_FILL_TICKS` from a radar's nitro at `rewardTick`, at
+ * once with Reduce effects (spec 036 FR-002).
  */
 export function tanksView(
   out: TanksView,
@@ -69,6 +76,7 @@ export function tanksView(
   tick: number,
   lastPass: number | null,
   reduced: boolean,
+  rewardTick: number | null = null,
 ): TanksView {
   const left = nitroTicksLeft(nitro, tick);
   out.count = nitro.count;
@@ -80,11 +88,37 @@ export function tanksView(
   for (let i = 0; i < MAX_TANKS; i++) {
     out.fills[i] = i < nitro.count ? 1 : i === nitro.count && out.inUse ? out.share : 0;
   }
+  const filling = rewardTick === null || reduced ? -1 : tick - rewardTick;
+  if (filling >= 0 && filling < REWARD_FILL_TICKS && nitro.count > 0) {
+    out.fills[nitro.count - 1] = (filling + 1) / REWARD_FILL_TICKS;
+  }
   const since = lastPass === null ? -1 : tick - lastPass;
   const on = since >= 0 && since < BLINK_TICKS;
   out.highlight = !on ? 'none' : reduced ? 'still' : 'blinking';
   out.blinkOff = out.highlight === 'blinking' && Math.floor(since / BLINK_STEP) % 2 === 0;
   return out;
+}
+
+/**
+ * The tick from which the newest kept tank fills (spec 036 FR-002): the last pass's line tick when it
+ * added a nitro, or null once the tanks no longer hold the count the line produced: a nitro pressed
+ * on or after the line tick (the drained place would show the fill), or a canister taken beyond the
+ * trap's place (the fill would land on the canister's tank).
+ */
+export function rewardFillTick(
+  seed: number,
+  pass: TrapPass | null,
+  nitro: NitroState | null,
+): number | null {
+  if (pass === null || pass.reward === 0 || nitro === null) return null;
+  if (nitro.start !== null && nitro.start >= pass.tick) return null;
+  if (nitro.lastTaken !== null) {
+    const roadDay = Math.floor(nitro.lastTaken / CANISTERS_PER_DAY);
+    const taken = canisterOf(seed, roadDay, nitro.lastTaken % CANISTERS_PER_DAY);
+    const trap = trapOf(seed, pass.roadDay);
+    if (trap !== null && taken.place > trap.place) return null;
+  }
+  return pass.tick;
 }
 
 type Step = {

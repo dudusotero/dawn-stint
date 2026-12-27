@@ -273,7 +273,10 @@ export interface ScoreboardSnapshot {
   readonly radar: {
     readonly shown: boolean;
     readonly state: 'over' | 'within' | null;
+    /** "Radar 120 · 240 m" (spec 036 FR-006). */
     readonly text: string;
+    /** The metres in the text, null while hidden. */
+    readonly metres: number | null;
     readonly mark: 'warning' | 'check' | null;
     /** `#rrggbb` as drawn. */
     readonly colour: string | null;
@@ -311,7 +314,7 @@ export interface PoliceRaceSnapshot {
     readonly tick: number;
     readonly roadDay: number;
     readonly added: number;
-    /** The speedometer's reading on the fining tick (spec 031 FR-004). */
+    /** The stretch's highest reading of the speedometer (spec 036 FR-001). */
     readonly shown: number;
   };
   /** The ids of every vehicle whose crash started a pursuit, in order (spec 028 FR-001). */
@@ -320,7 +323,23 @@ export interface PoliceRaceSnapshot {
   readonly lastPass: null | {
     readonly tick: number;
     readonly roadDay: number;
+    /** The line tick's reading. */
     readonly shown: number;
+    /** The stretch's highest reading (spec 036 FR-004). */
+    readonly top: number;
+    /** The nitros the line added, 0 or 1. */
+    readonly reward: number;
+  };
+  /** The controlled stretch under way (spec 036 FR-008), or null. */
+  readonly stretch: null | {
+    readonly roadDay: number;
+    /** Its start place: the trap's place − 100 m. */
+    readonly start: number;
+    readonly top: number;
+    /** top > 120. */
+    readonly over: boolean;
+    /** The trap's place − the car's distance. */
+    readonly toLine: number;
   };
   /** The road day of the officer who busted the car, else null (spec 031 FR-006). */
   readonly officerHit: number | null;
@@ -391,6 +410,17 @@ export interface PoliceSnapshot {
     readonly drawnOffset: number;
     readonly everOverlapped: boolean;
     readonly heightPx: number;
+    readonly rect: PoliceRect | null;
+  };
+  /** The controlled stretch's road mark as drawn (spec 036 FR-007). */
+  readonly stretchMark: {
+    readonly shown: boolean;
+    readonly roadDay: number | null;
+    /** Its place along the road: the trap's place − 100 m. */
+    readonly place: number | null;
+    /** Its place − the drawn car's distance. */
+    readonly ahead: number | null;
+    /** Its four corners projected; null when parked or off screen. */
     readonly rect: PoliceRect | null;
   };
   /** The camera's flash (spec 031 FR-004). */
@@ -1041,6 +1071,8 @@ export interface AchievementsSnapshot {
     readonly burst: { readonly start: number; readonly passes: number } | null;
     readonly pureOpen: boolean;
     readonly turbo: number | null;
+    /** Spec 036: the nitros added by clean radar stretches toward `goodDeal`. */
+    readonly radarNitros: number;
   };
   /** The list as drawn on 'achievements'; null elsewhere. */
   readonly list: null | {
@@ -1214,6 +1246,8 @@ export interface RaceSoundSnapshot {
     readonly canister: number;
     /** Canisters passed over while both tanks were full (spec 035). */
     readonly canisterFull: number;
+    /** Nitros added by a radar's line (spec 036), played with `sound.canister`. */
+    readonly radarNitro: number;
   };
   readonly played: {
     readonly crash: number;
@@ -1222,10 +1256,18 @@ export interface RaceSoundSnapshot {
     readonly fine: number;
     readonly canister: number;
     readonly canisterFull: number;
+    readonly radarNitro: number;
   };
   readonly lastEvent: null | {
     readonly kind:
-      'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull';
+      | 'crash'
+      | 'barrier'
+      | 'target'
+      | 'dayTurn'
+      | 'fine'
+      | 'canister'
+      | 'canisterFull'
+      | 'radarNitro';
     readonly tick: number;
   };
   readonly sources: Readonly<Record<RaceSoundKeySnapshot, 'file' | 'generated'>>;

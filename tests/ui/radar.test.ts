@@ -1,4 +1,4 @@
-/** Spec 031 FR-002, SC-002 (US1 scenario 2): the scoreboard's "Radar 120" warning. */
+/** Spec 031 FR-002, SC-002 (US1 scenario 2), spec 036 FR-006: the scoreboard's "Radar 120 · {n} m" warning. */
 import { describe, expect, it } from 'vitest';
 import { nextTrap, speedShown, trapOf, type Trap } from '../../src/core/police';
 import { createRace, stepRace } from '../../src/core/race';
@@ -17,13 +17,29 @@ describe('the radar warning (spec 031 FR-002)', () => {
       shown: true,
       state: 'over',
       mark: 'warning',
+      metres: 300,
     });
     expect(radarWarning(9, trap.place - 0.01, 24.1, false).state).toBe('over');
     expect(radarWarning(9, trap.place - 0.01, 24.09, false)).toEqual({
       shown: true,
       state: 'within',
       mark: 'check',
+      metres: 10,
     });
+    // The metres round up to a multiple of 10, so the stretch's first tick reads 100.
+    expect(radarWarning(9, trap.place - 109.9, 20, false).metres).toBe(110);
+    expect(radarWarning(9, trap.place - 100, 20, false).metres).toBe(100);
+    expect(radarWarning(9, trap.place - 99.4, 20, false).metres).toBe(100);
+    expect(radarWarning(9, trap.place - 90, 20, false).metres).toBe(90);
+    // Spec 036: an over stretch stays red after braking, for its own trap only.
+    const over = { roadDay: 2, top: 164 };
+    expect(radarWarning(9, trap.place - 30, 20, false, over).state).toBe('over');
+    expect(radarWarning(9, trap.place - 30, 20, false, { roadDay: 3, top: 164 }).state).toBe(
+      'within',
+    );
+    expect(radarWarning(9, trap.place - 30, 20, false, { roadDay: 2, top: 120 }).state).toBe(
+      'within',
+    );
     // The pass: the centre at or beyond the trap's place.
     expect(radarWarning(9, trap.place, 40, false).shown).toBe(false);
     // Not after the race has ended.
@@ -33,12 +49,13 @@ describe('the radar warning (spec 031 FR-002)', () => {
   it('is on the scoreboard in both languages, never while another player is watched', () => {
     const path = createRoadPath(9);
     const race = createRace(9, { startDay: 2, path });
-    const at = { ...race, car: { ...race.car, distance: trap.signPlace + 1, speed: 40 } };
+    const at = { ...race, car: { ...race.car, distance: trap.signPlace + 10, speed: 40 } };
     for (const language of ['en', 'pt'] as const) {
       const texts = scoreboardTexts(at, language);
       expect(texts.radar).toBe('over');
-      expect(texts.radarText).toBe(TEXT[language].radarWarning);
-      expect(TEXT[language].radarWarning).toBe('Radar 120');
+      expect(texts.radarText).toBe('Radar 120 · 290 m');
+      expect(texts.radarMetres).toBe(290);
+      expect(TEXT[language].radarWarning).toBe('Radar 120 · {n} m');
       expect(scoreboardTexts(at, language, false).radar).toBeNull();
     }
   });
@@ -57,11 +74,18 @@ describe('the radar warning (spec 031 FR-002)', () => {
         const step = scriptCommand(script, race, first, path, braking);
         braking = step.braking;
         race = stepRace(race, step.command, path);
-        const warning = radarWarning(seed, race.car.distance, race.car.speed, race.result !== null);
+        const warning = radarWarning(
+          seed,
+          race.car.distance,
+          race.car.speed,
+          race.result !== null,
+          race.police.stretch,
+        );
         const between = race.car.distance >= first.signPlace && race.car.distance < first.place;
         expect(warning.shown).toBe(between);
         if (between) {
-          const over = speedShown(race.car.speed) > 120;
+          const spoiled = (race.police.stretch?.top ?? 0) > 120;
+          const over = spoiled || speedShown(race.car.speed) > 120;
           expect(warning.state).toBe(over ? 'over' : 'within');
           expect(warning.mark).toBe(over ? 'warning' : 'check');
           states.add(warning.state as string);

@@ -69,10 +69,13 @@ export interface TrapRun {
   readonly weather: string;
 }
 
-/** Drives `seed` from road day 2 with `script` until its first trap is passed or the race ends. */
-export function runTrap(seed: number, script: TrapScript, after = 0): TrapRun {
+/**
+ * Drives `seed` from road day `startDay` (2 by default) with `script` until its first trap is passed
+ * or the race ends, and `after` ticks more.
+ */
+export function runTrap(seed: number, script: TrapScript, after = 0, startDay = 2): TrapRun {
   const path = createRoadPath(seed);
-  let race = createRace(seed, { startDay: 2, path });
+  let race = createRace(seed, { startDay, path });
   const trap = nextTrap(seed, race.car.distance);
   let braking = false;
   let pass: TrapRun['pass'] = null;

@@ -40,9 +40,12 @@ export function getawayTicksLeft(
   return Math.max(0, pursuit.end + FINE_NOTICE_TICKS - tick);
 }
 
-/** Ticks "Radar: OK" still shows at the drawn `tick` after a pass within the limit, 0 when none. */
+/**
+ * Ticks "Radar: OK" still shows at the drawn `tick` after a wholly clean stretch (spec 036 FR-002),
+ * 0 when none.
+ */
 export function okTicksLeft(pass: TrapPass | null, tick: number): number {
-  if (pass === null || pass.shown > SPEED_LIMIT_SHOWN || tick < pass.tick) return 0;
+  if (pass === null || pass.top > SPEED_LIMIT_SHOWN || tick < pass.tick) return 0;
   return Math.max(0, pass.tick + OK_NOTICE_TICKS - tick);
 }
 

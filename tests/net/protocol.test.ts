@@ -221,7 +221,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     const car = good.car as Record<string, unknown>;
     const pursuit = { vehicleId: -5, start: 1546, end: 2446 };
     const fine = { tick: 12_000, roadDay: 2, added: 10, shown: 168 };
-    const lastPass = { tick: 12_000, roadDay: 2, shown: 168 };
+    const lastPass = { tick: 12_000, roadDay: 2, shown: 168, top: 168, reward: 0 };
     const police = {
       pursuit,
       fines: 1,
@@ -229,8 +229,17 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       outOfRace: [-5],
       lastPass,
       officerHit: null,
+      stretch: null,
     };
     expect(isAwayState({ ...good, police }, 7)).toBe(true);
+    // Spec 036 SC-003: a stretch under way and a pass with its top and reward parse exactly.
+    const stretch = { roadDay: 3, top: 131 };
+    expect(isAwayState({ ...good, police: { ...police, stretch } }, 7)).toBe(true);
+    const clean = { ...lastPass, shown: 102, top: 111, reward: 1 };
+    expect(isAwayState({ ...good, police: { ...police, lastPass: clean } }, 7)).toBe(true);
+    expect(
+      isAwayState({ ...good, police: { ...police, stretch: { roadDay: 2, top: 280 } } }, 7),
+    ).toBe(true);
     // Spec 031 (plan D4): the trap's pass and the officer's road day parse exactly.
     expect(isAwayState({ ...good, police: { ...police, lastPass: null } }, 7)).toBe(true);
     expect(isAwayState({ ...good, police: { ...police, officerHit: 2 } }, 7)).toBe(true);
@@ -275,6 +284,16 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       { ...good, police: { ...police, lastPass: { ...lastPass, shown: 1.5 } } },
       { ...good, police: { ...police, lastPass: { ...lastPass, extra: 1 } } },
       { ...good, police: { ...police, lastPass: undefined } },
+      // Spec 036: the stretch and the pass's top and reward, exactly.
+      { ...good, police: { ...police, stretch: undefined } },
+      { ...good, police: { ...police, stretch: { roadDay: 1, top: 100 } } },
+      { ...good, police: { ...police, stretch: { roadDay: 2, top: 281 } } },
+      { ...good, police: { ...police, stretch: { roadDay: 2, top: 100, over: true } } },
+      { ...good, police: { ...police, stretch: { roadDay: 2 } } },
+      { ...good, police: { ...police, lastPass: { ...lastPass, top: 281 } } },
+      { ...good, police: { ...police, lastPass: { ...lastPass, reward: 2 } } },
+      { ...good, police: { ...police, lastPass: { ...lastPass, reward: -1 } } },
+      { ...good, police: { ...police, lastPass: { tick: 1, roadDay: 2, shown: 100 } } },
       { ...good, police: { ...police, officerHit: 1 } },
       { ...good, police: { ...police, officerHit: '2' } },
       // The nitro (spec 033): exactly its fields, at most 2 kept, a nitro at most 180 ticks long.

@@ -139,22 +139,26 @@ describe('the fine notice beside the scoreboard (FR-006)', () => {
     }
   });
 
-  it('shows "Radar: OK" for 120 ticks after a pass within the limit, smaller (spec 031 FR-005)', () => {
-    const pass = { tick: 2000, roadDay: 2, shown: 120 };
+  it('shows "Radar: OK" for 120 ticks after a wholly clean stretch, smaller (spec 031 FR-005, spec 036 FR-002)', () => {
+    const pass = { tick: 2000, roadDay: 2, shown: 120, top: 120, reward: 1 };
     expect(OK_NOTICE_TICKS).toBe(120);
     expect(okTicksLeft(pass, 1999)).toBe(0);
     expect(okTicksLeft(pass, 2000)).toBe(120);
     expect(okTicksLeft(pass, 2119)).toBe(1);
     expect(okTicksLeft(pass, 2120)).toBe(0);
     // Above the limit, met day or not, no "Radar: OK".
-    expect(okTicksLeft({ ...pass, shown: 121 }, 2000)).toBe(0);
+    expect(okTicksLeft({ ...pass, shown: 121, top: 121 }, 2000)).toBe(0);
+    // A stretch over only before the line: no "Radar: OK" (spec 036).
+    expect(okTicksLeft({ ...pass, shown: 102, top: 164, reward: 0 }, 2000)).toBe(0);
+    // Full tanks: clean, no nitro added, still "Radar: OK".
+    expect(okTicksLeft({ ...pass, reward: 0 }, 2000)).toBe(120);
     expect(OK_FONT_PX).toBe(LABEL_PX);
     expect(OK_FONT_PX).toBeLessThan(FINE_FONT_PX);
   });
 
   it('gives the place to the newest of a fine, "Radar: OK" and a getaway', () => {
     const fine = { tick: 1000, roadDay: 2, added: 10, shown: 168 };
-    const pass = { tick: 1100, roadDay: 3, shown: 100 };
+    const pass = { tick: 1100, roadDay: 3, shown: 100, top: 100, reward: 1 };
     const pursuit = { vehicleId: 3, start: 150, end: 1050 };
     const at = (tick: number, lastFine = fine as typeof fine | null) =>
       policeNotice({ lastFine, lastPass: pass, pursuit }, null, tick);
@@ -165,7 +169,7 @@ describe('the fine notice beside the scoreboard (FR-006)', () => {
     // A fine's pass is above the limit: no "Radar: OK" with it.
     const fined = {
       lastFine: fine,
-      lastPass: { tick: 1000, roadDay: 2, shown: 168 },
+      lastPass: { tick: 1000, roadDay: 2, shown: 168, top: 168, reward: 0 },
       pursuit: null,
     };
     expect(policeNotice(fined, null, 1000)).toEqual({ kind: 'fine', ticksLeft: 180 });

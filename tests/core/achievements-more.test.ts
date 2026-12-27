@@ -144,8 +144,11 @@ describe('by the book (acceptance scenario 3)', () => {
   const plan = trafficPlan(seed);
   const base = createRace(seed, { startDay: 2, path: createRoadPath(seed) });
 
-  /** The car's centre passes road day `roadDay`'s trap on one tick, the speedometer showing `shown`. */
-  function pass(tracking: Tracking, roadDay: number, shown: number, met = false) {
+  /**
+   * The car's centre passes road day `roadDay`'s trap on one tick, the speedometer showing `shown`
+   * on the line and `top` at most over its stretch (spec 036), as `stepRace` records it.
+   */
+  function pass(tracking: Tracking, roadDay: number, shown: number, met = false, top = shown) {
     const trap = trapOf(seed, roadDay)!;
     const day = { ...base.day!, met, left: met ? 0 : 10 };
     const before: RaceState = {
@@ -156,10 +159,12 @@ describe('by the book (acceptance scenario 3)', () => {
     };
     const speed = shown / 5;
     expect(speedShown(speed)).toBe(shown);
+    const tick = before.tick + 1;
     const after: RaceState = {
       ...before,
-      tick: before.tick + 1,
+      tick,
       car: { ...before.car, distance: trap.place + 0.5, speed },
+      police: { ...before.police, lastPass: { tick, roadDay, shown, top, reward: 0 } },
     };
     return trackTick(tracking, before, after);
   }
@@ -189,12 +194,25 @@ describe('by the book (acceptance scenario 3)', () => {
     }
   });
 
-  // Spec 031: seed 5 now meets its trap's officer first (busted at 13 040); seed 16 passes its trap.
-  it('seed 16 from day 2 counts its trap at 19 042 at 81 km/h, unfined (SC-004)', () => {
+  it('a stretch over only before its line, passed at 120 or less, counts nothing (spec 036 US3-3)', () => {
+    const step = pass(trackRace(base), 2, 102, false, 164);
+    expect(step.tracking.traps).toBe(0);
+  });
+
+  // Spec 031: seed 5 now meets its trap's officer first (busted at 13 040). Spec 036: seed 16 enters
+  // its stretch at top speed and crashes inside it, so its stretch is over and the line fines.
+  it('seed 16 from day 2 is fined at 19 042 at 81 km/h on the line, top 200, and counts nothing (SC-004, spec 036)', () => {
     const { race, log } = noKey(16, 19_100, { startDay: 2 });
-    expect(race.police.lastPass).toEqual({ tick: 19_042, roadDay: 2, shown: 81 });
-    expect(changes(log, 'traps', 0)).toEqual([[19_042, 1]]);
-    expect(race.police.fines).toBe(0);
+    expect(race.police.lastPass).toEqual({
+      tick: 19_042,
+      roadDay: 2,
+      shown: 81,
+      top: 200,
+      reward: 0,
+    });
+    expect(changes(log, 'traps', 0)).toEqual([]);
+    expect(race.police.fines).toBe(1);
+    expect(race.police.lastFine?.shown).toBe(200);
   });
 
   it('seed 9 from day 2 is fined at 15 130 at 200 km/h and counts nothing (SC-004)', () => {
