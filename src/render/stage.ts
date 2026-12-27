@@ -141,9 +141,13 @@ import {
   BEAM_FAR_WIDTH,
   BEAM_GREEN,
   BEAM_RED,
+  PHOTO_TICKS,
   radarBeamLook,
   type RadarLook,
 } from './radar-look';
+
+/** The photo's width: this many times the car's box on screen. */
+const PHOTO_ZOOM = 2.4;
 import { createFlames } from './flames';
 import { flameSize, widenFor } from './nitro-look';
 import type { PursuerStage } from './pursuer';
@@ -338,6 +342,14 @@ export interface PoliceView {
   };
 }
 
+/** A band of screen rows and the x range the road ahead covers in it, CSS px. */
+export interface RoadBand {
+  readonly top: number;
+  readonly height: number;
+  readonly left: number;
+  readonly right: number;
+}
+
 /** The player car's lively details as drawn (`src/render/lively.ts`). */
 export interface PoseLively {
   readonly speed: number;
@@ -488,6 +500,17 @@ export interface Stage {
   setDayOffset(ticks: number): void;
   /** The sky as last drawn: the bodies' elevations and places, the stars and the colours (fresh objects). */
   sky(): SkySnapshot;
+  /** The sun's and the moon's discs as last drawn (spec 037: the radar warning keeps clear), or undefined. */
+  skyDiscs(): BackdropLayout | undefined;
+  /** The photo of the fine's canvas (spec 037 FR-005): written in the draw that first shows a fine. */
+  setPhotoTarget(target: CanvasRenderingContext2D | null): void;
+  /** Photos copied since the page loaded. */
+  photosTaken(): number;
+  /**
+   * The road ahead of the car's nose up to the horizon line in CSS px bands (spec 037 plan D11), at
+   * every heading of the car's sweep, on straights and 200 m curves; measured on resize.
+   */
+  roadAheadBands(): readonly RoadBand[];
   /**
    * Draws the road of `path` from now on (the title drive's or the race's). Never samples more than
    * `-ROAD_START_Z + ROW_STEP` metres behind the pose, well inside the title drive's pruning margin.
@@ -1031,8 +1054,41 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     );
     nightLights();
     render();
+    takePhoto(next);
     for (const object of priming) object.visible = object === car && carShown;
     priming.clear();
+  }
+
+  // The photo of the fine (spec 037 FR-005, plan D9): copied from the canvas in the draw that first
+  // shows a new fine of the player's own race, in the same task as the render (the drawing buffer is
+  // not preserved), into the 2D canvas the page made at load.
+  let photoTarget: CanvasRenderingContext2D | null = null;
+  let photoFine: object | null = null;
+  let photosTaken = 0;
+  function takePhoto(next: CarPose): void {
+    const fine = next.fine ?? null;
+    if (fine === null || fine === photoFine || photoTarget === null || !carShown) return;
+    photoFine = fine;
+    if (next.tick - fine.tick >= PHOTO_TICKS || next.tick < fine.tick) return;
+    const box = carBoxAt(carAt.x, carAt.z, pose.heading, loadedCar?.height);
+    const target = photoTarget.canvas;
+    const aspectOut = target.width / target.height;
+    // Around the car's centre, at least `PHOTO_CAR_SHARE` of the picture's width per car width.
+    const cx = ((box.left + box.right) / 2) * width;
+    const cy = ((box.top + box.bottom) / 2) * height;
+    let w = Math.max((box.right - box.left) * width * PHOTO_ZOOM, 1);
+    let h = w / aspectOut;
+    const tall = (box.bottom - box.top) * height * 1.6;
+    if (h < tall) {
+      h = tall;
+      w = h * aspectOut;
+    }
+    const scaleX = canvas.width / width;
+    const scaleY = canvas.height / height;
+    const sx = Math.max(0, Math.min(canvas.width - w * scaleX, (cx - w / 2) * scaleX));
+    const sy = Math.max(0, Math.min(canvas.height - h * scaleY, (cy - h / 2) * scaleY));
+    photoTarget.drawImage(canvas, sx, sy, w * scaleX, h * scaleY, 0, 0, target.width, target.height);
+    photosTaken += 1;
   }
 
   const trapPoint: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
@@ -1638,7 +1694,79 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, PIXEL_RATIO_CAP));
     backdrop.setPixelRatio(renderer.getPixelRatio());
     renderer.setSize(width, height, false);
+    roadBandsStale = true;
     draw(pose);
+  }
+
+  // The road ahead in screen bands (spec 037 plan D11), measured from the normal race frame.
+  let roadBands: RoadBand[] = [];
+  let roadBandsStale = true;
+  const ROAD_BAND_PX = 8;
+  const ROAD_BAND_TALL = 3.5;
+  const ROAD_BAND_CURVE = 1 / 200;
+  function measureRoadBands(): RoadBand[] {
+    const now = widen;
+    widen = 1;
+    applyFrame();
+    const lines = Math.ceil(height / ROAD_BAND_PX);
+    const left = new Array<number>(lines).fill(Infinity);
+    const right = new Array<number>(lines).fill(-Infinity);
+    const horizon = horizonY();
+    const barrier = ROAD_LAYOUT.barrierOffset;
+    const maxRoad = MAX_HEADING_DEG * DEG;
+    const mark = (p: Vec3): void => {
+      const at = share(p);
+      const y = Math.max(horizon, at.y * height);
+      const line = Math.min(lines - 1, Math.max(0, Math.floor(y / ROAD_BAND_PX)));
+      left[line] = Math.min(left[line]!, at.x * width);
+      right[line] = Math.max(right[line]!, at.x * width);
+    };
+    for (let i = -SWEEP_HEADINGS; i <= SWEEP_HEADINGS; i++) {
+      for (const k of [-ROAD_BAND_CURVE, 0, ROAD_BAND_CURVE]) {
+        let theta = (maxRoad * i) / SWEEP_HEADINGS;
+        let x = 0;
+        let z = 0;
+        for (let s = 0; s <= frame.horizonDistance + 4; s += 1) {
+          if (s >= CAR_SIZE.length / 2) {
+            const nx = Math.cos(theta);
+            const nz = -Math.sin(theta);
+            for (const side of [-barrier, barrier]) {
+              for (const y of [0, ROAD_BAND_TALL]) mark({ x: x + side * nx, y, z: z + side * nz });
+            }
+          }
+          x += Math.sin(theta);
+          z += Math.cos(theta);
+          theta += k;
+        }
+      }
+    }
+    widen = now;
+    applyFrame();
+    // Fill the gaps between marked lines: the road is one connected shape from the nose up.
+    const bands: RoadBand[] = [];
+    let first = lines;
+    let last = -1;
+    for (let line = 0; line < lines; line++) {
+      if (left[line]! <= right[line]!) {
+        first = Math.min(first, line);
+        last = Math.max(last, line);
+      }
+    }
+    let prevLeft = Infinity;
+    let prevRight = -Infinity;
+    for (let line = last; line >= first; line--) {
+      if (left[line]! <= right[line]!) {
+        prevLeft = left[line]!;
+        prevRight = right[line]!;
+      }
+      bands.push({
+        top: line * ROAD_BAND_PX,
+        height: ROAD_BAND_PX,
+        left: Math.max(0, prevLeft),
+        right: Math.min(width, prevRight),
+      });
+    }
+    return bands.reverse();
   }
 
   // One scratch vector for every projection; the view is measured only when asked.
@@ -2117,6 +2245,18 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       dayOffset = ticks;
     },
     sky,
+    skyDiscs: () => layout,
+    setPhotoTarget(target) {
+      photoTarget = target;
+    },
+    photosTaken: () => photosTaken,
+    roadAheadBands: () => {
+      if (roadBandsStale) {
+        roadBands = measureRoadBands();
+        roadBandsStale = false;
+      }
+      return roadBands;
+    },
     setPath(next) {
       path = next;
     },
