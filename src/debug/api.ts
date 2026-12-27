@@ -627,6 +627,13 @@ export interface ViewSnapshot {
   readonly horizonDistance: number;
   /** Road distance drawn ahead of the car (118 to 120 on the 2 m grid). */
   readonly roadAhead: number;
+  /** The road ahead of the car's nose in screen bands, CSS px (spec 037 plan D11). */
+  readonly roadAheadBands?: readonly {
+    readonly top: number;
+    readonly height: number;
+    readonly left: number;
+    readonly right: number;
+  }[];
   /** Road distance ahead of the car of the farthest scenery item drawn. */
   readonly farthestScenery: number;
   /** y share of the farthest visible point of the road. */

@@ -1546,3 +1546,62 @@ body {
 .radar-sign.is-compact .radar-sign-metres {
   font-size: 1.25em;
 }
+
+/*
+ * The photo of the fine (spec 037 FR-005): a print with a white border, the picture the stage copied
+ * at the fine and a caption with the speed and the overtakes added. Wiped in and out by clip-path,
+ * inside its own box (src/ui/photo-dom.ts).
+ */
+.fine-photo {
+  position: fixed;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  background: #f2f3f5;
+  border-radius: 3px;
+  box-shadow: 0 2px 0 2px rgba(29, 37, 80, 0.6);
+}
+
+.fine-photo[hidden] {
+  display: none;
+}
+
+.fine-photo-picture {
+  display: block;
+  flex: none;
+  background: #1d2550;
+}
+
+.fine-photo-caption {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: #1d2550;
+  color: #f2f3f5;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fine-photo-added {
+  color: #ff6b5e;
+}
+
+/* Read by screen readers only (spec 037: the photo's announcement). */
+.visually-hidden {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

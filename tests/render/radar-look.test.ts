@@ -87,7 +87,16 @@ describe('the radar look (spec 037 FR-001, FR-003)', () => {
         braking = step.braking;
         race = stepRace(race, step.command, path);
         const { car, police } = race;
-        radarLook(out, seed, car.distance, car.speed, race.result !== null, police.stretch, police.lastPass, race.tick);
+        radarLook(
+          out,
+          seed,
+          car.distance,
+          car.speed,
+          race.result !== null,
+          police.stretch,
+          police.lastPass,
+          race.tick,
+        );
         const between = car.distance >= first.signPlace && car.distance < first.place;
         const line = police.lastPass?.tick === race.tick;
         expect(out.shown).toBe(between || line);
@@ -137,8 +146,15 @@ describe('the beam and the photo (spec 037 FR-001, FR-005)', () => {
   it('shows the photo for exactly PHOTO_TICKS from the fine, wiping in, never moving when reduced', () => {
     const fine = { tick: 1000 };
     expect(photoLook(fine, 999, false).shown).toBe(false);
-    expect(photoLook(fine, 1000, false)).toMatchObject({ shown: true, ticksLeft: 120, moving: true });
-    expect(photoLook(fine, 1000 + PHOTO_IN_TICKS, false)).toMatchObject({ reveal: 1, moving: false });
+    expect(photoLook(fine, 1000, false)).toMatchObject({
+      shown: true,
+      ticksLeft: 120,
+      moving: true,
+    });
+    expect(photoLook(fine, 1000 + PHOTO_IN_TICKS, false)).toMatchObject({
+      reveal: 1,
+      moving: false,
+    });
     expect(photoLook(fine, 1000 + PHOTO_TICKS - 1, false).shown).toBe(true);
     expect(photoLook(fine, 1000 + PHOTO_TICKS, false).shown).toBe(false);
     expect(PHOTO_TICKS).toBe(120);

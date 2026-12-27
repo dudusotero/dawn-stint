@@ -133,6 +133,11 @@ import {
 } from './ui/award';
 import { createAwardDom, type AwardDom } from './ui/award-dom';
 import { createFineDom, type FineDom } from './ui/fine-dom';
+import { createRadarSignDom, type RadarSignDom } from './ui/radar-sign-dom';
+import { RADAR_SIGN_FORMS, nearDisc, radarSignLayout, type Disc } from './ui/radar-sign-layout';
+import { createPhotoDom, type PhotoDom } from './ui/photo-dom';
+import { photoLayout, type PhotoPlace } from './ui/photo-layout';
+import { createRadarLook, photoLook, radarLook } from './render/radar-look';
 import {
   createSkipPointer,
   endStep,
@@ -160,7 +165,7 @@ import {
   playerRows,
   quickText,
   resultRows,
-  fineText,
+  photoTexts,
   scoreboardTexts,
   standingsTexts,
   type NoticeTexts,
@@ -601,6 +606,22 @@ let tipOn = false;
 let awardDom: AwardDom | undefined;
 /** The police (spec 026): the fine's notice and the text of a speed trap's sign. */
 let fineDom: FineDom | undefined;
+/** The radar as seen (spec 037): the large warning in the sky and the photo of the fine. */
+let radarSignDom: RadarSignDom | undefined;
+let photoDom: PhotoDom | undefined;
+/** The radar's state as the warning last read it, written in place. */
+const radarNow = createRadarLook();
+/** The photo's place, laid out when a photo appears and after a resize. */
+let photoPlace: PhotoPlace | null = null;
+let photoFor: object | null = null;
+let photoStale = true;
+/** The photo shows: an achievement's notice waits for it (spec 037 plan D12). */
+let photoOn = false;
+/** The sun's and the moon's discs on screen, rewritten in place. */
+const discs: { x: number; y: number; r: number }[] = [
+  { x: 0, y: 0, r: 0 },
+  { x: 0, y: 0, r: 0 },
+];
 let trapSignDom: TrapSignDom | undefined;
 /** The arrest scene's caption (spec 028 FR-005). */
 let arrestDom: ArrestDom | undefined;
@@ -849,7 +870,7 @@ function earnOnline(): void {
 function awardPlace(): AwardPlace | null {
   if (awards.queue.length === 0 || isHidden()) return null;
   if (screen.screen === 'result') return standingsOn ? 'standings' : 'result';
-  if (screen.screen !== 'race' || !raceShown() || tipOn || notice !== null) return null;
+  if (screen.screen !== 'race' || !raceShown() || tipOn || photoOn || notice !== null) return null;
   return watch ? 'watch' : 'race';
 }
 
@@ -887,6 +908,8 @@ function fineRect(width: number): Box {
   if (brake) avoid.push(toRect(brake));
   const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
   for (const button of buttons) if (touchOn && button) avoid.push(button);
+  // The photo of the fine keeps its place (spec 037 FR-006).
+  if (photoOn && photoPlace) avoid.push(photoPlace.rect);
   const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
   return fineLayout(touchArea, width, raceSweep, board, avoid, awardDom?.rect() ?? null);
 }
@@ -924,16 +947,17 @@ function updatePolice(): void {
   const text = TEXT[settings.language];
   // The fine's notice, "Radar: OK" or the getaway's, the newest in the same place (spec 028
   // FR-004, spec 031 FR-004, FR-005).
-  const shown = onRace && !watch ? policeNotice(state.police, state.result, state.tick) : null;
-  const fine = state?.police.lastFine ?? null;
+  const own = onRace && !watch;
+  updateRadarSign(own ? state : undefined);
+  updatePhoto(own ? state : undefined);
+  // The fine itself shows as the photo (spec 037 FR-005); "Radar: OK" and the getaway keep the place.
+  const shown = own ? policeNotice(state.police, state.result, state.tick) : null;
   const noticeText =
-    shown === null
+    shown === null || shown.kind === 'fine'
       ? ''
-      : shown.kind === 'fine' && fine !== null
-        ? fineText(fine, settings.language)
-        : shown.kind === 'ok'
-          ? text.radarOk
-          : text.gotAway;
+      : shown.kind === 'ok'
+        ? text.radarOk
+        : text.gotAway;
   fineDom?.set(noticeText, fineRect, shown?.kind === 'ok');
   // The camera's flash keeps clear of the scoreboard (spec 031 FR-004).
   stage.setFlashAvoid(scoreboard?.isShown() ? scoreboard.view().rect : null);
@@ -948,6 +972,162 @@ function updatePolice(): void {
   const face = near ? under(sign.face) : null;
   const plate = near ? under(sign.plate) : null;
   trapSignDom?.set(text.limit, text.radarPlate, face, plate, sign?.fog ?? 0);
+}
+
+/** The large warning as drawn (spec 037 contract). */
+function radarSignSnapshot(): DebugSnapshot['radarSign'] {
+  const view = radarSignDom?.view() ?? null;
+  if (view === null) {
+    return {
+      shown: false,
+      state: null,
+      mark: null,
+      text: '',
+      metres: null,
+      form: null,
+      rect: null,
+      abovePx: null,
+      overDisc: false,
+      px: null,
+    };
+  }
+  const size = RADAR_SIGN_FORMS[view.form];
+  return {
+    shown: true,
+    state: view.state,
+    mark: view.mark,
+    text: view.text,
+    metres: view.metres,
+    form: view.form,
+    rect: view.rect,
+    abovePx: touchArea.horizonY - (view.rect.y + view.rect.height),
+    overDisc: visibleDiscs().some((disc) => nearDisc(view.rect, disc)),
+    px: { number: size.numberPx, text: size.textPx },
+  };
+}
+
+/** The photo of the fine as drawn (spec 037 contract). */
+function photoSnapshot(): DebugSnapshot['photo'] {
+  const view = photoDom?.view() ?? null;
+  const state = loop?.state();
+  const look = state ? photoLook(state.police.lastFine, state.tick, settings.reduceEffects) : null;
+  const taken = stage?.photosTaken() ?? 0;
+  if (view === null || look === null || !look.shown) {
+    return {
+      shown: false,
+      ticksLeft: 0,
+      rect: null,
+      pictureRect: null,
+      text: '',
+      speed: '',
+      added: '',
+      moving: false,
+      taken,
+    };
+  }
+  return {
+    shown: true,
+    ticksLeft: look.ticksLeft,
+    rect: view.rect,
+    pictureRect: view.picture,
+    text: view.text,
+    speed: view.speed,
+    added: view.added,
+    moving: view.reveal < 1,
+    taken,
+  };
+}
+
+/** The sun's and the moon's discs as last drawn, on screen (px), the visible ones. */
+function visibleDiscs(): Disc[] {
+  const layout = stage?.skyDiscs();
+  if (!layout) return [];
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  let n = 0;
+  for (const place of [layout.sun, layout.moon]) {
+    if (!place.visible) continue;
+    const disc = discs[n++]!;
+    disc.x = place.x * width;
+    disc.y = place.y * height;
+    disc.r = place.radius * height;
+  }
+  return discs.slice(0, n);
+}
+
+/**
+ * The large radar warning in the sky (spec 037 FR-003, FR-004): from the sign to the line tick of the
+ * player's own race, never while watching; it replaces the scoreboard's row.
+ */
+function updateRadarSign(state: RaceState | undefined): void {
+  if (!radarSignDom) return;
+  if (state === undefined || state.traffic === null) {
+    radarSignDom.set(null, 0, '', '', 'full', { x: 0, y: 0, width: 0, height: 0 });
+    return;
+  }
+  const { car, police } = state;
+  radarLook(
+    radarNow,
+    state.seed,
+    car.distance,
+    car.speed,
+    state.result !== null || sceneNow() !== null,
+    police.stretch,
+    police.lastPass,
+    state.tick,
+  );
+  if (!radarNow.shown || radarNow.state === null || radarNow.metres === null) {
+    radarSignDom.set(null, 0, '', '', 'full', { x: 0, y: 0, width: 0, height: 0 });
+    return;
+  }
+  const text = TEXT[settings.language];
+  const { form, rect } = radarSignLayout({
+    width: window.innerWidth,
+    safe: touchArea.safe,
+    horizonY: touchArea.horizonY,
+    discs: visibleDiscs(),
+  });
+  const accessible = text.radarWarning.replace('{n}', String(radarNow.metres));
+  radarSignDom.set(radarNow.state, radarNow.metres, text.radarSignWord, accessible, form, rect);
+}
+
+/**
+ * The photo of the fine (spec 037 FR-005, FR-006): for `PHOTO_TICKS` race ticks from a fine of the
+ * player's own race; laid out once per fine and after a resize, clear of the road ahead, the car's
+ * sweep, the scoreboard and the touch buttons.
+ */
+function updatePhoto(state: RaceState | undefined): void {
+  if (!photoDom || !stage) return;
+  const fine = state?.police.lastFine ?? null;
+  const look = state ? photoLook(fine, state.tick, settings.reduceEffects) : null;
+  photoOn = look !== null && look.shown && fine !== null;
+  if (!photoOn || fine === null || look === null) {
+    photoDom.set(null, 0, null, '', '', '');
+    return;
+  }
+  if (photoStale || photoFor !== fine || photoPlace === null) {
+    const avoid: Box[] = [];
+    const brake = brakeBox();
+    if (brake) avoid.push(toRect(brake));
+    const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
+    for (const button of buttons) if (touchOn && button) avoid.push(button);
+    const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
+    photoPlace = photoLayout({
+      area: touchArea,
+      sweep: raceSweep,
+      board,
+      avoid,
+      road: stage.roadAheadBands(),
+    });
+    photoFor = fine;
+    photoStale = false;
+  }
+  if (photoPlace === null) {
+    photoDom.set(null, 0, null, '', '', '');
+    return;
+  }
+  const { speed, added, accessible } = photoTexts(fine, settings.language);
+  photoDom.set(photoPlace, look.reveal, fine, speed, added, accessible);
 }
 
 /** The arrest scene now (spec 028), or null when none runs on the race shown. */
@@ -2694,6 +2874,9 @@ if (hasWebGL2()) {
     tipsDom = createTipsDom(document.body);
     trapSignDom = createTrapSignDom(document.body);
     fineDom = createFineDom(document.body);
+    radarSignDom = createRadarSignDom(document.body);
+    photoDom = createPhotoDom(document.body);
+    stage.setPhotoTarget(photoDom.context);
     arrestDom = createArrestDom(document.body);
     installSceneSkip();
     touchDom = createTouchDom(document.body);
@@ -2850,6 +3033,7 @@ if (stage) {
     touchArea = measureTouchArea();
     touch.relayout(turned);
     touchStale = true;
+    photoStale = true;
     tipStale = true;
     rowsStale = true;
     raceMenuStale = true;
@@ -3071,7 +3255,7 @@ if (flags.debug) {
       camera: stage.camera(),
       viewport: { ...viewport, orientation: isLandscape() ? 'landscape' : 'portrait' },
       renderer,
-      view: stage.view(),
+      view: { ...stage.view(), roadAheadBands: stage.roadAheadBands().map((b) => ({ ...b })) },
       day: daySnapshot(state.tick),
       sky: stage.sky(),
       night: stage.night(),
@@ -3095,6 +3279,9 @@ if (flags.debug) {
       police: policeSnapshot(stage),
       fineNotice: policeNoticeSnapshot('fine'),
       getaway: policeNoticeSnapshot('getaway'),
+      radarBeam: stage.police().radarBeam,
+      radarSign: radarSignSnapshot(),
+      photo: photoSnapshot(),
     };
   };
   installDebugApi(read, controls);

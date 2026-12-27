@@ -1087,7 +1087,17 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const scaleY = canvas.height / height;
     const sx = Math.max(0, Math.min(canvas.width - w * scaleX, (cx - w / 2) * scaleX));
     const sy = Math.max(0, Math.min(canvas.height - h * scaleY, (cy - h / 2) * scaleY));
-    photoTarget.drawImage(canvas, sx, sy, w * scaleX, h * scaleY, 0, 0, target.width, target.height);
+    photoTarget.drawImage(
+      canvas,
+      sx,
+      sy,
+      w * scaleX,
+      h * scaleY,
+      0,
+      0,
+      target.width,
+      target.height,
+    );
     photosTaken += 1;
   }
 

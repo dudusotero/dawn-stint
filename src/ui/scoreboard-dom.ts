@@ -221,4 +221,3 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
     },
   };
 }
-
