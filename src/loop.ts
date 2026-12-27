@@ -26,6 +26,7 @@ import {
 } from './render/pursuer';
 import type { ArrestPose, CarPose, OfficerPose, PursuerPose, Stage } from './render/stage';
 import { whiteAt } from './render/weather-look';
+import { createRadarLook, radarLook, type RadarLook } from './render/radar-look';
 import { createOfficer, stepOfficer, type OfficerState } from './render/officer';
 
 /**
@@ -159,6 +160,7 @@ function poseBetween(
     fine: RaceState['police']['lastFine'];
     lastTaken: number | null;
     nitroFull: boolean;
+    radar: RadarLook | null;
   };
   pose.tick = previous.tick + (current.tick - previous.tick) * t;
   pose.distance = a.distance + (b.distance - a.distance) * t;
@@ -178,6 +180,24 @@ function poseBetween(
   pose.lastTaken = current.nitro?.lastTaken ?? null;
   // Both tanks full on the current tick (spec 035 FR-002): the canisters are drawn dimmed.
   pose.nitroFull = (current.nitro?.count ?? 0) >= NITRO_MAX;
+  // The radar as seen (spec 037 plan D3): from the current state, written in place; races with
+  // traffic only (never the title drive).
+  if (current.traffic === null) {
+    if (pose.radar !== null) pose.radar.shown = false;
+  } else {
+    pose.radar ??= createRadarLook();
+    const { car, police } = current;
+    radarLook(
+      pose.radar,
+      current.seed,
+      car.distance,
+      car.speed,
+      current.result !== null,
+      police.stretch,
+      police.lastPass,
+      current.tick,
+    );
+  }
   // The officer's leap (spec 031 FR-007), between its last two loop ticks.
   const o = police.officer;
   if (o === null || o.officer === null) {
@@ -295,6 +315,7 @@ export function createLoop(options: LoopOptions): Loop {
     fine: null,
     lastTaken: null,
     nitroFull: false,
+    radar: null,
     lively: { speed: 0, rolled: 0, lean: 0, lateralAccel: 0, state: undefined },
   };
   // The trap's officer stepped beside the player's own race (spec 031 FR-007), never a watched one.

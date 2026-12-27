@@ -58,10 +58,6 @@ describe('scoreboardTexts', () => {
       speed: '200 km/h',
       distance: '12.3 km',
       progress: 0.5,
-      // No trap warning on a state with no road (spec 031 FR-002, tests/ui/radar.test.ts).
-      radar: null,
-      radarText: '',
-      radarMetres: null,
       // No nitro tanks on a state with no nitro (spec 033, spec 035).
       nitro: '',
       tanks: null,

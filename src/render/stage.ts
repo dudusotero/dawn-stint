@@ -5,9 +5,12 @@ import {
   BufferAttribute,
   BufferGeometry,
   DirectionalLight,
+  DoubleSide,
   HemisphereLight,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
+  NormalBlending,
   Points,
   PointsMaterial as FlashMaterial,
   PCFShadowMap,
@@ -127,9 +130,20 @@ import {
   CANISTER_HEIGHT,
   CANISTER_SCALE,
   CANISTER_WIDTH,
+  BEAM_FOG_CLEAR,
+  BEAM_FOG_HIDDEN,
   FLOAT_HEIGHT,
   beamVeil,
 } from './canister-look';
+import { radarBeamGeometry, FAN_FAR } from './radar-beam-mesh';
+import {
+  BEAM_APEX,
+  BEAM_FAR_WIDTH,
+  BEAM_GREEN,
+  BEAM_RED,
+  radarBeamLook,
+  type RadarLook,
+} from './radar-look';
 import { createFlames } from './flames';
 import { flameSize, widenFor } from './nitro-look';
 import type { PursuerStage } from './pursuer';
@@ -212,6 +226,8 @@ export interface CarPose {
   readonly lastTaken?: number | null;
   /** The drawn race keeps 2 nitros (spec 035): its canisters are dimmed while the own car shows. */
   readonly nitroFull?: boolean;
+  /** The radar as seen on the current tick (spec 037), or none. */
+  readonly radar?: RadarLook | null;
 }
 
 /** The nitro's look as last drawn (spec 033 contract): the flames' size, the camera and its pull-back. */
@@ -302,6 +318,16 @@ export interface PoliceView {
     readonly place: number | null;
     readonly ahead: number | null;
     readonly rect: CssRect | null;
+  };
+  /** The radar's beam as drawn (spec 037 FR-001, FR-002). */
+  readonly radarBeam: {
+    readonly shown: boolean;
+    readonly colour: 'red' | 'green' | null;
+    readonly rect: CssRect | null;
+    readonly steady: boolean;
+    readonly strength: number;
+    readonly veil: number;
+    readonly ahead: number | null;
   };
   /** The camera's flash (spec 031 FR-004): flashes drawn since the race began, the one now. */
   readonly flash: {
@@ -634,6 +660,41 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   markMaterial.polygonOffsetUnits = -4;
   applyBend(markMaterial, uniforms);
   const stretchMark = new Mesh(stretchMarkGeometry(), markMaterial);
+  // The radar's beam (spec 037 FR-001, plan D5): the canister beam's material type, flags and fog
+  // reach, so it shares that program; unlit, lights nothing, casts no shadow; its colour and opacity
+  // are written per draw. Its polygon offset is beyond the stretch mark's.
+  const radarBeamMaterial = new MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    blending: NormalBlending,
+    depthWrite: false,
+    side: DoubleSide,
+  });
+  radarBeamMaterial.polygonOffset = true;
+  radarBeamMaterial.polygonOffsetFactor = -6;
+  radarBeamMaterial.polygonOffsetUnits = -6;
+  applyBend(radarBeamMaterial, uniforms, {
+    fog: 'fade',
+    fogReach: { clear: BEAM_FOG_CLEAR, hidden: BEAM_FOG_HIDDEN },
+  });
+  const radarBeam = new Mesh(radarBeamGeometry(), radarBeamMaterial);
+  radarBeam.frustumCulled = false;
+  radarBeam.castShadow = false;
+  radarBeam.receiveShadow = false;
+  radarBeam.position.set(0, PARKED_Y, 0);
+  radarBeam.renderOrder = 2;
+  scene.add(radarBeam);
+  const beamDrawn = {
+    shown: false,
+    x: 0,
+    z: 0,
+    yaw: 0,
+    over: false,
+    steady: false,
+    strength: 0,
+    ahead: 0,
+  };
   for (const mesh of [trapSign, officerMesh, stretchMark]) {
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
@@ -990,6 +1051,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     trapSign.position.set(0, PARKED_Y, 0);
     stretchMark.position.set(0, PARKED_Y, 0);
     officerMesh.position.set(0, PARKED_Y, 0);
+    radarBeam.position.set(0, PARKED_Y, 0);
+    beamDrawn.shown = false;
     flashMaterial.opacity = 0;
     flashState.opacity = 0;
     flashState.rect = null;
@@ -1042,6 +1105,29 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         place: markPlace,
         ahead: markPlace - pose.distance,
       });
+    }
+    // The radar's beam (spec 037 FR-001): the player's own race, from the sign to the line tick.
+    const radar = carShown ? (next.radar ?? null) : null;
+    if (radar !== null && radar.shown && radar.roadDay === trap.roadDay) {
+      if (pointAt(samples, trap.place, trapPoint)) {
+        const yaw = Math.atan2(trapPoint.sin, trapPoint.cos);
+        const look = radarBeamLook(pose.tick, reduced);
+        const over = radar.state === 'over';
+        radarBeam.position.set(trapPoint.x, 0, trapPoint.z);
+        radarBeam.rotation.set(0, yaw, 0);
+        radarBeamMaterial.color.setHex(over ? BEAM_RED : BEAM_GREEN);
+        radarBeamMaterial.opacity = look.strength;
+        Object.assign(beamDrawn, {
+          shown: true,
+          x: trapPoint.x,
+          z: trapPoint.z,
+          yaw,
+          over,
+          steady: look.steady,
+          strength: look.strength,
+          ahead: trap.place - pose.distance,
+        });
+      }
     }
     // The officer: as stepped for the player's own car, else standing at the rules' place.
     const officer = officerOf(trap);
@@ -1830,6 +1916,65 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     return { left: left * width, top: top * height, right: right * width, bottom: bottom * height };
   }
 
+  /** The radar's beam as last drawn (spec 037 contract). */
+  function radarBeamView(): PoliceView['radarBeam'] {
+    if (!beamDrawn.shown) {
+      return {
+        shown: false,
+        colour: null,
+        rect: null,
+        steady: false,
+        strength: 0,
+        veil: 0,
+        ahead: null,
+      };
+    }
+    const sin = Math.sin(beamDrawn.yaw);
+    const cos = Math.cos(beamDrawn.yaw);
+    // The trap's frame to the world: x across (toward (cos, −sin)), z along (toward (sin, cos)).
+    const world = (x: number, z: number): Vec3 => ({
+      x: beamDrawn.x + x * cos + z * sin,
+      y: 0,
+      z: beamDrawn.z - x * sin + z * cos,
+    });
+    const half = BEAM_FAR_WIDTH / 2;
+    const corners = [
+      world(BEAM_APEX.x, BEAM_APEX.z),
+      world(FAN_FAR.x, FAN_FAR.z - half),
+      world(FAN_FAR.x, FAN_FAR.z + half),
+    ];
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    let rect: CssRect | null = null;
+    if (corners.every((c) => projectShare(c, frame, aspect).depth > 0)) {
+      for (const corner of corners) {
+        const p = share(corner);
+        left = Math.min(left, p.x * width);
+        right = Math.max(right, p.x * width);
+        top = Math.min(top, p.y * height);
+        bottom = Math.max(bottom, p.y * height);
+      }
+      // Clipped to the screen below the horizon line: what of it can be seen.
+      top = Math.max(top, horizonY());
+      left = Math.max(0, left);
+      right = Math.min(width, right);
+      bottom = Math.min(height, bottom);
+      if (right > left && bottom > top) rect = { left, top, right, bottom };
+    }
+    const far = world(FAN_FAR.x, FAN_FAR.z);
+    return {
+      shown: true,
+      colour: beamDrawn.over ? 'red' : 'green',
+      rect,
+      steady: beamDrawn.steady,
+      strength: beamDrawn.strength,
+      veil: beamVeil(Math.hypot(far.x - carAt.x, far.z - carAt.z), fogNow.amount),
+      ahead: beamDrawn.ahead,
+    };
+  }
+
   /** The canisters' looks as last drawn (spec 034 contract). */
   function canisterLooks(): CanisterLookSnapshot[] {
     const heading = uniforms.uBendHeading.value;
@@ -1949,6 +2094,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
             )
           : null,
       },
+      radarBeam: radarBeamView(),
       flash: {
         count: flashState.count,
         opacity: flashState.opacity,

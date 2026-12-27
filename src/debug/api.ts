@@ -269,20 +269,6 @@ export interface ScoreboardSnapshot {
     readonly blinkOff: boolean;
     readonly rect: CssRect;
   };
-  /** The speed trap's warning as drawn (spec 031 FR-002). */
-  readonly radar: {
-    readonly shown: boolean;
-    readonly state: 'over' | 'within' | null;
-    /** "Radar 120 · 240 m" (spec 036 FR-006). */
-    readonly text: string;
-    /** The metres in the text, null while hidden. */
-    readonly metres: number | null;
-    readonly mark: 'warning' | 'check' | null;
-    /** `#rrggbb` as drawn. */
-    readonly colour: string | null;
-    readonly px: number;
-    readonly rect: CssRect | null;
-  };
 }
 
 /** A vehicle of the last frame, with its model and drawn footprint (spec 005) and its night (spec 008). */
@@ -1432,6 +1418,46 @@ export interface DebugSnapshot {
     readonly text: string;
     readonly rect: PoliceRect;
     readonly ticksLeft: number;
+  };
+  /** The radar's beam as drawn (spec 037 contract); null with no race drawn. */
+  readonly radarBeam?: null | {
+    readonly shown: boolean;
+    readonly colour: 'red' | 'green' | null;
+    readonly rect: CssRect | null;
+    readonly steady: boolean;
+    readonly strength: number;
+    readonly veil: number;
+    readonly ahead: number | null;
+  };
+  /** The large warning in the sky (spec 037 contract), replacing the scoreboard's row. */
+  readonly radarSign?: null | {
+    readonly shown: boolean;
+    readonly state: 'over' | 'within' | null;
+    readonly mark: '!' | '✓' | null;
+    /** The accessible text, "Radar 120 · {n} m". */
+    readonly text: string;
+    readonly metres: number | null;
+    readonly form: 'full' | 'compact' | null;
+    readonly rect: PoliceRect | null;
+    /** The horizon line's y minus the rect's bottom (at least 6). */
+    readonly abovePx: number | null;
+    /** Within 4 px of a visible sun or moon disc. */
+    readonly overDisc: boolean;
+    readonly px: { readonly number: number; readonly text: number } | null;
+  };
+  /** The photo of the fine (spec 037 contract), replacing the fine notice. */
+  readonly photo?: null | {
+    readonly shown: boolean;
+    readonly ticksLeft: number;
+    readonly rect: PoliceRect | null;
+    readonly pictureRect: PoliceRect | null;
+    /** The accessible text, "Fined: 200 km/h, +10". */
+    readonly text: string;
+    readonly speed: string;
+    readonly added: string;
+    readonly moving: boolean;
+    /** Photos copied since the page loaded. */
+    readonly taken: number;
   };
 }
 

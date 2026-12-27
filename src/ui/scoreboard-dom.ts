@@ -8,7 +8,6 @@
  */
 import type { ScoreboardTexts } from './format';
 import { MAX_TANKS, type TanksHighlight } from './nitro-tanks';
-import type { RadarState } from './radar';
 import { scoreboardLayout, valuePx, type Box, type ScoreboardLayout } from './scoreboard-layout';
 
 export interface ScoreboardView {
@@ -38,18 +37,6 @@ export interface ScoreboardView {
     readonly blinkOff: boolean;
     readonly rect: { left: number; top: number; right: number; bottom: number };
   };
-  /** The speed trap's warning as drawn (spec 031 FR-002). */
-  readonly radar: {
-    readonly shown: boolean;
-    readonly state: RadarState | null;
-    readonly text: string;
-    /** The metres in the text (spec 036 FR-006), null while hidden. */
-    readonly metres: number | null;
-    readonly mark: 'warning' | 'check' | null;
-    readonly colour: string | null;
-    readonly px: number;
-    readonly rect: { left: number; top: number; right: number; bottom: number } | null;
-  };
 }
 
 export interface ScoreboardDom {
@@ -61,13 +48,6 @@ export interface ScoreboardDom {
   layout(width: number, height: number, sweep: Box, avoid?: Box): void;
   view(): ScoreboardView;
 }
-
-const SVG = 'http://www.w3.org/2000/svg';
-/** The warning mark: a triangle with "!" cut out; the check: a tick. */
-const MARKS: Readonly<Record<RadarState, string>> = {
-  over: 'M8 1 15.5 14.5H.5ZM7 6v4.5h2V6Zm0 5.5v2h2v-2Z',
-  within: 'M1.5 8.5 3.6 6.4 6.5 9.3 12.4 3.4 14.5 5.5 6.5 13.5Z',
-};
 
 function span(parent: HTMLElement, className: string): HTMLSpanElement {
   const element = document.createElement('span');
@@ -108,20 +88,6 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
   fullLabel.setAttribute('aria-hidden', 'true');
   fullLabel.hidden = true;
   let tanksDrawn: ScoreboardTexts['tanks'] = null;
-  // The speed trap's warning (spec 031 FR-002): a mark and "Radar 120" under the speed, shown only
-  // between a trap's sign and its pass; the mark tells the state as well as the colour.
-  const radar = span(element, 'scoreboard-radar');
-  radar.hidden = true;
-  const mark = document.createElementNS(SVG, 'svg');
-  mark.setAttribute('class', 'scoreboard-radar-mark');
-  mark.setAttribute('viewBox', '0 0 16 16');
-  mark.setAttribute('aria-hidden', 'true');
-  const markPath = document.createElementNS(SVG, 'path');
-  mark.append(markPath);
-  radar.append(mark);
-  const radarText = span(radar, 'scoreboard-radar-text');
-  let radarState: RadarState | null = null;
-  let radarMetres: number | null = null;
   element.style.visibility = 'hidden';
   root.append(element);
 
@@ -140,12 +106,10 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
     last = { width, height, sweep, avoid };
     const measure = (numberPx: number, labelPx: number) => {
       sizes(numberPx, labelPx, valuePx(labelPx));
-      radar.style.fontSize = `${labelPx}px`;
       return { width: element.offsetWidth, height: element.offsetHeight };
     };
     placed = scoreboardLayout({ width, height }, sweep, measure, avoid);
     sizes(placed.numberPx, placed.labelPx, placed.valuePx);
-    radar.style.fontSize = `${placed.labelPx}px`;
     element.style.left = `${placed.left}px`;
     element.style.top = `${placed.top}px`;
   }
@@ -211,32 +175,6 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
     };
   }
 
-  function radarView(): ScoreboardView['radar'] {
-    if (radarState === null) {
-      return {
-        shown: false,
-        state: null,
-        text: '',
-        metres: null,
-        mark: null,
-        colour: null,
-        px: 0,
-        rect: null,
-      };
-    }
-    const r = radar.getBoundingClientRect();
-    return {
-      shown: shown,
-      state: radarState,
-      text: radarText.textContent ?? '',
-      metres: radarMetres,
-      mark: radarState === 'over' ? 'warning' : 'check',
-      colour: hexOf(getComputedStyle(radar).color),
-      px: placed?.labelPx ?? 0,
-      rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
-    };
-  }
-
   return {
     show(on) {
       shown = on;
@@ -251,18 +189,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
       relayout = write(number, texts.text) || relayout;
       relayout = write(distance, texts.distance) || relayout;
       label.hidden = texts.label === '';
-      write(radarText, texts.radarText);
-      radarMetres = texts.radarMetres;
       relayout = updateTanks(texts) || relayout;
-      if (texts.radar !== radarState) {
-        // Shown or hidden, the board's height changes: it is laid out again.
-        if ((texts.radar === null) !== (radarState === null)) relayout = true;
-        radarState = texts.radar;
-        radar.hidden = radarState === null;
-        radar.classList.toggle('is-over', radarState === 'over');
-        radar.classList.toggle('is-within', radarState === 'within');
-        if (radarState !== null) markPath.setAttribute('d', MARKS[radarState]);
-      }
       element.classList.toggle('is-met', texts.met);
       const share = Math.round(texts.progress * 1000) / 1000;
       if (share !== progress) {
@@ -288,7 +215,6 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
         labelPx: placed?.labelPx ?? 0,
         valuePx: placed?.valuePx ?? 0,
         place: placed?.place ?? null,
-        radar: radarView(),
         nitro: nitro.hidden ? '' : (nitro.getAttribute('aria-label') ?? ''),
         tanks: tanksView(),
       };
@@ -296,9 +222,3 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
   };
 }
 
-/** `rgb(r, g, b)` as `#rrggbb`. */
-function hexOf(colour: string): string | null {
-  const match = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(colour);
-  if (!match) return null;
-  return `#${[match[1], match[2], match[3]].map((c) => Number(c).toString(16).padStart(2, '0')).join('')}`;
-}
