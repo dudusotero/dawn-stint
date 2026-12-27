@@ -86,13 +86,13 @@ export function radarLook(
 /** The fan's apex on the ground under the officer's radar gun (officer 4.0 m before, 7.0 m right). */
 export const BEAM_APEX = Object.freeze({ x: -6.84, z: -4.5 });
 /** The fan's width along the road at the far barrier, m (FR-001: 1.5 to 3 m). */
-export const BEAM_FAR_WIDTH = 2;
+export const BEAM_FAR_WIDTH = 3;
 /** Lifted off the road against z-fighting, m (the lane lines are at 0.04, the stretch mark 0.07). */
 export const BEAM_LIFT = 0.06;
 /** The core's shade of the state's colour, so it reads on white snow. */
 export const BEAM_CORE_SHADE = 0.55;
 /** The opacity at its brightest; the pulse dips it to `BEAM_PULSE_LOW` of it once a second. */
-export const RADAR_BEAM_STRENGTH = 0.75;
+export const RADAR_BEAM_STRENGTH = 0.85;
 export const BEAM_PULSE_LOW = 0.8;
 export const BEAM_PULSE_SECONDS = 1;
 /** The beam's colours: the palette's red and green (`player1`, `player4`). */
