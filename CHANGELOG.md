@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.27.0
+
+The speed trap is redesigned: a controlled 100 m stretch before each radar, a beam on the road, a large warning in the sky, a photo of the fine, and a nitro for driving through clean (#153; PRs #162 and #163, specs 036 and 037).
+
+### What you can see
+
+- Every speed trap now has a controlled stretch of 100 m before its line, marked by a red and white band across the lanes. The fine is read from the highest speed you show in the stretch and applied once, on the line. Keep to 120 km/h or less all the way and you pass clean.
+- A clean pass gives one nitro into a free tank, which fills with its own sound. With both tanks full there is no reward.
+- A radar beam lights the road from the officer to the far barrier: red while you are over the limit, green when you are within it.
+- A large round "120" warning in the sky counts down "RADAR · {n} m" to the line, with "!" while you are over and "✓" while you are within the limit. It replaces the scoreboard's radar row, and has a compact form on a short landscape phone.
+- A fine now shows a photo of the moment, with your speed and the overtakes added ("Fined: …"), for 2 s, clear of the road ahead and the controls. With Reduce effects it does not move.
+- A new achievement, "Good deal" ("Bom negócio"): get 3 nitros from radars in one race. "By the book" now counts whole clean stretches.
+- Online: reload any page opened before this update before you play online, because pages from before it and updated pages no longer understand each other's away state.
+
+### Under the hood
+
+- Rules (#153; PR #162, spec 036): `STRETCH_LENGTH` 100 m and `TRAP_REWARD` 1 in `src/core/`, `passTraps` in place of `fineTraps`, `RaceState.police.stretch` and `lastPass`, the twentieth achievement `goodDeal`, `render/stretch-mark-mesh.ts`, and the reward fill in `ui/nitro-tanks.ts`.
+- Visuals (#153; PR #163, spec 037): `render/radar-look.ts` (pure), `render/radar-beam-mesh.ts`, `ui/radar-sign-layout.ts` and `ui/radar-sign-dom.ts`, `ui/photo-layout.ts` and `ui/photo-dom.ts`; presentation only, nothing in the rules changes.
+- Online: the away state in `src/net/protocol.ts` gained the required keys `stretch`, `top` and `reward`, checked exactly. `worker/` and `wrangler.jsonc` are unchanged.
+- Debug: `race.police.stretch`, `lastPass.top` and `lastPass.reward`, `police.stretchMark`, `radarBeam`, `radarSign`, `photo` and `view.roadAheadBands`; `scoreboard.radar` is gone.
+
 ## v0.26.0
 
 The scoreboard now shows your nitro tanks, and canisters you cannot use are dimmed (#152; PR #158, spec 035).
