@@ -4,7 +4,9 @@ import { backdropLayout } from '../../src/render/backdrop-layout';
 import { skyAt } from '../../src/render/day-sky';
 import { HORIZON_SHARE } from '../../src/render/framing';
 import {
+  DISC_FOG_HIDDEN,
   DISC_GAP,
+  discCounts,
   HORIZON_GAP,
   MAX_WIDTH_SHARE,
   RADAR_SIGN_FORMS,
@@ -59,5 +61,44 @@ describe('the radar warning in the sky (spec 037 FR-004)', () => {
     }
     expect(RADAR_SIGN_FORMS.compact.disc).toBeGreaterThanOrEqual(44);
     expect(DISC_GAP).toBe(4);
+  });
+});
+
+describe('the warning holds its place (spec 037 FR-004)', () => {
+  const width = 390;
+  const height = 844;
+  const horizonY = HORIZON_SHARE * height;
+  const safe = { top: 0, left: 0, right: width };
+
+  it('keeps the place it was shown at while it stays clear, also when the disc moves away', () => {
+    const free = radarSignLayout({ width, safe, horizonY, discs: [] });
+    const centreX = free.rect.x + free.rect.width / 2;
+    const disc: Disc = { x: centreX, y: free.rect.y + free.rect.height / 2, r: 20 };
+    const pushed = radarSignLayout({ width, safe, horizonY, discs: [disc] });
+    expect(pushed.rect.x).not.toBe(free.rect.x);
+    // The disc leaves (set, or hidden by fog): the warning stays where it is until the line.
+    const held = radarSignLayout({ width, safe, horizonY, discs: [], held: pushed.rect });
+    expect(held.rect).toEqual(pushed.rect);
+    // Without a held place it would return to the centre.
+    expect(radarSignLayout({ width, safe, horizonY, discs: [] }).rect.x).toBe(free.rect.x);
+  });
+
+  it('moves when a disc comes near its held place, and never holds a place of another size', () => {
+    const free = radarSignLayout({ width, safe, horizonY, discs: [] });
+    const disc: Disc = { x: free.rect.x + 10, y: free.rect.y + 10, r: 20 };
+    const moved = radarSignLayout({ width, safe, horizonY, discs: [disc], held: free.rect });
+    for (const d of [disc]) expect(nearDisc(moved.rect, d)).toBe(false);
+    const other = { ...free.rect, height: free.rect.height + 1 };
+    expect(radarSignLayout({ width, safe, horizonY, discs: [], held: other }).rect).toEqual(
+      free.rect,
+    );
+  });
+
+  it('ignores a disc the fog hides', () => {
+    expect(discCounts(true, 0)).toBe(true);
+    expect(discCounts(true, DISC_FOG_HIDDEN - 0.01)).toBe(true);
+    expect(discCounts(true, DISC_FOG_HIDDEN)).toBe(false);
+    expect(discCounts(true, 1)).toBe(false);
+    expect(discCounts(false, 0)).toBe(false);
   });
 });

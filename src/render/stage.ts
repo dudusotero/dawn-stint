@@ -76,6 +76,7 @@ import {
   FAR,
   frameFor,
   RACE_CAMERA,
+  roadBandsFrame,
   NEAR,
   TITLE_CAMERA,
   titleAimSide,
@@ -141,7 +142,7 @@ import {
   BEAM_FAR_WIDTH,
   BEAM_GREEN,
   BEAM_RED,
-  PHOTO_TICKS,
+  photoMoment,
   radarBeamLook,
   type RadarLook,
 } from './radar-look';
@@ -502,6 +503,8 @@ export interface Stage {
   sky(): SkySnapshot;
   /** The sun's and the moon's discs as last drawn (spec 037: the radar warning keeps clear), or undefined. */
   skyDiscs(): BackdropLayout | undefined;
+  /** The fog's amount the sky was last drawn with (0 to 1): the discs melt into it. */
+  skyFog(): number;
   /** The photo of the fine's canvas (spec 037 FR-005): written in the draw that first shows a fine. */
   setPhotoTarget(target: CanvasRenderingContext2D | null): void;
   /** Photos copied since the page loaded. */
@@ -678,6 +681,15 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   // polygon offset beyond the road's lines (−2), so the road's layers never win its depth test.
   const markMaterial = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   markMaterial.emissive.setRGB(0, 0, 0);
+  // The light floor keeps each block's colour (red stays red at night and in fog): the emissive is
+  // multiplied by the block's vertex colour, as the car's floor is by its colour map.
+  markMaterial.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= diffuseColor.rgb;',
+    );
+  };
+  markMaterial.customProgramCacheKey = () => 'dawn-stretch-mark';
   markMaterial.polygonOffset = true;
   markMaterial.polygonOffsetFactor = -4;
   markMaterial.polygonOffsetUnits = -4;
@@ -1068,8 +1080,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   function takePhoto(next: CarPose): void {
     const fine = next.fine ?? null;
     if (fine === null || fine === photoFine || photoTarget === null || !carShown) return;
+    // An interpolated draw before the fine's tick waits without marking the fine as taken.
+    const moment = photoMoment(next.tick, fine.tick);
+    if (moment === 'early') return;
     photoFine = fine;
-    if (next.tick - fine.tick >= PHOTO_TICKS || next.tick < fine.tick) return;
+    if (moment === 'late') return;
     const box = carBoxAt(carAt.x, carAt.z, pose.heading, loadedCar?.height);
     const target = photoTarget.canvas;
     const aspectOut = target.width / target.height;
@@ -1688,6 +1703,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     } else if (frameChoice === 'title') {
       frame = frameFor(aspect, { ...TITLE_CAMERA, aimSide: titleAimSide(aspect) });
     } else frame = frameChoice;
+    aimCamera();
+  }
+
+  /** Points the camera at `frame`. */
+  function aimCamera(): void {
     camera.fov = frame.fovDeg;
     camera.aspect = aspect;
     camera.position.set(frame.position.x, frame.position.y, frame.position.z);
@@ -1715,9 +1735,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const ROAD_BAND_TALL = 3.5;
   const ROAD_BAND_CURVE = 1 / 200;
   function measureRoadBands(): RoadBand[] {
-    const now = widen;
-    widen = 1;
-    applyFrame();
+    // Always the normal race frame, whatever screen is on top (the title camera on a first call
+    // from the title screen would give bands that start far below the horizon).
+    frame = roadBandsFrame(aspect);
+    aimCamera();
     const lines = Math.ceil(height / ROAD_BAND_PX);
     const left = new Array<number>(lines).fill(Infinity);
     const right = new Array<number>(lines).fill(-Infinity);
@@ -1750,7 +1771,6 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         }
       }
     }
-    widen = now;
     applyFrame();
     // Fill the gaps between marked lines: the road is one connected shape from the nose up.
     const bands: RoadBand[] = [];
@@ -2256,6 +2276,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     },
     sky,
     skyDiscs: () => layout,
+    skyFog: () => fogNow.amount,
     setPhotoTarget(target) {
       photoTarget = target;
     },

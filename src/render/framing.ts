@@ -132,6 +132,14 @@ export function titleAimSide(aspect: number): number {
   return aspect >= 1 ? 5 : 0;
 }
 
+/**
+ * The normal race frame (no nitro widening) whatever the screen on top: the frame the road ahead's
+ * screen bands are measured with (spec 037 plan D11), also when first asked on the title screen.
+ */
+export function roadBandsFrame(aspect: number): Frame {
+  return frameFor(aspect, RACE_CAMERA);
+}
+
 /** The camera for a viewport of this aspect ratio (width / height), the race's unless `params` says otherwise. */
 export function frameFor(aspect: number, params: CameraParams = RACE_CAMERA): Frame {
   const distance = distanceFor(aspect, params.baseDistance);

@@ -134,7 +134,13 @@ import {
 import { createAwardDom, type AwardDom } from './ui/award-dom';
 import { createFineDom, type FineDom } from './ui/fine-dom';
 import { createRadarSignDom, type RadarSignDom } from './ui/radar-sign-dom';
-import { RADAR_SIGN_FORMS, nearDisc, radarSignLayout, type Disc } from './ui/radar-sign-layout';
+import {
+  RADAR_SIGN_FORMS,
+  discCounts,
+  nearDisc,
+  radarSignLayout,
+  type Disc,
+} from './ui/radar-sign-layout';
 import { createPhotoDom, type PhotoDom } from './ui/photo-dom';
 import { photoLayout, type PhotoPlace } from './ui/photo-layout';
 import { createRadarLook, photoLook, radarLook } from './render/radar-look';
@@ -1038,15 +1044,20 @@ function photoSnapshot(): DebugSnapshot['photo'] {
   };
 }
 
+/** The warning's place on the frame before, held until it hides (spec 037 FR-004). */
+let radarHeld: Rect | null = null;
+
 /** The sun's and the moon's discs as last drawn, on screen (px), the visible ones. */
 function visibleDiscs(): Disc[] {
   const layout = stage?.skyDiscs();
   if (!layout) return [];
   const width = window.innerWidth;
   const height = window.innerHeight;
+  const fog = stage?.skyFog() ?? 0;
   let n = 0;
   for (const place of [layout.sun, layout.moon]) {
-    if (!place.visible) continue;
+    // A disc the fog hides does not count (spec 037 FR-004).
+    if (!discCounts(place.visible, fog)) continue;
     const disc = discs[n++]!;
     disc.x = place.x * width;
     disc.y = place.y * height;
@@ -1062,6 +1073,7 @@ function visibleDiscs(): Disc[] {
 function updateRadarSign(state: RaceState | undefined): void {
   if (!radarSignDom) return;
   if (state === undefined || state.traffic === null) {
+    radarHeld = null;
     radarSignDom.set(null, 0, '', '', 'full', { x: 0, y: 0, width: 0, height: 0 });
     return;
   }
@@ -1077,6 +1089,7 @@ function updateRadarSign(state: RaceState | undefined): void {
     state.tick,
   );
   if (!radarNow.shown || radarNow.state === null || radarNow.metres === null) {
+    radarHeld = null;
     radarSignDom.set(null, 0, '', '', 'full', { x: 0, y: 0, width: 0, height: 0 });
     return;
   }
@@ -1086,9 +1099,19 @@ function updateRadarSign(state: RaceState | undefined): void {
     safe: touchArea.safe,
     horizonY: touchArea.horizonY,
     discs: visibleDiscs(),
+    held: radarHeld,
   });
+  radarHeld = rect;
   const accessible = text.radarWarning.replace('{n}', String(radarNow.metres));
-  radarSignDom.set(radarNow.state, radarNow.metres, text.radarSignWord, accessible, form, rect);
+  radarSignDom.set(
+    radarNow.state,
+    radarNow.metres,
+    text.radarSignWord,
+    accessible,
+    form,
+    rect,
+    !settings.reduceEffects,
+  );
 }
 
 /**

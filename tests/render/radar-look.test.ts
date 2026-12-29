@@ -19,6 +19,7 @@ import {
   RADAR_BEAM_STRENGTH,
   createRadarLook,
   photoLook,
+  photoMoment,
   radarBeamLook,
   radarLook,
 } from '../../src/render/radar-look';
@@ -162,5 +163,26 @@ describe('the beam and the photo (spec 037 FR-001, FR-005)', () => {
       expect(photoLook(fine, t, true)).toMatchObject({ shown: true, reveal: 1, moving: false });
     }
     expect(photoLook(null, 5, false).shown).toBe(false);
+  });
+});
+
+describe('the photo is copied under interpolated draws (spec 037 FR-005)', () => {
+  it('waits on a draw before the fine tick and takes it on the first draw at or after it', () => {
+    const fineTick = 15_130;
+    // The loop draws between the last two ticks: the first draw after the fine's tick is in [N − 1, N).
+    let taken: number | null = null;
+    let seen = false;
+    for (const tick of [15_129.2, 15_129.6, 15_129.95, 15_130.3, 15_130.7, 15_131.1]) {
+      const moment = photoMoment(tick, fineTick);
+      if (seen) continue;
+      if (moment === 'early') continue;
+      seen = true;
+      if (moment === 'take') taken = tick;
+    }
+    expect(taken).toBe(15_130.3);
+    expect(photoMoment(15_129.999, fineTick)).toBe('early');
+    expect(photoMoment(fineTick, fineTick)).toBe('take');
+    expect(photoMoment(fineTick + PHOTO_TICKS - 0.01, fineTick)).toBe('take');
+    expect(photoMoment(fineTick + PHOTO_TICKS, fineTick)).toBe('late');
   });
 });

@@ -2,8 +2,10 @@
  * The large radar warning's place in the sky (spec 037 FR-004, plan D6): wholly above the horizon line
  * with `HORIZON_GAP` px clear of it, inside the safe area, at most 30 % of the width, never within
  * `DISC_GAP` px of the sun's or the moon's disc. Centred near the top of the sky; when a disc comes
- * near, the nearest clear place along the same line, found again on every frame, so it follows a disc
- * while pushed and returns to the centre once the disc has passed. Pure: CSS px in, a box out.
+ * near, the nearest clear place along the same line. Once shown it holds its place (`held`) until the
+ * line, while that place stays clear, so it never jumps from side to side; it moves only when a disc
+ * would come near it. A disc the fog hides (`DISC_FOG_HIDDEN`) does not count. Pure: CSS px in, a box
+ * out.
  */
 import type { Rect } from './menu-layout';
 
@@ -15,6 +17,11 @@ export const DISC_GAP = 4;
 const EDGE = 6;
 /** At most this share of the screen's width. */
 export const MAX_WIDTH_SHARE = 0.3;
+/** A disc mixed into the fog by this share or more is hidden: the warning ignores it. */
+export const DISC_FOG_HIDDEN = 0.5;
+/** Whether a disc above the horizon counts for the warning under this much fog (0 to 1). */
+export const discCounts = (visible: boolean, fog: number): boolean =>
+  visible && fog < DISC_FOG_HIDDEN;
 /** The sideways search's step, px. */
 const STEP = 2;
 
@@ -56,6 +63,8 @@ export interface RadarSignInput {
   readonly horizonY: number;
   /** The visible sun and moon discs. */
   readonly discs: readonly Disc[];
+  /** The place shown on the frame before, kept while it is still valid and clear. */
+  readonly held?: Rect | null;
 }
 
 export interface RadarSignPlace {
@@ -92,6 +101,18 @@ export function radarSignLayout(input: RadarSignInput): RadarSignPlace {
     for (const disc of discs) if (nearDisc(rect, disc)) return false;
     return true;
   };
+  const { held } = input;
+  if (
+    held &&
+    held.y === y &&
+    held.width === size.width &&
+    held.height === size.height &&
+    held.x >= left &&
+    held.x <= right &&
+    clear(held.x)
+  ) {
+    return { form, rect: held };
+  }
   const start = Math.max(left, Math.min(right, centre));
   if (clear(start)) return { form, rect: at(start) };
   for (let d = STEP; d <= width; d += STEP) {

@@ -126,6 +126,16 @@ export const PHOTO_TICKS = 120;
 export const PHOTO_IN_TICKS = 15;
 export const PHOTO_OUT_TICKS = 12;
 
+/**
+ * Whether a draw at the (interpolated) tick `tick` copies the photo of a fine at `fineTick`: `early`
+ * before the fine's tick (wait, the fine is not taken yet), `take` on the first draw at or after it,
+ * `late` once the photo's time is over (never taken).
+ */
+export function photoMoment(tick: number, fineTick: number): 'early' | 'take' | 'late' {
+  if (tick < fineTick) return 'early';
+  return tick - fineTick >= PHOTO_TICKS ? 'late' : 'take';
+}
+
 export interface PhotoLook {
   readonly shown: boolean;
   /** Race ticks it still shows, 0 when hidden. */

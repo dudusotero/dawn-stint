@@ -28,9 +28,14 @@ export interface RadarSignDom {
     accessible: string,
     form: RadarSignForm,
     rect: Rect,
+    /** A sideways move while shown slides over `RADAR_SIGN_SLIDE_MS` (off with Reduce effects). */
+    slide?: boolean,
   ): void;
   view(): RadarSignView | null;
 }
+
+/** A move along its line while shown takes this long; the first show and a new line are instant. */
+export const RADAR_SIGN_SLIDE_MS = 250;
 
 const MARKS: Readonly<Record<RadarSignState, '!' | '✓'>> = { over: '!', within: '✓' };
 
@@ -65,9 +70,11 @@ export function createRadarSignDom(root: HTMLElement): RadarSignDom {
   let shownState: RadarSignState | null = null;
 
   return {
-    set(state, metres, label, accessible, form, rect) {
+    set(state, metres, label, accessible, form, rect, slide = false) {
       if (state === null) {
         element.hidden = true;
+        x = NaN;
+        y = NaN;
         drawn = null;
         return;
       }
@@ -99,6 +106,12 @@ export function createRadarSignDom(root: HTMLElement): RadarSignDom {
         element.setAttribute('aria-label', accessible);
       }
       if (rect.x !== x || rect.y !== y) {
+        // Slide only along the same line of an already shown warning (FR-004).
+        const transition =
+          slide && rect.y === y && Number.isFinite(x)
+            ? `transform ${RADAR_SIGN_SLIDE_MS}ms ease-out`
+            : 'none';
+        if (element.style.transition !== transition) element.style.transition = transition;
         x = rect.x;
         y = rect.y;
         element.style.transform = `translate(${x}px, ${y}px)`;
