@@ -3,7 +3,6 @@
  * the speedometer, the distance in km, the days, the scoreboard's lines, the result's rows and the
  * title screen's best result. Pure: the DOM adapters only write what these give.
  */
-import { radarWarning, type RadarState } from './radar';
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
 import type { NitroState } from '../core/nitro';
@@ -72,12 +71,6 @@ export interface ScoreboardTexts {
   readonly distance: string;
   /** The share of the day passed, from the race's tick (the rules' day, as the sky's). */
   readonly progress: number;
-  /** The speed trap's warning (spec 031 FR-002): its state, or null while not shown. */
-  readonly radar: RadarState | null;
-  /** "Radar 120 · 240 m" (spec 036 FR-006), '' while not shown. */
-  readonly radarText: string;
-  /** The metres in the warning, or null while not shown. */
-  readonly radarMetres: number | null;
   /** The tanks' accessible text (spec 035 FR-005): "Nitro 1 of 2, 2.4 s left"; '' with no tanks. */
   readonly nitro: string;
   /** The nitro tanks as drawn (spec 035 FR-001), or null where no nitro shows. */
@@ -99,7 +92,7 @@ export function scoreboardTexts(
     readonly police?: Pick<PoliceState, 'stretch' | 'lastPass'>;
   },
   language: Language,
-  /** False while another player's race is watched: the warning is the driver's own. */
+  /** False while another player's race is watched: the tanks are the driver's own. */
   own = true,
   /** The tick of the last full pass (spec 035 FR-003), or null. */
   lastPass: number | null = null,
@@ -111,18 +104,6 @@ export function scoreboardTexts(
   const text = TEXT[language];
   const day = race.day;
   const met = day?.met ?? false;
-  const warning =
-    own && race.seed !== undefined && race.traffic !== null && race.traffic !== undefined
-      ? radarWarning(
-          race.seed,
-          race.car.distance,
-          race.car.speed,
-          race.result != null,
-          race.police?.stretch ?? null,
-        )
-      : null;
-  const radar = warning?.state ?? null;
-  const radarMetres = warning?.metres ?? null;
   const nitro = own ? (race.nitro ?? null) : null;
   // A nitro added by a radar's line fills its tank (spec 036 FR-002).
   const rewardTick =
@@ -132,9 +113,6 @@ export function scoreboardTexts(
   const tanks =
     nitro === null ? null : tanksView(tanksOut, nitro, race.tick, lastPass, reduced, rewardTick);
   return {
-    radar,
-    radarText: radarMetres === null ? '' : text.radarWarning.replace('{n}', String(radarMetres)),
-    radarMetres,
     nitro: tanks === null ? '' : nitroAria(tanks, language),
     tanks,
     nitroFull: tanks?.full === true ? text.nitroFull : '',
@@ -334,12 +312,20 @@ export function noticeTexts(end: End, newBest: boolean, language: Language): Not
   };
 }
 
-/** The fine notice's text (spec 031 FR-004): the speedometer's reading and the overtakes added. */
-export function fineText(
+/**
+ * The photo of the fine's texts (spec 037 FR-005): the fine's recorded speed, the overtakes really
+ * added (0 when the target capped them) and what a screen reader reads.
+ */
+export function photoTexts(
   fine: { readonly shown: number; readonly added: number },
   language: Language,
-): string {
-  return TEXT[language].fineRead
-    .replace('{speed}', String(fine.shown))
-    .replace('{added}', String(fine.added));
+): { readonly speed: string; readonly added: string; readonly accessible: string } {
+  const text = TEXT[language];
+  const fill = (template: string) =>
+    template.replace('{speed}', String(fine.shown)).replace('{added}', String(fine.added));
+  return {
+    speed: fill(text.photoSpeed),
+    added: fill(text.photoAdded),
+    accessible: fill(text.photoRead),
+  };
 }

@@ -15,7 +15,7 @@ import {
   okTicksLeft,
   policeNotice,
 } from '../../src/ui/fine-layout';
-import { fineText } from '../../src/ui/format';
+import { photoTexts } from '../../src/ui/format';
 import type { Rect } from '../../src/ui/menu-layout';
 import { quickButtonLayout } from '../../src/ui/online-layout';
 import { LABEL_PX, valuePx } from '../../src/ui/scoreboard-layout';
@@ -131,12 +131,18 @@ describe('the fine notice beside the scoreboard (FR-006)', () => {
     expect(fineTicksLeft(fine, 1180)).toBe(0);
   });
 
-  it('reads the speed and the overtakes added, capped by the target (spec 031 FR-004)', () => {
-    for (const language of ['en', 'pt'] as const) {
-      expect(fineText({ shown: 168, added: 10 }, language)).toBe('168 km/h: +10');
-      expect(fineText({ shown: 152, added: 4 }, language)).toBe('152 km/h: +4');
-      expect(TEXT[language].radarOk).toBe('Radar: OK');
-    }
+  it('the photo reads the speed and the overtakes added, capped by the target (spec 037 FR-005)', () => {
+    expect(photoTexts({ shown: 168, added: 10 }, 'en')).toEqual({
+      speed: '168 km/h',
+      added: '+10',
+      accessible: 'Fined: 168 km/h, +10',
+    });
+    expect(photoTexts({ shown: 152, added: 3 }, 'pt')).toEqual({
+      speed: '152 km/h',
+      added: '+3',
+      accessible: 'Multado: 152 km/h, +3',
+    });
+    for (const language of ['en', 'pt'] as const) expect(TEXT[language].radarOk).toBe('Radar: OK');
   });
 
   it('shows "Radar: OK" for 120 ticks after a wholly clean stretch, smaller (spec 031 FR-005, spec 036 FR-002)', () => {
@@ -190,7 +196,7 @@ describe('the fine notice beside the scoreboard (FR-006)', () => {
         const pause = quickButtonLayout(area, [ringOverhang(area), sweep, board]);
         const avoid = touch ? [...brake, pause] : [];
         const award = awardLayout(area, 262, sweep, board, avoid);
-        for (const width of widthsOf(fineText({ shown: 200, added: 10 }, language))) {
+        for (const width of widthsOf(TEXT[language].gotAway)) {
           for (const shown of [null, award]) {
             const place = fineLayout(area, width, sweep, board, avoid, shown);
             expect(place.height).toBe(FINE_HEIGHT_PX);

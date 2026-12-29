@@ -3,6 +3,8 @@ import {
   frameBetween,
   frameFor,
   projectShare,
+  RACE_CAMERA,
+  roadBandsFrame,
   TITLE_CAMERA,
   titleAimSide,
   type Frame,
@@ -235,5 +237,17 @@ describe.each(TITLE_SIZES)('the title camera at %d × %d', (width, height) => {
   it("starts at the title's frame and ends exactly at the race's", () => {
     expect(steps[0]).toStrictEqual(title);
     expect(steps[10]).toStrictEqual(race);
+  });
+});
+
+describe('the road bands are measured with the race frame (spec 037 plan D11)', () => {
+  it('gives the normal race frame at every aspect, never the title camera', () => {
+    for (const aspect of [390 / 844, 1280 / 720, 844 / 390]) {
+      const bands = roadBandsFrame(aspect);
+      expect(bands).toEqual(frameFor(aspect, RACE_CAMERA));
+      expect(bands).toEqual(frameFor(aspect));
+      const title = frameFor(aspect, { ...TITLE_CAMERA, aimSide: titleAimSide(aspect) });
+      expect(bands).not.toEqual(title);
+    }
   });
 });

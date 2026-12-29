@@ -132,9 +132,14 @@ export interface Text {
    * notice of a pass within the limit, the scoreboard's warning, and the sign's limit and plate
    * (the same in both languages).
    */
-  readonly fineRead: string;
+  /** The photo of the fine (spec 037 FR-005): its caption and what a screen reader reads. */
+  readonly photoSpeed: string;
+  readonly photoAdded: string;
+  readonly photoRead: string;
   readonly radarOk: string;
   readonly radarWarning: string;
+  /** The large warning's word beside its round sign (spec 037 FR-003), the same in both languages. */
+  readonly radarSignWord: string;
   /** The nitro tanks' label while both are full (spec 035 FR-002). */
   readonly nitroFull: string;
   /**
@@ -262,9 +267,12 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedNotice: 'Busted on day {n}',
     bustedRow: 'Busted · day {n}',
     bustedMark: 'Busted',
-    fineRead: '{speed} km/h: +{added}',
+    photoSpeed: '{speed} km/h',
+    photoAdded: '+{added}',
+    photoRead: 'Fined: {speed} km/h, +{added}',
     radarOk: 'Radar: OK',
     radarWarning: 'Radar 120 · {n} m',
+    radarSignWord: 'RADAR',
     nitroFull: 'FULL',
     nitroAria: 'Nitro {n} of 2',
     nitroAriaLeft: 'Nitro {n} of 2, {s} s left',
@@ -379,9 +387,12 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedNotice: 'Preso no dia {n}',
     bustedRow: 'Preso · dia {n}',
     bustedMark: 'Preso',
-    fineRead: '{speed} km/h: +{added}',
+    photoSpeed: '{speed} km/h',
+    photoAdded: '+{added}',
+    photoRead: 'Multado: {speed} km/h, +{added}',
     radarOk: 'Radar: OK',
     radarWarning: 'Radar 120 · {n} m',
+    radarSignWord: 'RADAR',
     nitroFull: 'CHEIO',
     nitroAria: 'Nitro {n} de 2',
     nitroAriaLeft: 'Nitro {n} de 2, faltam {s} s',

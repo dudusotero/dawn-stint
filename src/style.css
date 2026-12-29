@@ -234,21 +234,6 @@ body {
   margin: 0 0.3em;
 }
 
-/*
- * The speed trap's warning (spec 031 FR-002): a mark and "Radar 120" under the speed, red with a
- * warning triangle above the limit, green with a check at it or below.
- */
-.scoreboard-radar {
-  display: flex;
-  align-items: center;
-  gap: 0.3em;
-  margin-top: 3px;
-  font-family: 'Barlow Condensed', system-ui, sans-serif;
-  font-weight: 800;
-  font-style: normal;
-  letter-spacing: 0.04em;
-}
-
 .scoreboard-nitro {
   display: flex;
   align-items: center;
@@ -312,24 +297,6 @@ body {
 
 .scoreboard-nitro[hidden] {
   display: none;
-}
-
-.scoreboard-radar[hidden] {
-  display: none;
-}
-
-.scoreboard-radar.is-over {
-  color: #ff6b5e;
-}
-
-.scoreboard-radar.is-within {
-  color: #7ee08a;
-}
-
-.scoreboard-radar-mark {
-  width: 1em;
-  height: 1em;
-  fill: currentColor;
 }
 
 /*
@@ -1468,4 +1435,186 @@ body {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+/*
+ * The large radar warning in the sky (spec 037 FR-003): a round "120" sign whose ring and badge take
+ * the state's colour, "!" over the limit and "✓" within it, and "RADAR" with the metres on a dark
+ * plate. Built by src/ui/radar-sign-dom.ts at the sizes of radar-sign-layout.ts.
+ */
+.radar-sign {
+  position: fixed;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  --state: #ff6b5e;
+}
+
+.radar-sign[hidden] {
+  display: none;
+}
+
+.radar-sign.is-within {
+  --state: #7ee08a;
+}
+
+.radar-sign-disc {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--disc-px);
+  height: var(--disc-px);
+  border-radius: 50%;
+  border: calc(var(--disc-px) * 0.13) solid var(--state);
+  background: #f2f3f5;
+  color: #1d2550;
+  font-weight: 800;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  box-shadow: 0 0 0 2px rgba(29, 37, 80, 0.85);
+}
+
+.radar-sign-badge {
+  position: absolute;
+  top: 0;
+  left: calc(50% + var(--disc-px) * 0.22);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #1d2550;
+  background: var(--state);
+  color: #1d2550;
+  font-weight: 800;
+  font-style: normal;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.radar-sign-side {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(29, 37, 80, 0.85);
+  color: #f2f3f5;
+  font-weight: 800;
+  font-style: normal;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.radar-sign-word {
+  color: var(--state);
+}
+
+.radar-sign.is-compact {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 6px;
+}
+
+.radar-sign.is-compact .radar-sign-badge {
+  left: calc(var(--disc-px) - 16px);
+  width: 20px;
+  height: 20px;
+  font-size: 13px;
+}
+
+.radar-sign.is-compact .radar-sign-side {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  padding: 3px 7px;
+}
+
+.radar-sign.is-compact .radar-sign-metres {
+  font-size: 1.25em;
+}
+
+/*
+ * The photo of the fine (spec 037 FR-005): a print with a white border, the picture the stage copied
+ * at the fine and a caption with the speed and the overtakes added. Wiped in and out by clip-path,
+ * inside its own box (src/ui/photo-dom.ts).
+ */
+.fine-photo {
+  position: fixed;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  pointer-events: none;
+  background: #f2f3f5;
+  border-radius: 3px;
+  box-shadow: 0 2px 0 2px rgba(29, 37, 80, 0.6);
+}
+
+.fine-photo[hidden] {
+  display: none;
+}
+
+.fine-photo-picture {
+  display: block;
+  flex: none;
+  background: #1d2550;
+}
+
+.fine-photo-caption {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+  padding: 0 5px;
+  border-radius: 2px;
+  background: #1d2550;
+  color: #f2f3f5;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.fine-photo-added {
+  color: #ff6b5e;
+}
+
+.fine-photo.is-beside {
+  flex-direction: row;
+}
+
+.fine-photo.is-beside .fine-photo-caption {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.3em;
+  margin: 0 0 0 2px;
+  padding: 0 6px;
+}
+
+/* Read by screen readers only (spec 037: the photo's announcement). */
+.visually-hidden {
+  position: fixed;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
