@@ -557,6 +557,11 @@ export const ACHIEVEMENT_TEXT: Readonly<
     onARoll: { name: 'On a roll', condition: 'Carry overtakes into 3 days in a row' },
     grandTour: { name: 'Grand tour', condition: 'Cross the four places in one race' },
     cityLights: { name: 'City lights', condition: 'Enter a city at night' },
+    ownRival: { name: 'Own rival', condition: 'Beat your own ghost in the race of the day' },
+    thirdTimeLucky: {
+      name: 'Third time lucky',
+      condition: "Improve the day's best 3 times on the same day",
+    },
   },
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
@@ -613,6 +618,11 @@ export const ACHIEVEMENT_TEXT: Readonly<
     onARoll: { name: 'No embalo', condition: 'Leve sobra para 3 dias seguidos' },
     grandTour: { name: 'Volta completa', condition: 'Atravesse os quatro lugares em uma corrida' },
     cityLights: { name: 'Luzes da cidade', condition: 'Entre em uma cidade à noite' },
+    ownRival: { name: 'Rival de si mesmo', condition: 'Vença o seu fantasma na corrida do dia' },
+    thirdTimeLucky: {
+      name: 'Na terceira vai',
+      condition: 'Melhore o recorde do dia 3 vezes no mesmo dia',
+    },
   },
 };
 
