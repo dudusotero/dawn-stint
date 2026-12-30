@@ -35,9 +35,29 @@ import {
 } from './scenery';
 import { sin } from './trig';
 
-/** The coast's objects (spec 042 slice 1); the desert's and the city's come with slice 2. */
-export type PlaceKind =
+/** The coast's, the desert's and the city's objects (spec 042). */
+export type PlaceKind = CoastKind | DesertKind | CityKind;
+export type CoastKind =
   'palm' | 'umbrella' | 'kiosk' | 'boat' | 'beachHouse' | 'ropeFence' | 'duneBush';
+export type DesertKind =
+  | 'saguaro'
+  | 'barrelCactus'
+  | 'dryBush'
+  | 'windPump'
+  | 'redRock'
+  | 'rockTower'
+  | 'adobe'
+  | 'wireFence';
+export type CityKind =
+  | 'shop'
+  | 'flats'
+  | 'office'
+  | 'square'
+  | 'cityTree'
+  | 'streetLamp'
+  | 'busStop'
+  | 'bench'
+  | 'hedge';
 
 export const PLACE_KINDS: readonly PlaceKind[] = Object.freeze([
   'palm',
@@ -47,7 +67,27 @@ export const PLACE_KINDS: readonly PlaceKind[] = Object.freeze([
   'beachHouse',
   'ropeFence',
   'duneBush',
+  'saguaro',
+  'barrelCactus',
+  'dryBush',
+  'windPump',
+  'redRock',
+  'rockTower',
+  'adobe',
+  'wireFence',
+  'shop',
+  'flats',
+  'office',
+  'square',
+  'cityTree',
+  'streetLamp',
+  'busStop',
+  'bench',
+  'hedge',
 ]);
+
+/** The city's blocks: their walls take one of the city's colours (`variant`), the office its own. */
+export const CITY_BLOCKS: readonly CityKind[] = Object.freeze(['shop', 'flats', 'office']);
 
 /** A landscape object of a place: the countryside's objects are `scenery.ts`'s items unchanged. */
 export interface PlaceItem extends Omit<LandscapeItem, 'kind'> {
@@ -88,6 +128,47 @@ const SIZE = {
   duneBush: { height: [0.6, 1.1] },
 } as const;
 
+/**
+ * The desert's and the city's objects at their own sizes (the owner's decision on issue #171):
+ * `width` across the road, `along` it, `height`; ranges are drawn from the slot's hash. The models
+ * (`render/place-models/`) are built to the same proportions.
+ */
+export const PLACE_SIZES = Object.freeze({
+  // A saguaro turns any way: its footprint is a square as wide as its arms, half its height.
+  saguaro: { height: [3, 4.4], spread: 0.5 },
+  barrelCactus: { width: 2, along: 1.8, height: 1.2 },
+  dryBush: { width: 1.7, along: 1.7, height: 0.9 },
+  windPump: { width: 3.4, along: 2.6, height: 5.8 },
+  redRock: { width: [2.2, 2.8], height: [1.1, 1.5] },
+  rockTower: { width: [2.2, 2.6], height: [3, 4] },
+  // The building slots' large red rock.
+  bigRock: { width: [5, 6.5], height: [3.4, 4] },
+  adobe: { width: 6.2, along: 7.6, height: 4.6 },
+  wireFence: { height: 1.1 },
+  // The blocks: 8 m deep and 9 to 10 m along, at most 6 m tall with their roofs.
+  block: { width: 8, along: [9, 10] },
+  shop: { height: 5.6 },
+  flats: { height: 6 },
+  office: { height: 5.9 },
+  square: { height: 3.8 },
+  cityTree: { width: 2.1, along: 2.1, height: 3.7 },
+  streetLamp: { width: 1, along: 0.5, height: 5.4 },
+  busStop: { width: 1.6, along: 4, height: 2.55 },
+  bench: { width: 0.62, along: 1.9, height: 0.95 },
+  hedge: { width: 0.7, along: 4, height: 0.8 },
+} as const);
+
+/** The city's three rows of blocks, metres beyond the outer face (the owner's decision). */
+export const CITY_ROWS = Object.freeze([
+  Object.freeze({ min: 4.7, max: 12.7 }),
+  Object.freeze({ min: 15.5, max: 23.5 }),
+  Object.freeze({ min: 29.5, max: 37.5 }),
+]);
+/** The share of each row's blocks that is a small square with trees instead. */
+const SQUARE_SHARE = Object.freeze([0.2, 1 / 3, 1 / 3]);
+/** The city's furniture stands on the pavement up to this far beyond the outer face. */
+export const CITY_PAVEMENT_REACH = 4;
+
 const PAIR = 12.5;
 /** One of a pair's two halves, a tree's or a rock's own slot. */
 const TREE_SLOT = PAIR / 2;
@@ -100,8 +181,22 @@ const PALM_MARGIN = 0.05;
 /** The land's palms: the share of the tree slots and of the rock slots that hold one. */
 const LAND_PALMS = Object.freeze({ tree: 0.75, rock: 0.25 });
 const TRAP_SIGN_CLEAR = 0.5;
+/**
+ * Everything a pair of the tree family can hold lies within this far beyond the outer face (the
+ * countryside's trees and rocks reach 15.1 m, the city's first row 12.7 m).
+ */
+const CITY_PAIR_REACH = 16;
+/** The third row: three blocks in each 40 m building slot, from 1.25 m into it. */
+const THIRD_ROW_BLOCKS = 3;
+const THIRD_ROW_START = (40 - 3 * 12.5) / 2;
 
-const SALT = { pick: 0x1f83d9ab, roll: 0x5be0cd19, spot: 0x2b5ad5, shore: 0x9b05688c } as const;
+const SALT = {
+  pick: 0x1f83d9ab,
+  roll: 0x5be0cd19,
+  spot: 0x2b5ad5,
+  shore: 0x9b05688c,
+  row: 0x3c6ef372,
+} as const;
 
 type Family = 'tree' | 'furniture' | 'building';
 
@@ -134,7 +229,11 @@ function spanOf(family: Family, s: number): { index: number; start: number; leng
   return { index, start: index * length, length };
 }
 
-/** The place a slot shows: the place at its centre, or during a change the old or new by a hash. */
+/**
+ * The place a slot shows: the place at its centre, or during a change the old or new by a hash. A
+ * furniture slot is its tree pair's 12.5 m stretch and takes the pair's draw, so the city's
+ * furniture finds the room of a city pair beside it (the owner's decision on issue #171).
+ */
 export function pickPlace(
   seed: number,
   family: Family,
@@ -143,7 +242,7 @@ export function pickPlace(
   at: PlaceAt,
 ): Place {
   if (at.from === at.to) return at.from;
-  const salt = SALT.pick + (family === 'tree' ? 0 : family === 'furniture' ? 1 : 2);
+  const salt = SALT.pick + (family === 'building' ? 2 : 0);
   return share01(seed, index, side, salt) < at.share ? at.to : at.from;
 }
 
@@ -188,22 +287,62 @@ const NO_WATER: Waterline = Object.freeze({
   far: Number.POSITIVE_INFINITY,
 });
 
+/** The waterline is read at this many points along a footprint, its ends included. */
+const SHORE_SAMPLES = 9;
+/** And kept this much farther, for the curve between the points (at most 0.6 m per metre). */
+const SHORE_SAFETY = 0.08;
+
+/** The waterline along a footprint `along` long at road distance `s` on the right. */
+function waterlineAt(
+  seed: number,
+  layout: RoadLayout,
+  s: number,
+  along: number,
+  source: PlaceSource | undefined,
+): Waterline {
+  let near = Number.POSITIVE_INFINITY;
+  let far = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < SHORE_SAMPLES; i++) {
+    const shore = shoreOffset(
+      seed,
+      layout,
+      s - along / 2 + (along * i) / (SHORE_SAMPLES - 1),
+      source,
+    );
+    near = Math.min(near, shore);
+    far = Math.max(far, shore);
+  }
+  return { near: near - SHORE_SAFETY, far: far + SHORE_SAFETY };
+}
+
+/** Whether `at` has no coast in it. */
+function noCoast(at: PlaceAt): boolean {
+  return at.from !== 'coast' && at.to !== 'coast';
+}
+
+/**
+ * The waterline along an object's footprint on the right; none on the left, nor where neither end
+ * of the footprint has any coast (a change is 300 m long and a place at least 1 300 m, so then no
+ * point between has any: the sea is over 100 m out).
+ */
 function waterlineBy(
   seed: number,
   layout: RoadLayout,
-  item: LandscapeItem,
-  at: PlaceAt,
+  item: { readonly s: number; readonly offset: number; readonly along: number },
   source: PlaceSource | undefined,
 ): Waterline {
-  if (item.offset > 0 || (at.from !== 'coast' && at.to !== 'coast')) return NO_WATER;
-  const a = shoreOffset(seed, layout, item.s - item.along / 2, source);
-  const b = shoreOffset(seed, layout, item.s + item.along / 2, source);
-  const c = shoreOffset(seed, layout, item.s, source);
-  return { near: Math.min(a, b, c), far: Math.max(a, b, c) };
+  if (item.offset > 0) return NO_WATER;
+  const place = (s: number): PlaceAt => (source ? source(s) : placeAt(seed, s));
+  if (noCoast(place(item.s - item.along / 2)) && noCoast(place(item.s + item.along / 2)))
+    return NO_WATER;
+  return waterlineAt(seed, layout, item.s, item.along, source);
 }
 
 /** Whether `item` stands whole on the land inside the sand's inner edge. */
-function inland(item: LandscapeItem, shore: Waterline): boolean {
+function inland(
+  item: { readonly offset: number; readonly across: number },
+  shore: Waterline,
+): boolean {
   return Math.abs(item.offset) + item.across / 2 <= shore.near - BEACH_WIDTH;
 }
 
@@ -327,6 +466,168 @@ function meetsSign(item: PlaceItem, layout: RoadLayout, signs: readonly number[]
   );
 }
 
+/** A draw between the two ends of `range` by `t` in [0, 1). */
+function drawn(range: readonly [number, number], t: number): number {
+  return range[0] + t * (range[1] - range[0]);
+}
+
+/** `s` moved so a footprint `along` long stays inside `[start, start + length]` less the margin. */
+function within(s: number, along: number, start: number, length: number): number {
+  return Math.min(
+    Math.max(s, start + SLOT_MARGIN + along / 2),
+    start + length - SLOT_MARGIN - along / 2,
+  );
+}
+
+/** The hash draws of an object of the countryside `item`'s slot. */
+function drawsOf(seed: number, item: LandscapeItem) {
+  const side = item.offset > 0 ? 1 : -1;
+  const key = Math.floor(item.s * 16);
+  return {
+    side,
+    roll: share01(seed, key, side, SALT.roll),
+    spot: share01(seed, key, side, SALT.spot),
+    variant: sceneryHash(seed, key, side, SALT.pick),
+  };
+}
+
+/**
+ * The desert's object for the countryside `item` (null: nothing stands there): saguaros, barrel
+ * cacti, dry bushes and now and then a wind pump where the trees stood; red rocks, rock towers or
+ * low plants where the rocks stood; wire fences; adobe houses or a large red rock in the building
+ * slots; the countryside's poles go on along the road.
+ */
+function desertObject(seed: number, layout: RoadLayout, item: LandscapeItem): PlaceItem | null {
+  const { side, roll, spot, variant } = drawsOf(seed, item);
+  const outer = outerFace(layout);
+  const family = familyOf(item.kind);
+  if (family === 'furniture') {
+    if (item.kind === 'fence') {
+      const height = PLACE_SIZES.wireFence.height;
+      return { ...item, kind: 'wireFence', height, variant, place: 'desert' };
+    }
+    return item.kind === 'pole' ? { ...item, place: 'desert' } : null;
+  }
+  const band = family === 'tree' ? PLACE_BANDS.tree : PLACE_BANDS.building;
+  const slot = family === 'tree' ? TREE_SLOT : BUILDING_SLOT;
+  const start = Math.floor(item.s / slot) * slot;
+  const make = (kind: DesertKind, width: number, along: number, height: number): PlaceItem => {
+    const low = outer + band.min + width / 2;
+    const high = outer + band.max - width / 2;
+    const centre = Math.min(Math.max(Math.abs(item.offset), low), high);
+    return {
+      kind,
+      s: within(item.s, along, start, slot),
+      offset: side * centre,
+      along,
+      across: width,
+      height,
+      quarterTurns: item.quarterTurns,
+      variant,
+      place: 'desert',
+    };
+  };
+  const low = (): PlaceItem => {
+    const size = spot < 0.5 ? PLACE_SIZES.barrelCactus : PLACE_SIZES.dryBush;
+    return make(spot < 0.5 ? 'barrelCactus' : 'dryBush', size.width, size.along, size.height);
+  };
+  const rock = (
+    kind: 'redRock' | 'rockTower',
+    size: { readonly width: readonly [number, number]; readonly height: readonly [number, number] },
+  ) => {
+    const width = drawn(size.width, spot);
+    return make(kind, width, width, drawn(size.height, roll));
+  };
+  if (family === 'building') {
+    if (roll < 0.4) {
+      const { width, along, height } = PLACE_SIZES.adobe;
+      return make('adobe', width, along, height);
+    }
+    return rock('redRock', PLACE_SIZES.bigRock);
+  }
+  if (item.kind === 'rock') {
+    if (roll < 0.35) return rock('redRock', PLACE_SIZES.redRock);
+    if (roll < 0.55) return rock('rockTower', PLACE_SIZES.rockTower);
+    return low();
+  }
+  if (roll < 0.55) {
+    const height = drawn(PLACE_SIZES.saguaro.height, spot);
+    const width = height * PLACE_SIZES.saguaro.spread;
+    return make('saguaro', width, width, height);
+  }
+  if (roll < 0.88) return low();
+  const { width, along, height } = PLACE_SIZES.windPump;
+  return make('windPump', width, along, height);
+}
+
+/** A block of the city's row `row` (0 to 2) centred at `s`, or a small square with trees. */
+function cityBlock(
+  seed: number,
+  layout: RoadLayout,
+  row: 0 | 1 | 2,
+  key: number,
+  s: number,
+  side: number,
+): PlaceItem {
+  const h = sceneryHash(seed, key, side, SALT.row + row);
+  const roll = (h & 0xffff) / 65536;
+  const spot = (h >>> 16) / 65536;
+  const variant = sceneryHash(seed, key, side, SALT.row + 3 + row);
+  const pick = variant % 5;
+  const kind: CityKind =
+    roll < (SQUARE_SHARE[row] ?? 0) ? 'square' : pick < 2 ? 'shop' : pick < 4 ? 'flats' : 'office';
+  const band = CITY_ROWS[row] ?? CITY_ROWS[0]!;
+  return {
+    kind,
+    s,
+    offset: side * (outerFace(layout) + (band.min + band.max) / 2),
+    along: drawn(PLACE_SIZES.block.along, spot),
+    across: PLACE_SIZES.block.width,
+    height: PLACE_SIZES[kind].height,
+    quarterTurns: 0,
+    variant,
+    place: 'city',
+  };
+}
+
+/**
+ * The city's furniture for the countryside `item`, on the pavement at its own size: street lamps
+ * for the poles, hedges or planted trees for the fence panels, bus stops or benches for the signs.
+ * Where its pair of the same 12.5 m stretch is the city's too (`roomy`), the pavement up to
+ * `CITY_PAVEMENT_REACH` is free; else it keeps to the furniture's band.
+ */
+function cityFurniture(
+  seed: number,
+  layout: RoadLayout,
+  item: LandscapeItem,
+  roomy: boolean,
+): PlaceItem | null {
+  const { side, roll, spot, variant } = drawsOf(seed, item);
+  const outer = outerFace(layout);
+  const low = outer + PLACE_BANDS.furniture.min;
+  const high = outer + (roomy ? CITY_PAVEMENT_REACH : PLACE_BANDS.furniture.max);
+  const start = Math.floor(item.s / FURNITURE_SLOT) * FURNITURE_SLOT;
+  const make = (kind: CityKind, kerbside = false): PlaceItem | null => {
+    const size = PLACE_SIZES[kind as 'bench'];
+    const centre = kerbside ? low + size.width / 2 : across(low, high, size.width, spot);
+    if (centre === null) return null;
+    return {
+      kind,
+      s: within(item.s, size.along, start, FURNITURE_SLOT),
+      offset: side * centre,
+      along: size.along,
+      across: size.width,
+      height: size.height,
+      quarterTurns: 0,
+      variant,
+      place: 'city',
+    };
+  };
+  if (item.kind === 'pole') return make('streetLamp', true);
+  if (item.kind === 'fence') return make(roomy && roll < 0.5 ? 'cityTree' : 'hedge');
+  return make(roomy && roll < 0.6 ? 'busStop' : 'bench');
+}
+
 /** The place object standing for the countryside `item`, or null. */
 function redress(
   seed: number,
@@ -340,13 +641,71 @@ function redress(
   const side = item.offset > 0 ? 1 : -1;
   const centre = span.start + span.length / 2;
   const at = source ? source(centre) : placeAt(seed, centre);
-  const shore = waterlineBy(seed, layout, item, at, source);
+  const shore = waterlineBy(seed, layout, item, source);
   const picked = pickPlace(seed, family, span.index, side, at);
+  // The coast's objects stand anywhere in their half of the pair (or their boat's length).
+  const reach = family === 'furniture' ? item.along : Math.max(item.along, TREE_SLOT);
+  const coastShore = waterlineBy(seed, layout, { ...item, along: reach }, source);
   // On the right, what would stand on the sand or in the sea gives way to the coast's.
-  const place = inland(item, shore) ? picked : 'coast';
-  if (place === 'coast') return coastObject(seed, layout, item, shore);
-  // The desert and the city are dressed in slice 2; until then they keep the countryside's objects.
-  return { ...item, place: place === 'country' ? 'country' : place };
+  if (picked === 'coast' || !inland(item, shore))
+    return coastObject(seed, layout, item, coastShore);
+  if (picked === 'country') return { ...item, place: 'country' };
+  let dressed: PlaceItem | null;
+  if (picked === 'desert') {
+    dressed = desertObject(seed, layout, item);
+  } else if (family === 'building') {
+    // The city's third row stands in every building slot (`cityThirdRow`).
+    dressed = null;
+  } else if (family === 'tree') {
+    const row = item.kind === 'tree' ? 0 : 1;
+    dressed = cityBlock(seed, layout, row, span.index * 2 + row, centre, side);
+  } else {
+    // The pavement is free where everything the pair can hold is on the land.
+    const pair = {
+      s: centre,
+      offset: side * (outerFace(layout) + CITY_PAIR_REACH / 2),
+      along: PAIR,
+      across: CITY_PAIR_REACH,
+    };
+    dressed = cityFurniture(
+      seed,
+      layout,
+      item,
+      inland(pair, waterlineBy(seed, layout, pair, source)),
+    );
+  }
+  if (dressed === null || inland(dressed, waterlineBy(seed, layout, dressed, source)))
+    return dressed;
+  // A block spans its whole pair, so the coast's object (which may stand anywhere in its half,
+  // also on the land) gives way to the other half's block: nothing stands there.
+  return family === 'tree' && picked === 'city'
+    ? null
+    : coastObject(seed, layout, item, coastShore);
+}
+
+/** The city's third row in the 40 m building slots of `[from, to)`: three blocks a slot. */
+function cityThirdRow(
+  seed: number,
+  layout: RoadLayout,
+  from: number,
+  to: number,
+  source: PlaceSource | undefined,
+  out: PlaceItem[],
+): void {
+  for (let slot = Math.floor(from / BUILDING_SLOT); slot * BUILDING_SLOT < to; slot++) {
+    const centre = slot * BUILDING_SLOT + BUILDING_SLOT / 2;
+    const at = source ? source(centre) : placeAt(seed, centre);
+    if (at.from !== 'city' && at.to !== 'city') continue;
+    for (const side of [1, -1]) {
+      if (pickPlace(seed, 'building', slot, side, at) !== 'city') continue;
+      for (let k = 0; k < THIRD_ROW_BLOCKS; k++) {
+        const s = slot * BUILDING_SLOT + THIRD_ROW_START + (k + 0.5) * PAIR;
+        if (s < from || s >= to) continue;
+        const block = cityBlock(seed, layout, 2, slot * THIRD_ROW_BLOCKS + k, s, side);
+        if (inland(block, waterlineBy(seed, layout, block, source))) out.push(block);
+      }
+    }
+  }
 }
 
 /**
@@ -371,7 +730,8 @@ export function placeLandscapeBetween(
     if (dressed.place !== 'country' && meetsSign(dressed, layout, signs)) continue;
     out.push(dressed);
   }
-  return out;
+  if (kinds !== 'near') cityThirdRow(seed, layout, from, to, source, out);
+  return out.sort((a, b) => a.s - b.s || a.offset - b.offset);
 }
 
 /** The objects drawn around the car at road distance `anchor` (`SCENERY_WINDOW`). */
@@ -405,7 +765,10 @@ export function placeLandscapeWindow(
   ].sort((a, b) => a.s - b.s || a.offset - b.offset);
 }
 
-/** The most objects of each place kind a window can hold: the families' capacities they come from. */
+/**
+ * The most objects of each place kind a window can hold: the families' capacities they come from
+ * (the city's blocks: two rows of the tree family's 44 pairs' halves and the third row's 30).
+ */
 export const PLACE_CAPACITY: Readonly<Record<PlaceKind, number>> = Object.freeze({
   palm: 48,
   umbrella: 48,
@@ -414,4 +777,24 @@ export const PLACE_CAPACITY: Readonly<Record<PlaceKind, number>> = Object.freeze
   beachHouse: 10,
   ropeFence: 44,
   duneBush: 48,
+  saguaro: 24,
+  barrelCactus: 48,
+  dryBush: 48,
+  windPump: 24,
+  redRock: 34,
+  rockTower: 24,
+  adobe: 10,
+  wireFence: 44,
+  shop: 74,
+  flats: 74,
+  office: 74,
+  square: 74,
+  cityTree: 44,
+  streetLamp: 22,
+  busStop: 23,
+  bench: 23,
+  hedge: 44,
 });
+
+/** The most objects a window holds in any place (spec 010's cap, the city's three rows included). */
+export const PLACE_WINDOW_CAPACITY = 160;
