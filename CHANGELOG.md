@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.30.0
+
+Overtakes beyond the day's target now count as a head start on the next day (#167; PR #185, spec 041).
+
+### What you can see
+
+- Once a day's target is met, every extra overtake counts for tomorrow. The scoreboard shows "Target met" with "+N for tomorrow" ("+N para amanhã") beside the number, and a vehicle that passes you takes one back.
+- At sunrise the head start is taken off the next day's target, and the discount runs down with the number ("75 - 22" ... "53").
+- Two new achievements, "Head start" and "On a roll" (25 in total).
+- On the three small upright phone sizes, the achievement notice now shows in the sky, so it no longer covers the scoreboard.
+
+### Under the hood
+
+- Rules (#167; PR #185, spec 041): `DayState.surplus` and `carried` in `src/core/days.ts`, the two achievements `headStart` and `onARoll`, and the count-down and notice placement in `ui/`.
+- Online: the away state carries the surplus and the relay checks its exact keys.
+- Debug: `race.day.surplus` and `carried`, `scoreboard.beside`, `discount` and `countdown`, `achievements.progress.roll` and `achievements.notice.where`.
+
 ## v0.29.0
 
 Full screen on phones: a switch in Options, and the game opens full screen from the home screen (#168; PRs #177 and #181, spec 040).
