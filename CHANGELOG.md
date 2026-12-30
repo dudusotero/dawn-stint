@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.32.3
+
+A highlighted menu button no longer covers the edge of what is above it (#204; PR #206, spec 046).
+
+### What you can see
+
+- The highlighted button still lifts and tilts, but it now always keeps at least 2 px clear of the row above it, on every menu screen and at every window size. Before, the wide buttons (from about 230 px) tilted into the amber edge of the row above, by up to 2.7 px: "Race of the day", "Play together" and "Achievements" on the title, Back on the car screen, the options buttons, Menu on the result and "Race again" over the line at the bottom of its panel.
+- A button that would come nearer gets a smaller share of the lift and the tilt, just enough to keep the 2 px: the widest button (360 px) goes from 6 px and 3° to about 3.9 px and 1.9°, so it still reads as lifted. Buttons with room above, such as Start on the first screen, the pause and its question, keep the whole movement.
+- Nothing changes at rest: no button, text or panel moves, and the brightening, its 150 ms and Reduce effects behave as before. When the phone turns or the window is resized, the highlighted button takes its new share at once.
+- On the achievements screen Back now keeps clear of the list.
+- Saved data, online play and the relay are unchanged.
+
+### Under the hood
+
+- `roomAbove(layout, id)` in `src/ui/menu-layout.ts` measures the room above a button; `highlightShare(width, room)` in `src/ui/menu-anim.ts` gives the share, and `buttonPose` applies it to lift and tilt; `menu-dom.ts` computes it at every layout (#204; PR #206, spec 046).
+- Tests cover 13 menu layouts at 17 window sizes, phones held sideways included; the resting layouts are fingerprinted against `main`.
+- `src/net`, `worker/` and `wrangler.jsonc` are unchanged.
+
 ## v0.32.2
 
 "Endless road" ("Estrada sem fim") is now earned at 7 days in one race instead of 10 (#194; PR #202, spec 045).
