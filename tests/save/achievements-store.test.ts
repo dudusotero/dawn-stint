@@ -18,15 +18,22 @@ const blocked = (): never => {
 };
 
 describe('the achievements kept on the device (spec 021 FR-003)', () => {
-  it('takes what a best of 0, 1, 5 and 10 days gives, with nothing saved before (US3-1)', () => {
-    const given = [0, 1, 4, 5, 9, 10, 12].map((days) => {
+  it('takes what a best of 0, 1, 5, 6, 7 and 10 days gives, with nothing saved before (US3-1, spec 045 SC-002)', () => {
+    const given = [0, 1, 5, 6, 7, 10].map((days) => {
       const store = createAchievementsStore(memoryStorage());
       store.earn(earnedByDays(days));
       return store.earned();
     });
     const five = ['day1', 'days5'];
     const ten = [...five, 'days10'];
-    expect(given).toEqual([[], ['day1'], ['day1'], five, five, ten, ten]);
+    expect(given).toEqual([[], ['day1'], five, five, ten, ten]);
+  });
+
+  it('keeps days10 saved before spec 045 earned, whatever the best (spec 045 US1-3)', () => {
+    const storage = memoryStorage({ [ACHIEVEMENTS_KEY]: '["day1","days5","days10"]' });
+    const store = createAchievementsStore(storage);
+    expect(store.earn(earnedByDays(2))).toEqual([]);
+    expect(createAchievementsStore(storage).earned()).toEqual(['day1', 'days5', 'days10']);
   });
 
   it('saves at once, under its own key, and a reload has them (US3-2)', () => {
