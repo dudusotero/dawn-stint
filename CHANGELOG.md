@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.27.1
+
+The fine's photo now shows on upright phones too (#165; PRs #169 and #174, spec 038).
+
+### What you can see
+
+- On a phone held upright, the photo of a speed-trap fine is now printed at the top of the sky, above the horizon line, clear of the sun and the moon for its 2 s, and the large radar warning gives way to it while it shows.
+- Where the sky has no clear place, the photo stands at the centre of the sky over the sun or the moon; only where neither the sky nor the usual place has room, a written notice ("{speed} km/h: +{added}") shows instead for 3 s.
+- Computers and landscape phones are unchanged.
+
+### Under the hood
+
+- UI only (#165; PR #174, spec 038, written in PR #169): `skyPhotoLayout`, `photoPlaceFor` and `uprightPhone` in `ui/photo-layout.ts`, `stage.skyDiscsAt`, the written notice `fineRead` in `ui/text.ts`, and `markerAvoid` for the online strips. `src/core`, `src/net`, `worker/` and `wrangler.jsonc` are unchanged.
+- Debug: `photo.where` (`sky` or `below`) and `fineNotice` kind `fine` when the written notice stands in for the photo.
+
 ## v0.27.0
 
 The speed trap is redesigned: a controlled 100 m stretch before each radar, a beam on the road, a large warning in the sky, a photo of the fine, and a nitro for driving through clean (#153; PRs #162 and #163, specs 036 and 037).
