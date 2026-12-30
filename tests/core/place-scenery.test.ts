@@ -10,7 +10,10 @@ import { OFFICER_SIZE, officersBetween, trapsBetween } from '../../src/core/poli
 import { placeAt, placeEverywhere, placeNow, type Place } from '../../src/core/places';
 import {
   BEACH_WIDTH,
+  CITY_PAVEMENT_REACH,
+  CITY_ROWS,
   PLACE_BANDS,
+  PLACE_SIZES,
   SHORE_BOAT_GAP,
   SHORE_LAND_GAP,
   placeLandscapeBetween,
@@ -127,6 +130,136 @@ describe('the places’ objects (spec 042 SC-003)', () => {
     expect(boats).toBeGreaterThan(1000);
     expect(sand).toBeGreaterThan(1000);
     expect(others).toBeGreaterThan(1000);
+  }, 60_000);
+
+  it('dresses the desert with its own objects at their own sizes, the countryside’s poles kept', () => {
+    const kinds = new Map<string, number>();
+    for (const seed of SEEDS.slice(0, 30)) {
+      const items = placeLandscapeBetween(seed, LAYOUT, 0, 3000, 'all', false, () =>
+        placeEverywhere('desert'),
+      );
+      for (const item of items) {
+        if (item.trapDay !== undefined) continue;
+        kinds.set(item.kind, (kinds.get(item.kind) ?? 0) + 1);
+        if (item.kind === 'saguaro') {
+          expect(item.height).toBeGreaterThanOrEqual(PLACE_SIZES.saguaro.height[0] - EPS);
+          expect(item.height).toBeLessThanOrEqual(PLACE_SIZES.saguaro.height[1] + EPS);
+        }
+        if (item.kind === 'windPump') expect(item.height).toBe(PLACE_SIZES.windPump.height);
+        if (item.kind === 'rockTower') expect(item.height).toBeLessThanOrEqual(4 + EPS);
+        if (item.kind === 'adobe') expect([item.across, item.along]).toEqual([6.2, 7.6]);
+      }
+    }
+    for (const kind of [
+      'saguaro',
+      'barrelCactus',
+      'dryBush',
+      'windPump',
+      'redRock',
+      'rockTower',
+      'adobe',
+      'wireFence',
+      'pole',
+    ]) {
+      expect(kinds.get(kind) ?? 0, kind).toBeGreaterThan(0);
+    }
+    for (const kind of ['tree', 'rock', 'building', 'sign', 'fence', 'palm', 'shop']) {
+      expect(kinds.has(kind), kind).toBe(false);
+    }
+    // A little over half the trees become saguaros.
+    const trees = ['saguaro', 'windPump'].reduce((n, k) => n + (kinds.get(k) ?? 0), 0);
+    expect(kinds.get('saguaro')! / trees).toBeGreaterThan(0.7);
+  });
+
+  it('builds the city in three rows of whole blocks, its furniture on the pavement at its own size', () => {
+    const rows = [0, 0, 0];
+    const kinds = new Map<string, number>();
+    for (const seed of SEEDS.slice(0, 30)) {
+      const items = placeLandscapeBetween(seed, LAYOUT, 0, 3000, 'all', false, () =>
+        placeEverywhere('city'),
+      );
+      for (const item of items) {
+        if (item.trapDay !== undefined) continue;
+        kinds.set(item.kind, (kinds.get(item.kind) ?? 0) + 1);
+        const beyond = Math.abs(item.offset) - OUTER;
+        if (['shop', 'flats', 'office', 'square'].includes(item.kind)) {
+          const row = CITY_ROWS.findIndex(
+            (band) =>
+              beyond - item.across / 2 >= band.min - EPS &&
+              beyond + item.across / 2 <= band.max + EPS,
+          );
+          expect(row, `${item.kind} at ${beyond}`).toBeGreaterThanOrEqual(0);
+          rows[row]!++;
+          expect(item.across).toBe(8);
+          expect(item.along).toBeGreaterThanOrEqual(9 - EPS);
+          expect(item.along).toBeLessThanOrEqual(10 + EPS);
+          expect(item.height).toBeLessThanOrEqual(6);
+        } else {
+          // Street furniture: at its own size, on the pavement up to 4 m beyond the outer face.
+          const size = PLACE_SIZES[item.kind as 'bench'];
+          expect(size, item.kind).toBeDefined();
+          expect([item.across, item.along, item.height]).toEqual([
+            size.width,
+            size.along,
+            size.height,
+          ]);
+          expect(beyond + item.across / 2).toBeLessThanOrEqual(CITY_PAVEMENT_REACH + EPS);
+        }
+      }
+    }
+    for (const kind of [
+      'shop',
+      'flats',
+      'office',
+      'square',
+      'cityTree',
+      'streetLamp',
+      'busStop',
+      'bench',
+      'hedge',
+    ]) {
+      expect(kinds.get(kind) ?? 0, kind).toBeGreaterThan(0);
+    }
+    // Every row is full of blocks: the third has no 40 m holes.
+    expect(Math.min(...rows)).toBeGreaterThan(30 * 2 * (3000 / 12.5) * 0.7);
+    expect(kinds.get('square')! / rows.reduce((a, b) => a + b)).toBeLessThan(0.4);
+  });
+
+  it('keeps the palms’ crowns 1.7 m inside the waterline and the umbrellas off the grass in every change', () => {
+    const faults: string[] = [];
+    let checked = 0;
+    for (const seed of SEEDS.slice(0, 80)) {
+      for (let from = 0; from < REACH; from += STEP) {
+        for (const item of placeLandscapeBetween(seed, LAYOUT, from, from + STEP)) {
+          if (item.offset > 0 || item.place !== 'coast') continue;
+          const at = placeAt(seed, item.s);
+          if (at.from === at.to) continue;
+          // The waterline along the footprint, sampled densely.
+          let near = Number.POSITIVE_INFINITY;
+          for (let k = 0; k <= 20; k++) {
+            const s = item.s - item.along / 2 + (item.along * k) / 20;
+            near = Math.min(near, shoreOffset(seed, LAYOUT, s));
+          }
+          const inner = -item.offset - item.across / 2;
+          const outer = -item.offset + item.across / 2;
+          if (item.kind === 'palm') {
+            checked++;
+            if (outer > near - SHORE_LAND_GAP + 1e-6) faults.push(`${seed} palm ${item.s}`);
+          }
+          if (item.kind === 'umbrella') {
+            checked++;
+            let far = 0;
+            for (let k = 0; k <= 20; k++) {
+              const s = item.s - item.along / 2 + (item.along * k) / 20;
+              far = Math.max(far, shoreOffset(seed, LAYOUT, s));
+            }
+            if (inner < far - BEACH_WIDTH - 1e-6) faults.push(`${seed} umbrella ${item.s}`);
+          }
+        }
+      }
+    }
+    expect(faults.slice(0, 10)).toEqual([]);
+    expect(checked).toBeGreaterThan(200);
   }, 60_000);
 
   it('gives the palms a whole crown, never squeezed into the tree they stand for', () => {

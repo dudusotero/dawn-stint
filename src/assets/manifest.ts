@@ -35,7 +35,24 @@ export type PlaceVisualKey =
   | 'place.coast.boat'
   | 'place.coast.beachHouse'
   | 'place.coast.ropeFence'
-  | 'place.coast.duneBush';
+  | 'place.coast.duneBush'
+  | 'place.desert.saguaro'
+  | 'place.desert.barrelCactus'
+  | 'place.desert.dryBush'
+  | 'place.desert.windPump'
+  | 'place.desert.redRock'
+  | 'place.desert.rockTower'
+  | 'place.desert.adobe'
+  | 'place.desert.wireFence'
+  | 'place.city.shop'
+  | 'place.city.flats'
+  | 'place.city.office'
+  | 'place.city.square'
+  | 'place.city.cityTree'
+  | 'place.city.streetLamp'
+  | 'place.city.busStop'
+  | 'place.city.bench'
+  | 'place.city.hedge';
 
 /** The code builders of the places' models (`src/render/place-models/`). */
 export type PlaceBuilder =
@@ -45,7 +62,24 @@ export type PlaceBuilder =
   | 'coast.boat'
   | 'coast.beachHouse'
   | 'coast.ropeFence'
-  | 'coast.duneBush';
+  | 'coast.duneBush'
+  | 'desert.saguaro'
+  | 'desert.barrelCactus'
+  | 'desert.dryBush'
+  | 'desert.windPump'
+  | 'desert.redRock'
+  | 'desert.rockTower'
+  | 'desert.adobe'
+  | 'desert.wireFence'
+  | 'city.shop'
+  | 'city.flats'
+  | 'city.office'
+  | 'city.square'
+  | 'city.cityTree'
+  | 'city.streetLamp'
+  | 'city.busStop'
+  | 'city.bench'
+  | 'city.hedge';
 
 /**
  * One paint of a Kenney vehicle drawn in another colour (spec 022 FR-005, `repaint.ts`); the kit's
@@ -185,6 +219,23 @@ export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
   'place.coast.beachHouse': Object.freeze({ kind: 'code', builder: 'coast.beachHouse' }),
   'place.coast.ropeFence': Object.freeze({ kind: 'code', builder: 'coast.ropeFence' }),
   'place.coast.duneBush': Object.freeze({ kind: 'code', builder: 'coast.duneBush' }),
+  'place.desert.saguaro': Object.freeze({ kind: 'code', builder: 'desert.saguaro' }),
+  'place.desert.barrelCactus': Object.freeze({ kind: 'code', builder: 'desert.barrelCactus' }),
+  'place.desert.dryBush': Object.freeze({ kind: 'code', builder: 'desert.dryBush' }),
+  'place.desert.windPump': Object.freeze({ kind: 'code', builder: 'desert.windPump' }),
+  'place.desert.redRock': Object.freeze({ kind: 'code', builder: 'desert.redRock' }),
+  'place.desert.rockTower': Object.freeze({ kind: 'code', builder: 'desert.rockTower' }),
+  'place.desert.adobe': Object.freeze({ kind: 'code', builder: 'desert.adobe' }),
+  'place.desert.wireFence': Object.freeze({ kind: 'code', builder: 'desert.wireFence' }),
+  'place.city.shop': Object.freeze({ kind: 'code', builder: 'city.shop' }),
+  'place.city.flats': Object.freeze({ kind: 'code', builder: 'city.flats' }),
+  'place.city.office': Object.freeze({ kind: 'code', builder: 'city.office' }),
+  'place.city.square': Object.freeze({ kind: 'code', builder: 'city.square' }),
+  'place.city.cityTree': Object.freeze({ kind: 'code', builder: 'city.cityTree' }),
+  'place.city.streetLamp': Object.freeze({ kind: 'code', builder: 'city.streetLamp' }),
+  'place.city.busStop': Object.freeze({ kind: 'code', builder: 'city.busStop' }),
+  'place.city.bench': Object.freeze({ kind: 'code', builder: 'city.bench' }),
+  'place.city.hedge': Object.freeze({ kind: 'code', builder: 'city.hedge' }),
 });
 
 /** The engines of the player's cars (spec 022 FR-006), which `cars.ts` names. */

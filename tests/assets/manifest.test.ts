@@ -36,6 +36,23 @@ describe('asset manifest', () => {
       'place.coast.beachHouse',
       'place.coast.ropeFence',
       'place.coast.duneBush',
+      'place.desert.saguaro',
+      'place.desert.barrelCactus',
+      'place.desert.dryBush',
+      'place.desert.windPump',
+      'place.desert.redRock',
+      'place.desert.rockTower',
+      'place.desert.adobe',
+      'place.desert.wireFence',
+      'place.city.shop',
+      'place.city.flats',
+      'place.city.office',
+      'place.city.square',
+      'place.city.cityTree',
+      'place.city.streetLamp',
+      'place.city.busStop',
+      'place.city.bench',
+      'place.city.hedge',
     ];
     expect(Object.keys(ASSETS).sort()).toEqual([...keys].sort());
     for (const key of keys) expect(ASSETS[key]).toBeDefined();

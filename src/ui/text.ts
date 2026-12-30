@@ -548,6 +548,8 @@ export const ACHIEVEMENT_TEXT: Readonly<
       condition: 'Start a day with 20 or more overtakes carried over',
     },
     onARoll: { name: 'On a roll', condition: 'Carry overtakes into 3 days in a row' },
+    grandTour: { name: 'Grand tour', condition: 'Cross the four places in one race' },
+    cityLights: { name: 'City lights', condition: 'Enter a city at night' },
   },
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
@@ -602,6 +604,8 @@ export const ACHIEVEMENT_TEXT: Readonly<
       condition: 'Comece um dia com 20 ou mais ultrapassagens de sobra',
     },
     onARoll: { name: 'No embalo', condition: 'Leve sobra para 3 dias seguidos' },
+    grandTour: { name: 'Volta completa', condition: 'Atravesse os quatro lugares em uma corrida' },
+    cityLights: { name: 'Luzes da cidade', condition: 'Entre em uma cidade à noite' },
   },
 };
 

@@ -618,7 +618,24 @@ export type LandscapeKindSnapshot =
   | 'boat'
   | 'beachHouse'
   | 'ropeFence'
-  | 'duneBush';
+  | 'duneBush'
+  | 'saguaro'
+  | 'barrelCactus'
+  | 'dryBush'
+  | 'windPump'
+  | 'redRock'
+  | 'rockTower'
+  | 'adobe'
+  | 'wireFence'
+  | 'shop'
+  | 'flats'
+  | 'office'
+  | 'square'
+  | 'cityTree'
+  | 'streetLamp'
+  | 'busStop'
+  | 'bench'
+  | 'hedge';
 
 export type PlaceSnapshotName = 'country' | 'coast' | 'desert' | 'city';
 
@@ -641,11 +658,25 @@ export interface PlacesSnapshot {
   readonly drawn: PlaceSnapshotName;
   readonly ground: { readonly near: string; readonly far: string; readonly share: number };
   readonly outlines: Readonly<
-    Record<'mountains' | 'coast', { readonly share: number; readonly top: number }>
+    Record<
+      'mountains' | 'coast' | 'desert' | 'city',
+      { readonly share: number; readonly top: number }
+    >
   >;
+  /** The skyline's towers' and antennas' highest points as drawn, shares of the viewport. */
+  readonly cityTowers: number;
+  readonly cityAntennas: number;
   readonly starsBehind: boolean;
   readonly shore: { readonly offset: number; readonly onScreen: boolean } | null;
   readonly foamMoving: boolean;
+  /** The landscape's windows' glow (0 by day) and the skyline windows' as drawn (fogged). */
+  readonly windowsLit: number;
+  readonly skylineWindows: number;
+  /** The lamp pools drawn and the nearest pool edge's distance from the centre line, metres. */
+  readonly lampPools: { readonly count: number; readonly nearest: number | null };
+  /** The lighthouse's lamp shows on this frame (dim or swelling), and its strength. */
+  readonly lighthouseLit: boolean;
+  readonly lighthouse: number;
 }
 
 /** The landscape as drawn (spec 010). */
@@ -1183,6 +1214,8 @@ export interface AchievementsSnapshot {
     };
     /** Spec 041: the sunrises in a row that carried overtakes, toward `onARoll`. */
     readonly roll: number;
+    /** Spec 042: the places entered in the race, in the order entered, toward `grandTour`. */
+    readonly places: readonly PlaceSnapshotName[];
   };
   /** The list as drawn on 'achievements'; null elsewhere. */
   readonly list: null | {

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { swatch } from '../../src/assets/palette';
 import { ASSETS } from '../../src/assets/manifest';
 import { PLACE_KINDS } from '../../src/core/place-scenery';
-import { PAINTS_USED } from '../../src/render/place-models/parts';
+import { PAINTS_USED, PAINT_ATTRIBUTE } from '../../src/render/place-models/parts';
 import { PLACE_KEYS, buildPlaceModel } from '../../src/render/place-models';
 
 describe('the places’ models (spec 042 FR-003, FR-006)', () => {
@@ -40,7 +40,29 @@ describe('the places’ models (spec 042 FR-003, FR-006)', () => {
     for (const name of PAINTS_USED) {
       expect(() => swatch(name)).not.toThrow();
       const table = name.includes('.') ? name.slice(0, name.indexOf('.')) : 'base';
-      expect(['base', 'coast']).toContain(table);
+      expect(['base', 'coast', 'desert', 'city']).toContain(table);
+    }
+    for (const table of ['coast', 'desert', 'city']) {
+      expect(
+        [...PAINTS_USED].some((name) => name.startsWith(`${table}.`)),
+        table,
+      ).toBe(true);
+    }
+  });
+
+  it('marks the city blocks’ walls and the houses’ lit windows, and nothing else (spec 042)', () => {
+    const marked = (kind: (typeof PLACE_KINDS)[number], index: 0 | 1): boolean =>
+      buildPlaceModel(kind).some((geometry) => {
+        const paint = geometry.getAttribute(PAINT_ATTRIBUTE);
+        for (let i = 0; i < paint.count; i++) if (paint.getComponent(i, index) > 0) return true;
+        return false;
+      });
+    for (const kind of ['shop', 'flats'] as const) expect(marked(kind, 0), kind).toBe(true);
+    for (const kind of ['shop', 'flats', 'office', 'adobe', 'beachHouse', 'streetLamp'] as const) {
+      expect(marked(kind, 1), kind).toBe(true);
+    }
+    for (const kind of ['palm', 'saguaro', 'redRock', 'cityTree', 'hedge'] as const) {
+      expect(marked(kind, 0) || marked(kind, 1), kind).toBe(false);
     }
   });
 });

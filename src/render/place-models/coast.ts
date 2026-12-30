@@ -4,7 +4,7 @@
  * builder gives its variants, parametric where the prototype had copies.
  */
 import { BoxGeometry, BufferAttribute, IcosahedronGeometry, type BufferGeometry } from 'three';
-import { at, box, cone, gable, model, part, rz, sheet, tube, type Paint } from './parts';
+import { at, box, cone, gable, lit, model, part, rz, sheet, tube, type Paint } from './parts';
 
 type Point = [number, number, number];
 
@@ -171,7 +171,7 @@ function beachHouse(): BufferGeometry {
     box(0.08, 1.7, 0.95, 'paper', 2.52, 0.88, 0),
     ...[-1.7, 1.7].flatMap((z) => [
       box(0.08, 0.95, 0.95, 'paper', 2.5, 1.43, z),
-      box(0.09, 0.75, 0.75, 'mountainDay', 2.52, 1.53, z),
+      ...lit(box(0.09, 0.75, 0.75, 'mountainDay', 2.52, 1.53, z)),
     ]),
     box(0.08, 0.08, 6.4, 'paper', 3.45, 1.5, 0),
     ...[-3.1, -1.6, 0, 1.6, 3.1].map((z) => box(0.08, 0.7, 0.08, 'paper', 3.45, 0.88, z)),

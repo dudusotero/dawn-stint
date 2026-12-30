@@ -69,9 +69,9 @@ describe('On a roll (FR-006)', () => {
 });
 
 describe('the list (SC-002)', () => {
-  it('has 25 entries ending with spec 041’s two, named in both languages', () => {
-    expect(ACHIEVEMENTS).toHaveLength(25);
-    expect(ACHIEVEMENTS.slice(-2)).toEqual(['headStart', 'onARoll']);
+  it('has spec 041’s two after nervesOfSteel, named in both languages', () => {
+    expect(ACHIEVEMENTS).toHaveLength(27);
+    expect(ACHIEVEMENTS.slice(23, 25)).toEqual(['headStart', 'onARoll']);
     expect(ACHIEVEMENT_TEXT.en.headStart.name).toBe('Head start');
     expect(ACHIEVEMENT_TEXT.pt.onARoll.name).toBe('No embalo');
   });

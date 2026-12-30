@@ -79,12 +79,16 @@ import {
 } from './backdrop-layout';
 import { applyBend, createBendUniforms, createPlaceGroundUniforms, setLinear } from './bend';
 import {
+  CITY_OUTLINE,
   COAST_OUTLINE,
+  DESERT_OUTLINE,
   GROUND_COLOURS,
+  cityTops,
   OUTLINE_LEAD,
   groundChange,
   outlineShares,
   outlineTop,
+  windowGlow,
   type GroundChange,
 } from './place-look';
 import { drawnAt, drawnSource } from './place-view';
@@ -120,6 +124,7 @@ import {
 } from './day-sky';
 import { lightDirection, SHADOW_BOX } from './light-geometry';
 import { createProps, pointAt, type RoadPoint } from './props';
+import { createLampPools } from './lamp-pools';
 import { createLandscape } from './landscape';
 import { clipHidden, convexHull, convexOverlap, type ScreenPoint } from './landscape-view';
 import { createDustTrail, type TrailView } from './dust-trail';
@@ -468,11 +473,25 @@ export interface PlacesView {
   readonly drawn: Place;
   readonly ground: { readonly near: string; readonly far: string; readonly share: number };
   readonly outlines: Readonly<
-    Record<'mountains' | 'coast', { readonly share: number; readonly top: number }>
+    Record<
+      'mountains' | 'coast' | 'desert' | 'city',
+      { readonly share: number; readonly top: number }
+    >
   >;
+  /** The skyline's towers' and antennas' highest points, shares of the viewport (as drawn). */
+  readonly cityTowers: number;
+  readonly cityAntennas: number;
   readonly starsBehind: boolean;
   readonly shore: { readonly offset: number; readonly onScreen: boolean } | null;
   readonly foamMoving: boolean;
+  /** The landscape's windows' glow (0 by day) and the skyline's as drawn. */
+  readonly windowsLit: number;
+  readonly skylineWindows: number;
+  /** The lamp pools drawn and the nearest pool edge from the centre line, metres (spec 042). */
+  readonly lampPools: { readonly count: number; readonly nearest: number | null };
+  /** The lighthouse's lamp shows on this frame, and its strength (dim 0.35, 1 at the flash). */
+  readonly lighthouseLit: boolean;
+  readonly lighthouse: number;
 }
 
 /** The landscape as last drawn (spec 010 contract, `landscape`). */
@@ -725,9 +744,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const shore = createShoreMesh(uniforms);
   const props = createProps(uniforms);
   const landscape = createLandscape(uniforms);
+  const lampPools = createLampPools(uniforms);
   const vehicles = createVehicles(uniforms);
   let traffic: TrafficPlan | null = null;
-  scene.add(road.group, shore.group, props.group, landscape.group, vehicles.group);
+  scene.add(road.group, shore.group, props.group, landscape.group, lampPools.mesh, vehicles.group);
   // The places drawn (spec 042, plan D16): `?place=` on the whole page; the countryside on every
   // drive without traffic (the first screen, the title drive, the car screen); else the seed's.
   const placeFlag: Place | null = options.place ?? null;
@@ -1146,9 +1166,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       drawnSky,
       { fog: fogNow.amount, fogColor: FOG_COLOR, snow: far },
       outlineShares(placeSource(pose.distance + OUTLINE_LEAD)),
+      { night: nightShare(seconds), tick: pose.tick, reduced },
     );
     // The night (spec 008): the share, the darkness outside the beam and the car's own floor.
     nightNow = nightShare(seconds);
+    // The places' windows glow at night (spec 042 FR-009).
+    landscape.setGlow(windowGlow(nightNow));
+    lampPools.update(landscape.drawn(), nightNow);
     const level0 = drawnSky.light.level;
     sceneLevel = darkened(level0, nightNow);
     const glow = carGlow(sceneLevel);
@@ -1748,10 +1772,19 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       outlines: {
         mountains: { share: shares.mountains, top: shares.mountains * strip },
         coast: { share: shares.coast, top: shares.coast * strip * outlineTop(COAST_OUTLINE) },
+        desert: { share: shares.desert, top: shares.desert * strip * outlineTop(DESERT_OUTLINE) },
+        city: { share: shares.city, top: shares.city * strip * outlineTop(CITY_OUTLINE) },
       },
+      cityTowers: shares.city * strip * cityTops().towers,
+      cityAntennas: shares.city * strip * cityTops().antennas,
       starsBehind: backdrop.starsBehind(),
       shore: shoreView,
       foamMoving,
+      windowsLit: landscape.glow(),
+      skylineWindows: backdrop.placeLights().windows,
+      lampPools: lampPools.view(),
+      lighthouseLit: backdrop.placeLights().lighthouse > 0,
+      lighthouse: backdrop.placeLights().lighthouse,
     };
   }
 

@@ -2,14 +2,34 @@ import { describe, expect, it } from 'vitest';
 import { swatch } from '../../src/assets/palette';
 import { placeAt, placeEverywhere, PLACE_CHANGE, type PlaceAt } from '../../src/core/places';
 import {
+  CITY_ANTENNA_TOP,
+  CITY_OUTLINE,
+  CITY_TOWER_TOP,
+  CITY_WINDOWS,
   COAST_OUTLINE,
+  DESERT_OUTLINE,
   GROUND_AHEAD,
   GROUND_COLOURS,
+  LAMP_POOL_NEAREST,
+  LAMP_POOL_WIDTH,
+  LIGHTHOUSE_DIM,
+  LIGHTHOUSE_PERIOD,
+  LIGHTHOUSE_RISEN,
+  LIGHTHOUSE_SWELL,
+  OUTLINE_LEAD,
   OUTLINE_LIMIT,
+  WINDOW_GLOW,
+  cityTops,
   groundChange,
+  lighthouseLamp,
   outlineShares,
   outlineTop,
+  poolOffset,
+  windowGlow,
 } from '../../src/render/place-look';
+import { BARRIER_THICKNESS } from '../../src/core/scenery';
+import { ROAD_LAYOUT } from '../../src/core/road';
+import { CITY_PAVEMENT_REACH } from '../../src/core/place-scenery';
 import { drawnAt } from '../../src/render/place-view';
 
 describe('the places as drawn (spec 042)', () => {
@@ -22,17 +42,83 @@ describe('the places as drawn (spec 042)', () => {
     }
   });
 
-  it('shows the mountains alone in the countryside and the coast alone on the coast', () => {
-    expect(outlineShares(placeEverywhere('country'))).toEqual({ mountains: 1, coast: 0 });
-    expect(outlineShares(placeEverywhere('coast'))).toEqual({ mountains: 0, coast: 1 });
+  it('shows each place’s own outline alone where the place is whole', () => {
+    const none = { mountains: 0, coast: 0, desert: 0, city: 0 };
+    expect(outlineShares(placeEverywhere('country'))).toEqual({ ...none, mountains: 1 });
+    expect(outlineShares(placeEverywhere('coast'))).toEqual({ ...none, coast: 1 });
+    expect(outlineShares(placeEverywhere('desert'))).toEqual({ ...none, desert: 1 });
+    expect(outlineShares(placeEverywhere('city'))).toEqual({ ...none, city: 1 });
   });
 
-  it('crossfades the outlines through a change, the two shares summing to one', () => {
-    const into = intoCoast(1);
-    for (let s = into.changeStart; s <= into.changeEnd; s += 20) {
+  it('crossfades the outlines through every change, the shares summing to one', () => {
+    for (let s = 0; s < 30_000; s += 20) {
       const shares = outlineShares(placeAt(1, s));
-      expect(shares.mountains + shares.coast).toBeCloseTo(1, 9);
+      expect(shares.mountains + shares.coast + shares.desert + shares.city).toBeCloseTo(1, 9);
+      expect(Object.values(shares).filter((share) => share > 0).length).toBeLessThanOrEqual(2);
     }
+    expect(OUTLINE_LEAD).toBe(60);
+  });
+
+  it('keeps the desert’s mesas within the strip and the skyline’s towers and antennas to 1.15 and 1.38', () => {
+    expect(outlineTop(DESERT_OUTLINE)).toBeLessThanOrEqual(OUTLINE_LIMIT.desert);
+    expect(outlineTop(CITY_OUTLINE)).toBeCloseTo(CITY_ANTENNA_TOP, 9);
+    expect(cityTops()).toEqual({ towers: CITY_TOWER_TOP, antennas: CITY_ANTENNA_TOP });
+    for (const outline of [DESERT_OUTLINE, CITY_OUTLINE]) {
+      expect(outline[0]![0]).toBe(0);
+      expect(outline[outline.length - 1]![0]).toBeCloseTo(1, 9);
+      for (let i = 1; i < outline.length; i++) {
+        expect(outline[i]![0]).toBeGreaterThanOrEqual(outline[i - 1]![0]);
+      }
+    }
+    // The skyline's windows stand on its towers, under their tops.
+    expect(CITY_WINDOWS.length).toBeGreaterThan(40);
+    for (const [x0, y0, x1, y1] of CITY_WINDOWS) {
+      expect(x1).toBeGreaterThan(x0);
+      expect(y1).toBeGreaterThan(y0);
+      expect(y1).toBeLessThanOrEqual(CITY_TOWER_TOP);
+    }
+  });
+
+  it('lights the windows at 0.85 of the night share, none by day', () => {
+    expect(windowGlow(0)).toBe(0);
+    expect(windowGlow(1)).toBe(WINDOW_GLOW);
+    expect(WINDOW_GLOW).toBe(0.85);
+    expect(windowGlow(0.5)).toBeCloseTo(0.425, 9);
+  });
+
+  it('keeps the lighthouse dim at night and swells it for 30 ticks of every 240, only once risen', () => {
+    expect(lighthouseLamp(100, 1, 0, false)).toBe(0);
+    expect(lighthouseLamp(100, LIGHTHOUSE_RISEN, 1, false)).toBe(0);
+    expect(lighthouseLamp(100, 0.99, 1, false)).toBeCloseTo(LIGHTHOUSE_DIM, 9);
+    expect(lighthouseLamp(LIGHTHOUSE_SWELL / 2, 1, 1, false)).toBeCloseTo(1, 9);
+    expect(lighthouseLamp(LIGHTHOUSE_PERIOD + LIGHTHOUSE_SWELL / 2, 1, 1, false)).toBeCloseTo(1, 9);
+    let swelling = 0;
+    for (let t = 0; t < LIGHTHOUSE_PERIOD; t++) {
+      if (lighthouseLamp(t, 1, 1, false) > LIGHTHOUSE_DIM + 1e-9) swelling++;
+    }
+    expect(swelling).toBe(LIGHTHOUSE_SWELL - 1);
+    // With Reduce effects it stays dim.
+    for (let t = 0; t < LIGHTHOUSE_PERIOD; t += 5) {
+      expect(lighthouseLamp(t, 1, 1, true)).toBeCloseTo(LIGHTHOUSE_DIM, 9);
+    }
+  });
+
+  it('keeps every lamp pool off the lanes, under the lamp’s head', () => {
+    const outer = ROAD_LAYOUT.barrierOffset + BARRIER_THICKNESS;
+    for (let at = outer + 1.5; at <= outer + CITY_PAVEMENT_REACH; at += 0.1) {
+      for (const side of [1, -1]) {
+        const pool = poolOffset(side * at);
+        expect(Math.sign(pool)).toBe(side);
+        expect(Math.abs(pool) - LAMP_POOL_WIDTH / 2).toBeGreaterThan(LAMP_POOL_NEAREST);
+      }
+    }
+    expect(LAMP_POOL_WIDTH).toBe(5.2);
+  });
+
+  it('gives each place a ground colour of its own', () => {
+    expect(new Set(Object.values(GROUND_COLOURS)).size).toBe(4);
+    expect(GROUND_COLOURS.desert).toBe(swatch('desert.ground'));
+    expect(GROUND_COLOURS.city).toBe(swatch('city.ground'));
   });
 
   it("gives the coast a light grass of its own, neither the countryside's nor sand", () => {
@@ -54,12 +140,11 @@ describe('the places as drawn (spec 042)', () => {
     expect(under).toEqual({ from: 'country', to: 'coast', start: -150, end: 150 });
   });
 
-  it('draws the desert and the city as the countryside until slice 2, and obeys a forced place', () => {
+  it('draws the seed’s places as the rules have them, and obeys a forced place', () => {
     for (let s = 0; s < 40_000; s += 97) {
-      const drawn = drawnAt(3, null, s);
-      expect(drawn.from === 'desert' || drawn.from === 'city').toBe(false);
-      expect(drawn.to === 'desert' || drawn.to === 'city').toBe(false);
+      expect(drawnAt(3, null, s)).toEqual(placeAt(3, s));
       expect(drawnAt(3, 'coast', s).from).toBe('coast');
+      expect(drawnAt(3, 'city', s).to).toBe('city');
     }
   });
 });

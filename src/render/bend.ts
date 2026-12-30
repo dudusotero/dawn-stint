@@ -62,6 +62,31 @@ export interface WeatherOptions {
    * two colours along the road's heading from the car, as the snow's cover is. Only the ground.
    */
   readonly place?: PlaceGroundUniforms;
+  /**
+   * The landscape's marks (spec 042, plan D14): each vertex's `aPaint` says how much of its object's
+   * `instanceColor` it takes (x, the walls) and how much it glows with the windows' light (y),
+   * mixed in after the lights and the output conversion and before the fog. Only the landscape.
+   */
+  readonly glow?: GlowUniforms;
+}
+
+/** The windows' light: its colour (sRGB output values) and how strongly it shows (0..1). */
+export interface GlowUniforms {
+  readonly uGlow: IUniform<number>;
+  readonly uGlowColor: IUniform<Vector3>;
+}
+
+export function createGlowUniforms(colour: number): GlowUniforms {
+  return {
+    uGlow: { value: 0 },
+    uGlowColor: {
+      value: new Vector3(
+        ((colour >> 16) & 255) / 255,
+        ((colour >> 8) & 255) / 255,
+        (colour & 255) / 255,
+      ),
+    },
+  };
 }
 
 /** The ground's two colours (linear) and where the blend runs, metres along the axis from the car. */
@@ -143,6 +168,22 @@ uniform vec3 uSnowTint;
 uniform float uSnowMix;
 uniform float uFogAmount;
 uniform vec3 uFogColor;
+`;
+
+// Replaces <color_vertex> for the landscape: the object's own colour only where the vertex is a
+// wall, and the glow's share passed on.
+const GLOW_COLOR_VERTEX = /* glsl */ `
+vColor = vec3( 1.0 );
+#ifdef USE_COLOR
+	vColor *= color;
+#endif
+#ifdef USE_INSTANCING_COLOR
+	vColor *= mix( vec3( 1.0 ), instanceColor.xyz, aPaint.x );
+#endif
+vGlowShare = aPaint.y;
+`;
+const GLOW_FRAGMENT = /* glsl */ `
+gl_FragColor.rgb = mix( gl_FragColor.rgb, uGlowColor, clamp( vGlowShare * uGlow, 0.0, 1.0 ) );
 `;
 
 // After <color_fragment>, before the snow: the ground's colour by place (spec 042), blended with
@@ -230,7 +271,8 @@ export function applyBend(
   const hidden = weather.fogReach?.hidden ?? FOG_HIDDEN;
   const reach = weather.fogReach === undefined ? '' : `-${clear}-${hidden}`;
   const place = weather.place;
-  const key = `${material.customProgramCacheKey()}|dawn-bend|fog-${fog}${reach}${place ? '|place' : ''}`;
+  const glow = weather.glow;
+  const key = `${material.customProgramCacheKey()}|dawn-bend|fog-${fog}${reach}${place ? '|place' : ''}${glow ? '|glow' : ''}`;
   const fogGlsl = fogFragment(fog, clear, hidden);
   // This material's own snow tint, in linear values like its diffuse colour.
   const own = {
@@ -240,20 +282,32 @@ export function applyBend(
   const previous = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
     previous(shader, renderer);
-    Object.assign(shader.uniforms, uniforms, own, place ?? {});
+    Object.assign(shader.uniforms, uniforms, own, place ?? {}, glow ?? {});
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${DECLARATIONS}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\n${DECLARATIONS}${glow ? 'attribute vec2 aPaint;\nvarying float vGlowShare;\n' : ''}`,
+      )
       .replace('#include <project_vertex>', PROJECT_VERTEX);
+    if (glow) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <color_vertex>',
+        GLOW_COLOR_VERTEX,
+      );
+    }
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${FRAGMENT_DECLARATIONS}${place ? PLACE_DECLARATIONS : ''}`,
+        `#include <common>\n${FRAGMENT_DECLARATIONS}${place ? PLACE_DECLARATIONS : ''}${glow ? 'uniform float uGlow;\nuniform vec3 uGlowColor;\nvarying float vGlowShare;\n' : ''}`,
       )
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>\n${place ? PLACE_FRAGMENT : ''}${SNOW_FRAGMENT}`,
       )
-      .replace('#include <fog_fragment>', `#include <fog_fragment>\n${fogGlsl}`);
+      .replace(
+        '#include <fog_fragment>',
+        `${glow ? GLOW_FRAGMENT : ''}#include <fog_fragment>\n${fogGlsl}`,
+      );
   };
   material.customProgramCacheKey = () => key;
   material.needsUpdate = true;
