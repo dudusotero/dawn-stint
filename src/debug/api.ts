@@ -893,6 +893,7 @@ export type ButtonIdSnapshot =
   | 'start'
   | 'play'
   | 'car'
+  | 'daily'
   | 'together'
   | 'achievements'
   | 'options'
@@ -907,6 +908,7 @@ export type ButtonIdSnapshot =
   | 'nextCar'
   | 'back'
   | 'raceAgain'
+  | 'share'
   | 'rematch'
   | 'open'
   | 'menu'
@@ -1052,6 +1054,8 @@ export interface OnlineSnapshot {
     readonly stale: boolean;
     readonly drawn: boolean;
     readonly opacity: number;
+    /** How much of it shows, 0 to 1: 0 inside the viewer's own car, 1 clear of it. */
+    readonly share: number;
     readonly fogHidden: false;
     readonly label: { readonly x: number; readonly y: number } | null;
     readonly marker: null | {
@@ -1490,7 +1494,11 @@ export interface DebugSnapshot {
     readonly newBest: boolean;
     readonly newBestText: string;
     readonly rect: CssRect;
+    /** The result of a race of the day (spec 043 FR-006). */
+    readonly daily: boolean;
   };
+  /** The race of the day (`specs/043-race-of-the-day/contracts/debug-api.md`). */
+  readonly daily?: DailySnapshot;
   /**
    * On 'title': the best line, or null with no best (spec 007); `trophy` is the mark beside it, or
    * null when the best has under 5 days (spec 011 FR-006).
@@ -1746,4 +1754,65 @@ export function installDebugApi(
   });
   window.__dawn = api;
   return api;
+}
+
+/** The race of the day as the page sees it (spec 043, `specs/043-race-of-the-day/contracts/debug-api.md`). */
+export interface DailySnapshot {
+  /** The device's local date now ('YYYY-MM-DD') and its race's seed. */
+  readonly today: { readonly date: string; readonly seed: number };
+  /** The race on top is a race of the day: its start date and seed (equal to `snapshot().seed`). */
+  readonly onTop: null | { readonly date: string; readonly seed: number };
+  /** The saved day's best of today's date, as the game reads it. */
+  readonly saved: null | {
+    readonly date: string;
+    readonly days: number;
+    readonly distance: number;
+    readonly overtakes: number;
+    readonly end: number;
+    readonly car: CarId;
+    readonly improvements: number;
+    /** Kept ticks in its track. */
+    readonly kept: number;
+    /** Length of the saved text. */
+    readonly chars: number;
+  };
+  /** The ghost of the race on top as the last draw placed it; `label` and `marker` null behind a menu. */
+  readonly ghost: null | {
+    readonly tick: number;
+    readonly place: {
+      readonly distance: number;
+      readonly offset: number;
+      readonly heading: number;
+    };
+    readonly gap: number;
+    readonly end: number;
+    readonly car: CarId;
+    readonly drawnCar: CarId | null;
+    readonly drawn: boolean;
+    /** As drawn: 0.5 × share × fade, 0 when not drawn. */
+    readonly opacity: number;
+    readonly share: number;
+    readonly fade: number;
+    readonly label: null | {
+      readonly text: string;
+      readonly x: number;
+      readonly y: number;
+      readonly opacity: number;
+    };
+    readonly marker: null | {
+      readonly text: string;
+      readonly side: 'ahead' | 'behind';
+      readonly rect: RectSnapshot | null;
+      readonly opacity: number;
+    };
+  };
+  /** The last Share press of this page. */
+  readonly share: null | {
+    readonly text: string;
+    readonly url: string;
+    readonly path: 'sheet' | 'aborted' | 'copied' | 'failed' | 'pending';
+    readonly copiedMsLeft: number;
+    /** Share's label as drawn now. */
+    readonly label: string;
+  };
 }

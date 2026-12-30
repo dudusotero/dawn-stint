@@ -25,7 +25,8 @@ export interface ButtonTimes {
   readonly reducedMotion: boolean;
 }
 
-export const ENTRANCE_STAGGER_MS = 120;
+/** Eight buttons, the most a screen has, come in within a second (spec 003 US2-1). */
+export const ENTRANCE_STAGGER_MS = 100;
 export const ENTRANCE_MS = 300;
 export const HIGHLIGHT_MS = 150;
 export const PRESS_MS = 120;

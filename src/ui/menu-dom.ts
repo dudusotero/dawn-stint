@@ -99,6 +99,8 @@ export interface MenuDom {
    * the home-screen line, and the switch's state (null where it is no switch).
    */
   setFullScreen(label: string, line: boolean, checked: boolean | null): void;
+  /** Share's label on the race of the day's result: "Share", or "Copied" for 2 s (spec 043 FR-007). */
+  setShareLabel(label: string): void;
   /** The home-screen line's font size as laid out. */
   linePx(): number;
   rects(): MenuRects;
@@ -183,6 +185,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     for (const id of new Set([
       ...buttonsOf(screen, true, false, false, false, true),
       ...buttonsOf(screen, true, true, true, true),
+      ...buttonsOf(screen, true, false, false, false, false, true),
     ])) {
       const button = item(root, 'menu-button');
       button.element.setAttribute('role', id === 'open' ? 'switch' : 'button');
@@ -218,6 +221,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   let online = false;
   let rematch = false;
   let open = false;
+  let daily = false;
   let fullScreen = false;
   let linePx = 0;
   let fullScreenShown = { label: '', line: false, checked: null as boolean | null };
@@ -227,7 +231,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     const ofScreen = shown === null ? undefined : buttons.get(shown);
     const result = new Map<ButtonId, Item>();
     if (shown === null || ofScreen === undefined) return result;
-    for (const id of buttonsOf(shown, touch, online, rematch, open, fullScreen)) {
+    for (const id of buttonsOf(shown, touch, online, rematch, open, fullScreen, daily)) {
       const button = ofScreen.get(id);
       if (button) result.set(id, button);
     }
@@ -247,6 +251,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       open,
       area,
       fullScreen,
+      daily,
     );
     linePx = rects.linePx;
     root.style.setProperty('--line-px', `${rects.linePx}px`);
@@ -268,6 +273,9 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     for (const [id, button] of buttons.get(screen) ?? []) {
       const rect = rects.buttons[id];
       if (rect) place(button.element, rect);
+      const px = rects.fonts?.[id];
+      if (px === undefined) button.element.style.removeProperty('--menu-font');
+      else button.element.style.setProperty('--menu-font', `${px}px`);
     }
     if (rects.volume) place(volume.element, rects.volume);
   }
@@ -300,9 +308,15 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function update(state: ScreenState, nowMs: number, reducedMotion: boolean): void {
     const sinceOpen = nowMs - state.openedAt;
     let leavingMs: number | null = null;
-    if (state.online !== online || state.open !== open || state.fullScreen !== fullScreen) {
+    if (
+      state.online !== online ||
+      state.open !== open ||
+      state.daily !== daily ||
+      state.fullScreen !== fullScreen
+    ) {
       online = state.online;
       open = state.open;
+      daily = state.daily;
       fullScreen = state.fullScreen;
       if (placed !== null) layout(placed, size.width, size.height);
       if (shown !== null) show(shown);
@@ -376,12 +390,20 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     }
   }
 
+  function setShareLabel(label: string): void {
+    for (const ofScreen of buttons.values()) {
+      const button = ofScreen.get('share');
+      if (button && button.element.textContent !== label) button.element.textContent = label;
+    }
+  }
+
   function setLabels(settings: Settings): void {
     const text = TEXT[settings.language];
     const labels: Readonly<Record<ButtonId, string>> = {
       start: text.start,
       play: text.play,
       car: text.car,
+      daily: text.daily,
       together: text.together,
       achievements: text.achievements,
       options: text.options,
@@ -397,6 +419,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       nextCar: '›',
       back: text.back,
       raceAgain: text.raceAgain,
+      share: text.share,
       rematch: text.rematch,
       menu: text.menu,
       open: text.openSwitch,
@@ -510,6 +533,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     setLabels,
     setSwitch,
     setFullScreen,
+    setShareLabel,
     linePx: () => linePx,
     rects,
     settled,

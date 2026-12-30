@@ -251,14 +251,48 @@ export function resultRows(
   result: { days: number; distance: number; overtakes: number },
   best: { days: number; distance: number },
   language: Language,
+  dailyBest?: { days: number; distance: number } | null,
 ): ResultRow[] {
   const text = TEXT[language];
+  // The race of the day shows the day's best in the best's place (spec 043 FR-006).
+  const fourth = dailyBest
+    ? { label: text.bestOfDay, value: bestValue(dailyBest, language) }
+    : { label: text.best, value: bestValue(best, language) };
   return [
     { label: text.daysCompleted, value: String(result.days) },
     { label: text.distance, value: distanceText(result.distance, language) },
     { label: text.overtakes, value: String(result.overtakes) },
-    { label: text.best, value: bestValue(best, language) },
+    fourth,
   ];
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const twoDigits = (n: number): string => (n < 10 ? `0${n}` : String(n));
+
+/**
+ * What Share sends of the day's best, without the link (spec 043 FR-007): fixed month names and
+ * dd/mm, never the browser's own date format, so every device writes the same text; the race day is
+ * the days completed + 1 and the km are the result screen's.
+ */
+export function shareText(
+  language: Language,
+  date: { year: number; month: number; day: number },
+  best: { days: number; distance: number; overtakes: number },
+): string {
+  const text = TEXT[language];
+  const when =
+    language === 'pt'
+      ? `${twoDigits(date.day)}/${twoDigits(date.month)}`
+      : `${MONTHS[date.month - 1] ?? ''} ${date.day}`;
+  const overtakes =
+    best.overtakes === 1
+      ? text.oneOvertake
+      : text.manyOvertakes.replace('{n}', String(best.overtakes));
+  return text.shareDaily
+    .replace('{date}', when)
+    .replace('{n}', String(best.days + 1))
+    .replace('{km}', distanceText(best.distance, language))
+    .replace('{overtakes}', overtakes);
 }
 
 /** A row of an online race's standings (spec 014 FR-006). */

@@ -264,11 +264,11 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-030**: Each day MUST have a fixed length and an overtake target, set by a table (starting values in section 8).
 - **FR-031**: During the race the screen MUST show: day, overtakes left (or target met with the surplus for tomorrow), total distance, speed and the day's progress.
 - **FR-032**: At the end of a day with the target met, the next day MUST begin without interruption, with its own target and `max(1, target − surplus)` overtakes left (`specs/041-overtake-carryover/spec.md`); without the target met, the race MUST end. The result (days, distance, total overtakes) does not show the surplus.
-- **FR-033**: The result of a race MUST be the number of completed days and, as the tie-breaker, the distance; there is no separate score. The result screen also shows the total overtakes, the device's record and the options to race again and to go back to the start.
-- **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects, full screen and the side of the controls, and the achievements earned, and nothing else.
+- **FR-033**: The result of a race MUST be the number of completed days and, as the tie-breaker, the distance; there is no separate score. The result screen also shows the total overtakes, the device's record and the options to race again and to go back to the start. In a race of the day (`specs/043-race-of-the-day/spec.md`) the record's row shows the day's best instead ("Best of the day" / "Recorde do dia", with "New best of the day!" / "Novo recorde do dia!" when the try beat it) and the screen adds Share beside the option to go back; the device's record is still compared and saved and shows on the title screen.
+- **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects, full screen and the side of the controls, the achievements earned, and the best try of the race of the day with its ghost until the next day's race (`specs/043-race-of-the-day/spec.md`), and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
 - **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
-- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the twenty-seven kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`, `specs/036-radar-stretch/spec.md`, `specs/039-close-passes/spec.md`, `specs/041-overtake-carryover/spec.md`, `specs/042-four-places/spec.md`: "Grand tour" for crossing the four places in one race and "City lights" for entering a city at night).
+- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the twenty-nine kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`, `specs/036-radar-stretch/spec.md`, `specs/039-close-passes/spec.md`, `specs/041-overtake-carryover/spec.md`, `specs/042-four-places/spec.md`: "Grand tour" for crossing the four places in one race and "City lights" for entering a city at night; `specs/043-race-of-the-day/spec.md`: "Own rival" for beating one's own ghost in the race of the day and "Third time lucky" for improving the day's best 3 times on the same day).
 
 ### Horizon, day cycle and weather
 
@@ -332,6 +332,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **Room (online)**: code, private or open, host, players with nickname and color, shared seed, shared clock, standings.
 - **Place**: countryside, coast, desert or city; a function of the seed and the distance along the road (the place now, and during a change the old and the new place with the share of the new one), the same for every player of a room.
 - **Ghost (online)**: the last state received from another player, drawn on the viewer's road.
+- **Race of the day**: the race whose seed comes from the device's calendar date, the same for everyone on that date; its day's best is saved with its ghost, the try's places along the road by tick, and raced again as a ghost labelled "Best" / "Melhor" from the second try of that date (`specs/043-race-of-the-day/spec.md`).
 
 ## 6. Success criteria
 
@@ -353,7 +354,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - The horizon is ahead of the car, and the sun sets and rises on that same horizon, so that the player sees both moments. It is a license the game takes, not astronomy.
 - The camera is high, with perspective, and the horizon comes from the curvature of the ground. This shows less road ahead than a low camera would; on a phone in portrait the tall screen makes up for it, and the game's speed is tuned to what is visible.
 - Rain may come later, as another weather condition.
-- App stores, oncoming traffic as a separate mode, a choice of color, a ghost of the player's own record, a ranking and gamepad support are ideas for later; none of them is in this document.
+- App stores, oncoming traffic as a separate mode, a choice of color, a ranking and gamepad support are ideas for later; none of them is in this document.
 
 ## 8. Starting values (to be tuned by playing)
 
@@ -419,7 +420,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 
 **Online**
 
-- Each player races on their own road, with each player's ghost, always visible.
+- Each player races on their own road, with each player's ghost, always visible; a ghost seen from the player's own car fades where it overlaps that car, so the player's car stays readable (`specs/043-race-of-the-day/spec.md` FR-004).
 - Rooms of 2 to 8, private by code or link, or open on the list (code and number of players only).
 - Nickname of up to 12 characters, with a list of offensive words; color by order of joining.
 - 3-second countdown; nobody joins after the start; the player who has been in the room longest takes over if the host leaves.

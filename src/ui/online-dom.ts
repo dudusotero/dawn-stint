@@ -96,6 +96,8 @@ export interface Marker {
   /** As in `Label`; '' also when the marker found no room for it. */
   readonly says: string;
   readonly color: string;
+  /** 0 to 1, 1 when absent: the day's ghost fades out at its end (spec 043 FR-004). */
+  readonly opacity?: number;
 }
 
 export interface OnlineDom {
@@ -506,7 +508,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         }
         node.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translate(-50%, -100%)`;
         node.style.color = item.color;
-        node.style.opacity = String(item.opacity < 0.4 ? 0.6 : 1);
+        node.style.opacity = String(item.opacity);
       });
     },
     setMarkers(items) {
@@ -523,6 +525,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         style.width = `${item.box.width}px`;
         style.height = `${item.box.height}px`;
         style.borderColor = item.color;
+        style.opacity = String(item.opacity ?? 1);
       });
     },
     view: () => ({ view: shown, message, startOffered: offered }),

@@ -43,6 +43,8 @@ export interface GhostDraw {
   /** `0xRRGGBB` (sRGB). */
   readonly color: number;
   readonly opacity: number;
+  /** How much of its car and flames shows, 0 to 1: less over the viewer's own car. Its glow stays. */
+  readonly share?: number;
   /** The player's car; another one is drawn until its model arrives. */
   readonly car: CarId;
   /** The speed of its status, m/s: flames above 200 km/h shown (spec 033 FR-007). */
@@ -190,7 +192,9 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
         slot.rotation.set(0, ghost.heading, 0);
         const body = bodies[i] as MeshBasicMaterial;
         body.color.setHex(ghost.color, SRGBColorSpace);
-        body.opacity = ghost.opacity;
+        const share = ghost.share ?? 1;
+        body.opacity = ghost.opacity * share;
+        body.visible = share > 0;
         const glow = (glows[i] as Mesh).material as MeshBasicMaterial;
         glow.color.setHex(ghost.color, SRGBColorSpace);
         glow.opacity = ghost.opacity * GLOW_OPACITY_SHARE;
@@ -202,7 +206,7 @@ export function createGhosts(uniforms: BendUniforms): Ghosts {
           FLAME_LENGTH,
           !reduced,
           tick,
-          ghost.opacity,
+          ghost.opacity * share,
         );
         flameSizes[i] = flame.size();
         show(i, ghost.car);

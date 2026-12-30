@@ -84,7 +84,7 @@ const ticksOf = (list: { id: AchievementId; tick: number }[], id: AchievementId)
 
 describe('the list', () => {
   it('has spec 039’s three after goodDeal, then spec 041’s two and spec 042’s two', () => {
-    expect(ACHIEVEMENTS).toHaveLength(27);
+    expect(ACHIEVEMENTS).toHaveLength(29);
     expect(ACHIEVEMENTS.indexOf('paintSaver')).toBe(ACHIEVEMENTS.indexOf('goodDeal') + 1);
     expect(ACHIEVEMENTS.slice(20, 23)).toEqual(['paintSaver', 'weavingThrough', 'nervesOfSteel']);
   });

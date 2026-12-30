@@ -14,7 +14,8 @@ const base: ButtonTimes = {
 describe('buttonPose', () => {
   it('settles every button of both menu screens within 1000 ms of the open', () => {
     for (const screen of ['title', 'options'] as const) {
-      buttonsOf(screen).forEach((_, index) => {
+      // The options with touch and the full-screen button have the most: eight.
+      buttonsOf(screen, true, false, false, false, true).forEach((_, index) => {
         const early = buttonPose({ ...base, index, sinceOpenMs: 0 });
         expect(early.settled).toBe(false);
         expect(early.opacity).toBe(0);

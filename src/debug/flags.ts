@@ -40,6 +40,11 @@ export interface UrlFlags {
    */
   readonly room: string | undefined;
   /**
+   * `?daily=1` is the race of the day's shared link (spec 043 FR-007): the title screen with no
+   * first screen and "Race of the day" highlighted; `?room` wins over it. Not a debug flag.
+   */
+  readonly daily: boolean;
+  /**
    * `?place=<country|coast|desert|city>` with `?debug=1`: that place is drawn on the whole page,
    * presentation only (spec 042 FR-008). Undefined without debug mode or with any other value.
    */
@@ -85,6 +90,7 @@ export function readUrlFlags(search: string): UrlFlags {
     nitro,
     close,
     room: roomOf(params.get('room')),
+    daily: params.get('daily') === '1',
     place: debug && isPlace(params.get('place')) ? (params.get('place') as Place) : undefined,
   };
 }

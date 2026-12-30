@@ -9,11 +9,14 @@ import type { Box } from './scoreboard-layout';
 
 export const MIN_NAME_PX = 16;
 export const MIN_CONDITION_PX = 14;
-/**
- * A row with both texts at their smallest (35.2 px of text), and the highest one gets; 38 lets the
- * 14 rows of spec 042's 27 achievements show at once at 1280 × 720.
- */
+/** A row of a list that scrolls, and the arrow keys' step. */
 export const MIN_ITEM_PX = 38;
+/**
+ * A row with both texts at their smallest (16 × 1.15 + 14 × 1.2 = 35.2 px of text): rows down to it,
+ * in tenths of a pixel, when that shows them all at once, so the 15 rows of spec 043's 29 achievements
+ * fit at 1280 × 720 (spec 021 FR-007).
+ */
+export const TIGHT_ITEM_PX = 35.2;
 const MAX_ITEM_PX = 64;
 /** Between the rows and Back, which leans up to 15 px higher while it is highlighted, as it always is. */
 const BACK_GAP_PX = 16;
@@ -47,7 +50,8 @@ export function achievementsLayout(width: number, height: number, safe: Box): Ac
   const listTop = top + headingHeight + GAP_PX / 2;
   const listRoom = backTop - BACK_GAP_PX - listTop;
   const rows = Math.ceil(ACHIEVEMENTS.length / columns);
-  const rowPx = Math.min(MAX_ITEM_PX, Math.max(MIN_ITEM_PX, Math.floor(listRoom / rows)));
+  const even = Math.floor((listRoom / rows) * 10) / 10;
+  const rowPx = even >= TIGHT_ITEM_PX ? Math.min(MAX_ITEM_PX, even) : MIN_ITEM_PX;
   return {
     heading: { x, y: top, width: wide, height: headingHeight },
     headingPx,

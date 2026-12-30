@@ -8,6 +8,7 @@ import {
   noticeTexts,
   playerRows,
   resultRows,
+  shareText,
   scoreboardTexts,
   speedKmh,
   standingsTexts,
@@ -321,5 +322,37 @@ describe('the scoreboard of every player (spec 014 FR-004)', () => {
       distance: 'Distância: 10,0 km',
       newBest: '',
     });
+  });
+});
+
+describe('the race of the day', () => {
+  // The km on screen are the result screen's (720 m each): 6 800 m reads "9.4 km" / "9,4 km".
+  const best = { days: 1, distance: 6800, overtakes: 133 };
+  const dec30 = { year: 2026, month: 12, day: 30 };
+
+  it('shares the issue’s two texts character for character (spec 043 FR-007, SC-004)', () => {
+    expect(shareText('en', dec30, best)).toBe(
+      'Dawn Stint, race of the day (Dec 30): day 2, 9.4 km, 133 overtakes. Can you do better?',
+    );
+    expect(shareText('pt', dec30, best)).toBe(
+      'Dawn Stint, corrida do dia (30/12): dia 2, 9,4 km, 133 ultrapassagens. Faz melhor?',
+    );
+  });
+
+  it('says one overtake and writes 5 January as "Jan 5" and "05/01"', () => {
+    const jan5 = { year: 2027, month: 1, day: 5 };
+    const one = { days: 0, distance: 0, overtakes: 1 };
+    expect(shareText('en', jan5, one)).toBe(
+      'Dawn Stint, race of the day (Jan 5): day 1, 0.0 km, 1 overtake. Can you do better?',
+    );
+    expect(shareText('pt', jan5, one)).toBe(
+      'Dawn Stint, corrida do dia (05/01): dia 1, 0,0 km, 1 ultrapassagem. Faz melhor?',
+    );
+  });
+
+  it('shows the day’s best in the fourth row of the result (spec 043 FR-006)', () => {
+    const rows = resultRows({ days: 0, distance: 3600, overtakes: 40 }, best, 'pt', best);
+    expect(rows[3]).toEqual({ label: 'Recorde do dia', value: '1 dia · 9,4 km' });
+    expect(resultRows(best, best, 'en')[3]?.label).toBe('Best');
   });
 });

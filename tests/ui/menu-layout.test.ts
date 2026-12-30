@@ -10,6 +10,7 @@ import {
   LABEL_PAD_EM,
   menuLayout,
   MIN_BUTTON_PX,
+  ROW_EMS,
   type MenuScreen,
   type Rect,
 } from '../../src/ui/menu-layout';
@@ -22,6 +23,13 @@ const SIZES: [number, number][] = [
   // Narrow phones in landscape, where the volume's value is tightest (PR #31 review).
   [667, 375],
   [568, 320],
+  // A phone's browser with its bars, and the smallest ones (spec 043 FR-002).
+  [360, 560],
+  [360, 640],
+  [390, 664],
+  [393, 659],
+  [412, 732],
+  [740, 360],
 ];
 const SCREENS: MenuScreen[] = [
   'first',
@@ -43,6 +51,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   start: ['start'],
   play: ['play'],
   car: ['car'],
+  daily: ['daily'],
   together: ['together'],
   achievements: ['achievements'],
   options: ['options'],
@@ -57,6 +66,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   nextCar: [],
   back: ['back'],
   raceAgain: ['raceAgain'],
+  share: ['share', 'copied', 'notShared'],
   rematch: ['rematch'],
   menu: ['menu'],
   open: ['openSwitch'],
@@ -67,6 +77,7 @@ const EXPECTED: Record<ButtonId, string[]> = {
   start: ['Start', 'Começar'],
   play: ['Play', 'Jogar'],
   car: ['Car', 'Carro'],
+  daily: ['Race of the day', 'Corrida do dia'],
   together: ['Play together', 'Jogar juntos'],
   achievements: ['Achievements', 'Conquistas'],
   options: ['Options', 'Opções'],
@@ -88,6 +99,8 @@ const EXPECTED: Record<ButtonId, string[]> = {
   nextCar: ['›'],
   back: ['Back', 'Voltar'],
   raceAgain: ['Race again', 'Correr de novo'],
+  // Share reads "Copied" or "Not shared" for a moment (spec 043 FR-007).
+  share: ['Share', 'Compartilhar', 'Copied', 'Copiado', 'Not shared', 'Não enviado'],
   rematch: ['Rematch', 'Revanche'],
   menu: ['Menu'],
   open: ['Open to everyone', 'Aberta a todos'],
@@ -157,9 +170,12 @@ describe.each(SIZES)('menuLayout at %d × %d', (width, height) => {
     });
 
     it('fits the longest label of both languages', () => {
-      for (const [id, rect] of buttons)
-        for (const label of labelsOf(id))
-          expect(fits(label, rect, layout.fontPx), label).toBe(true);
+      for (const [id, rect] of buttons) {
+        const fontPx = layout.fonts?.[id] ?? layout.fontPx;
+        expect(fontPx, id).toBeGreaterThanOrEqual(16);
+        expect(fontPx, id).toBeLessThanOrEqual(layout.fontPx);
+        for (const label of labelsOf(id)) expect(fits(label, rect, fontPx), label).toBe(true);
+      }
       if (layout.volume)
         for (const label of volumeLabels())
           expect(fits(label, layout.volume, layout.fontPx), label).toBe(true);
@@ -201,6 +217,23 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
       const { play, car } = menuLayout('title', width, height).buttons;
       expect([car!.y, car!.x > play!.x]).toEqual([play!.y, true]);
     }
+  });
+
+  it('has the race of the day right under Play, in no more rows than before (spec 043 FR-002)', () => {
+    for (const [width, height] of SIZES) {
+      const { play, daily } = menuLayout('title', width, height).buttons;
+      expect([daily!.x, daily!.y]).toEqual([play!.x, play!.y + play!.height + GAP_PX]);
+    }
+    // Four rows on a phone held upright, so the car above stays clear; five where Play together and
+    // the achievements would not fit side by side.
+    for (const [width, height] of [
+      [360, 560],
+      [360, 640],
+      [390, 664],
+    ] as const)
+      expect(rowsOf(width, height)).toBe(4);
+    expect(rowsOf(320, 568)).toBe(5);
+    expect(rowsOf(740, 360)).toBe(3);
   });
 
   it.each([[1280, 720, 2]])(
@@ -338,6 +371,51 @@ describe('the best line and the result screen (spec 007 FR-005 to FR-007)', () =
     expect(layout.textPx * 9.1 + 24).toBeLessThanOrEqual(panel.height);
     expect(LONGEST_ROW.length * TEXT_EM * layout.textPx + 24).toBeLessThanOrEqual(panel.width);
   });
+
+  it.each(SIZES)(
+    'fits the race of the day’s rows in both languages at %d × %d (spec 043 FR-006)',
+    (w, h) => {
+      const layout = menuLayout('result', w, h, false, false, false, undefined, false, true);
+      const panel = layout.panel!;
+      expect(layout.textPx).toBeGreaterThanOrEqual(16);
+      expect(layout.textPx * 9.1 + 24).toBeLessThanOrEqual(panel.height);
+      // Measured in Chromium with Barlow Condensed 600 (label, the 1 em gap, value): the widest
+      // rows of a race of the day are narrower than the rows' budget, `ROW_EMS`.
+      const widest = Math.max(5.3 + 1 + 6.28, 5.27 + 1 + 6.11);
+      expect(widest).toBeLessThanOrEqual(ROW_EMS);
+      expect(widest * layout.textPx + 24).toBeLessThanOrEqual(panel.width);
+    },
+  );
+
+  it.each([...SIZES, [360, 560], [740, 360]])(
+    'has Share beside Menu under Race again in the race of the day at %d × %d (spec 043 FR-006)',
+    (w, h) => {
+      const usual = menuLayout('result', w, h);
+      const layout = menuLayout('result', w, h, false, false, false, undefined, false, true);
+      const { raceAgain, share, menu } = layout.buttons as Record<ButtonId, Rect>;
+      // The texts and Race again stay where every result has them.
+      expect([layout.panel, layout.textPx, layout.fontPx]).toEqual([
+        usual.panel,
+        usual.textPx,
+        usual.fontPx,
+      ]);
+      expect([raceAgain.x, raceAgain.y]).toEqual([
+        usual.buttons.raceAgain!.x,
+        usual.buttons.raceAgain!.y,
+      ]);
+      expect([share.x, share.y, share.width]).toEqual([raceAgain.x, menu.y, menu.width]);
+      expect(menu.y).toBe(usual.buttons.menu!.y);
+      expect(menu.x).toBe(share.x + share.width + GAP_PX);
+      expect(Math.abs(menu.x + menu.width - raceAgain.x - raceAgain.width)).toBeLessThanOrEqual(1);
+      expect(menu.x + menu.width).toBeLessThanOrEqual(w);
+      for (const id of ['raceAgain', 'share', 'menu'] as const) {
+        const fontPx = layout.fonts?.[id] ?? layout.fontPx;
+        expect(fontPx).toBeGreaterThanOrEqual(16);
+        for (const label of labelsOf(id))
+          expect(fits(label, layout.buttons[id]!, fontPx), label).toBe(true);
+      }
+    },
+  );
 });
 
 describe('the pause screen and its question (spec 017 FR-004, FR-005)', () => {
