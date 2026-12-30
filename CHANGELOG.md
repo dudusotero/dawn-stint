@@ -1,5 +1,24 @@
 # Changelog
 
+## v0.28.0
+
+Close passes now charge the nitro: five close passes fill a tank (#166; PRs #175 and #178, spec 039).
+
+### What you can see
+
+- Pass a vehicle with at most 0.5 m between the facing sides and no touch, and it counts as a close pass. Five close passes fill the next nitro tank, with the same collect sound as a radar's nitro.
+- Five marks beside the tanks show your progress, in the slot where "FULL" / "CHEIO" shows, so the scoreboard does not grow. A touch, or being overtaken, never counts; the marks carry through sunrise and start empty each race.
+- A close pass shows "Close!" / "Fino!" beside the rear of your car on the side of the vehicle you passed, with a short white wind ribbon and a brief swell of the wind sound. With Reduce effects there is no ribbon and no movement.
+- Three new achievements, 23 in all: "Paint saver", "Weaving through" and "Nerves of steel".
+- Online: reload any page opened before this update before you play online, because a returning page's away state now carries the close-pass marks and pages from before it are no longer accepted.
+
+### Under the hood
+
+- Rules (#166; PR #178, spec 039, written in PR #175): `src/core/close-passes.ts`, `closeStep` and `chargeClose` in `stepRace`, `RaceState.close`, the three achievements in `achievements.ts`. Balance on 20 roads is in `specs/039-close-passes/balance.md`.
+- Online: `src/net/protocol.ts` and `src/net/ghost.ts` accept and keep the marks in the away state; `worker/` and `wrangler.jsonc` are unchanged.
+- Presentation: `render/close-look.ts`, `render/close-streak-mesh.ts`, `ui/close-word-layout.ts`, `ui/close-word-dom.ts`, `ui/nitro-tanks.ts` marks, the wind swell in `race-mix.ts`, and the touch Menu button and photo in the online strips' avoid list (`stripAvoidList`).
+- Debug: `race.close`, `scoreboard.marks`, `closeWord`, `closeStreak`, `?close=<0-4>`.
+
 ## v0.27.1
 
 The fine's photo now shows on upright phones too (#165; PRs #169 and #174, spec 038).
