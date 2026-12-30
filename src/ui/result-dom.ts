@@ -68,8 +68,8 @@ export function createResultDom(root: HTMLElement): ResultDom {
       style.width = `${panel.width}px`;
       style.height = `${panel.height}px`;
       style.setProperty('--result-px', `${textPx}px`);
-      style.paddingTop = `${pad}px`;
-      style.paddingBottom = `${pad}px`;
+      box.style.paddingTop = `${pad}px`;
+      box.style.paddingBottom = `${pad}px`;
     },
     set(next) {
       content = next;
