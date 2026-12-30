@@ -84,7 +84,10 @@ export interface ScoreboardTexts {
   /** The two small lines beside the number ("for" / "tomorrow"), '' when none (spec 041 FR-003). */
   readonly besideTop: string;
   readonly besideBottom: string;
-  /** "− 22" beside the number during the sunrise count-down, else '' (spec 041 FR-004). */
+  /**
+   * "− 22" beside the number during the sunrise count-down, else '' (spec 041 FR-004): the part not
+   * yet run down, so the number less the discount is the overtakes left at every tick.
+   */
   readonly discount: string;
   /** The sunrise count-down: its race ticks left, the new target and the overtakes left at the sunrise. */
   readonly countdown: {
@@ -163,10 +166,13 @@ export function scoreboardTexts(
   // The driver's own met day and sunrise count-down (spec 041 FR-003, FR-004).
   const ownMet = own && met;
   const countdown = own && day !== null && !ended ? sunriseCountdown(day, race.tick) : null;
-  const number =
+  // The discount drains into the number, so the two always read as what is left; with Reduce effects
+  // both stand still for the count-down's time (spec 041 FR-004).
+  const left = day?.left ?? 0;
+  const shown =
     countdown === null
-      ? String(day?.left ?? 0)
-      : String(Math.min(countdown.target, (day?.left ?? 0) + (reduced ? 0 : countdown.remaining)));
+      ? left
+      : Math.min(countdown.target, left + (reduced ? countdown.taken : countdown.remaining));
   const nitro = own ? (race.nitro ?? null) : null;
   // A nitro added by a radar's line fills its tank (spec 036 FR-002).
   const close = race.close ?? null;
@@ -196,12 +202,11 @@ export function scoreboardTexts(
     marks,
     day: text.day.replace('{n}', String(day?.number ?? 1)),
     label: ownMet ? text.targetMet : met ? '' : text.overtakesLeft,
-    text: ownMet ? `+${day?.surplus ?? 0}` : met ? text.targetMet : number,
+    text: ownMet ? `+${day?.surplus ?? 0}` : met ? text.targetMet : String(shown),
     met,
     besideTop: ownMet ? text.forTomorrow1 : '',
     besideBottom: ownMet ? text.forTomorrow2 : '',
-    discount:
-      countdown === null || met ? '' : text.discount.replace('{n}', String(countdown.taken)),
+    discount: shown === left || met ? '' : text.discount.replace('{n}', String(shown - left)),
     countdown:
       countdown === null || met
         ? null

@@ -103,7 +103,7 @@ Each race day lasts about 3 minutes and has an overtake target. The screen shows
 
 1. **Given** the start of a day, **When** the race goes on, **Then** the screen shows the day number, the overtakes left, the total distance, the speed and how much of the day has passed.
 2. **Given** the target met before the end of the day, **When** that happens, **Then** the screen says so clearly ("Target met" over "+N for tomorrow"), and the player keeps driving until the sun rises; each further overtake adds 1 for tomorrow and each vehicle that overtakes the player takes 1 back, never below 0.
-3. **Given** the end of a day with the target met, **When** the sun rises, **Then** the next day begins with the new target minus the overtakes carried over (at least 1 left), the number running down from the target with the discount beside it ("75 − 22"), without interrupting the race.
+3. **Given** the end of a day with the target met, **When** the sun rises, **Then** the next day begins with the new target minus the overtakes carried over (at least 1 left), the number running down from the target as the discount beside it ("75 − 22") drains into it, without interrupting the race.
 4. **Given** the end of a day without the target met, **When** the sun rises, **Then** the race ends and the result appears: completed days, distance and total overtakes.
 5. **Given** the result screen, **When** the result is the best ever made on that device (more days; on a tie, more distance), **Then** it is saved and shown as the record.
 6. **Given** the result screen, **When** the player chooses to race again, **Then** a new race starts within a few seconds, with another road.

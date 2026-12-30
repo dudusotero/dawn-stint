@@ -1,7 +1,7 @@
 /**
  * Spec 041 FR-003 to FR-005, SC-003: the scoreboard on a met day ("Target met" over "+{n}" with
  * "for tomorrow" beside it) and the sunrise count-down ("75 − 22" running down to 53 over 60 race
- * ticks), for the driver's own race; the watching view keeps `main`'s met view. The board's box is
+ * ticks, the discount draining into the number), for the driver's own race; the watching view keeps `main`'s met view. The board's box is
  * set by the rows that are not contained (the day, the label and the speed with the distance), which
  * do not change with the target met, so `scoreboardLayout` lays out the same box (plan D7, D8).
  */
@@ -49,15 +49,15 @@ describe('the sunrise count-down (FR-004)', () => {
   const at = (tick: number, day = day2, reduced = false, own = true, result: unknown = null) =>
     scoreboardTexts({ tick, car, day, result }, 'en', own, null, reduced);
 
-  it('runs from 75 down to 53 evenly over 60 race ticks with "− 22" beside it', () => {
+  it('runs from 75 down to 53 evenly over 60 race ticks, "− 22" draining beside it', () => {
     expect(at(DAY_TICKS)).toMatchObject({
       label: 'Overtakes left',
       text: '75',
       discount: '\u2212 22',
       countdown: { ticksLeft: 60, from: 75, to: 53 },
     });
-    expect(at(DAY_TICKS + 30).text).toBe('64');
-    expect(at(DAY_TICKS + 59).text).toBe('54');
+    expect(at(DAY_TICKS + 30)).toMatchObject({ text: '64', discount: '\u2212 11' });
+    expect(at(DAY_TICKS + 59)).toMatchObject({ text: '54', discount: '\u2212 1' });
     expect(at(DAY_TICKS + COUNTDOWN_TICKS)).toMatchObject({
       text: '53',
       discount: '',
@@ -67,9 +67,24 @@ describe('the sunrise count-down (FR-004)', () => {
     for (let i = 1; i < shown.length; i++) expect(shown[i]).toBeLessThanOrEqual(shown[i - 1]!);
   });
 
+  it('reads as what is left at every tick: the number less the discount', () => {
+    for (const reduced of [false, true]) {
+      for (const left of [52, 53, 54]) {
+        for (let i = 0; i <= COUNTDOWN_TICKS; i++) {
+          const { text, discount } = at(DAY_TICKS + i, { ...day2, left }, reduced);
+          expect(Number(text) - Number(discount.replace('\u2212 ', ''))).toBe(left);
+          expect(discount).not.toBe('\u2212 0');
+        }
+      }
+    }
+  });
+
   it('shows a pass during it at once, and never above the target', () => {
     expect(at(DAY_TICKS + 30, { ...day2, left: 52 }).text).toBe('63');
-    expect(at(DAY_TICKS, { ...day2, left: 54 }).text).toBe('75');
+    expect(at(DAY_TICKS, { ...day2, left: 54 })).toMatchObject({
+      text: '75',
+      discount: '\u2212 21',
+    });
   });
 
   it('shows nothing for a day that carried nothing, and only the taken part for a debug target', () => {
@@ -82,10 +97,10 @@ describe('the sunrise count-down (FR-004)', () => {
     expect(at(DAY_TICKS, debug)).toMatchObject({ text: '16', discount: '\u2212 15' });
   });
 
-  it('with Reduce effects shows the final number at once, the discount for the same 60 ticks', () => {
-    expect(at(DAY_TICKS, day2, true)).toMatchObject({ text: '53', discount: '\u2212 22' });
-    expect(at(DAY_TICKS + 59, day2, true).discount).toBe('\u2212 22');
-    expect(at(DAY_TICKS + 60, day2, true).discount).toBe('');
+  it('with Reduce effects stands still at "75 − 22" for the same 60 ticks, then reads 53', () => {
+    expect(at(DAY_TICKS, day2, true)).toMatchObject({ text: '75', discount: '\u2212 22' });
+    expect(at(DAY_TICKS + 59, day2, true)).toMatchObject({ text: '75', discount: '\u2212 22' });
+    expect(at(DAY_TICKS + 60, day2, true)).toMatchObject({ text: '53', discount: '' });
   });
 
   it('ends at once on an ended race and never shows while watching', () => {
@@ -145,12 +160,14 @@ describe('the board’s box (FR-005, SC-003)', () => {
     },
   );
 
-  it('fits the widest texts inside the day-1 board (143.5 px inside), in the board’s font', () => {
+  it('fits the widest texts inside the board (143.5 px inside on day 1), in the board’s font', () => {
     // Barlow Condensed advances measured in the review of #182: number 800 italic 36 px tabular,
     // words 600 at 14 px, the discount 600 at 20 px; a 6 px gap.
     const gap = 6;
     expect(69.8 + gap + 48.2).toBeLessThanOrEqual(143.5); // "+107 for tomorrow"
     expect(69.8 + gap + 39.8).toBeLessThanOrEqual(143.5); // "+107 para amanhã"
-    expect(54.5 + gap + 41.3).toBeLessThanOrEqual(143.5); // "150 − 107"
+    // "150 − 107": the number centred, the discount hanging beside it, on a board past 10 km (a
+    // three-digit target comes on day 4 at the earliest), 153 px inside.
+    expect(54.5 / 2 + gap + 41.3).toBeLessThanOrEqual(153 / 2);
   });
 });

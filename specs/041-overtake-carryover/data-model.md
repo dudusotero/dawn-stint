@@ -24,4 +24,4 @@ Transitions: `startDay` (both 0) → `countDay` per tick → at sunrise either `
 
 ## ScoreboardTexts (`src/ui/format.ts`, presentation)
 
-- `beside`: the two 14 px lines or null; `discount`: '' or "− {taken}"; `countdown`: null or `{ ticksLeft, from, to }`; `label`, `text`, `met` as before with the met view of the driver's own race ("Target met" over "+{n}").
+- `beside`: the two 14 px lines or null; `discount`: '' or "− {n}", the number shown less what is left; `countdown`: null or `{ ticksLeft, from, to }`; `label`, `text`, `met` as before with the met view of the driver's own race ("Target met" over "+{n}").

@@ -17,4 +17,4 @@ Spec 033's standard driver (smart nitro) on whole races from day 1 at the real t
 | 11 | 1 | 1 | 17 |
 | 12 | 1 | 3 | 18, 24, 2 |
 
-Every road completes 1 day before and 1 to 3 after; no road completes fewer days after (the gate holds). Every race ends at a sunrise (no bust). "Head start" (20 or more carried) is reached on 5 of 12 roads; "On a roll" (3 sunrises in a row carrying) on none with this driver, since no road reaches a fourth sunrise.
+Every road completes 1 day before and 1 to 3 after; no road completes fewer days after (the gate holds). Every race ends at a sunrise (no bust). "Head start" (20 or more carried) is reached on 5 of 12 roads; "On a roll" (3 sunrises in a row carrying) on 1 of 12: road 12, whose third sunrise (tick 32 400) carries 2 into day 4.

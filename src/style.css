@@ -246,9 +246,10 @@ body {
 }
 
 /*
- * The number's row (spec 041 plan D7): the number with "for" / "tomorrow" or the sunrise's discount
- * beside it, centred together. Its inline size is contained, so the board is exactly as wide as the
- * other rows make it, as before; its height stays the number's line.
+ * The number's row (spec 041 plan D7): the number with "for" / "tomorrow" beside it, centred
+ * together, or the number alone in the centre with the sunrise's discount hanging beside it. Its
+ * inline size is contained, so the board is exactly as wide as the other rows make it, as before;
+ * its height stays the number's line.
  */
 .scoreboard-row {
   display: flex;
@@ -279,9 +280,13 @@ body {
   line-height: 1;
 }
 
+/* It takes no width (the margin takes back the row's gap), so the number stands still while it drains. */
 .scoreboard-discount {
+  width: 0;
+  margin-right: -6px;
   font-size: 20px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .scoreboard-beside[hidden],
