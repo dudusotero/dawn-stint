@@ -19,7 +19,7 @@
 
 ## Phase 3: User Story 2 — the iPhone and the home screen (P2)
 
-- [x] T010 [US2] `scripts/make-icons.mjs` (Playwright Chromium, the favicon's art clipped to the 80 % circle on `#1d2550`) and the committed `public/icons/icon-180.png`, `icon-192.png`, `icon-512.png` (plan D10)
+- [x] T010 [US2] `scripts/make-icons.mjs` (Playwright Chromium, the game's own dawn drawn to the edges, the sun and the car inside the 80 % circle) and the committed `public/icons/icon-180.png`, `icon-192.png`, `icon-512.png` (plan D10)
 - [x] T011 [US2] `public/manifest.webmanifest` and the tags in `index.html` (plan D10)
 - [x] T012 [US2] Test `tests/assets/web-manifest.test.ts` (SC-003: JSON fields, no orientation, `start_url` and `scope` resolve to the page's directory at `https://example.com/` and a preview's root, each icon's PNG size from its header, the tags in `index.html`)
 

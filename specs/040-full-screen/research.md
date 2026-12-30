@@ -39,8 +39,9 @@ Findings behind plan.md's decisions. The review of PR #177 measured several of t
 
 ## R8. Icons
 
-- Decision: PNGs rendered once from an SVG composed of the favicon's shapes with Playwright Chromium (`scripts/make-icons.mjs`), committed.
+- Decision: PNGs rendered once from an SVG of the game's own dawn (sky, sun, mountains, road and the car from behind) with Playwright Chromium (`scripts/make-icons.ts`), committed.
 - Rationale: no image dependency; PNG is what Safari's `apple-touch-icon` and Android's manifest want.
+- Alternatives: the favicon's sun and road clipped to the centre circle on a flat square: tried first and dropped, since at icon size it read as a black bowl.
 
 ## R9. Manifest URL resolution
 
