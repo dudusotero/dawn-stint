@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.31.0
+
+The road now passes through four places, each with its own scenery: countryside, beach, desert and city (#171; PRs #188 and #189, spec 042).
+
+### What you can see
+
+- The race moves through the four places in an order drawn from the race's seed, and the scenery changes gradually from one place to the next while you drive.
+- The beach has the sea on the right of the road with foam, palms, umbrellas, kiosks, boats and beach houses, with hills, a lighthouse and islands on the horizon.
+- The desert has saguaros, cacti, dry bushes, wind pumps, red rocks, wire fences and adobe houses, with mesas on the horizon.
+- The city has rows of shops, flats and offices, a pavement on both sides with street lamps, bus stops, trees and benches, and a skyline on the horizon.
+- At night the windows of the city blocks, beach houses and adobe houses glow, the street lamps light faint pools on the pavement, the skyline's windows light up, and the lighthouse's lamp swells every few seconds (it stays dim with Reduce effects).
+- Two new achievements, "Grand tour" ("Volta completa", entering the fourth distinct place in one race) and "City lights" ("Luzes da cidade", entering a city at night), 27 in total.
+- The title screen's drive stays in the countryside.
+
+### Under the hood
+
+- Rules (#171; PRs #188 and #189, spec 042): `src/core/places.ts` gives the place at any road distance from the seed, with its own hash, and `src/core/place-scenery.ts` dresses the landscape by place. `RaceState` is unchanged and no rule reads the place; a race replayed from a fixture recorded on `main` is identical.
+- Drawing: the ground, the shore, the pavement, the outlines on the horizon and the place models are made at load, so the draw calls stay within the budget (at most +1 over `main` at a fixed tick and at most +12 in the worst live change measured, counted by `tests/render/place-budget.test.ts`).
+- Debug: `?place=<country|coast|desert|city>` draws one place everywhere, with `race.place`, `places` and `achievements.progress.places` in the snapshot.
+- Online and saved data: nothing changes in the relay or in the saved data.
+
 ## v0.30.0
 
 Overtakes beyond the day's target now count as a head start on the next day (#167; PR #185, spec 041).
