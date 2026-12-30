@@ -70,7 +70,7 @@ description: "Tasks for spec 039: close passes charge the nitro"
 
 ## Phase 7: Polish
 
-- [ ] T025 tests/balance/close-balance.test.ts (`CLOSE_BALANCE=1`) and specs/039-close-passes/balance.md with SC-004's table (research R7)
+- [x] T025 tests/balance/close-balance.test.ts (`CLOSE_BALANCE=1`) and specs/039-close-passes/balance.md with SC-004's table (research R7)
 - [ ] T026 [P] docs/game-design.md (FR-007 sources of nitro, FR-037 twenty-three), README.md (achievements count, nitro sources, marks and "FULL", Roadmap), CLAUDE.md (the core module, the presentation, the debug addresses)
 - [ ] T027 specs/039-close-passes/quickstart.md quick addresses pinned by the tests
 - [ ] T028 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; a browser check of one close pass on the build; push
