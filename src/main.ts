@@ -123,7 +123,7 @@ import { speedLines } from './render/nitro-look';
 import { createMenuDom, type MenuButtonView, type MenuDom } from './ui/menu-dom';
 import { createScoreboard, type ScoreboardDom } from './ui/scoreboard-dom';
 import { createCloseMarksView, createTanksView, fullPass } from './ui/nitro-tanks';
-import { hitTest, menuLayout, type MenuScreen } from './ui/menu-layout';
+import { hitTest, menuLayout, PANEL_PAD_PX, type MenuScreen } from './ui/menu-layout';
 import {
   createScreenState,
   reduceScreen,
@@ -1619,7 +1619,7 @@ function showResult(): void {
     rows: resultRows(ended, best, settings.language, dailyEnd?.best ?? null),
     newBest: dailyEnd?.beat ? text.newBestOfDay : newBest ? text.newBest : '',
   });
-  const { panel, textPx } = menuLayout(
+  const { panel, textPx, panelPad } = menuLayout(
     'result',
     window.innerWidth,
     window.innerHeight,
@@ -1630,7 +1630,7 @@ function showResult(): void {
     false,
     screen.daily,
   );
-  if (panel) resultDom.layout(panel, textPx);
+  if (panel) resultDom.layout(panel, textPx, panelPad ?? PANEL_PAD_PX);
 }
 
 /** Saves the result as the best when it beats it (spec 007 FR-006); says nothing when it does not. */

@@ -551,8 +551,14 @@ describe('a landscape window as low as a phone on its side with the browser’s 
       for (const daily of [false, true]) {
         const layout = menuLayout('result', w, h, true, false, false, undefined, true, daily);
         const { panel, buttons, textPx, fontPx } = layout;
+        const pad = layout.panelPad ?? PANEL_PAD_PX;
         // The heading, four rows, the new best and the achievement: 10.9 em and the padding.
-        expect(panel!.height).toBeGreaterThanOrEqual(10.9 * textPx + 2 * PANEL_PAD_PX - 4);
+        expect(panel!.height).toBeGreaterThanOrEqual(10.9 * textPx + 2 * pad);
+        // A highlighted button stays under the panel's last line of text (spec 044 US3 AS1, AS2).
+        const lastLine = panel!.y + panel!.height - pad;
+        for (const r of Object.values(buttons)) {
+          expect(r!.y - highlightRise(r!.width)).toBeGreaterThanOrEqual(lastLine);
+        }
         const row = Object.entries(buttons) as [ButtonId, Rect][];
         expect(row.map(([id]) => id)).toEqual(
           daily ? ['raceAgain', 'share', 'menu'] : ['raceAgain', 'menu'],

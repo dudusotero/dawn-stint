@@ -52,6 +52,8 @@ export interface MenuLayout {
   readonly textPx: number;
   /** The home-screen line's font size inside the full-screen button (spec 040). */
   readonly linePx: number;
+  /** The result panel's padding above and below its texts, CSS px (spec 044); 12 when absent. */
+  readonly panelPad?: number;
 }
 
 /** The smallest a button gets, either way (FR-003). */
@@ -416,10 +418,12 @@ function settledLayout(
     const panelHeight = roomOver(low ? 1 : 2);
     const top = margin + panelHeight + GAP_PX;
     const panelWidth = wideWidth;
+    // The low panel's padding is 2 px less above and below, so its lines fit at 280 px high.
+    const panelPad = low ? PANEL_PAD_PX - 2 : PANEL_PAD_PX;
     const textPx = clamp(
       Math.floor(
         Math.min(
-          (panelHeight - 2 * PANEL_PAD_PX) / PANEL_LINES,
+          (panelHeight - 2 * panelPad) / PANEL_LINES,
           (panelWidth - 2 * PANEL_PAD_PX) / ROW_EMS,
         ),
       ),
@@ -433,6 +437,7 @@ function settledLayout(
       panel: rect(wideX, margin, panelWidth, panelHeight),
       textPx,
       linePx: MIN_LINE_PX,
+      panelPad,
     };
     if (low) {
       const ems = daily ? [RACE_AGAIN_EM, SHARE_EM, MENU_EM] : [RACE_AGAIN_EM, MENU_EM];
