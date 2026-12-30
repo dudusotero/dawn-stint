@@ -16,6 +16,7 @@
 
 import { achievementsLayout } from './achievements-layout';
 import { linePxFor, MIN_LINE_PX } from './full-screen';
+import { highlightRise } from './menu-anim';
 import { standingsLayout } from './online-layout';
 import type { Box } from './scoreboard-layout';
 import type { ButtonId, ScreenId } from './screens';
@@ -525,7 +526,8 @@ function settledLayout(
   const roomTop = margin + logoHeight + 2 * GAP_PX + extra;
   let top = landscape ? roomTop + (bottom - roomTop - stackHeight) / 2 : bottom - stackHeight;
   let logoRoom = logoHeight;
-  if (landscape && top < roomTop) {
+  const shrunk = landscape && top < roomTop;
+  if (shrunk) {
     top = bottom - stackHeight;
     logoRoom = Math.floor(top - GAP_PX - extra - margin);
     logoHeight = Math.max(MIN_LOGO_PX, logoRoom);
@@ -617,6 +619,16 @@ function settledLayout(
     ? Math.min(room - firstWidth, Math.max(half, Math.ceil(secondEm * fontPx)))
     : columnWidth;
   const secondX = split ? x + firstWidth + GAP_PX : x;
+  // The logo shrunk over the first row keeps clear of its widest button highlighted (spec 044 FR-003):
+  // the lift and the tilt reach above the row's top, more than the gap for a wide button.
+  if (shrunk) {
+    const reach = Math.max(
+      GAP_PX,
+      highlightRise(split ? Math.max(firstWidth, second) : firstWidth),
+    );
+    logoRoom = Math.floor(top - reach - margin);
+    logoHeight = Math.max(MIN_LOGO_PX, logoRoom);
+  }
   const at = (index: number) =>
     split && index >= FIRST_COLUMN_ROWS
       ? rect(secondX, rowY(index - FIRST_COLUMN_ROWS), second, buttonHeight)
@@ -632,7 +644,8 @@ function settledLayout(
     buttonHeight,
   );
   return {
-    logo: logoRoom < MIN_LOGO_PX ? null : split ? rect(x, margin, firstWidth, logoHeight) : logo,
+    logo:
+      logoRoom < MIN_LOGO_PX ? null : rect(x, margin, split ? firstWidth : columnWidth, logoHeight),
     buttons: {
       language: at(0),
       volumeDown: rect(x, rowY(1), square, buttonHeight),

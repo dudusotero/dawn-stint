@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { standingsLayout } from '../../src/ui/online-layout';
 import { ACHIEVEMENTS } from '../../src/core/achievements';
 import { achievementsLayout } from '../../src/ui/achievements-layout';
+import { highlightRise } from '../../src/ui/menu-anim';
 import { CAR_NAME, TEXT, LANGUAGES, type Text } from '../../src/ui/text';
 import type { ButtonId } from '../../src/ui/screens';
 import {
@@ -489,6 +490,20 @@ describe('a landscape window as low as a phone on its side with the browser’s 
         for (const label of labelsOf(id)) expect(fits(label, r, fontPx)).toBe(true);
       });
     }
+    // US2 AS1 to AS3 (spec 044): Resume across the row of Options and Give up, the question's
+    // Back left of Give up in one row; at 667 × 331 whichever layout it takes.
+    const pause = of('pause').buttons;
+    const question = of('giveUp').buttons;
+    if (pause.options!.y === pause.giveUp!.y) {
+      expect(pause.resume!.y).toBeLessThan(pause.options!.y);
+      expect(pause.options!.x).toBe(pause.resume!.x);
+      expect(pause.giveUp!.x + pause.giveUp!.width).toBe(pause.resume!.x + pause.resume!.width);
+      expect(question.back!.y).toBe(question.giveUp!.y);
+      expect(question.back!.x + question.back!.width).toBeLessThan(question.giveUp!.x);
+    } else {
+      expect(w === 667).toBe(true);
+      expect(pause.options!.width).toBe(pause.resume!.width);
+    }
     // A double tap on the pause's Give up never gives up.
     const { x, y, width, height } = of('pause').buttons.giveUp!;
     expect(hitTest(of('giveUp'), x + width / 2, y + height / 2)).toBeNull();
@@ -506,6 +521,29 @@ describe('a landscape window as low as a phone on its side with the browser’s 
     // The title keeps it: its rows are three.
     expect(menuLayout('title', w, h).logo).not.toBeNull();
   });
+
+  it.each<[number, number, number]>([...LOW, [568, 320, 56]])(
+    'keeps the options’ logo clear of every highlighted button at %d × %d (spec 044 US2 AS4)',
+    (w, h) => {
+      const { logo, buttons } = menuLayout('options', w, h, true, false, false, undefined, true);
+      const tilt = Math.sin((3 * Math.PI) / 180);
+      for (const [id, r] of Object.entries(buttons) as [ButtonId, Rect][]) {
+        expect(inside(r, w, h), id).toBe(true);
+        expect(r.height).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
+        if (!logo) continue;
+        const side = (r.height / 2) * tilt;
+        const rise = highlightRise(r.width);
+        const raised = {
+          x: r.x - side,
+          y: r.y - rise,
+          width: r.width + 2 * side,
+          height: r.height + rise,
+        };
+        expect(overlaps(raised, logo), id).toBe(false);
+      }
+      if (logo) expect(logo.height).toBeGreaterThanOrEqual(MIN_LOGO_PX);
+    },
+  );
 
   it.each<[number, number, number]>([...LOW, [568, 320, 56]])(
     'leaves the result’s texts their room at %d × %d',
