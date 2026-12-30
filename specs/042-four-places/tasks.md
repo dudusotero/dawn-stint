@@ -36,7 +36,7 @@
 - [x] T017 [US1] Draw the coast outline in src/render/backdrop.ts as a mesh after the stars, the moon and the sun (`renderOrder`), scaled by its share at the lead, the mountains by the countryside's share, whitened by `farCover` and melted into the fog like the mountains (plan D13)
 - [x] T018 [US1] Wire it in src/render/stage.ts and src/main.ts: the stage's `PlaceView` from the race's seed, `country` forced on the first screen, the title drive and the car screen (the review: the title drive passes 1 556 m in about 40 s), `?place=` for the whole page; the ground uniforms, the shore and the outlines written per draw (plan D16)
 - [x] T019 [US1] Expose `race.place`, `places` (slice 1 fields), `landscape.objects[].place` and the widened `landscape.overlaps` (canister, sign, officer) in src/main.ts and src/debug/api.ts (contracts/debug-api.md)
-- [x] T020 [US1] Find and pin in tests/core/places.test.ts the quick addresses of a first change into the coast, the desert and the city (seed and, where quicker, `?day`), and list them in specs/042-four-places/quickstart.md (also the day-2 addresses of a live change, seed 4 and seed 6)
+- [x] T020 [US1] Find and pin in tests/core/places.test.ts the quick addresses of a first change into the coast, the desert and the city (seed and, where quicker, `?day`), and list them in specs/042-four-places/quickstart.md (also the day-2 addresses of a live change, one for each pair of places)
 
 ## Phase 4: User Story 2, slice 1 - The coast in the weather and with Reduce effects (P2)
 

@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { OFFICER_SIZE, officersBetween, trapsBetween } from '../../src/core/police';
 import { placeAt, placeEverywhere, placeNow, type Place } from '../../src/core/places';
 import {
+  BEACH_WIDTH,
   PLACE_BANDS,
   SHORE_BOAT_GAP,
   SHORE_LAND_GAP,
@@ -90,33 +91,61 @@ describe('the places’ objects (spec 042 SC-003)', () => {
     expect(faults.slice(0, 10)).toEqual([]);
   }, 60_000);
 
-  it('keeps the coast’s land objects on the sand and its boats on the sea', () => {
+  it('keeps the boats on the sea and everything else out of it, in and around every coast', () => {
     let boats = 0;
     let sand = 0;
+    let others = 0;
     const faults: string[] = [];
     for (const seed of SEEDS) {
       for (let from = 0; from < REACH; from += STEP) {
         for (const item of placeLandscapeBetween(seed, LAYOUT, from, from + STEP)) {
-          if (item.place !== 'coast' || item.offset > 0) continue;
+          if (item.offset > 0) continue;
           const shore = shoreOffset(seed, LAYOUT, item.s);
           const inner = -item.offset - item.across / 2;
           const outer = -item.offset + item.across / 2;
           if (item.kind === 'boat') {
             boats++;
             if (inner < shore + SHORE_BOAT_GAP - 1e-6) faults.push(`${seed} boat ${item.s}`);
-          } else {
-            sand++;
-            if (outer > shore - SHORE_LAND_GAP + 1e-6)
-              faults.push(`${seed} ${item.kind} ${item.s}`);
-            if (nearest(item) < PLACE_BANDS.furniture.min - EPS) faults.push(`${seed} near`);
+            continue;
           }
+          if (outer > shore - SHORE_LAND_GAP + 1e-6) faults.push(`${seed} ${item.kind} ${item.s}`);
+          // While the sea comes in, no house or tree of another place stands on the sand either,
+          // and the beach's own objects stand on nothing else.
+          if (item.place !== 'coast') {
+            others++;
+            if (outer > shore - BEACH_WIDTH + 1e-6) faults.push(`${seed} ${item.kind} on the sand`);
+          } else if (item.kind === 'umbrella' || item.kind === 'kiosk') {
+            sand++;
+            if (inner < shore - BEACH_WIDTH - 1e-6)
+              faults.push(`${seed} ${item.kind} on the grass`);
+          }
+          if (nearest(item) < PLACE_BANDS.furniture.min - EPS) faults.push(`${seed} near`);
         }
       }
     }
     expect(faults.slice(0, 10)).toEqual([]);
     expect(boats).toBeGreaterThan(1000);
     expect(sand).toBeGreaterThan(1000);
+    expect(others).toBeGreaterThan(1000);
   }, 60_000);
+
+  it('gives the palms a whole crown, never squeezed into the tree they stand for', () => {
+    const widths: number[] = [];
+    for (const seed of SEEDS.slice(0, 40)) {
+      const items = placeLandscapeBetween(seed, LAYOUT, 0, 2000, 'near', false, () =>
+        placeEverywhere('coast'),
+      );
+      for (const item of items) {
+        if (item.kind !== 'palm') continue;
+        expect(item.across).toBe(item.along);
+        expect(item.across / item.height).toBeCloseTo(0.78, 9);
+        widths.push(item.across);
+      }
+    }
+    widths.sort((a, b) => a - b);
+    expect(widths[0]).toBeGreaterThanOrEqual(2.6);
+    expect(widths[widths.length >> 1]).toBeGreaterThan(3.4);
+  });
 
   it('keeps the waterline about 8 m beyond the outer face where the coast is whole', () => {
     const coast = (): ReturnType<typeof placeAt> => placeEverywhere('coast');

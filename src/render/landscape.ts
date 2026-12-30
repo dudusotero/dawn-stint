@@ -28,7 +28,7 @@ import { PLACE_CAPACITY, PLACE_KINDS, type PlaceItem, type PlaceKind } from '../
 import { LANDSCAPE_CAPACITY, LANDSCAPE_KINDS, type LandscapeKind } from '../core/scenery';
 import { applyBend, type BendUniforms } from './bend';
 import type { Vec3 } from './framing';
-import { LANDSCAPE_SNOW, modelOf, turnOf } from './landscape-fit';
+import { LANDSCAPE_SNOW, modelOf, shadowShare, turnOf } from './landscape-fit';
 import { buildPlaceModel } from './place-models';
 import type { RoadPoint } from './props';
 import { shadowOpacity, vehicleShadow, type ShadowShape } from './vehicle-shadow';
@@ -375,7 +375,9 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
     }
     for (let i = 0; i < drawnCount; i++) {
       const d = drawn[i] as (typeof drawn)[number];
-      vehicleShadow(d.x, d.z, d.yaw, d.item.along, d.item.across, d.item.height, direction, shape);
+      const { along, across, height } = d.item;
+      const share = shadowShare(d.item);
+      vehicleShadow(d.x, d.z, d.yaw, along * share, across * share, height, direction, shape);
       matrix.set(
         shape.firstX,
         0,

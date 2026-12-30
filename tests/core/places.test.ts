@@ -93,6 +93,17 @@ describe('the order of the places (spec 042 SC-001)', () => {
     }
   });
 
+  it('starts and ends every change smoothly: next to no slope at both ends, the most in the middle', () => {
+    for (const seed of SEEDS.slice(0, 20)) {
+      const border = borderOf(seed, 2);
+      const slope = (into: number): number =>
+        placeAt(seed, border + into + 1).share - placeAt(seed, border + into).share;
+      expect(slope(0)).toBeLessThan(0.0001);
+      expect(1 - placeAt(seed, border + PLACE_CHANGE - 1).share).toBeLessThan(0.0001);
+      expect(slope(PLACE_CHANGE / 2 - 1)).toBeGreaterThan(0.0045);
+    }
+  });
+
   it('turns the place now on the metre its share reaches one half', () => {
     const seed = 7;
     const border = borderOf(seed, 1);
@@ -159,24 +170,24 @@ describe('quick addresses of first changes (spec 042 FR-008)', () => {
     ).toMatchInlineSnapshot(`
       [
         {
-          "city": 5606,
+          "city": 3837,
           "coast": 1949,
-          "desert": 3837,
+          "desert": 5606,
           "order": [
             "coast",
-            "desert",
             "city",
+            "desert",
           ],
           "seed": 1,
         },
         {
-          "city": 5646,
+          "city": 3385,
           "coast": 1736,
-          "desert": 3385,
+          "desert": 5646,
           "order": [
             "coast",
-            "desert",
             "city",
+            "desert",
           ],
           "seed": 2,
         },
@@ -195,10 +206,20 @@ describe('quick addresses of first changes (spec 042 FR-008)', () => {
     `);
   });
   it('pins the day-2 addresses of a live change (from ?day=2, the car at 7 200 m)', () => {
-    const four = placeAt(4, 7200);
-    expect([four.from, four.to, four.nextChange]).toEqual(['coast', 'coast', 7445]);
-    expect(placeAt(4, 7446).to).toBe('city');
-    const six = placeAt(6, 7200);
-    expect([six.from, six.to]).toEqual(['coast', 'country']);
+    // Seed, the place at 7 200 m, the one it changes to and where: every place entered and left once.
+    const live = [
+      [61, 'coast', 'city', 7435],
+      [37, 'coast', 'country', 7398],
+      [8, 'city', 'coast', 7341],
+      [65, 'coast', 'desert', 7379],
+      [4, 'desert', 'city', 7445],
+      [9, 'city', 'country', 7434],
+      [91, 'desert', 'country', 7425],
+    ] as const;
+    for (const [seed, from, to, at] of live) {
+      const here = placeAt(seed, 7200);
+      expect([seed, here.from, here.to, here.nextChange]).toEqual([seed, from, from, at]);
+      expect([seed, placeAt(seed, at + 1).to]).toEqual([seed, to]);
+    }
   });
 });

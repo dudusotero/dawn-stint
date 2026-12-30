@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { swatch } from '../../src/assets/palette';
 import { placeAt, placeEverywhere, PLACE_CHANGE, type PlaceAt } from '../../src/core/places';
 import {
   COAST_OUTLINE,
-  FOAM_REACH,
   GROUND_AHEAD,
+  GROUND_COLOURS,
   OUTLINE_LIMIT,
-  foamShift,
   groundChange,
   outlineShares,
   outlineTop,
@@ -35,6 +35,13 @@ describe('the places as drawn (spec 042)', () => {
     }
   });
 
+  it("gives the coast a light grass of its own, neither the countryside's nor sand", () => {
+    expect(GROUND_COLOURS.country).toBe(swatch('grass'));
+    expect(GROUND_COLOURS.coast).toBe(swatch('coast.grass'));
+    expect(GROUND_COLOURS.coast).not.toBe(GROUND_COLOURS.country);
+    expect(GROUND_COLOURS.coast).not.toBe(swatch('coast.sand'));
+  });
+
   it('blends the ground over the change ahead, and over the change under way', () => {
     const into = intoCoast(1);
     const before = into.changeStart - 100;
@@ -45,14 +52,6 @@ describe('the places as drawn (spec 042)', () => {
     const mid = into.changeStart + 150;
     const under = groundChange(placeAt(1, mid), null, mid);
     expect(under).toEqual({ from: 'country', to: 'coast', start: -150, end: 150 });
-  });
-
-  it('moves the foam within its reach, and holds it with Reduce effects', () => {
-    for (let t = 0; t < 400; t += 7) {
-      expect(Math.abs(foamShift(t, false))).toBeLessThanOrEqual(FOAM_REACH + 1e-12);
-      expect(foamShift(t, true)).toBe(0);
-    }
-    expect(foamShift(45, false)).toBeCloseTo(FOAM_REACH, 9);
   });
 
   it('draws the desert and the city as the countryside until slice 2, and obeys a forced place', () => {

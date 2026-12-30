@@ -27,7 +27,8 @@ export const PLACE_CHANGE = 300;
 /** Slots in a group (each place once). */
 const GROUP = 4;
 
-const SALT = { border: 0x6a09e667, last: 0x3c6ef372, first: 0xa54ff53a, middle: 0x510e527f };
+/** Used by no other stream of this hash (the weather's days and the speed trap share its formula). */
+const SALT = { border: 0x6a09e667, last: 0x13198a2e, first: 0xa54ff53a, middle: 0x510e527f };
 
 /** The places' own integer hash of the seed, an index and a salt (`Math.imul` only). */
 function placeHash(seed: number, index: number, salt: number): number {

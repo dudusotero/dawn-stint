@@ -53,17 +53,17 @@ export const PALETTE = Object.freeze({
   // The places' tables (spec 042 FR-006): the base 32 above stay as they are.
   places: Object.freeze({
     coast: Object.freeze({
+      grass: 0x7f9450,
       sand: 0xe3c78e,
       wetSand: 0xc7a873,
       foam: 0xf4fbfa,
       shallowSea: 0x4fc0c4,
       sea: 0x2f95b4,
       deepSea: 0x1c5a8a,
-      palmLeaf: 0x4fa877,
-      palmShade: 0x2f7f66,
+      palmLeaf: 0x63b98a,
+      palmShade: 0x378b6e,
       trunk: 0x9a6a45,
       straw: 0xd2ab66,
-      glass: 0x5a7f9a,
       roofTile: 0xc2553f,
     }),
   }),

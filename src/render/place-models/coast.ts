@@ -8,7 +8,10 @@ import { at, box, cone, gable, model, part, rz, sheet, tube, type Paint } from '
 
 type Point = [number, number, number];
 
-function palm(lean: number, height: number, turn: number): BufferGeometry {
+function palm(): BufferGeometry {
+  const lean = 0.8;
+  const height = 4.8;
+  const turn = 0.3;
   const parts: BufferGeometry[] = [];
   const segments = 6;
   const bend = (t: number): number => lean * t * t;
@@ -20,7 +23,7 @@ function palm(lean: number, height: number, turn: number): BufferGeometry {
     parts.push(
       part(
         new BoxGeometry(0.3 - 0.08 * t1, Math.hypot(dx, h) * 1.02, 0.3 - 0.08 * t1),
-        i % 2 ? 'coast.trunk' : 'coast.wetSand',
+        'coast.trunk',
         at((bend(t0) + bend(t1)) / 2, (t0 + t1) * height * 0.5, 0).multiply(rz(-Math.atan2(dx, h))),
       ),
     );
@@ -119,7 +122,8 @@ function kiosk(): BufferGeometry {
 }
 
 function sailboat(sail: Paint, stripe: Paint): BufferGeometry {
-  const hull = new BoxGeometry(1.5, 0.7, 4.6, 1, 1, 4);
+  // Two rows of faces, so the stripe along the waterline is a straight band.
+  const hull = new BoxGeometry(1.5, 0.7, 4.6, 1, 2, 4);
   const p = hull.getAttribute('position') as BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     const z = p.getZ(i) / 2.3;
@@ -129,7 +133,7 @@ function sailboat(sail: Paint, stripe: Paint): BufferGeometry {
     if (p.getY(i) > 0 && z > 0.9) p.setY(i, p.getY(i) + 0.18);
   }
   return model([
-    part(hull, (_x, y) => (y > 0.1 ? 'paper' : y > -0.2 ? stripe : 'steel'), at(0, 0.35, 0)),
+    part(hull, (_x, y) => (y > 0 ? 'paper' : y > -0.3 ? stripe : 'steel'), at(0, 0.35, 0)),
     box(1, 0.1, 2.6, 'coast.straw', 0, 0.7, -0.4),
     tube(0.05, 0.06, 5.2, 5, 'coast.trunk', 0, 0.6, 0.5),
     ...sheet(
@@ -156,18 +160,18 @@ function sailboat(sail: Paint, stripe: Paint): BufferGeometry {
   ]);
 }
 
-function beachHouse(wall: Paint, roof: Paint): BufferGeometry {
+function beachHouse(): BufferGeometry {
   return model([
     ...[-2.2, 2.2].flatMap((x) =>
       [-2.6, 0, 2.6].map((z) => box(0.2, 0.8, 0.2, 'coast.trunk', x, 0, z)),
     ),
     box(6.0, 0.16, 6.4, 'coast.straw', 0.5, 0.72, 0),
-    box(5, 2.2, 6, wall, 0, 0.88, 0),
-    gable(6, 1.7, 6.9, roof, 0, 3.05, 0),
+    box(5, 2.2, 6, 'glow', 0, 0.88, 0),
+    gable(6, 1.7, 6.9, 'coast.roofTile', 0, 3.05, 0),
     box(0.08, 1.7, 0.95, 'paper', 2.52, 0.88, 0),
     ...[-1.7, 1.7].flatMap((z) => [
       box(0.08, 0.95, 0.95, 'paper', 2.5, 1.43, z),
-      box(0.09, 0.75, 0.75, 'coast.glass', 2.52, 1.53, z),
+      box(0.09, 0.75, 0.75, 'mountainDay', 2.52, 1.53, z),
     ]),
     box(0.08, 0.08, 6.4, 'paper', 3.45, 1.5, 0),
     ...[-3.1, -1.6, 0, 1.6, 3.1].map((z) => box(0.08, 0.7, 0.08, 'paper', 3.45, 0.88, z)),
@@ -192,14 +196,16 @@ function duneBush(): BufferGeometry {
 
 /** The coast's builders by manifest builder name: each gives its variants. */
 export const COAST_BUILDERS = {
-  'coast.palm': () => [palm(0.9, 5, 0.3), palm(-0.6, 4.6, 1.1)],
+  // One palm and one house: a model more each would take a change of place over FR-008's 12 draw
+  // calls; the palms differ by their size and by standing at any turn (`turnOf`).
+  'coast.palm': () => [palm()],
   'coast.umbrella': () => [
     umbrella('player1', 'paper', 'player2'),
     umbrella('player2', 'player3', 'player8'),
   ],
   'coast.kiosk': () => [kiosk()],
   'coast.boat': () => [sailboat('paper', 'player2'), sailboat('amber', 'dusk')],
-  'coast.beachHouse': () => [beachHouse('peach', 'coast.roofTile'), beachHouse('paper', 'rose')],
+  'coast.beachHouse': () => [beachHouse()],
   'coast.ropeFence': () => [ropeFence()],
   'coast.duneBush': () => [duneBush()],
 } as const satisfies Record<string, () => BufferGeometry[]>;

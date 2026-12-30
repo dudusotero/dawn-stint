@@ -17,7 +17,9 @@
  * face, beyond the place a police officer's leap lands (spec 031), and the right side's objects
  * that reach the trap sign's band keep its clearance (spec 026). The coast's waterline is a pure
  * function of the seed and the distance (`shoreOffset`), so its land objects stay on the sand and
- * its boats on the sea. Plain data, deterministic arithmetic (`trig.ts`, never `Math.sin`).
+ * its boats on the sea; while the sea comes in or goes out, an object of another place that would
+ * stand on the sand or in the water gives way to the coast's. Plain data, deterministic arithmetic
+ * (`trig.ts`, never `Math.sin`).
  */
 import { trapsBetween } from './police';
 import { placeAt, shareOf, type Place, type PlaceAt } from './places';
@@ -66,25 +68,37 @@ export const PLACE_BANDS = Object.freeze({
 /** The waterline: this far beyond the right barrier's outer face, wobbling by at most 1.7 m. */
 export const SHORE_BEYOND = 8;
 const SHORE_WOBBLE = Object.freeze({ long: 1.2, longLength: 31, short: 0.5, shortLength: 11.3 });
+/** The sand reaches this far inland of the waterline (to the shoulder where that is nearer). */
+export const BEACH_WIDTH = 13;
 /** Land objects end this far inside the waterline; boats start this far beyond it. */
 export const SHORE_LAND_GAP = 1.7;
 export const SHORE_BOAT_GAP = 7;
+/** The far boats, where the countryside's buildings stood, start this far beyond the waterline. */
+const SHORE_FAR_BOATS = 24;
 
 /** Sizes (metres) of the coast's objects. */
 const SIZE = {
   umbrella: { width: 2, height: 2.4 },
   kiosk: { width: 2.4, height: 3.2 },
-  boat: { along: 4.6, across: 1.5, height: 5.8, scale: [0.85, 1.2] },
+  // A boat takes a smaller scale where its slot has less room, down to the least one.
+  boat: { along: 4.6, across: 1.5, height: 4.8, scale: [0.85, 1.2], least: 0.6 },
   ropeFence: { height: 0.9 },
-  palm: { height: [4.4, 5.8] },
+  // A palm's crown is as wide as 0.78 of its height; below the least width there is no palm.
+  palm: { height: [4.4, 5.8], spread: 0.78, least: 2.6 },
   duneBush: { height: [0.6, 1.1] },
 } as const;
 
 const PAIR = 12.5;
+/** One of a pair's two halves, a tree's or a rock's own slot. */
+const TREE_SLOT = PAIR / 2;
 const FURNITURE_SLOT = 12.5;
 const BUILDING_SLOT = 40;
 /** Place objects stay this far inside their slot's span at each end. */
 const SLOT_MARGIN = 0.5;
+/** A palm's crown, wider than the tree it stands for, stays this far inside its half of the pair. */
+const PALM_MARGIN = 0.05;
+/** The land's palms: the share of the tree slots and of the rock slots that hold one. */
+const LAND_PALMS = Object.freeze({ tree: 0.75, rock: 0.25 });
 const TRAP_SIGN_CLEAR = 0.5;
 
 const SALT = { pick: 0x1f83d9ab, roll: 0x5be0cd19, spot: 0x2b5ad5, shore: 0x9b05688c } as const;
@@ -163,12 +177,45 @@ function across(low: number, high: number, width: number, roll: number): number 
   return low + width / 2 + roll * (high - low - width);
 }
 
-/** The object of a coast slot for the countryside `item` (null: nothing stands there). */
+/** The waterline along an object's footprint: its nearest and its farthest offset. */
+interface Waterline {
+  readonly near: number;
+  readonly far: number;
+}
+/** On the left, and where the slot's place has no coast (the sea is then over 100 m out). */
+const NO_WATER: Waterline = Object.freeze({
+  near: Number.POSITIVE_INFINITY,
+  far: Number.POSITIVE_INFINITY,
+});
+
+function waterlineBy(
+  seed: number,
+  layout: RoadLayout,
+  item: LandscapeItem,
+  at: PlaceAt,
+  source: PlaceSource | undefined,
+): Waterline {
+  if (item.offset > 0 || (at.from !== 'coast' && at.to !== 'coast')) return NO_WATER;
+  const a = shoreOffset(seed, layout, item.s - item.along / 2, source);
+  const b = shoreOffset(seed, layout, item.s + item.along / 2, source);
+  const c = shoreOffset(seed, layout, item.s, source);
+  return { near: Math.min(a, b, c), far: Math.max(a, b, c) };
+}
+
+/** Whether `item` stands whole on the land inside the sand's inner edge. */
+function inland(item: LandscapeItem, shore: Waterline): boolean {
+  return Math.abs(item.offset) + item.across / 2 <= shore.near - BEACH_WIDTH;
+}
+
+/**
+ * The object of a coast slot for the countryside `item` (null: nothing stands there): the land's
+ * on the left, and on the right while the beach is still out of the slot's reach; else the beach's.
+ */
 function coastObject(
   seed: number,
   layout: RoadLayout,
   item: LandscapeItem,
-  source: PlaceSource | undefined,
+  shore: Waterline,
 ): PlaceItem | null {
   const side = item.offset > 0 ? 1 : -1;
   const outer = outerFace(layout);
@@ -193,64 +240,74 @@ function coastObject(
   });
   const family = familyOf(item.kind);
   if (family === 'furniture') {
-    return item.kind === 'fence'
-      ? { ...item, kind: 'ropeFence', height: SIZE.ropeFence.height, variant, place: 'coast' }
-      : null;
+    if (item.kind === 'fence')
+      return { ...item, kind: 'ropeFence', height: SIZE.ropeFence.height, variant, place: 'coast' };
+    // The countryside's poles go on along the land.
+    return item.kind === 'pole' && inland(item, shore) ? { ...item, place: 'coast' } : null;
   }
   const span = spanOf(family, item.s);
-  const room = (along: number): boolean =>
-    item.s - along / 2 >= span.start + SLOT_MARGIN &&
-    item.s + along / 2 <= span.start + span.length - SLOT_MARGIN;
-  if (side > 0) {
-    // The land side: palms and dune bushes where the trees and rocks stood, houses for buildings.
-    if (family === 'building')
-      return make('beachHouse', Math.abs(item.offset), item.along, item.across, item.height);
-    if (item.kind === 'tree' && roll < 0.65) {
-      const height = SIZE.palm.height[0] + spot * (SIZE.palm.height[1] - SIZE.palm.height[0]);
-      return make('palm', Math.abs(item.offset), item.along, item.across, height);
+  /** A boat between `low` and `high` across, smaller where the slot's span has less room. */
+  const boat = (low: number, high: number): PlaceItem | null => {
+    const { along, across: beam, height, scale: scales, least } = SIZE.boat;
+    const end = span.start + span.length;
+    const free = 2 * (Math.min(item.s - span.start, end - item.s) - SLOT_MARGIN);
+    const scale = Math.min(scales[0] + spot * (scales[1] - scales[0]), free / along);
+    const centre = scale < least ? null : across(low, high, beam * scale, roll);
+    return centre === null
+      ? null
+      : make('boat', centre, along * scale, beam * scale, height * scale);
+  };
+  if (family === 'building') {
+    const low = outer + PLACE_BANDS.building.min;
+    const high = outer + PLACE_BANDS.building.max;
+    const sails =
+      boat(Math.max(shore.far + SHORE_FAR_BOATS, low), high) ??
+      boat(Math.max(shore.far + SHORE_BOAT_GAP, low), high);
+    if (sails !== null || !inland(item, shore)) return sails;
+    return make('beachHouse', Math.abs(item.offset), item.along, item.across, item.height);
+  }
+  const low = outer + PLACE_BANDS.tree.min;
+  const high = outer + PLACE_BANDS.tree.max;
+  /**
+   * A palm between `from` and `to` across, at `centre` or anywhere there: its crown as wide as its
+   * height asks where its half of the pair and the room across allow, else the whole palm smaller.
+   */
+  const palm = (from: number, to: number, centre?: number): PlaceItem | null => {
+    const start = Math.floor(item.s / TREE_SLOT) * TREE_SLOT;
+    const free = 2 * (Math.min(item.s - start, start + TREE_SLOT - item.s) - PALM_MARGIN);
+    const tall = SIZE.palm.height[0] + spot * (SIZE.palm.height[1] - SIZE.palm.height[0]);
+    const width = Math.min(tall * SIZE.palm.spread, free, to - from);
+    if (width < SIZE.palm.least) return null;
+    const stands =
+      centre === undefined
+        ? from + width / 2 + spot * (to - from - width)
+        : Math.min(Math.max(centre, from + width / 2), to - width / 2);
+    return make('palm', stands, width, width, width / SIZE.palm.spread);
+  };
+  const sandLow = Math.max(low, shore.far - BEACH_WIDTH);
+  if (sandLow + SIZE.umbrella.width > high) {
+    // The land: palms and dune bushes where the trees and rocks stood.
+    if (roll < (item.kind === 'tree' ? LAND_PALMS.tree : LAND_PALMS.rock)) {
+      const stands = palm(low, Math.min(high, shore.near - BEACH_WIDTH), Math.abs(item.offset));
+      if (stands !== null) return stands;
     }
     const height =
       SIZE.duneBush.height[0] + spot * (SIZE.duneBush.height[1] - SIZE.duneBush.height[0]);
     return make('duneBush', Math.abs(item.offset), item.along, item.across, height);
   }
-  // The sea side: the sand between the barrier and the waterline, the boats beyond it.
-  const shore = shoreOffset(seed, layout, item.s, source);
-  const sandLow = outer + PLACE_BANDS.tree.min;
-  const sandHigh = Math.min(shore - SHORE_LAND_GAP, outer + PLACE_BANDS.tree.max);
-  const boat = (low: number, high: number): PlaceItem | null => {
-    const scale = SIZE.boat.scale[0] + spot * (SIZE.boat.scale[1] - SIZE.boat.scale[0]);
-    const along = SIZE.boat.along * scale;
-    const width = SIZE.boat.across * scale;
-    if (!room(along)) return null;
-    const centre = across(low, high, width, roll);
-    return centre === null
-      ? null
-      : make('boat', centre, along, width, Math.min(SIZE.boat.height, 4.8 * scale));
-  };
-  if (family === 'building')
-    return boat(
-      Math.max(shore + 24, outer + PLACE_BANDS.building.min),
-      outer + PLACE_BANDS.building.max,
-    );
-  const umbrella = (): PlaceItem | null => {
-    const width = SIZE.umbrella.width;
-    const centre = room(width) ? across(sandLow, sandHigh, width, spot) : null;
-    return centre === null ? null : make('umbrella', centre, width, width, SIZE.umbrella.height);
+  // The beach: the sand up to the waterline, the boats beyond it.
+  const sandHigh = Math.min(shore.near - SHORE_LAND_GAP, high);
+  const stand = (kind: 'umbrella' | 'kiosk'): PlaceItem | null => {
+    const { width, height } = SIZE[kind];
+    const centre = across(sandLow, sandHigh, width, spot);
+    return centre === null ? null : make(kind, centre, width, width, height);
   };
   if (item.kind === 'rock') {
-    if (roll < 0.4) return boat(shore + SHORE_BOAT_GAP, outer + PLACE_BANDS.tree.max);
-    return roll < 0.7 ? umbrella() : null;
+    if (roll < 0.4) return boat(shore.far + SHORE_BOAT_GAP, high) ?? stand('umbrella');
+    return roll < 0.7 ? stand('umbrella') : null;
   }
-  if (roll < 0.4) {
-    const height = SIZE.palm.height[0] + spot * (SIZE.palm.height[1] - SIZE.palm.height[0]);
-    const width = Math.min(item.across, sandHigh - sandLow);
-    const centre = room(item.along) ? across(sandLow, sandHigh, width, spot) : null;
-    return centre === null || width < 1.2 ? null : make('palm', centre, item.along, width, height);
-  }
-  if (roll < 0.9) return umbrella();
-  const width = SIZE.kiosk.width;
-  const centre = room(width) ? across(sandLow, sandHigh, width, spot) : null;
-  return centre === null ? umbrella() : make('kiosk', centre, width, width, SIZE.kiosk.height);
+  if (roll < 0.4) return palm(sandLow, sandHigh) ?? stand('umbrella');
+  return (roll < 0.9 ? null : stand('kiosk')) ?? stand('umbrella');
 }
 
 /** The trap signs (spec 026) whose room a right-side object reaching their band must keep. */
@@ -283,8 +340,11 @@ function redress(
   const side = item.offset > 0 ? 1 : -1;
   const centre = span.start + span.length / 2;
   const at = source ? source(centre) : placeAt(seed, centre);
-  const place = pickPlace(seed, family, span.index, side, at);
-  if (place === 'coast') return coastObject(seed, layout, item, source);
+  const shore = waterlineBy(seed, layout, item, at, source);
+  const picked = pickPlace(seed, family, span.index, side, at);
+  // On the right, what would stand on the sand or in the sea gives way to the coast's.
+  const place = inland(item, shore) ? picked : 'coast';
+  if (place === 'coast') return coastObject(seed, layout, item, shore);
   // The desert and the city are dressed in slice 2; until then they keep the countryside's objects.
   return { ...item, place: place === 'country' ? 'country' : place };
 }

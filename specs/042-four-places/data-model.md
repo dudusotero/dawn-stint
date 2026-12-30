@@ -30,12 +30,14 @@ Mapping per place (each countryside item gives at most one place object; fence p
 
 | Place | Tree family | Furniture | Building family |
 |---|---|---|---|
-| `coast`, right (sea side) | palms, umbrellas, a kiosk on the sand from 2.6 m beyond the outer face to 1.7 m inside the waterline; rock slots: boats from 7 m beyond the waterline to 24 m beyond the outer face, or umbrellas | rope fence panels or nothing | boats 24 to 50 m beyond the waterline |
-| `coast`, left | palms and low dune bushes | rope fence panels or nothing | beach houses (25 to 60 m) |
+| `coast`, right (sea side), where the beach is within the family's band | palms, umbrellas, a kiosk on the sand, from 2.6 m beyond the outer face or the sand's inner edge to 1.7 m inside the waterline; rock slots: boats from 7 m beyond the waterline to 24 m beyond the outer face, or umbrellas | rope fence panels or nothing | boats from 24 m beyond the waterline (7 m where there is less room) to 60 m beyond the outer face |
+| `coast`, left, and right while the beach is out of reach | palms (3 of 4 tree slots, 1 of 4 rock slots) and low dune bushes | rope fence panels, the countryside's poles, or nothing | beach houses (25 to 60 m) |
 | `desert` (2) | saguaros, barrel cacti, dry bushes; rock slots: red rocks | wire fence panels or nothing | adobe houses, wind pumps |
 | `city` (2) | pair = one block from 4 m, 4 to 12 m deep, ≤ 6 m tall; the pair's other slot nothing | street lamps, bus stops, planted trees, benches, hydrants, hedges (on the pavement) | none (hidden behind the blocks) |
 
 - Every place object: nearest part ≥ 1.5 m beyond the outer face (clears the officer's landing, at most 1.4 m), height ≤ 6 m.
+- On the right, an object of another place that would reach the sand (`shoreOffset − BEACH_WIDTH` at the nearest point of its footprint) is dressed as the coast's, so none stands on the beach or in the sea during a change.
+- One palm model at any whole degree of turn, its crown 0.78 of its height wide (4.4 to 5.8 m tall at full size), inside its half of the 12.5 m pair and the room across, never below 2.6 m; a boat takes a smaller scale (at least 0.6) where its slot has less room.
 - The trap sign (`trapDay`) is never re-dressed; the right side's re-dressed furniture keeps `meetsSign`'s clearance.
 - `shoreOffset(seed, layout, s)`: outer face + 8 + 1.2 `sin(s/31 + phase)` + 0.5 `sin(s/11.3)` + `105a² + 12a`, `a = 1 − shareOf(placeAt(seed, s), 'coast')`; `phase = (hash % 6283) / 1000`.
 - Capacity: a window holds at most the countryside's capacity, 147 ≤ 160. Per place model the pool size is the capacity of the family it comes from.
@@ -43,14 +45,14 @@ Mapping per place (each countryside item gives at most one place object; fence p
 ## Palette (`src/assets/palette.ts`)
 
 - `PALETTE.id = 'dawn-2'`, `swatches` (32, unchanged), `places: { coast, desert, city }`, each at most 12 named `0xRRGGBB` sRGB colours.
-- Proposed names (final in the build, at most 12 each): coast `sand`, `wetSand`, `foam`, `shallowSea`, `sea`, `deepSea`, `palmLeaf`, `palmTrunk`, `canvasRed`, `canvasBlue`, `sail`, `hull`; desert `ochre`, `ochreDark`, `mesa`, `redRock`, `cactus`, `cactusDark`, `dryBush`, `adobe`, `adobeRoof`, `pumpVane`; city `pavement`, `kerb`, `blockLight`, `blockWarm`, `blockDark`, `roof`, `glass`, `awning`, `lampPost`, `shelter`, `hedge`, `cityTree`.
+- Proposed names (final in the build, at most 12 each): coast (as built) `grass`, `sand`, `wetSand`, `foam`, `shallowSea`, `sea`, `deepSea`, `palmLeaf`, `palmShade`, `trunk`, `straw`, `roofTile`; desert `ochre`, `ochreDark`, `mesa`, `redRock`, `cactus`, `cactusDark`, `dryBush`, `adobe`, `adobeRoof`, `pumpVane`; city `pavement`, `kerb`, `blockLight`, `blockWarm`, `blockDark`, `roof`, `glass`, `awning`, `lampPost`, `shelter`, `hedge`, `cityTree`.
 - Light colours outside the palette, in `lamps.ts`'s tables: `windowLight`, `lampPool`, `lighthouse`.
 
 ## Places look (presentation)
 
 - `PlaceView { seed: number; forced: Place | null }`, with `drawnAt(view, s): PlaceAt` (`forced` gives `{ from: forced, to: forced, share: 0 }`; slice 1 maps `desert`, `city` to `country`).
 - `outline-look.ts`: `OUTLINE_LEAD` 60 m, `LIGHTHOUSE_RISEN` 0.98, `LIGHTHOUSE_PERIOD` 240 ticks, `LIGHTHOUSE_FLASH` 30 ticks, outline point lists with heights as shares of `MOUNTAIN_HEIGHT` (coast and desert ≤ 1, city towers ≤ 1.15, antennas ≤ 1.38).
-- Foam: period 180 ticks from the drawn tick, a fixed phase with Reduce effects.
+- Foam (`shore-look.ts`): two waves along the shore from the drawn tick, periods 180 and 120 ticks, reaches 0.45 and 0.25 m, a fixed phase with Reduce effects; shore columns: metres from the waterline, a swatch or a point between two, and the share of the foam's shift each takes.
 
 ## Tracking (`src/core/achievements.ts`, slice 2)
 

@@ -25,7 +25,7 @@ All read-only, with `?debug=1`, added to `window.__dawn.snapshot()`. Slice 1 add
 | `places.forced` | place or null | `?place=`, or `country` on the first screen, the title drive and the car screen, else null |
 | `places.drawn` | place | The place drawn at the car |
 | `places.ground` | `{ near: string, far: string, share: number }` | The ground's colours as `#rrggbb` at the car and 120 m ahead, and the share of the change at 120 m |
-| `places.outlines` | `Record<'mountains' \| 'coast' \| 'desert' \| 'city', { share: number, top: number }>` | Each outline's share (at the car + 60 m) and its highest point above the horizon line as a share of the viewport height, as drawn |
+| `places.outlines` | `Record<'mountains' \| 'coast' \| 'desert' \| 'city', { share: number, top: number }>` | Each outline's share (at the car + 60 m) and its highest point above the horizon line as a share of the viewport height, as drawn; `desert` and `city` (2) |
 | `places.cityTowers` (2) | number | The skyline's towers' highest point (share of the viewport), apart from the antennas |
 | `places.cityAntennas` (2) | number | The antennas' highest point |
 | `places.starsBehind` | boolean | Every outline's `renderOrder` is after the stars', the moon's and the sun's, and the stars test no depth over them |

@@ -4,7 +4,7 @@ Build with `pnpm build`, serve with `pnpm preview`, drive with Playwright (Chrom
 
 ## Unit tests
 
-`pnpm test` runs `tests/core/places.test.ts` (SC-001), `tests/core/places-race.test.ts` (SC-002), `tests/core/place-scenery.test.ts` (SC-003), `tests/assets/palette.test.ts` and `tests/render/place-models.test.ts` (FR-006), `tests/render/place-look.test.ts` (FR-004's heights and crossfade, the ground's blend, the foam, slice 1's drawn places) and, in slice 2, `tests/core/achievements-places.test.ts` (SC-004).
+`pnpm test` runs `tests/core/places.test.ts` (SC-001), `tests/core/places-race.test.ts` (SC-002), `tests/core/place-scenery.test.ts` (SC-003), `tests/assets/palette.test.ts` and `tests/render/place-models.test.ts` (FR-006), `tests/render/place-look.test.ts` (FR-004's heights and crossfade, the ground's blend, slice 1's drawn places), `tests/render/shore-look.test.ts` (the shore's columns in order wherever the foam is, the foam's waves and stillness), `tests/render/place-budget.test.ts` (FR-008: at most 12 draw calls above the countryside's anywhere on 60 roads) and, in slice 2, `tests/core/achievements-places.test.ts` (SC-004).
 
 ## Each place on its own (SC-005)
 
@@ -14,7 +14,7 @@ Build with `pnpm build`, serve with `pnpm preview`, drive with Playwright (Chrom
 
 `?debug=1&seed=<n>`, Play, `pause()`, `step(race.place.ticksToChange − 120)`, `resume()` with no key at top speed: take a screenshot every 0.5 s for 10 s; `race.place.share` rises by at most 0.01 a tick and `race.place.now` turns on the tick the share reaches 0.5. The quick addresses of a first change into each place (slice 1: the coast, and the rules' desert and city reported by `race.place`; slice 2: drawn) are found by the build and pinned in `tests/core/places.test.ts`, then listed here and in the agent guide.
 
-Pinned (slice 1): seed 1's first change into the coast starts at 1 949 m, into the desert at 3 837 m and into the city at 5 606 m; seed 2's at 1 736, 3 385 and 5 646 m; seed 3's into the desert at 1 644 m, the city at 3 690 m and the coast at 5 605 m. A car with no key does not reach them on day 1, so the quickest live change is from `?day=2` (the car at 7 200 m at top speed): `?debug=1&race=1&day=2&seed=4` is on the coast with a change to the city (drawn as the countryside in slice 1) from 7 445 m, about 370 ticks in; `?debug=1&race=1&day=2&seed=6` starts in the middle of a change from the coast to the countryside.
+Pinned (slice 1): seed 1's first change into the coast starts at 1 949 m, into the city at 3 837 m and into the desert at 5 606 m; seed 2's at 1 736, 3 385 and 5 646 m; seed 3's into the desert at 1 644 m, the city at 3 690 m and the coast at 5 605 m. A car with no key does not reach them on day 1, so the quickest live changes are from `?debug=1&race=1&day=2&seed=<n>` (the car at 7 200 m at top speed), 210 to 370 ticks in: seed 61 goes from the coast to the city from 7 435 m, seed 37 from the coast to the countryside from 7 398 m, seed 8 from the city to the coast from 7 341 m, and for slice 2 seed 65 from the coast to the desert from 7 379 m, seed 4 from the desert to the city from 7 445 m, seed 9 from the city to the countryside from 7 434 m and seed 91 from the desert to the countryside from 7 425 m (in slice 1 the desert and the city are drawn as the countryside).
 
 ## City lights (slice 2)
 

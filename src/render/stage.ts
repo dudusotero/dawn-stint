@@ -1139,6 +1139,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const dayTick = (pose.tick + dayOffset) % DAY_TICKS;
     const seconds = dayTick / TICKS_PER_SECOND;
     drawnSky = skyAt(seconds);
+    shore.setSky(drawnSky.colors.horizon);
     layout = backdrop.update(
       frame.horizonShare,
       aspect,
@@ -1748,8 +1749,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         mountains: { share: shares.mountains, top: shares.mountains * strip },
         coast: { share: shares.coast, top: shares.coast * strip * outlineTop(COAST_OUTLINE) },
       },
-      // Every outline is a backdrop layer after the stars, the moon and the sun (spec 042 FR-004).
-      starsBehind: true,
+      starsBehind: backdrop.starsBehind(),
       shore: shoreView,
       foamMoving,
     };

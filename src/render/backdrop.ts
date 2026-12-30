@@ -60,6 +60,8 @@ export interface Backdrop {
   ): BackdropLayout;
   /** Each outline's share as last drawn (spec 042): its height is the strip's times its share. */
   outlineShares(): OutlineShares;
+  /** Every outline is drawn after the stars, the moon and the sun, which test no depth (spec 042 FR-004). */
+  starsBehind(): boolean;
   /** The stars' size follows the drawing buffer's pixels: call on every resize. */
   setPixelRatio(ratio: number): void;
   /**
@@ -159,12 +161,18 @@ export function createBackdrop(): Backdrop {
   // Every outline is drawn on the first frame, so its geometry is uploaded at load.
   let primed = false;
 
-  const layers = [sky, stars, moon, sun, mountains, coast];
+  const silhouettes = [mountains, coast];
+  const layers = [sky, stars, moon, sun, ...silhouettes];
   layers.forEach((layer, order) => {
     layer.renderOrder = order;
     layer.frustumCulled = false;
   });
   scene.add(...layers);
+
+  function starsBehind(): boolean {
+    const last = Math.max(stars.renderOrder, moon.renderOrder, sun.renderOrder);
+    return !starMaterial.depthTest && silhouettes.every((mesh) => mesh.renderOrder > last);
+  }
 
   /** Places the sky's row `row` at the share `share` from the top. */
   function setRowAt(row: number, share: number): void {
@@ -277,6 +285,7 @@ export function createBackdrop(): Backdrop {
     camera,
     update,
     outlineShares: () => shares,
+    starsBehind,
     setPixelRatio(ratio) {
       starMaterial.size = STAR_SIZE * ratio;
     },

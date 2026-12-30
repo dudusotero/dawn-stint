@@ -1,8 +1,8 @@
 /**
  * The places as drawn (spec 042 FR-002 to FR-005), pure numbers with no Three.js so Vitest checks
  * them: the ground's colour per place, the change the ground blends over, the horizon's outlines
- * and how far ahead of the car they follow the place, and the foam's motion. Presentation only:
- * no rule reads them.
+ * and how far ahead of the car they follow the place (the shore's numbers are `shore-look.ts`'s).
+ * Presentation only: no rule reads them.
  */
 import { swatch } from '../assets/palette';
 import { shareOf, type Place, type PlaceAt } from '../core/places';
@@ -11,16 +11,13 @@ import { shareOf, type Place, type PlaceAt } from '../core/places';
 export const OUTLINE_LEAD = 60;
 /** The coast's outline counts as wholly risen above this share (the lighthouse lights, slice 2). */
 export const LIGHTHOUSE_RISEN = 0.98;
-/** The foam's back and forth: its period in ticks and its reach across, metres. */
-export const FOAM_PERIOD = 180;
-export const FOAM_REACH = 0.6;
 /** The change the ground blends toward is looked for this far ahead of the car, metres. */
 export const GROUND_AHEAD = 200;
 
 /** The ground's colour per place (palette swatches); the desert's and the city's come in slice 2. */
 export const GROUND_COLOURS: Readonly<Record<Place, number>> = Object.freeze({
   country: swatch('grass'),
-  coast: swatch('coast.sand'),
+  coast: swatch('coast.grass'),
   desert: swatch('grass'),
   city: swatch('grass'),
 });
@@ -57,12 +54,6 @@ export function groundChange(here: PlaceAt, next: PlaceAt | null, distance: numb
     };
   }
   return { from: here.from, to: here.from, start: 0, end: 1 };
-}
-
-/** The foam's shift toward the land, metres, at the drawn tick; still with Reduce effects. */
-export function foamShift(tick: number, reduced: boolean): number {
-  if (reduced) return 0;
-  return FOAM_REACH * Math.sin((2 * Math.PI * tick) / FOAM_PERIOD);
 }
 
 /** An outline: (x, height) points left to right, heights as shares of the mountains' strip. */

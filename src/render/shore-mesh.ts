@@ -1,11 +1,12 @@
 /**
  * The coast's shore as drawn (spec 042 FR-002, FR-003, FR-005): two ribbons on the right of the
- * road over the road's window, following its curves, their columns placed from the core's
- * waterline (`shoreOffset`), so the sea comes in from the right as the coast's share grows and goes
- * out the same way. The beach ribbon (the wet sand and the foam) whitens in the snow; the sea
- * ribbon keeps its colours. The foam moves back and forth with the drawn tick and stands still with
- * Reduce effects. Both meshes are made at load and drawn on the first frame, then hidden while no
- * coast is in the window (no geometry or program is created later). Presentation only.
+ * road over the road's window, following its curves, their columns (`shore-look.ts`) placed from
+ * the core's waterline (`shoreOffset`), so the beach and the sea come in from the right as the
+ * coast's share grows and go out the same way. The beach (dry and wet sand) whitens in the snow as
+ * the ground does; the sea keeps its colours and takes a little of the sky's. The foam's waves move
+ * with the drawn tick and stand still with Reduce effects. Both meshes are made at load and drawn
+ * on the first frame, then hidden while no coast is in the window (no geometry or program is
+ * created later). Presentation only.
  */
 import {
   BufferAttribute,
@@ -15,41 +16,31 @@ import {
   Group,
   Mesh,
   MeshLambertMaterial,
+  SRGBColorSpace,
 } from 'three';
-import { swatch, type PlaceSwatchName } from '../assets/palette';
 import { shoreOffset, type PlaceSource } from '../core/place-scenery';
 import { ROAD_LAYOUT } from '../core/road';
 import type { CentreLineSamples } from '../core/road-path';
 import { applyBend, type BendUniforms } from './bend';
-import { LANDSCAPE_SNOW } from './landscape-fit';
-import { foamShift } from './place-look';
+import type { Rgb } from './day-sky';
+import { SNOW } from './road-mesh';
 import { ROAD_ROWS } from './road-window';
+import {
+  BEACH,
+  SEA,
+  SEA_SKY,
+  columnAt,
+  columnColour,
+  foamShift,
+  type ShoreColumn,
+} from './shore-look';
 
-/** A column: its distance from the waterline (positive toward the sea) and its colour. */
-interface Column {
-  readonly at: number;
-  readonly colour: PlaceSwatchName;
-  /** Moves with the foam. */
-  readonly foam?: boolean;
-}
-
-const BEACH: readonly Column[] = [
-  { at: -3, colour: 'coast.sand' },
-  { at: -0.9, colour: 'coast.wetSand' },
-  { at: -0.15, colour: 'coast.wetSand', foam: true },
-  { at: -0.1, colour: 'coast.foam', foam: true },
-  { at: 0.45, colour: 'coast.foam', foam: true },
-];
-const SEA: readonly Column[] = [
-  { at: 0.4, colour: 'coast.shallowSea', foam: true },
-  { at: 3, colour: 'coast.sea' },
-  // Columns every 6 m out to 90 m, so the bent sea follows the bent ground (no ground shows through).
-  ...Array.from({ length: 14 }, (_, i) => ({ at: 12 + i * 6, colour: 'coast.deepSea' as const })),
-];
-
-/** Heights above the ground: over it, under every object. */
-const BEACH_Y = 0.03;
-const SEA_Y = 0.05;
+/**
+ * The ribbons' heights above the ground and their polygon offsets, the sea over the beach's wet
+ * sand and both under the soft shadows (`SHADOW_LIFT` 0.05 at offset −1).
+ */
+const BEACH_LAYER = { y: 0.015, offset: -0.5 } as const;
+const SEA_LAYER = { y: 0.02, offset: -1 } as const;
 /** The shore is hidden while it lies this far from the centre line or more everywhere in the window. */
 const FAR = 120;
 
@@ -63,13 +54,15 @@ export interface ShoreMesh {
     tick: number,
     distance: number,
   ): number | null;
+  /** The sky's colour at the horizon, which the sea takes a little of. */
+  setSky(horizon: Rgb): void;
   setReduced(on: boolean): void;
-  /** The foam's shift as last drawn, metres (0 with Reduce effects). */
+  /** The foam's shift at the road's start as last drawn, metres (one value with Reduce effects). */
   foam(): number;
   shown(): boolean;
 }
 
-function ribbon(columns: readonly Column[], y: number): BufferGeometry {
+function ribbon(columns: readonly ShoreColumn[], y: number): BufferGeometry {
   const count = ROAD_ROWS * columns.length;
   const positions = new Float32Array(count * 3);
   const colours = new Float32Array(count * 3);
@@ -78,7 +71,7 @@ function ribbon(columns: readonly Column[], y: number): BufferGeometry {
     columns.forEach((column, k) => {
       const v = r * columns.length + k;
       positions[v * 3 + 1] = y;
-      c.set(swatch(column.colour));
+      c.set(columnColour(column));
       colours.set([c.r, c.g, c.b], v * 3);
     });
   }
@@ -105,22 +98,28 @@ function ribbon(columns: readonly Column[], y: number): BufferGeometry {
 export function createShoreMesh(uniforms: BendUniforms): ShoreMesh {
   const group = new Group();
   group.name = 'shore';
-  const parts = [
-    { columns: BEACH, geometry: ribbon(BEACH, BEACH_Y), snow: true },
-    { columns: SEA, geometry: ribbon(SEA, SEA_Y), snow: false },
-  ].map((part) => {
+  const layer = (
+    name: string,
+    columns: readonly ShoreColumn[],
+    { y, offset }: { readonly y: number; readonly offset: number },
+    snow: boolean,
+  ) => {
     const material = new MeshLambertMaterial({ vertexColors: true });
     material.polygonOffset = true;
-    material.polygonOffsetFactor = -1;
-    material.polygonOffsetUnits = -4;
-    applyBend(material, uniforms, part.snow ? { snow: LANDSCAPE_SNOW } : {});
-    const mesh = new Mesh(part.geometry, material);
-    mesh.name = part.snow ? 'shore-beach' : 'shore-sea';
+    material.polygonOffsetFactor = offset;
+    material.polygonOffsetUnits = offset;
+    applyBend(material, uniforms, snow ? { snow: SNOW.ground } : {});
+    const geometry = ribbon(columns, y);
+    const mesh = new Mesh(geometry, material);
+    mesh.name = name;
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
     group.add(mesh);
-    return { ...part, mesh };
-  });
+    return { columns, geometry, material, mesh };
+  };
+  const beach = layer('shore-beach', BEACH, BEACH_LAYER, true);
+  const sea = layer('shore-sea', SEA, SEA_LAYER, false);
+  const parts = [beach, sea];
   const shores = new Float32Array(ROAD_ROWS);
   let reduced = false;
   let lastFoam = 0;
@@ -146,7 +145,7 @@ export function createShoreMesh(uniforms: BendUniforms): ShoreMesh {
     const shown = nearest < FAR;
     const visible = shown || !primed;
     primed = true;
-    lastFoam = foamShift(tick, reduced);
+    lastFoam = foamShift(tick, 0, reduced);
     for (const part of parts) {
       part.mesh.visible = visible;
       if (!visible) continue;
@@ -159,13 +158,14 @@ export function createShoreMesh(uniforms: BendUniforms): ShoreMesh {
         const sin = samples.sin[r] ?? 0;
         const cos = samples.cos[r] ?? 1;
         const shore = shores[r] ?? FAR;
-        part.columns.forEach((column, k) => {
-          // On the right: negative offsets; the foam's columns move toward the land by the shift.
-          const d = -(shore + column.at - (column.foam ? lastFoam + FOAM_BASE : 0));
+        const shift = foamShift(tick, samples.s[r] ?? 0, reduced);
+        for (let k = 0; k < n; k++) {
+          // On the right: negative offsets.
+          const d = -columnAt(part.columns[k]!, shore, shift);
           const v = (r * n + k) * 3;
           array[v] = x + d * cos;
           array[v + 2] = z - d * sin;
-        });
+        }
       }
       position.needsUpdate = true;
     }
@@ -175,13 +175,18 @@ export function createShoreMesh(uniforms: BendUniforms): ShoreMesh {
   return {
     group,
     update,
+    setSky(horizon) {
+      sea.material.emissive.setRGB(
+        horizon.r * SEA_SKY,
+        horizon.g * SEA_SKY,
+        horizon.b * SEA_SKY,
+        SRGBColorSpace,
+      );
+    },
     setReduced(on) {
       reduced = on;
     },
     foam: () => lastFoam,
-    shown: () => parts[0]!.mesh.visible,
+    shown: () => beach.mesh.visible,
   };
 }
-
-/** The foam's middle place toward the land, metres (it moves by `FOAM_REACH` either side). */
-const FOAM_BASE = 0.6;
