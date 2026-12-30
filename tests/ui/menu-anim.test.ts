@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buttonPose, highlightRise, type ButtonTimes } from '../../src/ui/menu-anim';
+import {
+  buttonPose,
+  HIGHLIGHT_CLEAR_PX,
+  highlightRise,
+  highlightShare,
+  type ButtonTimes,
+} from '../../src/ui/menu-anim';
 import { buttonsOf } from '../../src/ui/screens';
 
 const base: ButtonTimes = {
@@ -85,6 +91,50 @@ describe('highlightRise', () => {
       );
       expect(highlightRise(width), `${width}`).toBeGreaterThanOrEqual(rise - 1e-9);
       expect(highlightRise(width)).toBeLessThan(rise + 0.5);
+    }
+  });
+});
+
+describe('highlightShare', () => {
+  const lit = (share?: number) =>
+    buttonPose({ ...base, sinceHighlightMs: 1000, ...(share && { highlightShare: share }) });
+
+  it('leaves the whole lift and tilt to a button with the room for them (spec 046 FR-002)', () => {
+    for (const [width, room] of [
+      [60, 12],
+      [150, 12],
+      // The pause's rows are further apart.
+      [300, 16],
+      [360, 24],
+      [360, Number.POSITIVE_INFINITY],
+    ] as const)
+      expect(highlightShare(width, room), `${width} px, ${room} px`).toBe(1);
+    expect(lit(1)).toEqual(lit());
+    expect([lit().liftPx, lit().tiltDeg]).toEqual([6, -3]);
+  });
+
+  it('lifts and tilts a wide button by the same share, and brightens it as much', () => {
+    for (const width of [174, 222, 272, 321, 360]) {
+      const share = highlightShare(width, 12);
+      expect(share).toBeLessThan(1);
+      expect(share, 'still seen lifted and tilted').toBeGreaterThan(0.6);
+      expect(highlightRise(width, share)).toBeLessThanOrEqual(12 - HIGHLIGHT_CLEAR_PX);
+      expect(highlightRise(width, share)).toBeCloseTo(12 - HIGHLIGHT_CLEAR_PX, 1);
+      const pose = lit(share);
+      expect(pose.liftPx).toBeCloseTo(share * 6);
+      expect(pose.tiltDeg).toBeCloseTo(share * -3);
+      expect(pose.brightness).toBe(lit().brightness);
+    }
+    expect(lit(highlightShare(360, 12)).liftPx).toBeCloseTo(3.9, 1);
+    expect(lit(highlightShare(360, 12)).tiltDeg).toBeCloseTo(-1.9, 1);
+  });
+
+  it('never passes its share while the highlight comes on', () => {
+    const share = highlightShare(360, 12);
+    for (let ms = 0; ms <= 300; ms += 5) {
+      const pose = buttonPose({ ...base, sinceHighlightMs: ms, highlightShare: share });
+      expect(pose.liftPx).toBeLessThanOrEqual(6 * share);
+      expect(pose.tiltDeg).toBeGreaterThanOrEqual(-3 * share);
     }
   });
 });

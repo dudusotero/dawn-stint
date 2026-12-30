@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { standingsLayout } from '../../src/ui/online-layout';
 import { ACHIEVEMENTS } from '../../src/core/achievements';
 import { achievementsLayout } from '../../src/ui/achievements-layout';
-import { highlightRise } from '../../src/ui/menu-anim';
+import {
+  buttonPose,
+  HIGHLIGHT_CLEAR_PX,
+  highlightRise,
+  highlightShare,
+} from '../../src/ui/menu-anim';
 import { CAR_NAME, TEXT, LANGUAGES, type Text } from '../../src/ui/text';
 import type { ButtonId } from '../../src/ui/screens';
 import {
@@ -14,7 +19,9 @@ import {
   MIN_LOGO_PX,
   PANEL_LINES,
   PANEL_PAD_PX,
+  roomAbove,
   ROW_EMS,
+  type MenuLayout,
   type MenuScreen,
   type Rect,
 } from '../../src/ui/menu-layout';
@@ -588,5 +595,105 @@ describe('a landscape window as low as a phone on its side with the browser’s 
       expect(buttons.menu!.y).toBeGreaterThan(buttons.raceAgain!.y);
       expect(panel!.height).toBeGreaterThanOrEqual(PANEL_LINES * 16 + 2 * PANEL_PAD_PX);
     }
+  });
+});
+
+describe('a highlighted button (spec 046)', () => {
+  /** The window sizes of SC-001, with a digest of every screen's resting layout in v0.32.2. */
+  const WINDOWS: [number, number, string][] = [
+    [320, 568, '1bd80c2f'],
+    [360, 640, 'e362d22a'],
+    [390, 664, '4a77e1b8'],
+    [393, 659, 'c312bc3c'],
+    [390, 844, '0f09bc5d'],
+    [412, 732, '8849111d'],
+    [640, 280, 'd5df7c17'],
+    [667, 331, '2e1f9c1d'],
+    [740, 280, '9bc24004'],
+    [740, 360, '655357d7'],
+    [768, 1024, 'ea469f74'],
+    [800, 280, '33bd0e28'],
+    [844, 390, 'c85f8f92'],
+    [932, 430, '11fe4890'],
+    [1024, 768, '71ec1c04'],
+    [1280, 720, 'bfd28727'],
+    [1920, 1080, 'e8bc4e39'],
+  ];
+  /** Each menu screen, with `menuLayout`'s touch, online, open, area, fullScreen and daily. */
+  const CASES: [string, MenuScreen, [boolean, boolean, boolean, undefined, boolean, boolean]][] = [
+    ...SCREENS.map((screen): (typeof CASES)[number] => [
+      screen,
+      screen,
+      [true, false, false, undefined, false, false],
+    ]),
+    ['options without touch', 'options', [false, false, false, undefined, false, false]],
+    ['options with full screen', 'options', [true, false, false, undefined, true, false]],
+    ['the race of the day’s result', 'result', [true, false, false, undefined, false, true]],
+    ['the standings', 'result', [true, true, false, undefined, false, false]],
+    ['the open room’s standings', 'result', [true, true, true, undefined, false, false]],
+  ];
+  const layouts = (w: number, h: number) =>
+    CASES.map(([name, screen, options]) => ({ name, ...menuLayout(screen, w, h, ...options) }));
+  const buttonsIn = (layout: MenuLayout) => Object.entries(layout.buttons) as [ButtonId, Rect][];
+
+  /** The box around a button as drawn highlighted: turned about its centre and lifted. */
+  const litBox = (layout: MenuLayout, id: ButtonId): Rect => {
+    const r = layout.buttons[id]!;
+    const { liftPx, tiltDeg } = buttonPose({
+      index: 0,
+      sinceOpenMs: 5000,
+      sinceHighlightMs: 1000,
+      sincePressMs: null,
+      leavingMs: null,
+      reducedMotion: false,
+      highlightShare: highlightShare(r.width, roomAbove(layout, id)),
+    });
+    const turn = (Math.abs(tiltDeg) * Math.PI) / 180;
+    const width = r.width * Math.cos(turn) + r.height * Math.sin(turn);
+    const height = r.width * Math.sin(turn) + r.height * Math.cos(turn);
+    const x = r.x + (r.width - width) / 2;
+    return { x, y: r.y + (r.height - height) / 2 - liftPx, width, height };
+  };
+
+  it.each(WINDOWS)(
+    'stays 2 px clear of what is above it and over nothing on every screen at %d × %d',
+    (w, h) => {
+      for (const layout of layouts(w, h)) {
+        const { buttons, panel, volume, logo, best } = layout;
+        const drawn = Object.entries({ ...buttons, panel, volume, logo, best });
+        for (const [id, r] of buttonsIn(layout)) {
+          const lit = litBox(layout, id);
+          for (const [other, o] of drawn) {
+            if (!o || other === id) continue;
+            const pair = `${layout.name}: ${id}, ${other}`;
+            expect(overlaps(lit, o), pair).toBe(false);
+            const bottom = o.y + o.height;
+            if (bottom <= r.y && o.x < r.x + r.width && r.x < o.x + o.width)
+              expect(lit.y - bottom, pair).toBeGreaterThanOrEqual(HIGHLIGHT_CLEAR_PX);
+          }
+        }
+      }
+    },
+  );
+
+  it.each(WINDOWS)('keeps its whole lift and tilt with room above it at %d × %d', (w, h) => {
+    for (const layout of layouts(w, h))
+      for (const [id, r] of buttonsIn(layout)) {
+        const room = roomAbove(layout, id);
+        const alone = ['first', 'pause', 'giveUp'].includes(layout.name);
+        if (alone || room >= highlightRise(r.width) + HIGHLIGHT_CLEAR_PX + 0.1)
+          expect(highlightShare(r.width, room), `${layout.name}: ${id}`).toBe(1);
+      }
+  });
+
+  it.each(WINDOWS)('changes nothing at rest at %d × %d (FR-004)', (w, h, digest) => {
+    // The achievements' list is its own layout's; v0.32.2 did not repeat it as the menu's panel.
+    const list = achievementsLayout(w, h, { left: 0, top: 0, right: w, bottom: h });
+    const rest = layouts(w, h).map((l) => (l.name === 'achievements' ? { ...l, panel: null } : l));
+    // FNV-1a over the layouts as text.
+    let hash = 0x811c9dc5;
+    for (const char of JSON.stringify([rest, list]))
+      hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+    expect((hash >>> 0).toString(16).padStart(8, '0')).toBe(digest);
   });
 });

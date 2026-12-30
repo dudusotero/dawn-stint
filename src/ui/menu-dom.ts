@@ -6,13 +6,14 @@
  * the screen machine (`screens.ts`) decides what is on top, highlighted and pressed, and presses are
  * read on `window` and hit-tested on the layout (`src/input/menu-input.ts`), never on these elements.
  */
-import { buttonPose, LEAVE_MS, type ButtonPose } from './menu-anim';
+import { buttonPose, highlightShare, LEAVE_MS, type ButtonPose } from './menu-anim';
 import {
   menuLayout,
   type MenuLayout,
   type MenuScreen,
   type RaceArea,
   type Rect,
+  roomAbove,
 } from './menu-layout';
 import { buttonsOf, type ButtonId, type ScreenState } from './screens';
 import type { Settings } from './settings';
@@ -120,6 +121,8 @@ interface Item {
   opacity: string;
   filter: string;
   settled: boolean;
+  /** How much of the highlight's lift and tilt it gets where it is placed (`highlightShare`). */
+  share: number;
 }
 
 const OTHER: Readonly<Record<Language, Language>> = { en: 'pt', pt: 'en' };
@@ -129,7 +132,7 @@ function item(root: HTMLElement, className: string): Item {
   element.className = `menu-item ${className}`;
   element.hidden = true;
   root.append(element);
-  return { element, transform: '', opacity: '', filter: '', settled: true };
+  return { element, transform: '', opacity: '', filter: '', settled: true, share: 1 };
 }
 
 function place(element: HTMLElement, rect: Rect): void {
@@ -276,7 +279,10 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     }
     for (const [id, button] of buttons.get(screen) ?? []) {
       const rect = rects.buttons[id];
-      if (rect) place(button.element, rect);
+      if (rect) {
+        place(button.element, rect);
+        button.share = highlightShare(rect.width, roomAbove(rects, id));
+      }
       const px = rects.fonts?.[id];
       if (px === undefined) button.element.style.removeProperty('--menu-font');
       else button.element.style.setProperty('--menu-font', `${px}px`);
@@ -371,6 +377,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
           index,
           sinceOpenMs: entranceMs,
           sinceHighlightMs: onTop && state.highlighted === id ? at(state.highlightedAt) : null,
+          highlightShare: button.share,
           sincePressMs: onTop && state.pressed?.button === id ? at(state.pressed.at) : null,
           leavingMs,
           reducedMotion,

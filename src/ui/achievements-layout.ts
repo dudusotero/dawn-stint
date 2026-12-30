@@ -18,7 +18,7 @@ export const MIN_ITEM_PX = 38;
  */
 export const TIGHT_ITEM_PX = 35.2;
 const MAX_ITEM_PX = 64;
-/** Between the rows and Back, which leans up to 15 px higher while it is highlighted, as it always is. */
+/** Between the rows and Back, which leans into it while it is highlighted, as it always is. */
 const BACK_GAP_PX = 16;
 /** The list gets no wider than this, in one column and in two. */
 const MAX_LIST_PX = { 1: 480, 2: 920 } as const;
