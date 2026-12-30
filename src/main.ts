@@ -142,8 +142,14 @@ import {
   type Disc,
 } from './ui/radar-sign-layout';
 import { createPhotoDom, type PhotoDom } from './ui/photo-dom';
-import { photoLayout, type PhotoPlace } from './ui/photo-layout';
-import { createRadarLook, photoLook, radarLook } from './render/radar-look';
+import {
+  photoLayout,
+  photoPlaceFor,
+  skyPhotoLayout,
+  uprightPhone,
+  type PhotoPlace,
+} from './ui/photo-layout';
+import { PHOTO_TICKS, createRadarLook, photoLook, radarLook } from './render/radar-look';
 import {
   createSkipPointer,
   endStep,
@@ -621,6 +627,10 @@ const radarNow = createRadarLook();
 let photoPlace: PhotoPlace | null = null;
 let photoFor: object | null = null;
 let photoStale = true;
+/** The fine whose photo has no room anywhere: the written notice stands in its stead (spec 038 FR-005). */
+let photoNone: object | null = null;
+/** The written notice of a fine shows (spec 038 FR-006: the strips keep clear of it). */
+let fineNoticeOn = false;
 /** The photo shows: an achievement's notice waits for it (spec 037 plan D12). */
 let photoOn = false;
 /** The sun's and the moon's discs on screen, rewritten in place. */
@@ -954,16 +964,24 @@ function updatePolice(): void {
   // The fine's notice, "Radar: OK" or the getaway's, the newest in the same place (spec 028
   // FR-004, spec 031 FR-004, FR-005).
   const own = onRace && !watch;
-  updateRadarSign(own ? state : undefined);
   updatePhoto(own ? state : undefined);
-  // The fine itself shows as the photo (spec 037 FR-005); "Radar: OK" and the getaway keep the place.
+  // The photo in the sky takes the warning's place from the fine's tick (spec 038 FR-003).
+  updateRadarSign(own && !(photoOn && photoPlace?.where === 'sky') ? state : undefined);
+  // The fine itself shows as the photo (spec 037 FR-005), or as the written notice where the photo
+  // has no room (spec 038 FR-005); "Radar: OK" and the getaway keep the place.
   const shown = own ? policeNotice(state.police, state.result, state.tick) : null;
+  const fine = own ? state.police.lastFine : null;
   const noticeText =
-    shown === null || shown.kind === 'fine'
+    shown === null
       ? ''
-      : shown.kind === 'ok'
-        ? text.radarOk
-        : text.gotAway;
+      : shown.kind === 'fine'
+        ? fine !== null && photoNone === fine
+          ? photoTexts(fine, settings.language).notice
+          : ''
+        : shown.kind === 'ok'
+          ? text.radarOk
+          : text.gotAway;
+  fineNoticeOn = shown?.kind === 'fine' && noticeText !== '';
   fineDom?.set(noticeText, fineRect, shown?.kind === 'ok');
   // The camera's flash keeps clear of the scoreboard (spec 031 FR-004).
   stage.setFlashAvoid(scoreboard?.isShown() ? scoreboard.view().rect : null);
@@ -1029,6 +1047,7 @@ function photoSnapshot(): DebugSnapshot['photo'] {
       added: '',
       moving: false,
       taken,
+      where: null,
     };
   }
   return {
@@ -1041,6 +1060,7 @@ function photoSnapshot(): DebugSnapshot['photo'] {
     added: view.added,
     moving: view.reveal < 1,
     taken,
+    where: photoPlace?.where ?? null,
   };
 }
 
@@ -1128,20 +1148,32 @@ function updatePhoto(state: RaceState | undefined): void {
     photoDom.set(null, 0, null, '', '', '');
     return;
   }
-  if (photoStale || photoFor !== fine || photoPlace === null) {
-    const avoid: Box[] = [];
-    const brake = brakeBox();
-    if (brake) avoid.push(toRect(brake));
-    const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
-    for (const button of buttons) if (touchOn && button) avoid.push(button);
-    const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
-    photoPlace = photoLayout({
-      area: touchArea,
-      sweep: raceSweep,
-      board,
-      avoid,
-      road: stage.roadAheadBands(),
-    });
+  if (photoStale || photoFor !== fine) {
+    const view = stage;
+    const below = (): PhotoPlace | null => {
+      const avoid: Box[] = [];
+      const brake = brakeBox();
+      if (brake) avoid.push(toRect(brake));
+      const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
+      for (const button of buttons) if (touchOn && button) avoid.push(button);
+      const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
+      return photoLayout({
+        area: touchArea,
+        sweep: raceSweep,
+        board,
+        avoid,
+        road: view.roadAheadBands(),
+      });
+    };
+    const sky = (): PhotoPlace | null =>
+      skyPhotoLayout({
+        width: window.innerWidth,
+        safe: touchArea.safe,
+        horizonY: touchArea.horizonY,
+        discs: discsOver(view, fine.tick),
+      });
+    photoPlace = photoPlaceFor(uprightPhone(window.innerWidth, window.innerHeight), sky, below);
+    photoNone = photoPlace === null ? fine : null;
     photoFor = fine;
     photoStale = false;
   }
@@ -1151,6 +1183,24 @@ function updatePhoto(state: RaceState | undefined): void {
   }
   const { speed, added, accessible } = photoTexts(fine, settings.language);
   photoDom.set(photoPlace, look.reveal, fine, speed, added, accessible);
+}
+
+/**
+ * Every sun or moon disc that counts at any race tick of the photo's 2 s from `from` (spec 038 FR-002,
+ * plan D3): the fog read at each tick, so a disc counts if it counts at any moment.
+ */
+function discsOver(view: Stage, from: number): Disc[] {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const out: Disc[] = [];
+  for (let tick = from; tick < from + PHOTO_TICKS; tick++) {
+    const { layout, fog } = view.skyDiscsAt(tick);
+    for (const place of [layout.sun, layout.moon]) {
+      if (!discCounts(place.visible, fog)) continue;
+      out.push({ x: place.x * width, y: place.y * height, r: place.radius * height });
+    }
+  }
+  return out;
 }
 
 /** The arrest scene now (spec 028), or null when none runs on the race shown. */
@@ -2221,9 +2271,15 @@ interface GhostFrame {
 }
 let ghostFrames: GhostFrame[] = [];
 
-/** What the markers keep clear of: the scoreboard and the touch brake button. */
+/**
+ * What the markers keep clear of: the scoreboard, the touch brake button, and the photo of the fine
+ * or the written notice in its stead (spec 038 FR-006).
+ */
 function markerAvoid(): Box[] {
   const avoid: Box[] = [];
+  if (photoOn && photoPlace) avoid.push(photoPlace.rect);
+  const notice = fineNoticeOn ? (fineDom?.view() ?? null) : null;
+  if (notice) avoid.push(notice.rect);
   if (scoreboard?.isShown()) {
     avoid.push(toRect(scoreboard.view().rect));
   }

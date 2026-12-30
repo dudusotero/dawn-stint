@@ -136,6 +136,8 @@ export interface Text {
   readonly photoSpeed: string;
   readonly photoAdded: string;
   readonly photoRead: string;
+  /** The written notice where the photo has no room (spec 038 FR-005): the same in both languages. */
+  readonly fineRead: string;
   readonly radarOk: string;
   readonly radarWarning: string;
   /** The large warning's word beside its round sign (spec 037 FR-003), the same in both languages. */
@@ -270,6 +272,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     photoSpeed: '{speed} km/h',
     photoAdded: '+{added}',
     photoRead: 'Fined: {speed} km/h, +{added}',
+    fineRead: '{speed} km/h: +{added}',
     radarOk: 'Radar: OK',
     radarWarning: 'Radar 120 · {n} m',
     radarSignWord: 'RADAR',
@@ -390,6 +393,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     photoSpeed: '{speed} km/h',
     photoAdded: '+{added}',
     photoRead: 'Multado: {speed} km/h, +{added}',
+    fineRead: '{speed} km/h: +{added}',
     radarOk: 'Radar: OK',
     radarWarning: 'Radar 120 · {n} m',
     radarSignWord: 'RADAR',

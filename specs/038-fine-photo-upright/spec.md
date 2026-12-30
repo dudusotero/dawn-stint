@@ -78,7 +78,7 @@ In an online room, the strips with the distance of the players ahead and behind 
 
 ### Functional Requirements
 
-- **FR-001 (the sky on upright phones)**: On a portrait screen (height greater than width) narrower than 600 CSS px, the photo of a fine MUST stand in the sky, in the warning's band: the print with the caption beside the picture, 166 × 72 px with the 96 × 64 picture, its texts at least 12 px; wholly above the horizon line by at least 6 px, at least 6 px inside the safe area's top and sides, vertically centred in that band as the warning is.
+- **FR-001 (the sky on upright phones)**: On a portrait screen (height greater than width) narrower than 600 CSS px, the photo of a fine MUST stand in the sky, in the warning's band: the print with the caption beside the picture, 166 × 72 px with the 96 × 64 picture, its texts at least 12 px; wholly above the horizon line by at least 6 px, at least 6 px inside the safe area's top and sides, at the top of that band (6 px under the safe area's top; plan D2: centred, it would graze far trucks by about 1 px on the two smallest skies).
 - **FR-002 (clear of the sun and the moon)**: The sky print MUST stand horizontally centred unless a visible disc (one the fog hides by half or more does not count) would come within 4 px of it at any moment of its 2 s; then at the nearest place along the same line clear of every such disc for the whole 2 s. Only when no place along the line is clear MAY it stand at the centre over a disc, for its 2 s. Its place is chosen when it appears and again only after a resize; it never moves otherwise.
 - **FR-003 (the warning gives way)**: Wherever the photo stands in the sky, the large "120" warning MUST NOT be drawn on or after the fine's tick, so the two never show together. On a clean pass, and where the photo stands below the horizon line, the warning ends as today.
 - **FR-004 (other screens keep today's place)**: On a landscape screen (width at least the height) and on a portrait screen 600 px wide or more, the photo MUST stand where spec 037 FR-006 puts it, with every size, margin and rule unchanged.
@@ -119,7 +119,7 @@ In an online room, the strips with the distance of the players ahead and behind 
 
 - Spec 037 FR-006: on upright phones the photo stands in the sky (FR-001, FR-002) instead of below the horizon line; elsewhere unchanged.
 - Spec 037 FR-005: the fine notice "{speed} km/h: +{added}" returns, only when the photo has no room anywhere (FR-005).
-- Spec 037 FR-004: where the photo stands in the sky, the warning is not drawn on the fine's tick (FR-003).
+- Spec 037 FR-003 and FR-004: where the photo stands in the sky, the warning is not drawn on the fine's tick (FR-003).
 
 ## Notes for the plan
 

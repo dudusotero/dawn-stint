@@ -319,7 +319,12 @@ export function noticeTexts(end: End, newBest: boolean, language: Language): Not
 export function photoTexts(
   fine: { readonly shown: number; readonly added: number },
   language: Language,
-): { readonly speed: string; readonly added: string; readonly accessible: string } {
+): {
+  readonly speed: string;
+  readonly added: string;
+  readonly accessible: string;
+  readonly notice: string;
+} {
   const text = TEXT[language];
   const fill = (template: string) =>
     template.replace('{speed}', String(fine.shown)).replace('{added}', String(fine.added));
@@ -327,5 +332,6 @@ export function photoTexts(
     speed: fill(text.photoSpeed),
     added: fill(text.photoAdded),
     accessible: fill(text.photoRead),
+    notice: fill(text.fineRead),
   };
 }

@@ -62,7 +62,7 @@ import type {
   ViewportSnapshot,
 } from '../debug/api';
 import { createBackdrop, STAR_COUNT } from './backdrop';
-import type { BackdropLayout, DiscPlace } from './backdrop-layout';
+import { backdropLayout, type BackdropLayout, type DiscPlace } from './backdrop-layout';
 import { applyBend, createBendUniforms } from './bend';
 import type { LoadedCar } from './car';
 import { createCarModels } from './car-models';
@@ -505,6 +505,11 @@ export interface Stage {
   skyDiscs(): BackdropLayout | undefined;
   /** The fog's amount the sky was last drawn with (0 to 1): the discs melt into it. */
   skyFog(): number;
+  /**
+   * The discs and the fog as they will be drawn at race tick `tick` (spec 038 plan D3), from closed
+   * forms: the photo in the sky keeps clear of them over its 2 s.
+   */
+  skyDiscsAt(tick: number): { readonly layout: BackdropLayout; readonly fog: number };
   /** The photo of the fine's canvas (spec 037 FR-005): written in the draw that first shows a fine. */
   setPhotoTarget(target: CanvasRenderingContext2D | null): void;
   /** Photos copied since the page loaded. */
@@ -2277,6 +2282,14 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     sky,
     skyDiscs: () => layout,
     skyFog: () => fogNow.amount,
+    skyDiscsAt: (tick) => ({
+      layout: backdropLayout(
+        frame.horizonShare,
+        aspect,
+        skyAt(((tick + dayOffset) % DAY_TICKS) / TICKS_PER_SECOND),
+      ),
+      fog: weatherLookAt(weather, tick).fog.amount,
+    }),
     setPhotoTarget(target) {
       photoTarget = target;
     },
