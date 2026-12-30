@@ -82,9 +82,9 @@ description: "Tasks for spec 043, the race of the day"
 
 ## Phase 7: Polish & cross-cutting
 
-- [ ] T027 [P] Update `docs/game-design.md` per plan D12 (FR-033, FR-034, FR-037 to twenty-nine citing specs 042 and 043, section 7, section 9's "each player's ghost, always visible", a key entity for the race of the day and its ghost).
-- [ ] T028 [P] Update `README.md` (how to play the race of the day, Share, the count of achievements, Roadmap) and `CLAUDE.md` (architecture: `core/daily.ts`, `save/ghost-track.ts`, `save/daily-store.ts`, the ghost's share and end fade; debug: the `daily` block, `?daily=1`, `setFixedTime`).
-- [ ] T029 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; play quickstart.md once at 1280 × 720 and 390 × 664 before opening the PR (Web QA plays the rest).
+- [x] T027 [P] Update `docs/game-design.md` per plan D12 (FR-033, FR-034, FR-037 to twenty-nine citing specs 042 and 043, section 7, section 9's "each player's ghost, always visible", a key entity for the race of the day and its ghost).
+- [x] T028 [P] Update `README.md` (how to play the race of the day, Share, the count of achievements, Roadmap) and `CLAUDE.md` (architecture: `core/daily.ts`, `save/ghost-track.ts`, `save/daily-store.ts`, the ghost's share and end fade; debug: the `daily` block, `?daily=1`, `setFixedTime`).
+- [x] T029 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; play quickstart.md once at 1280 × 720 and 390 × 664 before opening the PR (Web QA plays the rest).
 
 ## Dependencies & execution order
 
