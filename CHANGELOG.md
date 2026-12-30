@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.32.2
+
+"Endless road" ("Estrada sem fim") is now earned at 7 days in one race instead of 10 (#194; PR #202, spec 045).
+
+### What you can see
+
+- The achievement comes at the seventh sunrise of one race, and its condition reads "Complete 7 days in one race" ("Complete 7 dias em uma corrida").
+- If your saved best is 7 to 9 days, the achievement is granted silently the next time the game loads, with no notice, and shows as earned in the achievements list.
+- Saved data: the achievement keeps its saved identifier, so everyone who already earned it keeps it. The load-time grant adds that one identifier to your saved achievements, as every earlier achievement granted from the saved best does; no format changes. Online play and the relay are unchanged.
+
+### Under the hood
+
+- One rule, `DAYS_NEEDED` in `src/core/achievements.ts`, serves both the live grant at the sunrise and the grant from the saved best; the condition texts are in `src/ui/text.ts`. The identifier stays `days10` so nobody loses it (#194; PR #202, spec 045), with tests for 6, 7 and 10 days and for old saves.
+- `src/net`, `worker/` and `wrangler.jsonc` are unchanged. This PR is stacked on the v0.32.1 release PR (#201) and also carries its changelog and version change.
+
 ## v0.32.1
 
 Every screen now fits a phone held sideways under the browser's bar, down to 280 px high (#190; PR #200, spec PR #196, spec 044).
