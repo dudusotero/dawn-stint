@@ -9,7 +9,8 @@
  * the logo in the sky under the top edge, the buttons stacked at the bottom, the car in the middle
  * band. The first screen centres its logo and its one Start button. The title screen keeps a line
  * under the logo for the best result; the result screen (spec 007) puts its two buttons where the
- * title's column ends and its texts in a panel above them. The car screen (spec 022) has the car's
+ * title's column ends and its texts in a panel above them, and the race of the day's has Share beside
+ * Menu (spec 043). The car screen (spec 022) has the car's
  * name between its two arrows, over Back, there too.
  */
 
@@ -37,6 +38,8 @@ export interface MenuLayout {
   readonly volume: Rect | null;
   /** The labels' font size, in CSS px. */
   readonly fontPx: number;
+  /** The sizes of the labels smaller than that, which share a row with a longer one (spec 043). */
+  readonly fonts?: Readonly<Partial<Record<ButtonId, number>>>;
   /** The title screen's best-result line under the logo; null elsewhere (spec 007 FR-006). */
   readonly best: Rect | null;
   /**
@@ -83,11 +86,19 @@ export const FULL_SCREEN_COLUMN_EM = 21 * 0.68 + 2 * LABEL_PAD_EM;
 const FIRST_COLUMN_ROWS = 3;
 
 /**
- * The width the title's buttons need where two share a row, in ems, counted as `SECOND_COLUMN_EM`
- * is: "Play together" (13 characters) in landscape, "Português" (9) in portrait's last row.
+ * The width the title's buttons need where they share a row, in ems, counted as `SECOND_COLUMN_EM`
+ * is: "Race of the day" (15 characters), "Play together" (13), "Achievements" (12), "Options" (7)
+ * and "Português" (9).
  */
+export const DAILY_EM = 15 * 0.68 + 2 * LABEL_PAD_EM;
 export const TITLE_PAIR_EM = 13 * 0.68 + 2 * LABEL_PAD_EM;
+export const ACHIEVEMENTS_EM = 12 * 0.68 + 2 * LABEL_PAD_EM;
+export const OPTIONS_EM = 7 * 0.68 + 2 * LABEL_PAD_EM;
 export const LAST_ROW_EM = 9 * 0.68 + 2 * LABEL_PAD_EM;
+/** The last row on a short landscape screen: the achievements, the options and the language. */
+const LAST_THREE_EMS = [ACHIEVEMENTS_EM, OPTIONS_EM, LAST_ROW_EM];
+/** The same for "Compartilhar" (12 characters), beside Menu on the race of the day's result. */
+export const SHARE_EM = 12 * 0.68 + 2 * LABEL_PAD_EM;
 /** The same for the longest car's name, "Early Riser" or "Hora Violeta" (12 characters). */
 export const CAR_NAME_EM = 12 * 0.68 + 2 * LABEL_PAD_EM;
 /** The smallest and largest text of the car's name (spec 022 FR-002). */
@@ -240,7 +251,7 @@ export function shiftLayout(layout: MenuLayout, dx: number, dy: number): MenuLay
  * FR-004). In landscape, when its rows do not fit one column under a logo of `MIN_BUTTON_PX`, they
  * are laid out in two columns (spec 008 research R10). Every screen keeps inside `area.safe` (spec
  * 040 FR-006); the pause's screens also under its horizon. Without `area`, the whole viewport under
- * the horizon band.
+ * the horizon band. With `daily` the result is the race of the day's (spec 043 FR-006).
  */
 export function menuLayout(
   screen: MenuScreen,
@@ -254,23 +265,24 @@ export function menuLayout(
     horizonY: 0.2 * height,
   },
   fullScreen = false,
+  daily = false,
 ): MenuLayout {
   const args = [touch, online, open] as const;
   // The pause's screens and the achievements lay themselves out inside the safe area.
   if (screen === 'pause' || screen === 'giveUp' || screen === 'achievements')
-    return settledLayout(screen, width, height, ...args, area, fullScreen);
+    return settledLayout(screen, width, height, ...args, area, fullScreen, daily);
   const left = Math.max(0, area.safe.left);
   const top = Math.max(0, area.safe.top);
   const innerWidth = Math.min(width, area.safe.right) - left;
   const innerHeight = Math.min(height, area.safe.bottom) - top;
   if (left === 0 && top === 0 && innerWidth === width && innerHeight === height)
-    return settledLayout(screen, width, height, ...args, area, fullScreen);
+    return settledLayout(screen, width, height, ...args, area, fullScreen, daily);
   const inner: RaceArea = {
     safe: { left: 0, top: 0, right: innerWidth, bottom: innerHeight },
     horizonY: area.horizonY - top,
   };
   return shiftLayout(
-    settledLayout(screen, innerWidth, innerHeight, ...args, inner, fullScreen),
+    settledLayout(screen, innerWidth, innerHeight, ...args, inner, fullScreen, daily),
     left,
     top,
   );
@@ -285,6 +297,7 @@ function settledLayout(
   open: boolean,
   area: RaceArea,
   fullScreen: boolean,
+  daily: boolean,
 ): MenuLayout {
   const landscape = width >= height;
   const { margin, buttonHeight } = menuSizes(width, height);
@@ -351,7 +364,8 @@ function settledLayout(
   }
 
   if (screen === 'result') {
-    // Race again and Menu at the bottom of the column; the texts in the room above them.
+    // Race again and Menu at the bottom of the column; the texts in the room above them. The race of
+    // the day has Share beside Menu, and both rows run wider where "Compartilhar" needs it.
     const stack = 2 * buttonHeight + GAP_PX;
     const top = bottom - stack;
     const panelHeight = top - GAP_PX - margin;
@@ -366,14 +380,27 @@ function settledLayout(
       MIN_TEXT_PX,
       MAX_TEXT_PX,
     );
+    const secondY = top + buttonHeight + GAP_PX;
+    const half = Math.max(
+      Math.floor((columnWidth - GAP_PX) / 2),
+      Math.ceil(MIN_TEXT_PX * SHARE_EM),
+    );
+    const smallPx = Math.min(fontPx, Math.floor(half / SHARE_EM));
     return {
       logo: null,
-      buttons: {
-        raceAgain: rect(x, top, columnWidth, buttonHeight),
-        menu: rect(x, top + buttonHeight + GAP_PX, columnWidth, buttonHeight),
-      },
+      buttons: daily
+        ? {
+            raceAgain: rect(x, top, Math.max(columnWidth, 2 * half + GAP_PX), buttonHeight),
+            share: rect(x, secondY, half, buttonHeight),
+            menu: rect(x + half + GAP_PX, secondY, half, buttonHeight),
+          }
+        : {
+            raceAgain: rect(x, top, columnWidth, buttonHeight),
+            menu: rect(x, secondY, columnWidth, buttonHeight),
+          },
       volume: null,
       fontPx,
+      ...(daily && { fonts: { share: smallPx, menu: smallPx } }),
       best: null,
       panel: rect(wideX, margin, panelWidth, panelHeight),
       textPx,
@@ -413,19 +440,23 @@ function settledLayout(
   const textPx = Math.max(MIN_TEXT_PX, Math.round(fontPx * 0.8));
   const bestHeight = Math.ceil(textPx * LINE_SHARE);
   const extra = screen === 'title' ? bestHeight + GAP_PX : 0;
-  // The title's six buttons (specs 021 and 022): Play and Car share the first of five rows. They go in
-  // two columns when that leaves the logo less than a button's height (a phone held sideways); on a
-  // portrait screen Options and the language share the last of four, so the car above stays clear.
+  // The title's seven buttons (specs 021, 022 and 043) take five rows: Play and Car share the first,
+  // the race of the day is right under Play, Options and the language share the last. They go in two
+  // columns of three rows when that leaves the logo less than a button's height (a phone held
+  // sideways). On a portrait screen Play together and the achievements share a row too where both
+  // labels fit: four rows, so the car above stays clear.
   const titleTop = height - margin - (5 * buttonHeight + 4 * GAP_PX);
   const titleSplit =
     screen === 'title' && landscape && titleTop - GAP_PX - extra - margin < MIN_BUTTON_PX;
+  const titlePairs =
+    !landscape && columnWidth >= 2 * Math.ceil(MIN_TEXT_PX * TITLE_PAIR_EM) + GAP_PX;
   const rows =
     screen === 'title'
       ? titleSplit
         ? 3
-        : landscape
-          ? 5
-          : 4
+        : titlePairs
+          ? 4
+          : 5
       : split
         ? Math.max(FIRST_COLUMN_ROWS, optionRows - FIRST_COLUMN_ROWS)
         : optionRows;
@@ -440,42 +471,82 @@ function settledLayout(
   }
   const logo = rect(x, margin, columnWidth, logoHeight);
   const rowY = (row: number) => top + row * (buttonHeight + GAP_PX);
-  const full = (row: number) => rect(x, rowY(row), columnWidth, buttonHeight);
 
   if (screen === 'title') {
+    // The longest label that shares a row with one other sets the least width of the rows; on a short
+    // landscape screen the last row's three labels do too.
+    const longest = titleSplit ? DAILY_EM : titlePairs ? TITLE_PAIR_EM : LAST_ROW_EM;
+    const least = titleSplit
+      ? Math.max(
+          MIN_TEXT_PX * longest,
+          (LAST_THREE_EMS.reduce((sum, em) => sum + Math.ceil(MIN_TEXT_PX * em), 0) + GAP_PX) / 2,
+        )
+      : MIN_TEXT_PX * longest;
     const pairWidth = titleSplit ? width * TITLE_PAIR_SHARE - margin : columnWidth;
-    const labelEm = titleSplit ? TITLE_PAIR_EM : LAST_ROW_EM;
-    const half = Math.floor((pairWidth - GAP_PX) / 2);
-    const halfWidth =
-      titleSplit || !landscape ? Math.max(half, Math.ceil(MIN_TEXT_PX * labelEm)) : half;
-    if (titleSplit || !landscape) fontPx = Math.min(fontPx, Math.floor(halfWidth / labelEm));
+    const half = Math.max(Math.floor((pairWidth - GAP_PX) / 2), Math.ceil(least));
+    const rowWidth = titleSplit ? 2 * half + GAP_PX : Math.max(columnWidth, 2 * half + GAP_PX);
+    const full = (row: number) => rect(x, rowY(row), rowWidth, buttonHeight);
     const cell = (row: number, column: number) =>
-      rect(x + column * (halfWidth + GAP_PX), rowY(row), halfWidth, buttonHeight);
-    return {
+      rect(x + column * (half + GAP_PX), rowY(row), half, buttonHeight);
+    // The race of the day's label has a whole row, narrow in a small square window.
+    if (!titleSplit) fontPx = Math.min(fontPx, Math.floor(rowWidth / DAILY_EM));
+    const smallPx = Math.min(fontPx, Math.floor(half / longest));
+    const common = {
       logo,
-      buttons: titleSplit
-        ? {
-            play: cell(0, 0),
-            car: cell(0, 1),
-            together: cell(1, 0),
-            achievements: cell(1, 1),
-            options: cell(2, 0),
-            language: cell(2, 1),
-          }
-        : {
-            play: cell(0, 0),
-            car: cell(0, 1),
-            together: full(1),
-            achievements: full(2),
-            options: landscape ? full(3) : cell(3, 0),
-            language: landscape ? full(4) : cell(3, 1),
-          },
       volume: null,
-      fontPx,
       best: rect(wideX, margin + logoHeight + GAP_PX, wideWidth, bestHeight),
       panel: null,
       textPx,
       linePx: MIN_LINE_PX,
+    };
+    if (titleSplit) {
+      // The last row's three buttons are as wide as their labels ask, and share what is left.
+      const room = rowWidth - 2 * GAP_PX;
+      const widthsAt = (px: number) => LAST_THREE_EMS.map((em) => Math.ceil(em * px));
+      const total = (widths: readonly number[]) => widths.reduce((sum, w) => sum + w, 0);
+      let px = Math.min(smallPx, Math.floor(room / total(LAST_THREE_EMS)));
+      if (total(widthsAt(px)) > room) px -= 1;
+      const widths = widthsAt(px);
+      const spare = (room - total(widths)) / 3;
+      const third = (column: 0 | 1 | 2) =>
+        rect(
+          x + total(widths.slice(0, column)) + column * (spare + GAP_PX),
+          rowY(2),
+          widths[column]! + spare,
+          buttonHeight,
+        );
+      return {
+        ...common,
+        buttons: {
+          play: cell(0, 0),
+          car: cell(0, 1),
+          daily: cell(1, 0),
+          together: cell(1, 1),
+          achievements: third(0),
+          options: third(1),
+          language: third(2),
+        },
+        fontPx: px,
+      };
+    }
+    const last = rows - 1;
+    return {
+      ...common,
+      buttons: {
+        play: cell(0, 0),
+        car: cell(0, 1),
+        daily: full(1),
+        together: titlePairs ? cell(2, 0) : full(2),
+        achievements: titlePairs ? cell(2, 1) : full(3),
+        options: cell(last, 0),
+        language: cell(last, 1),
+      },
+      fontPx,
+      fonts: {
+        ...(titlePairs && { together: smallPx, achievements: smallPx }),
+        options: smallPx,
+        language: smallPx,
+      },
     };
   }
 

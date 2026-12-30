@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ONLINE_RESULT_GUARD_MS,
   PRESS_ACTION_MS,
+  TAP_GUARD_MS,
   buttonsOf,
   createScreenState,
   reduceScreen,
@@ -56,10 +57,11 @@ function fromTitle(downs: number): ScreenState {
   ]).state;
 }
 
-// Play, Car, Play together, Achievements, Options (specs 013, 021 and 022 added the three in the middle).
+// Play, Car, Race of the day, Play together, Achievements, Options (specs 013, 021, 022 and 043
+// added the four in the middle).
 const carScreen = (): ScreenState => fromTitle(1);
-const achievementsScreen = (): ScreenState => fromTitle(3);
-const optionsScreen = (): ScreenState => fromTitle(4);
+const achievementsScreen = (): ScreenState => fromTitle(4);
+const optionsScreen = (): ScreenState => fromTitle(5);
 
 describe('the first screen (SC-001)', () => {
   it('never changes on time alone', () => {
@@ -255,6 +257,7 @@ describe('the highlight on the menu screens', () => {
           start: 'openTitle',
           play: 'play',
           car: 'openCar',
+          daily: 'daily',
           together: 'together',
           achievements: 'openAchievements',
           options: 'openOptions',
@@ -269,6 +272,7 @@ describe('the highlight on the menu screens', () => {
           nextCar: 'nextCar',
           back: 'back',
           raceAgain: 'raceAgain',
+          share: 'share',
           rematch: 'rematch',
           menu: 'menu',
           open: 'open',
@@ -414,6 +418,37 @@ describe('the result screen (spec 007 FR-005)', () => {
     expect(reduceScreen(titleScreen(), { kind: 'raceEnded' }).state.screen).toBe('title');
   });
 
+  it('has Share between Race again and Menu in the race of the day only (spec 043 FR-006)', () => {
+    const title = titleScreen();
+    const tap = (button: ButtonId) => [
+      pointer('down', button, 'touch', 3),
+      pointer('up', button, 'touch', 3),
+    ];
+    const { state, actions } = run(title, [
+      ...tap('daily'),
+      time(title.now + PRESS_ACTION_MS),
+      { kind: 'daily', on: true },
+    ]);
+    expect([state.screen, actions]).toEqual(['race', ['daily']]);
+    const result = run(state, [{ kind: 'raceEnded' }, time(4000)]).state;
+    expect(result.highlighted).toBe('raceAgain');
+    expect(buttonsOf('result', false, false, false, false, false, true)).toEqual([
+      'raceAgain',
+      'share',
+      'menu',
+    ]);
+    // Share keeps the screen; the next race started from the title has none.
+    const shared = run(result, [keyDown('ArrowDown'), keyDown('Enter'), time(5000)]);
+    expect([shared.state.screen, shared.state.highlighted]).toEqual(['result', 'share']);
+    expect(shared.actions).toEqual(['share']);
+    const usual = reduceScreen(result, { kind: 'daily', on: false }).state;
+    expect(run(usual, [keyDown('ArrowDown')]).state.highlighted).toBe('menu');
+    // A tap still meant for the race does nothing on the result that has just opened.
+    const opened = run(state, [{ kind: 'raceEnded' }]).state;
+    const at = (ms: number) => run(opened, [time(opened.now + ms), ...tap('share')]).state.pressed;
+    expect([at(TAP_GUARD_MS - 1), at(TAP_GUARD_MS)?.button]).toEqual([null, 'share']);
+  });
+
   it('starts a new race with Race again and opens the title with Menu', () => {
     const again = run(resultScreen(), [keyDown('Enter'), keyUp('Enter'), time(5000)]);
     expect(again.actions).toEqual(['raceAgain']);
@@ -473,10 +508,7 @@ describe('Play together (spec 013)', () => {
   it('opens the online screen from the title, which ignores menu input, and Leave goes back', () => {
     const title = titleScreen();
     const opened = run(title, [
-      keyDown('ArrowDown'),
-      keyUp('ArrowDown'),
-      keyDown('ArrowDown'),
-      keyUp('ArrowDown'),
+      ...[1, 2, 3].flatMap(() => [keyDown('ArrowDown'), keyUp('ArrowDown')]),
       keyDown('Enter'),
       time(2000),
     ]);
@@ -718,10 +750,11 @@ describe('the pause (spec 017)', () => {
 });
 
 describe('the achievements screen (spec 021 US2, plan D15)', () => {
-  it('opens from the title, fourth, with Back alone, and Back or Escape returns (US2-1, US2-2)', () => {
+  it('opens from the title, fifth, with Back alone, and Back or Escape returns (US2-1, US2-2)', () => {
     expect(buttonsOf('title')).toEqual([
       'play',
       'car',
+      'daily',
       'together',
       'achievements',
       'options',

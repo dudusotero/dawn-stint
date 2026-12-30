@@ -82,6 +82,9 @@ export interface Text {
   readonly manyDays: string;
   /** Play together (spec 013): the title's button and the online screen's texts. */
   readonly together: string;
+  /** The race of the day (spec 043): the title's button, and Share on its result. */
+  readonly daily: string;
+  readonly share: string;
   readonly nickname: string;
   readonly nicknameHint: string;
   readonly createRoom: string;
@@ -246,6 +249,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     oneDay: '1 day',
     manyDays: '{n} days',
     together: 'Play together',
+    daily: 'Race of the day',
+    share: 'Share',
     nickname: 'Nickname',
     nicknameHint: '1 to 12 letters, digits and single spaces',
     createRoom: 'Create room',
@@ -376,6 +381,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     oneDay: '1 dia',
     manyDays: '{n} dias',
     together: 'Jogar juntos',
+    daily: 'Corrida do dia',
+    share: 'Compartilhar',
     nickname: 'Apelido',
     nicknameHint: '1 a 12 letras, números e espaços simples',
     createRoom: 'Criar sala',

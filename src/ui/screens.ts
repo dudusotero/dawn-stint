@@ -24,6 +24,8 @@ export type ButtonId =
   | 'start'
   | 'play'
   | 'car'
+  /** The race of the day (spec 043), and Share on its result. */
+  | 'daily'
   | 'together'
   | 'achievements'
   | 'options'
@@ -39,6 +41,7 @@ export type ButtonId =
   | 'nextCar'
   | 'back'
   | 'raceAgain'
+  | 'share'
   | 'rematch'
   | 'menu'
   | 'open'
@@ -71,6 +74,8 @@ export type MenuInput =
   | { kind: 'onlineRace' }
   /** The race on top belongs to a room: its result has the standings' buttons. */
   | { kind: 'online'; on: boolean }
+  /** The race on top is the race of the day: its result has Share (spec 043 FR-006). */
+  | { kind: 'daily'; on: boolean }
   /** The standings' Rematch is offered to this player, or no longer (spec 014 FR-007). */
   | { kind: 'rematch'; offered: boolean }
   /** The same for the standings' switch "Open to everyone" (spec 015 FR-001). */
@@ -107,6 +112,8 @@ export interface ScreenState {
   readonly fullScreen: boolean;
   /** The page is in an online room (spec 013): the result screen is the standings'. */
   readonly online: boolean;
+  /** The race on top is the race of the day (spec 043): its result has Share. */
+  readonly daily: boolean;
   /** The standings offer Rematch (spec 014). */
   readonly rematch: boolean;
   /** The standings offer the room's switch (spec 015). */
@@ -122,6 +129,7 @@ export interface ScreenState {
 export type MenuAction =
   | 'openTitle'
   | 'play'
+  | 'daily'
   | 'together'
   | 'openOptions'
   | 'openAchievements'
@@ -137,6 +145,7 @@ export type MenuAction =
   | 'toggleSides'
   | 'back'
   | 'raceAgain'
+  | 'share'
   | 'rematch'
   | 'menu'
   | 'open'
@@ -170,7 +179,7 @@ const FROM_TITLE: ReadonlySet<ScreenId> = new Set(['options', 'achievements', 'c
 
 const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   first: ['start'],
-  title: ['play', 'car', 'together', 'achievements', 'options', 'language'],
+  title: ['play', 'car', 'daily', 'together', 'achievements', 'options', 'language'],
   options: ['language', 'volumeDown', 'volumeUp', 'mute', 'effects', 'fullScreen', 'back'],
   race: [],
   result: ['raceAgain', 'menu'],
@@ -180,6 +189,9 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   achievements: ['back'],
   car: ['previousCar', 'nextCar', 'back'],
 };
+
+/** The result of the race of the day (spec 043 FR-006). */
+const RESULT_DAILY: readonly ButtonId[] = ['raceAgain', 'share', 'menu'];
 
 /**
  * An online race's result screen, with Rematch while it is offered (spec 014 FR-006) and the room's
@@ -206,6 +218,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   start: 'openTitle',
   play: 'play',
   car: 'openCar',
+  daily: 'daily',
   together: 'together',
   achievements: 'openAchievements',
   options: 'openOptions',
@@ -220,6 +233,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   nextCar: 'nextCar',
   back: 'back',
   raceAgain: 'raceAgain',
+  share: 'share',
   rematch: 'rematch',
   menu: 'menu',
   open: 'open',
@@ -235,6 +249,7 @@ const actionOf = (screen: ScreenId, button: ButtonId): MenuAction =>
 const OPENS: Partial<Record<MenuAction, ScreenId>> = {
   openTitle: 'title',
   play: 'race',
+  daily: 'race',
   openOptions: 'options',
   openAchievements: 'achievements',
   openCar: 'car',
@@ -273,11 +288,13 @@ export function buttonsOf(
   rematch = false,
   open = false,
   fullScreen = false,
+  daily = false,
 ): readonly ButtonId[] {
   if (online && screen === 'result') {
     if (open) return rematch ? RESULT_REMATCH_OPEN : RESULT_OPEN;
     return rematch ? RESULT_REMATCH : RESULT_ONLINE;
   }
+  if (daily && screen === 'result') return RESULT_DAILY;
   if (screen !== 'options') return BUTTONS[screen];
   const all = touch ? OPTIONS_WITH_TOUCH : BUTTONS.options;
   return fullScreen ? all : all.filter((id) => id !== 'fullScreen');
@@ -298,6 +315,7 @@ export function createScreenState(now = 0): ScreenState {
     touch: false,
     fullScreen: false,
     online: false,
+    daily: false,
     rematch: false,
     open: false,
     racing: false,
@@ -307,7 +325,15 @@ export function createScreenState(now = 0): ScreenState {
 }
 
 const shownButtons = (state: ScreenState): readonly ButtonId[] =>
-  buttonsOf(state.screen, state.touch, state.online, state.rematch, state.open, state.fullScreen);
+  buttonsOf(
+    state.screen,
+    state.touch,
+    state.online,
+    state.rematch,
+    state.open,
+    state.fullScreen,
+    state.daily,
+  );
 
 /** Too soon after an online race's result screen opened for a press to be meant for it. */
 const isGuarded = (state: ScreenState): boolean =>
@@ -330,11 +356,15 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
     const waiting = state.online && (state.screen === 'result' || state.screen === 'online');
     if (state.screen !== 'race' && !waiting) return NOTHING(state);
     const opened = open(state, 'result');
-    return NOTHING(input.tap === true ? { ...opened, tapGuard: true } : opened);
+    // The race of the day's result has Share, which opens the device's own sheet: a tap meant for the
+    // race must not land on it (spec 043).
+    const guarded = input.tap === true || state.daily;
+    return NOTHING(guarded ? { ...opened, tapGuard: true } : opened);
   }
   if (input.kind === 'rematch' || input.kind === 'open')
     return NOTHING(offer(state, input.kind, input.offered));
   if (input.kind === 'online') return NOTHING({ ...state, online: input.on });
+  if (input.kind === 'daily') return NOTHING({ ...state, daily: input.on });
   if (input.kind === 'openOnline') {
     return NOTHING(open({ ...state, online: true }, 'online'));
   }

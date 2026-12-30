@@ -1528,6 +1528,8 @@ function showResult(): void {
     false,
     false,
     touchArea,
+    false,
+    screen.daily,
   );
   if (panel) resultDom.layout(panel, textPx);
 }
@@ -3342,6 +3344,7 @@ if (stage && !flags.race) {
               screen.open,
               touchArea,
               screen.fullScreen,
+              screen.daily,
             ),
             x,
             y,
