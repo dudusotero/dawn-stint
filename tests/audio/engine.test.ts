@@ -180,6 +180,8 @@ function expectNoClip(engine: EngineKey): void {
     left: 1,
     met: false,
     firstTarget: 60,
+    surplus: 0,
+    carried: 0,
   };
   const loud = PROFILE.map((state) => ({
     ...state,

@@ -9,8 +9,11 @@ import type { Box } from './scoreboard-layout';
 
 export const MIN_NAME_PX = 16;
 export const MIN_CONDITION_PX = 14;
-/** A row with both texts at their smallest, and the highest one gets. */
-export const MIN_ITEM_PX = 42;
+/**
+ * A row with both texts at their smallest (35.2 px of text), and the highest one gets; 40 lets the
+ * 13 rows of spec 041's 25 achievements show at once at 1280 × 720.
+ */
+export const MIN_ITEM_PX = 40;
 const MAX_ITEM_PX = 64;
 /** Between the rows and Back, which leans up to 15 px higher while it is highlighted, as it always is. */
 const BACK_GAP_PX = 16;

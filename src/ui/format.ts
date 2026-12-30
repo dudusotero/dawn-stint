@@ -3,7 +3,7 @@
  * the speedometer, the distance in km, the days, the scoreboard's lines, the result's rows and the
  * title screen's best result. Pure: the DOM adapters only write what these give.
  */
-import { timeOfDay } from '../core/day-clock';
+import { DAY_TICKS, timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
 import type { NitroState } from '../core/nitro';
 import type { CloseState } from '../core/close-passes';
@@ -70,11 +70,31 @@ export function bestLine(best: { days: number; distance: number }, language: Lan
 export interface ScoreboardTexts {
   /** "Day 2". */
   readonly day: string;
-  /** "Overtakes left", or '' once the target is met. */
+  /**
+   * "Overtakes left"; on a met day of the own race "Target met" (spec 041 FR-003); '' on a met day
+   * of a watched race.
+   */
   readonly label: string;
-  /** The overtakes left, or "Target met". */
+  /**
+   * The overtakes left (during the sunrise count-down, the number running down, spec 041 FR-004);
+   * on a met day "+{surplus}" in the own race, "Target met" in a watched one.
+   */
   readonly text: string;
   readonly met: boolean;
+  /** The two small lines beside the number ("for" / "tomorrow"), '' when none (spec 041 FR-003). */
+  readonly besideTop: string;
+  readonly besideBottom: string;
+  /**
+   * "− 22" beside the number during the sunrise count-down, else '' (spec 041 FR-004): the part not
+   * yet run down, so the number less the discount is the overtakes left at every tick.
+   */
+  readonly discount: string;
+  /** The sunrise count-down: its race ticks left, the new target and the overtakes left at the sunrise. */
+  readonly countdown: {
+    readonly ticksLeft: number;
+    readonly from: number;
+    readonly to: number;
+  } | null;
   /** "200 km/h". */
   readonly speed: string;
   /** "12.3 km". */
@@ -91,6 +111,27 @@ export interface ScoreboardTexts {
   readonly fullWord: string;
   /** The five close-pass marks (spec 039 FR-003), or null where no tanks show. */
   readonly marks: CloseMarksView | null;
+}
+
+/** The sunrise count-down's race ticks: about 1 s (spec 041 FR-004). */
+export const COUNTDOWN_TICKS = 60;
+
+/**
+ * The sunrise count-down of `day` at `tick` (spec 041 FR-004), or null outside its 60 ticks or on a
+ * day that carried nothing: the discount taken off (`target − left` at the sunrise) and the part of
+ * it not yet run down, evenly in whole steps.
+ */
+export function sunriseCountdown(
+  day: DayState,
+  tick: number,
+): { target: number; taken: number; remaining: number; elapsed: number } | null {
+  if (day.carried <= 0) return null;
+  const elapsed = tick - (day.number - 1) * DAY_TICKS;
+  if (elapsed < 0 || elapsed >= COUNTDOWN_TICKS) return null;
+  const taken = Math.min(day.carried, day.target - 1);
+  if (taken <= 0) return null;
+  const remaining = taken - Math.floor((taken * elapsed) / COUNTDOWN_TICKS);
+  return { target: day.target, taken, remaining, elapsed };
 }
 
 /** The scoreboard's lines for a race state. */
@@ -121,6 +162,17 @@ export function scoreboardTexts(
   const text = TEXT[language];
   const day = race.day;
   const met = day?.met ?? false;
+  const ended = race.result !== undefined && race.result !== null;
+  // The driver's own met day and sunrise count-down (spec 041 FR-003, FR-004).
+  const ownMet = own && met;
+  const countdown = own && day !== null && !ended ? sunriseCountdown(day, race.tick) : null;
+  // The discount drains into the number, so the two always read as what is left; with Reduce effects
+  // both stand still for the count-down's time (spec 041 FR-004).
+  const left = day?.left ?? 0;
+  const shown =
+    countdown === null
+      ? left
+      : Math.min(countdown.target, left + (reduced ? countdown.taken : countdown.remaining));
   const nitro = own ? (race.nitro ?? null) : null;
   // A nitro added by a radar's line fills its tank (spec 036 FR-002).
   const close = race.close ?? null;
@@ -149,9 +201,20 @@ export function scoreboardTexts(
     fullWord: tanks === null ? '' : text.nitroFull,
     marks,
     day: text.day.replace('{n}', String(day?.number ?? 1)),
-    label: met ? '' : text.overtakesLeft,
-    text: met ? text.targetMet : String(day?.left ?? 0),
+    label: ownMet ? text.targetMet : met ? '' : text.overtakesLeft,
+    text: ownMet ? `+${day?.surplus ?? 0}` : met ? text.targetMet : String(shown),
     met,
+    besideTop: ownMet ? text.forTomorrow1 : '',
+    besideBottom: ownMet ? text.forTomorrow2 : '',
+    discount: shown === left || met ? '' : text.discount.replace('{n}', String(shown - left)),
+    countdown:
+      countdown === null || met
+        ? null
+        : {
+            ticksLeft: COUNTDOWN_TICKS - countdown.elapsed,
+            from: countdown.target,
+            to: countdown.target - countdown.taken,
+          },
     speed: text.kmh.replace('{value}', String(speedKmh(race.car.speed))),
     distance: distanceText(race.car.distance, language),
     progress: timeOfDay(race.tick).share,
