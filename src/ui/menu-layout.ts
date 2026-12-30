@@ -14,6 +14,7 @@
  */
 
 import { achievementsLayout } from './achievements-layout';
+import { linePxFor, MIN_LINE_PX } from './full-screen';
 import { standingsLayout } from './online-layout';
 import type { Box } from './scoreboard-layout';
 import type { ButtonId, ScreenId } from './screens';
@@ -45,6 +46,8 @@ export interface MenuLayout {
   readonly panel: Rect | null;
   /** The font size of the best line and of the result's rows, in CSS px (the heading is 1.5×). */
   readonly textPx: number;
+  /** The home-screen line's font size inside the full-screen button (spec 040). */
+  readonly linePx: number;
 }
 
 /** The smallest a button gets, either way (FR-003). */
@@ -74,6 +77,10 @@ export const VOLUME_LABEL_EM = 11 * 0.68 + 2 * LABEL_PAD_EM;
  * each side (spec 008 research R10).
  */
 export const SECOND_COLUMN_EM = 18 * 0.68 + 2 * LABEL_PAD_EM;
+/** The same with the full-screen button: "Tela cheia: desligada" (21 characters, spec 040 plan D8). */
+export const FULL_SCREEN_COLUMN_EM = 21 * 0.68 + 2 * LABEL_PAD_EM;
+/** Split, the options' first column holds the language, the volume and the mute. */
+const FIRST_COLUMN_ROWS = 3;
 
 /**
  * The width the title's buttons need where two share a row, in ems, counted as `SECOND_COLUMN_EM`
@@ -193,6 +200,7 @@ function pauseLayout(
     best: null,
     panel: rect(middle - plateWidth / 2, top, plateWidth, plateHeight),
     textPx,
+    linePx: MIN_LINE_PX,
   };
 }
 
@@ -205,12 +213,34 @@ export function menuSizes(width: number, height: number): { margin: number; butt
   };
 }
 
+function moved(r: Rect, dx: number, dy: number): Rect {
+  return rect(r.x + dx, r.y + dy, r.width, r.height);
+}
+
+/** A layout moved by `dx`, `dy` CSS px. */
+export function shiftLayout(layout: MenuLayout, dx: number, dy: number): MenuLayout {
+  const buttons: Partial<Record<ButtonId, Rect>> = {};
+  for (const [id, r] of Object.entries(layout.buttons) as [ButtonId, Rect][])
+    buttons[id] = moved(r, dx, dy);
+  const or = (r: Rect | null) => r && moved(r, dx, dy);
+  return {
+    ...layout,
+    logo: or(layout.logo),
+    buttons,
+    volume: or(layout.volume),
+    best: or(layout.best),
+    panel: or(layout.panel),
+  };
+}
+
 /**
  * The settled layout of a screen's menu for a viewport of `width` × `height` CSS px. The options
- * screen has the language, the volume, the mute, the effects (spec 008) and Back; with `touch` the
- * sides button comes before Back (spec 006 FR-004). In landscape, when its rows do not fit one
- * column under a logo of `MIN_BUTTON_PX`, they are laid out in two columns (spec 008 research R10).
- * The pause's screens need the race's `area`; without it, the whole viewport under the horizon band.
+ * screen has the language, the volume, the mute, the effects (spec 008), the full-screen button with
+ * `fullScreen` (spec 040) and Back; with `touch` the sides button comes before Back (spec 006
+ * FR-004). In landscape, when its rows do not fit one column under a logo of `MIN_BUTTON_PX`, they
+ * are laid out in two columns (spec 008 research R10). Every screen keeps inside `area.safe` (spec
+ * 040 FR-006); the pause's screens also under its horizon. Without `area`, the whole viewport under
+ * the horizon band.
  */
 export function menuLayout(
   screen: MenuScreen,
@@ -223,6 +253,38 @@ export function menuLayout(
     safe: { left: 0, top: 0, right: width, bottom: height },
     horizonY: 0.2 * height,
   },
+  fullScreen = false,
+): MenuLayout {
+  const args = [touch, online, open] as const;
+  // The pause's screens and the achievements lay themselves out inside the safe area.
+  if (screen === 'pause' || screen === 'giveUp' || screen === 'achievements')
+    return settledLayout(screen, width, height, ...args, area, fullScreen);
+  const left = Math.max(0, area.safe.left);
+  const top = Math.max(0, area.safe.top);
+  const innerWidth = Math.min(width, area.safe.right) - left;
+  const innerHeight = Math.min(height, area.safe.bottom) - top;
+  if (left === 0 && top === 0 && innerWidth === width && innerHeight === height)
+    return settledLayout(screen, width, height, ...args, area, fullScreen);
+  const inner: RaceArea = {
+    safe: { left: 0, top: 0, right: innerWidth, bottom: innerHeight },
+    horizonY: area.horizonY - top,
+  };
+  return shiftLayout(
+    settledLayout(screen, innerWidth, innerHeight, ...args, inner, fullScreen),
+    left,
+    top,
+  );
+}
+
+function settledLayout(
+  screen: MenuScreen,
+  width: number,
+  height: number,
+  touch: boolean,
+  online: boolean,
+  open: boolean,
+  area: RaceArea,
+  fullScreen: boolean,
 ): MenuLayout {
   const landscape = width >= height;
   const { margin, buttonHeight } = menuSizes(width, height);
@@ -251,7 +313,7 @@ export function menuLayout(
   if (screen === 'pause' || screen === 'giveUp')
     return pauseLayout(screen, landscape, margin, buttonHeight, fontPx, area);
 
-  const none = { best: null, panel: null, textPx: MIN_TEXT_PX };
+  const none = { best: null, panel: null, textPx: MIN_TEXT_PX, linePx: MIN_LINE_PX };
 
   if (screen === 'achievements') {
     // Only Back is the menu's; the list is `achievements-dom.ts`'s (spec 021).
@@ -276,7 +338,16 @@ export function menuLayout(
   if (screen === 'result' && online) {
     // The standings: Rematch and Menu side by side (spec 014), and the host's switch (spec 015).
     const { panel, buttons, textPx, fontPx: font } = standingsLayout(width, height, open);
-    return { logo: null, buttons, volume: null, fontPx: font, best: null, panel, textPx };
+    return {
+      logo: null,
+      buttons,
+      volume: null,
+      fontPx: font,
+      best: null,
+      panel,
+      textPx,
+      linePx: MIN_LINE_PX,
+    };
   }
 
   if (screen === 'result') {
@@ -306,6 +377,7 @@ export function menuLayout(
       best: null,
       panel: rect(wideX, margin, panelWidth, panelHeight),
       textPx,
+      linePx: MIN_LINE_PX,
     };
   }
 
@@ -325,11 +397,15 @@ export function menuLayout(
       best: null,
       panel: rect(nameX, nameY, nameWidth, buttonHeight),
       textPx: clamp(Math.floor(nameWidth / CAR_NAME_EM), MIN_NAME_PX, MAX_NAME_PX),
+      linePx: MIN_LINE_PX,
     };
   }
 
   const sides = screen === 'options' && touch;
-  const optionRows = sides ? 6 : 5;
+  const withFullScreen = screen === 'options' && fullScreen;
+  const optionRows = 5 + (sides ? 1 : 0) + (withFullScreen ? 1 : 0);
+  // The second column's longest label (plan D8).
+  const secondEm = withFullScreen ? FULL_SCREEN_COLUMN_EM : SECOND_COLUMN_EM;
   // Two columns of half the rows when one column leaves the logo less than a button's height.
   const oneColumnTop = height - margin - (optionRows * buttonHeight + (optionRows - 1) * GAP_PX);
   const split = screen === 'options' && landscape && oneColumnTop - GAP_PX - margin < MIN_BUTTON_PX;
@@ -351,7 +427,7 @@ export function menuLayout(
           ? 5
           : 4
       : split
-        ? Math.ceil(optionRows / 2)
+        ? Math.max(FIRST_COLUMN_ROWS, optionRows - FIRST_COLUMN_ROWS)
         : optionRows;
   const stackHeight = rows * buttonHeight + (rows - 1) * GAP_PX;
   // Portrait: at the bottom. Landscape: centred in the room under the logo; when it does not fit
@@ -399,6 +475,7 @@ export function menuLayout(
       best: rect(wideX, margin + logoHeight + GAP_PX, wideWidth, bestHeight),
       panel: null,
       textPx,
+      linePx: MIN_LINE_PX,
     };
   }
 
@@ -407,21 +484,28 @@ export function menuLayout(
   // labels shrink until the volume's row and the second column's longest label fit side by side.
   const room = width - 2 * margin - GAP_PX;
   if (split) {
-    const fitting = Math.floor(
-      (room - 2 * (square + GAP_PX)) / (VOLUME_LABEL_EM + SECOND_COLUMN_EM),
-    );
+    const fitting = Math.floor((room - 2 * (square + GAP_PX)) / (VOLUME_LABEL_EM + secondEm));
     fontPx = Math.min(fontPx, fitting);
+  } else if (withFullScreen) {
+    fontPx = Math.min(fontPx, Math.floor(columnWidth / secondEm));
   }
   const half = Math.min(columnWidth, Math.floor(room / 2));
   const firstWidth = split
     ? Math.max(half, Math.ceil(VOLUME_LABEL_EM * fontPx) + 2 * (square + GAP_PX))
     : columnWidth;
-  const second = split ? Math.min(half, room - firstWidth) : columnWidth;
+  // The second column may run wider than the others for its longest label (plan D8).
+  const second = split
+    ? Math.min(room - firstWidth, Math.max(half, Math.ceil(secondEm * fontPx)))
+    : columnWidth;
   const secondX = split ? x + firstWidth + GAP_PX : x;
   const at = (index: number) =>
-    split && index >= rows
-      ? rect(secondX, rowY(index - rows), second, buttonHeight)
+    split && index >= FIRST_COLUMN_ROWS
+      ? rect(secondX, rowY(index - FIRST_COLUMN_ROWS), second, buttonHeight)
       : rect(x, rowY(index), firstWidth, buttonHeight);
+  const fullScreenAt = 4;
+  const sidesAt = fullScreenAt + (withFullScreen ? 1 : 0);
+  const backAt = sidesAt + (sides ? 1 : 0);
+  const fullScreenRect = withFullScreen ? at(fullScreenAt) : null;
   const volume = rect(
     x + square + GAP_PX,
     rowY(1),
@@ -436,12 +520,14 @@ export function menuLayout(
       volumeUp: rect(x + firstWidth - square, rowY(1), square, buttonHeight),
       mute: at(2),
       effects: at(3),
-      ...(sides && { sides: at(4) }),
-      back: at(sides ? 5 : 4),
+      ...(fullScreenRect && { fullScreen: fullScreenRect }),
+      ...(sides && { sides: at(sidesAt) }),
+      back: at(backAt),
     },
     volume,
     fontPx,
     ...none,
+    linePx: fullScreenRect ? linePxFor(fullScreenRect.width) : MIN_LINE_PX,
   };
 }
 

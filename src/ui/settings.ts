@@ -21,6 +21,8 @@ export interface Settings {
   readonly nickname: string;
   /** The player's car (spec 022 FR-004). */
   readonly car: CarId;
+  /** The player wants full screen (spec 040 FR-004); off by default. */
+  readonly fullScreen: boolean;
 }
 
 export type BrakeSide = 'left' | 'right';
@@ -31,7 +33,7 @@ const MAX_VOLUME = 100;
 
 /**
  * A first visit's settings: the browser's language, volume 80, the sound on, the brake on the left,
- * full effects, the first car.
+ * full effects, the first car, no full screen.
  */
 export function defaultSettings(browserLanguages: readonly string[]): Settings {
   return {
@@ -42,6 +44,7 @@ export function defaultSettings(browserLanguages: readonly string[]): Settings {
     reduceEffects: false,
     nickname: '',
     car: CAR_IDS[0],
+    fullScreen: false,
   };
 }
 
@@ -84,6 +87,7 @@ export function parseSettings(raw: string | null, browserLanguages: readonly str
         ? normalizeNickname(fields.nickname)
         : '',
     car: carOr(fields.car),
+    fullScreen: fields.fullScreen === true,
   };
 }
 
@@ -96,6 +100,7 @@ export function serializeSettings(settings: Settings): string {
     reduceEffects: settings.reduceEffects,
     nickname: settings.nickname,
     car: settings.car,
+    fullScreen: settings.fullScreen,
   });
 }
 

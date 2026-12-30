@@ -1,9 +1,12 @@
 /**
- * The race days (spec 007, research R1 to R3): each day has a target of overtakes to reach before
- * the next sunrise. The overtakes left start at the target, go down by one for each pass and up by
- * one for each vehicle passing the player, never above the target; at 0 the target is met and stays
- * met until the next sunrise. The result of a race is its days completed, its distance and its total
- * overtakes, compared by days, then distance. Plain data and pure functions only.
+ * The race days (spec 007, research R1 to R3; spec 041): each day has a target of overtakes to reach
+ * before the next sunrise. The overtakes left start at the target, go down by one for each pass and
+ * up by one for each vehicle passing the player, never above the target; at 0 the target is met and
+ * stays met until the next sunrise. On a met day each further pass adds one to the day's surplus and
+ * each vehicle passing the player takes one from it (never below 0); at the sunrise the next day
+ * starts with its target less the surplus, at least 1 left (spec 041 FR-001, FR-002). The result of
+ * a race is its days completed, its distance and its total overtakes, compared by days, then
+ * distance. Plain data and pure functions only.
  */
 
 /** Day 1's target (design section 8). */
@@ -31,23 +34,43 @@ export interface DayState {
   readonly met: boolean;
   /** Day 1's target of this race (60, or a debug value), from which every day's target follows. */
   readonly firstTarget: number;
+  /** The overtakes beyond the target this day (spec 041 FR-001): 0 until it is met, never below 0. */
+  readonly surplus: number;
+  /** The surplus of the day before, carried into this one at its sunrise (0 on a race's first day). */
+  readonly carried: number;
 }
 
 /** Day `number` at its sunrise, with its full target left. */
 export function startDay(number: number, firstTarget: number): DayState {
   const target = dayTarget(number, firstTarget);
-  return { number, target, left: target, met: false, firstTarget };
+  return { number, target, left: target, met: false, firstTarget, surplus: 0, carried: 0 };
+}
+
+/**
+ * The day after a met day `day`, at its sunrise (spec 041 FR-002): its own target, the surplus taken
+ * off it with at least 1 left, and the whole surplus kept as `carried`.
+ */
+export function nextDay(day: DayState): DayState {
+  const next = startDay(day.number + 1, day.firstTarget);
+  return { ...next, left: Math.max(1, next.target - day.surplus), carried: day.surplus };
 }
 
 /**
  * The day after a tick with `passes` vehicles passed by the player and `passedBy` vehicles passing
- * the player: the passes first (never below 0, the target met at 0), then the vehicles that passed
- * (never above the target). A met day does not change.
+ * the player: the passes first (the target met at 0, the passes beyond it going to the surplus), then
+ * the vehicles that passed (never above the target before it is met; taken from the surplus, never
+ * below 0, once it is). A met day only counts its surplus (spec 041 FR-001).
  */
 export function countDay(day: DayState, passes: number, passedBy: number): DayState {
-  if (day.met || (passes === 0 && passedBy === 0)) return day;
-  const afterPasses = Math.max(0, day.left - passes);
-  if (afterPasses === 0) return { ...day, left: 0, met: true };
+  if (passes === 0 && passedBy === 0) return day;
+  if (day.met) {
+    const surplus = Math.max(0, day.surplus + passes - passedBy);
+    return surplus === day.surplus ? day : { ...day, surplus };
+  }
+  const afterPasses = day.left - passes;
+  if (afterPasses <= 0) {
+    return { ...day, left: 0, met: true, surplus: Math.max(0, -afterPasses - passedBy) };
+  }
   const left = Math.min(day.target, afterPasses + passedBy);
   return left === day.left ? day : { ...day, left };
 }

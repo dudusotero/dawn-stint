@@ -139,6 +139,10 @@ export interface RaceSnapshot {
     readonly met: boolean;
     /** Day 1's target in use: 60, or `?target`'s n. */
     readonly firstTarget: number;
+    /** Spec 041: the overtakes beyond the target today (0 until met). */
+    readonly surplus: number;
+    /** Spec 041: the surplus carried into this day at its sunrise. */
+    readonly carried: number;
   };
   /** The race day's row of the harder days' table (spec 011 FR-001); null with no target. */
   readonly difficulty: null | {
@@ -258,10 +262,21 @@ export interface UpcomingChangeSnapshot {
 /** The scoreboard as last laid out (spec 005, spec 007). */
 export interface ScoreboardSnapshot {
   readonly rect: CssRect;
-  /** 'Overtakes left', or '' once the target is met. */
+  /** 'Overtakes left'; 'Target met' on a met day of the own race; '' on a watched met day. */
   readonly label: string;
-  /** The overtakes left, or 'Target met'. */
+  /** The overtakes left (the count-down's number), '+{surplus}' on an own met day, or 'Target met'. */
   readonly text: string;
+  /** Spec 041: the lines beside the number ("for", "tomorrow"), or null. */
+  readonly beside: readonly [string, string] | null;
+  /** Spec 041: "− {n}" during the sunrise count-down, else ''. */
+  readonly discount: string;
+  /** Spec 041: the sunrise count-down, or null. */
+  readonly countdown: null | {
+    readonly shown: true;
+    readonly ticksLeft: number;
+    readonly from: number;
+    readonly to: number;
+  };
   readonly day: string;
   readonly speed: string;
   readonly distance: string;
@@ -810,6 +825,7 @@ export type ButtonIdSnapshot =
   | 'volumeUp'
   | 'mute'
   | 'effects'
+  | 'fullScreen'
   | 'sides'
   | 'previousCar'
   | 'nextCar'
@@ -850,6 +866,24 @@ export interface SettingsSnapshot {
   readonly nickname: string;
   /** The saved car (spec 022). */
   readonly car: CarId;
+  /** The saved full-screen choice (spec 040). */
+  readonly fullScreen: boolean;
+}
+
+/** Full screen (`specs/040-full-screen/contracts/debug-api.md`). */
+export interface FullScreenSnapshot {
+  readonly offer: 'switch' | 'addToHome' | 'none';
+  readonly active: boolean;
+  readonly saved: boolean;
+  readonly restorePending: boolean;
+  readonly hiddenSinceEntry: boolean;
+  /** The options screen's button as drawn, else null. */
+  readonly button: null | {
+    readonly label: string;
+    readonly rect: RectSnapshot;
+    readonly line: boolean;
+    readonly linePx: number;
+  };
 }
 
 /** The player's car (`specs/022-choose-car/contracts/debug-api.md`). */
@@ -1074,6 +1108,8 @@ export interface AchievementsSnapshot {
     readonly id: string;
     readonly text: string;
     readonly place: 'race' | 'watch' | 'result' | 'standings';
+    /** Spec 041: where a race's notice stands (`landscape`, `under` the board, or `sky`), else null. */
+    readonly where: 'landscape' | 'under' | 'sky' | null;
     readonly msLeft: number;
     readonly rect: RectSnapshot;
   };
@@ -1100,6 +1136,8 @@ export interface AchievementsSnapshot {
       readonly closeDay: number;
       readonly steady: boolean;
     };
+    /** Spec 041: the sunrises in a row that carried overtakes, toward `onARoll`. */
+    readonly roll: number;
   };
   /** The list as drawn on 'achievements'; null elsewhere. */
   readonly list: null | {
@@ -1389,6 +1427,8 @@ export interface DebugSnapshot {
   /** Car model loaded and drawn; false on `no-webgl`. */
   readonly ready: boolean;
   readonly settings?: SettingsSnapshot;
+  /** On every screen with the menus; null with `?race=1` (spec 040). */
+  readonly fullScreen?: FullScreenSnapshot | null;
   /** On every screen except no-webgl (spec 022). */
   readonly car?: CarChoiceSnapshot;
   /** On every screen except no-webgl (spec 006). */

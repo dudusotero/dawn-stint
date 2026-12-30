@@ -25,6 +25,7 @@ import { DAY_TICKS } from './day-clock';
 import {
   TARGET_STEP,
   countDay,
+  nextDay,
   dayTarget,
   resultNow,
   startDay,
@@ -322,7 +323,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
     }
     if (tick % DAY_TICKS === 0) {
       if (day.met) {
-        day = startDay(day.number + 1, day.firstTarget);
+        day = nextDay(day);
       } else {
         result = resultNow({ tick, day, car, overtakes });
         if (nitro !== null) nitro = endNitro(nitro, tick);

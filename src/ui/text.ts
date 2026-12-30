@@ -36,12 +36,24 @@ export interface Text {
   /** The effects button's two labels: full effects, Reduce effects on (spec 008). */
   readonly effectsFull: string;
   readonly effectsReduced: string;
+  /** The full-screen switch's two labels (spec 040 FR-001 a). */
+  readonly fullScreenOn: string;
+  readonly fullScreenOff: string;
+  /** The full-screen button where the page cannot go full screen, and its line (FR-001 b). */
+  readonly fullScreen: string;
+  readonly addToHome: string;
   /** The scoreboard's day; `{n}` is the day's number (spec 007). */
   readonly day: string;
   /** The scoreboard's label over the overtakes left. */
   readonly overtakesLeft: string;
-  /** Shown instead of the overtakes left once the day's target is met. */
+  /** Shown instead of the overtakes left once the day's target is met (the label of the own race's met day, spec 041). */
   readonly targetMet: string;
+  /** Beside the surplus on a met day, its first line (spec 041 FR-003). */
+  readonly forTomorrow1: string;
+  /** Its second line. */
+  readonly forTomorrow2: string;
+  /** Beside the number during the sunrise count-down; `{n}` is the discount (spec 041 FR-004). */
+  readonly discount: string;
   /** The speedometer; `{value}` is the speed. */
   readonly kmh: string;
   /** A distance; `{value}` is the km with the language's decimal mark. */
@@ -206,9 +218,16 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     brakeRight: 'Brake: right',
     effectsFull: 'Effects: full',
     effectsReduced: 'Effects: reduced',
+    fullScreenOn: 'Full screen: on',
+    fullScreenOff: 'Full screen: off',
+    fullScreen: 'Full screen',
+    addToHome: 'Share, then Add to Home Screen',
     day: 'Day {n}',
     overtakesLeft: 'Overtakes left',
     targetMet: 'Target met',
+    forTomorrow1: 'for',
+    forTomorrow2: 'tomorrow',
+    discount: '\u2212 {n}',
     kmh: '{value} km/h',
     km: '{value} km',
     tipKeys: 'Steer between the vehicles with ← → or A D, brake with ↓ or S, nitro with Space',
@@ -329,9 +348,16 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     brakeRight: 'Freio: direita',
     effectsFull: 'Efeitos: completos',
     effectsReduced: 'Efeitos: reduzidos',
+    fullScreenOn: 'Tela cheia: ligada',
+    fullScreenOff: 'Tela cheia: desligada',
+    fullScreen: 'Tela cheia',
+    addToHome: 'Compartilhar e depois Adicionar à Tela de Início',
     day: 'Dia {n}',
     overtakesLeft: 'Faltam',
     targetMet: 'Meta cumprida',
+    forTomorrow1: 'para',
+    forTomorrow2: 'amanhã',
+    discount: '\u2212 {n}',
     kmh: '{value} km/h',
     km: '{value} km',
     tipKeys: 'Desvie dos veículos com ← → ou A D, freie com ↓ ou S, nitro com Espaço',
@@ -517,6 +543,11 @@ export const ACHIEVEMENT_TEXT: Readonly<
       name: 'Nerves of steel',
       condition: 'Make 20 close passes in a day without a crash',
     },
+    headStart: {
+      name: 'Head start',
+      condition: 'Start a day with 20 or more overtakes carried over',
+    },
+    onARoll: { name: 'On a roll', condition: 'Carry overtakes into 3 days in a row' },
   },
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
@@ -566,6 +597,11 @@ export const ACHIEVEMENT_TEXT: Readonly<
     paintSaver: { name: 'Sem riscar a pintura', condition: 'Encha um nitro com finos' },
     weavingThrough: { name: 'Costurando o trânsito', condition: 'Tire 4 finos em 6 segundos' },
     nervesOfSteel: { name: 'Nervos de aço', condition: 'Tire 20 finos em um dia sem bater' },
+    headStart: {
+      name: 'Largada adiantada',
+      condition: 'Comece um dia com 20 ou mais ultrapassagens de sobra',
+    },
+    onARoll: { name: 'No embalo', condition: 'Leve sobra para 3 dias seguidos' },
   },
 };
 

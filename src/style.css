@@ -126,6 +126,28 @@ body {
   line-height: 1;
 }
 
+/*
+ * The full-screen button's home-screen line (spec 040): the share icon and the line in the text
+ * typeface, at --line-px, wrapping to a second line inside the button where one does not fit.
+ */
+.menu-button.is-line {
+  gap: 0.5em;
+  padding: 0 1em;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-style: normal;
+  font-weight: 600;
+  font-size: var(--line-px, 12px);
+  line-height: 1.2;
+  white-space: normal;
+  text-align: left;
+}
+
+.menu-button .share-icon {
+  flex: none;
+  width: 1.6em;
+  height: 1.6em;
+}
+
 /* The highlighted button turns to the sunrise's facets. */
 .menu-button.is-highlighted {
   color: #1d2550;
@@ -221,6 +243,55 @@ body {
 
 #scoreboard.is-met .scoreboard-number {
   color: #ffd4a3;
+}
+
+/*
+ * The number's row (spec 041 plan D7): the number with "for" / "tomorrow" beside it, centred
+ * together, or the number alone in the centre with the sunrise's discount hanging beside it. Its
+ * inline size is contained, so the board is exactly as wide as the other rows make it, as before;
+ * its height stays the number's line.
+ */
+.scoreboard-row {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  contain: inline-size;
+}
+
+/* A watched met day keeps main's view, "Target met" in the number's place, which widens the board. */
+.scoreboard-row.is-word {
+  contain: none;
+}
+
+.scoreboard-beside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.scoreboard-beside-line,
+.scoreboard-discount {
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  font-style: normal;
+  font-size: 14px;
+  line-height: 1;
+}
+
+/* It takes no width (the margin takes back the row's gap), so the number stands still while it drains. */
+.scoreboard-discount {
+  width: 0;
+  margin-right: -6px;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.scoreboard-beside[hidden],
+.scoreboard-discount[hidden] {
+  display: none;
 }
 
 /* The speed keeps one width from 0 to 200 km/h, so it never moves the board. */

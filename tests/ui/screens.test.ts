@@ -258,6 +258,7 @@ describe('the highlight on the menu screens', () => {
           together: 'together',
           achievements: 'openAchievements',
           options: 'openOptions',
+          fullScreen: 'toggleFullScreen',
           language: 'toggleLanguage',
           volumeDown: 'volumeDown',
           volumeUp: 'volumeUp',

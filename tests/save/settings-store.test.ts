@@ -30,6 +30,7 @@ describe('settings store', () => {
       reduceEffects: true,
       nickname: '',
       car: 'heavyweight',
+      fullScreen: false,
     };
     saveSettings(storage, saved);
     expect([...storage.items.keys()]).toEqual([SETTINGS_KEY]);
@@ -45,6 +46,7 @@ describe('settings store', () => {
       reduceEffects: false,
       nickname: '',
       car: 'earlyRiser',
+      fullScreen: false,
     };
     expect(loadSettings(memoryStorage(), ['pt-BR'])).toEqual(defaults);
     expect(loadSettings({ getItem: throwing, setItem: throwing }, ['pt-BR'])).toEqual(defaults);
@@ -63,6 +65,7 @@ describe('settings store', () => {
       reduceEffects: false,
       nickname: '',
       car: 'earlyRiser',
+      fullScreen: false,
     };
     expect(() => saveSettings({ getItem: throwing, setItem: throwing }, settings)).not.toThrow();
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
