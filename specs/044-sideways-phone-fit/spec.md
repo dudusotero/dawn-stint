@@ -40,7 +40,7 @@ A player holds a phone sideways with the browser's bar on and races. The scorebo
 
 **Acceptance Scenarios**:
 
-1. **Given** a race by touch at 800 × 280, 740 × 280 or 640 × 280 (English and Portuguese, brake on either side), **When** the race is on screen, **Then** the scoreboard's box is wholly inside the window and the safe area, in the bottom corner beside the car, and overlaps neither the car's sweep nor any touch button (brake, joystick ring, pause, nitro).
+1. **Given** a race by touch at 800 × 280, 740 × 280 or 640 × 280 (English and Portuguese, brake on either side), **When** the race is on screen, **Then** the scoreboard's box is wholly inside the window and the safe area, in the bottom corner beside the car, and overlaps neither the car's sweep nor any touch button at a fixed place (brake, pause, nitro); the joystick ring keeps appearing under the thumb (spec 006).
 2. **Given** a race by touch at 667 × 331, **When** the race is on screen, **Then** the scoreboard's box is wholly inside the window and clear of the car's sweep and the touch buttons.
 3. **Given** a first race (no best kept) by touch at 640 × 280 in Portuguese, **When** the controls tip and then the target tip show, **Then** each tip's box is wholly inside the window, below the horizon band, and overlaps neither the pause button nor the nitro button nor the scoreboard.
 4. **Given** a race at 640 × 280 that reaches a speed trap and a fine (e.g. `?debug=1&day=2&seed=9`, no key), **When** the radar warning, the fine's photo or its written notice, "Radar: OK" and an achievement's notice show, **Then** none of them overlaps the scoreboard's box.
@@ -70,7 +70,7 @@ At the end of a race on a short landscape window the player reads every line of 
 
 **Why this priority**: the result is read once per race; it matters, but less than the race and the pause.
 
-**Independent Test**: end a race (a give-up from the pause is enough) at 800 × 280 and 667 × 331, also a race of the day; open the achievements at 640 × 280, 360 × 640 and 320 × 568 in Portuguese and scroll to the end.
+**Independent Test**: end a race at a sunrise (e.g. `?debug=1&seed=9&day=6`, Play, `pause()`, `step(10800)` gives "New best!" and an achievement's line; a give-up opens the title, spec 017) at 800 × 280 and 667 × 331, also a race of the day; open the achievements at 640 × 280, 360 × 640 and 320 × 568 in Portuguese and scroll to the end.
 
 **Acceptance Scenarios**:
 
@@ -90,7 +90,7 @@ The player turns the phone, or the browser's bar slides in or out, in the middle
 
 **Acceptance Scenarios**:
 
-1. **Given** an offline race running at 390 × 664 by touch, **When** the window becomes 800 × 280 and then 390 × 664 again, **Then** the race's tick keeps advancing from where it was, its status stays `racing`, it is neither paused nor restarted, and on the next frame the scoreboard is laid out for the new window as User Story 1 says.
+1. **Given** an offline race running at 390 × 664 by touch, **When** the window becomes 800 × 280 and then 390 × 664 again, **Then** the race's tick keeps advancing from where it was, its status (`race.status`) stays `running`, it is neither paused nor restarted, and on the next frame the scoreboard is laid out for the new window as User Story 1 says.
 2. **Given** a race paused at 844 × 390 with Give up highlighted, **When** the window becomes 800 × 280, **Then** the pause takes its two-row layout on the next frame, Give up stays highlighted, the race's tick is unchanged and it stays paused until Resume.
 
 ### Edge Cases
@@ -109,7 +109,7 @@ The player turns the phone, or the browser's bar slides in or out, in the middle
 - **FR-004 (the result; issue point 4)**: On a landscape window, when the result panel's texts have less room than they need, the result's buttons MUST share one row as wide as the panel, under it, in today's order (Race again, Menu), and the panel MUST take the room they leave, so every line ("New best!" and the achievement's name included) shows whole. The race of the day's result MUST do the same with its three buttons (Race again, Share, Menu).
 - **FR-005 (the first tip; issue point 5)**: When the column of the touch buttons (the brake with the nitro and pause buttons above it) reaches as high as the first race's tip, the tip MUST stand beside that column on the side towards the screen's centre, clear of it, narrowed to the room left and wrapping onto more lines at its usual size, still under the horizon band and inside the safe area, with its text whole.
 - **FR-006 (the achievements; issue point 6)**: A row of the achievements list MUST grow to hold its condition when the condition takes a second line, in the one-column and the two-column list alike, so no row's text is drawn over another row.
-- **FR-007 (every screen whole; details to keep)**: At every window from 280 px high up, on every screen from the first one to the result (the options opened from the pause included), every text and button MUST be wholly inside the window and the safe area and MUST NOT overlap another; every button MUST keep at least 48 px of height and its label whole in English and Portuguese; the horizon stays on the race screen as constitution VIII requires. Where everything already fits — 1280 × 720, 844 × 390, 740 × 360 and the upright phones (390 × 664, 360 × 640, 320 × 568) — every screen MUST keep today's layout, except the achievements' rows of two lines (FR-006). No new text, no new dependency and no rule change (nothing in the core) is allowed.
+- **FR-007 (every screen whole; details to keep)**: At every window from 280 px high up, on every screen from the first one to the result (the options opened from the pause included), every text and button MUST be wholly inside the window and the safe area and MUST NOT overlap another (inside a panel or list that scrolls, as the achievements and the online screen do today, each one counts as inside when it can be scrolled wholly into view); every button MUST keep at least 48 px of height and its label whole in English and Portuguese; the horizon stays on the race screen as constitution VIII requires. Where everything already fits — 1280 × 720, 844 × 390, 740 × 360 and the upright phones (390 × 664, 360 × 640, 320 × 568) — every screen MUST keep today's layout, except the achievements' rows of two lines (FR-006). No new text, no new dependency and no rule change (nothing in the core) is allowed.
 - **FR-008 (transitions; details to keep)**: Turning the phone, or the browser's bar coming and going, MUST move each screen to the layout of its new window at once (by the next frame), without pausing, resuming, restarting or ending the race or moving the car, and a highlighted button MUST stay highlighted.
 
 ### Key Entities
@@ -120,8 +120,8 @@ The player turns the phone, or the browser's bar slides in or out, in the middle
 
 ### Measurable Outcomes
 
-- **SC-001**: By touch at 800 × 280, 640 × 280, 667 × 331, 360 × 640 and 390 × 664, in English and Portuguese, with the brake on each side, playing every screen from the first one to the result (the options opened from the pause included) and the achievements scrolled to the end: 0 texts or buttons outside the window or over another.
-- **SC-002**: At 800 × 280, 740 × 280, 640 × 280 and 667 × 331 the scoreboard's box is 100 % inside the window, so the overtakes left, the speed, the distance and the nitro can be read, with 0 px of overlap with the car's sweep, the touch buttons, the radar warning, the photo, the fine's notice and an achievement's notice.
+- **SC-001**: By touch at 800 × 280, 640 × 280, 667 × 331, 360 × 640 and 390 × 664, in English and Portuguese, with the brake on each side, playing every screen from the first one to the result (the options opened from the pause included) and the achievements scrolled to the end: 0 texts or buttons outside the window or over another (inside a scrolling panel or list, 0 that cannot be scrolled wholly into view).
+- **SC-002**: At 800 × 280, 740 × 280, 640 × 280 and 667 × 331 the scoreboard's box is 100 % inside the window, so the overtakes left, the speed, the distance and the nitro can be read, with 0 px of overlap with the car's sweep, the touch buttons at fixed places (brake, pause, nitro), the radar warning, the photo, the fine's notice and an achievement's notice.
 - **SC-003**: At every size of SC-001 and at 740 × 280, every button of the pause, the question, the options and the two results is at least 48 px high with its label whole in both languages.
 - **SC-004**: At 1280 × 720, 844 × 390, 740 × 360, 390 × 664, 360 × 640 and 320 × 568, every layout tested today gives the same rects as before this change (the achievements' two-line rows excepted).
 - **SC-005**: Turning the phone in the middle of a race and on the pause, the race goes on from the same tick: 0 restarts, 0 pauses or resumes caused by the turn, the highlight kept, the new layout on the next frame.
