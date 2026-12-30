@@ -29,7 +29,7 @@ All read-only, with `?debug=1`, added to `window.__dawn.snapshot()`. Slice 1 add
 | `places.cityTowers` (2) | number | The skyline's towers' highest point (share of the viewport), apart from the antennas |
 | `places.cityAntennas` (2) | number | The antennas' highest point |
 | `places.starsBehind` | boolean | Every outline's `renderOrder` is after the stars', the moon's and the sun's, and the stars test no depth over them |
-| `places.shore` | `{ offset: number, onScreen: boolean } \| null` | The waterline's offset from the centre line at the car (metres) and whether the sea is on screen to the right of the road at the car's line; null with no coast in the window |
+| `places.shore` | `{ offset: number, onScreen: boolean } \| null` | The waterline's offset from the centre line at the car (metres) and whether the waterline is on screen somewhere from the car's line to 40 m ahead; null with no coast in the window |
 | `places.foamMoving` | boolean | The foam moved between the last two drawn ticks (false with Reduce effects) |
 | `places.windowsLit` (2) | number | The windows' glow (0 by day, spec 008's night share at night) |
 | `places.lampPools` (2) | `{ count: number, nearest: number }` | The lamp pools drawn and the nearest pool edge's distance from the centre line (metres) |

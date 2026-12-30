@@ -1,3 +1,4 @@
+import { isPlace, type Place } from '../core/places';
 import { isRoomCode } from '../net/room';
 
 /** Options read from the page URL. */
@@ -38,6 +39,11 @@ export interface UrlFlags {
    * without I and O, case-insensitive. Undefined for any other value. Not a debug flag.
    */
   readonly room: string | undefined;
+  /**
+   * `?place=<country|coast|desert|city>` with `?debug=1`: that place is drawn on the whole page,
+   * presentation only (spec 042 FR-008). Undefined without debug mode or with any other value.
+   */
+  readonly place: Place | undefined;
 }
 
 const MAX_SEED = 0xffffffff;
@@ -79,6 +85,7 @@ export function readUrlFlags(search: string): UrlFlags {
     nitro,
     close,
     room: roomOf(params.get('room')),
+    place: debug && isPlace(params.get('place')) ? (params.get('place') as Place) : undefined,
   };
 }
 

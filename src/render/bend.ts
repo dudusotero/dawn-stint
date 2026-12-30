@@ -57,6 +57,37 @@ export interface WeatherOptions {
    * default). Another reach is another program, compiled with the material's first draw.
    */
   readonly fogReach?: { readonly clear: number; readonly hidden: number };
+  /**
+   * The ground's colour by place (spec 042 FR-002): the material's colour is replaced by a blend of
+   * two colours along the road's heading from the car, as the snow's cover is. Only the ground.
+   */
+  readonly place?: PlaceGroundUniforms;
+}
+
+/** The ground's two colours (linear) and where the blend runs, metres along the axis from the car. */
+export interface PlaceGroundUniforms {
+  readonly uPlaceFrom: IUniform<Vector3>;
+  readonly uPlaceTo: IUniform<Vector3>;
+  readonly uPlaceStart: IUniform<number>;
+  readonly uPlaceEnd: IUniform<number>;
+}
+
+export function createPlaceGroundUniforms(colour: number): PlaceGroundUniforms {
+  return {
+    uPlaceFrom: { value: linearOf(colour) },
+    uPlaceTo: { value: linearOf(colour) },
+    uPlaceStart: { value: 0 },
+    uPlaceEnd: { value: 1 },
+  };
+}
+
+/** Writes an sRGB hex colour into a linear uniform. */
+export function setLinear(target: Vector3, hex: number): void {
+  target.set(
+    srgbToLinear(((hex >> 16) & 255) / 255),
+    srgbToLinear(((hex >> 8) & 255) / 255),
+    srgbToLinear((hex & 255) / 255),
+  );
 }
 
 /**
@@ -112,6 +143,22 @@ uniform vec3 uSnowTint;
 uniform float uSnowMix;
 uniform float uFogAmount;
 uniform vec3 uFogColor;
+`;
+
+// After <color_fragment>, before the snow: the ground's colour by place (spec 042), blended with
+// smoothstep along the road's heading from the car, so farther ground turns ahead of nearer ground.
+const PLACE_FRAGMENT = /* glsl */ `
+{
+	float placeLead = dot( vWeatherXZ - uWeatherCar, uSnowAxis );
+	float placeU = clamp( ( placeLead - uPlaceStart ) / max( uPlaceEnd - uPlaceStart, 0.001 ), 0.0, 1.0 );
+	diffuseColor.rgb = mix( uPlaceFrom, uPlaceTo, placeU * placeU * ( 3.0 - 2.0 * placeU ) );
+}
+`;
+const PLACE_DECLARATIONS = /* glsl */ `
+uniform vec3 uPlaceFrom;
+uniform vec3 uPlaceTo;
+uniform float uPlaceStart;
+uniform float uPlaceEnd;
 `;
 
 // After <color_fragment>: the diffuse colour (map and vertex colours included, before the lights)
@@ -182,7 +229,8 @@ export function applyBend(
   const clear = weather.fogReach?.clear ?? FOG_CLEAR;
   const hidden = weather.fogReach?.hidden ?? FOG_HIDDEN;
   const reach = weather.fogReach === undefined ? '' : `-${clear}-${hidden}`;
-  const key = `${material.customProgramCacheKey()}|dawn-bend|fog-${fog}${reach}`;
+  const place = weather.place;
+  const key = `${material.customProgramCacheKey()}|dawn-bend|fog-${fog}${reach}${place ? '|place' : ''}`;
   const fogGlsl = fogFragment(fog, clear, hidden);
   // This material's own snow tint, in linear values like its diffuse colour.
   const own = {
@@ -192,13 +240,19 @@ export function applyBend(
   const previous = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
     previous(shader, renderer);
-    Object.assign(shader.uniforms, uniforms, own);
+    Object.assign(shader.uniforms, uniforms, own, place ?? {});
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${DECLARATIONS}`)
       .replace('#include <project_vertex>', PROJECT_VERTEX);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${FRAGMENT_DECLARATIONS}`)
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${SNOW_FRAGMENT}`)
+      .replace(
+        '#include <common>',
+        `#include <common>\n${FRAGMENT_DECLARATIONS}${place ? PLACE_DECLARATIONS : ''}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>\n${place ? PLACE_FRAGMENT : ''}${SNOW_FRAGMENT}`,
+      )
       .replace('#include <fog_fragment>', `#include <fog_fragment>\n${fogGlsl}`);
   };
   material.customProgramCacheKey = () => key;

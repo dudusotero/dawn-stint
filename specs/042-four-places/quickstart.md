@@ -4,7 +4,7 @@ Build with `pnpm build`, serve with `pnpm preview`, drive with Playwright (Chrom
 
 ## Unit tests
 
-`pnpm test` runs `tests/core/places.test.ts` (SC-001), `tests/core/places-race.test.ts` (SC-002), `tests/core/place-scenery.test.ts` (SC-003), `tests/assets/palette.test.ts` and `tests/render/place-models.test.ts` (FR-006), `tests/render/outlines.test.ts` (FR-004's heights, the 60 m lead, the lighthouse) and, in slice 2, `tests/core/achievements-places.test.ts` (SC-004).
+`pnpm test` runs `tests/core/places.test.ts` (SC-001), `tests/core/places-race.test.ts` (SC-002), `tests/core/place-scenery.test.ts` (SC-003), `tests/assets/palette.test.ts` and `tests/render/place-models.test.ts` (FR-006), `tests/render/place-look.test.ts` (FR-004's heights and crossfade, the ground's blend, the foam, slice 1's drawn places) and, in slice 2, `tests/core/achievements-places.test.ts` (SC-004).
 
 ## Each place on its own (SC-005)
 
@@ -13,6 +13,8 @@ Build with `pnpm build`, serve with `pnpm preview`, drive with Playwright (Chrom
 ## A change in real time (SC-005, US1 scenario 2)
 
 `?debug=1&seed=<n>`, Play, `pause()`, `step(race.place.ticksToChange − 120)`, `resume()` with no key at top speed: take a screenshot every 0.5 s for 10 s; `race.place.share` rises by at most 0.01 a tick and `race.place.now` turns on the tick the share reaches 0.5. The quick addresses of a first change into each place (slice 1: the coast, and the rules' desert and city reported by `race.place`; slice 2: drawn) are found by the build and pinned in `tests/core/places.test.ts`, then listed here and in the agent guide.
+
+Pinned (slice 1): seed 1's first change into the coast starts at 1 949 m, into the desert at 3 837 m and into the city at 5 606 m; seed 2's at 1 736, 3 385 and 5 646 m; seed 3's into the desert at 1 644 m, the city at 3 690 m and the coast at 5 605 m. A car with no key does not reach them on day 1, so the quickest live change is from `?day=2` (the car at 7 200 m at top speed): `?debug=1&race=1&day=2&seed=4` is on the coast with a change to the city (drawn as the countryside in slice 1) from 7 445 m, about 370 ticks in; `?debug=1&race=1&day=2&seed=6` starts in the middle of a change from the coast to the countryside.
 
 ## City lights (slice 2)
 

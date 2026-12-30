@@ -10,7 +10,7 @@
 
 An endurance race with no finish line. The player drives along a road that never repeats, overtakes the traffic and has to meet an overtake target on each race day to carry on to the next day. The race ends on the day the target is not met. The result is how many days the player lasted and, as the tie-breaker, how many kilometers.
 
-The heart of the game is the living horizon. Every race starts with the sun rising. The road runs toward a horizon that is always visible at the top of the screen, and the day happens there without cuts: the sun crosses the sky, goes down and sets behind the mountains, the sky goes from blue to orange and to purple, the stars come out, and the first light of the next dawn decides whether the race goes on. The light of the whole scene follows: long shadows in the late afternoon, only the headlights at night, snow whitening the landscape by day, fog swallowing the horizon at night.
+The heart of the game is the living horizon. Every race starts with the sun rising. The road runs toward a horizon that is always visible at the top of the screen, and the day happens there without cuts: the sun crosses the sky, goes down and sets behind the horizon's outline (the mountains in the countryside, the hills and the sea on the coast), the sky goes from blue to orange and to purple, the stars come out, and the first light of the next dawn decides whether the race goes on. The light of the whole scene follows: long shadows in the late afternoon, only the headlights at night, snow whitening the landscape by day, fog swallowing the horizon at night.
 
 The game is 3D, seen from high above, with the camera tilted a little and slightly rotated, so that the road crosses the screen on a gentle diagonal. The ground curves away into the distance, as on a small planet: that is what brings the horizon to the top of the screen even with a high camera, and makes the traffic and the landscape come up from behind it. The models are well-finished low-poly, with the Kenney kits as the base.
 
@@ -74,7 +74,7 @@ The road bends one way and the other in gentle curves of random size and sharpne
 
 ### User Story 3 - The living horizon: the day that passes (priority P1)
 
-At the top of the screen there is always a horizon: sky, sun or moon, and a line of mountains in the distance. The race starts with the sun rising. While the player drives, the day passes there, without cuts: the sun rises, crosses the sky, goes down, touches the horizon and disappears; the sky changes color little by little; the stars come out; and the sky brightens again until the sun rises once more. The light on the road, the vehicles and the landscape follows each moment.
+At the top of the screen there is always a horizon: sky, sun or moon, and in the distance the outline of the place the road runs through: a line of mountains in the countryside, low hills, islands and a lighthouse over the sea on the coast. The race starts with the sun rising. While the player drives, the day passes there, without cuts: the sun rises, crosses the sky, goes down, touches the horizon and disappears; the sky changes color little by little; the stars come out; and the sky brightens again until the sun rises once more. The light on the road, the vehicles and the landscape follows each moment.
 
 **Why this priority**: it is the most memorable part of the genre for the owner and the game's visual identity.
 
@@ -139,7 +139,7 @@ Besides the light, each condition changes the challenge. At night the player see
 1. **Given** night, **When** there are vehicles ahead, **Then** outside the headlight beam only their tail lights are visible.
 2. **Given** night, **When** a curve approaches, **Then** the road edges appear inside the headlight beam with time to react, less than by day.
 3. **Given** any race day, **When** it passes in full, **Then** the player crosses a stretch of snow, full while there is daylight, and a stretch of fog, full while it is night.
-4. **Given** a stretch of snow, **When** it approaches, **Then** the player sees it coming: a few flakes fall, then more, and the mountains, the road and the landscape whiten little by little, farther places a little ahead of nearer ones, with no line across the road; it melts away just as gradually.
+4. **Given** a stretch of snow, **When** it approaches, **Then** the player sees it coming: a few flakes fall, then more, and the horizon's outline, the road and the landscape whiten little by little, farther places a little ahead of nearer ones, with no line across the road; it melts away just as gradually.
 5. **Given** a stretch of snow, **When** the player steers, **Then** the car takes longer to respond and keeps sliding a little after the input is released, the more the whiter the road, never changing in one step.
 6. **Given** a stretch of fog, **When** it comes, **Then** a haze thickens little by little and the horizon fades with it until the viewing distance is a fixed, short value, and everything comes back just as gradually.
 7. **Given** the same seed, **When** the race is repeated, **Then** the stretches of snow and fog fall at the same moments.
@@ -300,9 +300,9 @@ A player types a nickname, creates a room and gives the code or the link to frie
 
 ### Visual finish and sound
 
-- **FR-070**: The models MUST be low-poly with a careful finish: well-judged proportions and silhouettes, a single color palette for the whole game, light and shadows consistent with the sun.
+- **FR-070**: The models MUST be low-poly with a careful finish: well-judged proportions and silhouettes, a single color palette for the whole game (one base, plus a small table of at most 12 colors for each place), light and shadows consistent with the sun.
 - **FR-071**: The player's car and the traffic MUST have lively details: wheels that spin, a slight lean in curves, brake lights, headlights and tail lights at night, dust on the shoulder and a trail in the snow.
-- **FR-072**: The landscape on both sides of the road MUST be varied (trees, rocks, signs, poles, fences, buildings in the distance), drawn from the seed, without getting in the way of reading the road.
+- **FR-072**: The landscape on both sides of the road MUST be varied (trees, rocks, signs, poles, fences, buildings in the distance), drawn from the seed, without getting in the way of reading the road. The road runs through four places, countryside, coast, desert and city, in an order drawn from the seed; each place dresses the ground, the landscape and the horizon in its own way, and the change from one to the next is gradual. The places are scenery only: no rule depends on them.
 - **FR-073**: Name, models, colors, screen and sounds MUST be original to the project or under a free license that allows the use (section 10); nothing from the 1983 game or from another game may be used or imitated.
 - **FR-074**: During the race there MUST NOT be music; there MUST be sounds for the engine, the wind, the tires, the crash, the barrier, the target-met and turn-of-day cues, and ambient sound according to the hour, with volume and mute saved on the device.
 
@@ -330,6 +330,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **Result**: completed days, distance, overtakes; the best one is saved on the device.
 - **Preferences**: language, volume and mute, Reduce effects, side of the controls, nickname.
 - **Room (online)**: code, private or open, host, players with nickname and color, shared seed, shared clock, standings.
+- **Place**: countryside, coast, desert or city; a function of the seed and the distance along the road (the place now, and during a change the old and the new place with the share of the new one), the same for every player of a room.
 - **Ghost (online)**: the last state received from another player, drawn on the viewer's road.
 
 ## 6. Success criteria
@@ -372,6 +373,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Fog | one stretch of 15 to 25 s per day, during the night; it thickens over the about 8 s before the stretch and lifts over its last 8 s or so |
 | Camera | Tilt 58° (90° would be straight down) and rotation 12° about the vertical axis, the same at every screen size, as in the camera sketch the owner approved. Distance 52 m from the camera to its aim point, a spot on the road 6 m ahead of the car, from square to wide landscape screens; in portrait it grows to about 71 m (52 m × (height / width)^0.4) so that the road's full width fits. Vertical field of view about 36° to 42° (35.8° at 390 × 844, 42.2° at square and wider), solved per aspect so that the horizon line sits at 17.5% of the screen height from the top. The ground bends with a radius of 50 m along the camera's heading, which puts the horizon 48 to 52 m ahead of the car. The sketch's "distance 52" and "curvature 11" had no units: the distance became metres unchanged, while the curvature had no unit to keep, so the build states the bend as a radius and chose 50 m because, with the sketch's tilt and rotation, it puts the horizon in the 15% to 20% band at every aspect between a portrait and a landscape phone while keeping the car, the road's full width and the sun on screen (first feature, `specs/001-base-scene`). |
 | Horizon | 15% to 20% of the screen height |
+| Places | a new place about every 1.8 km (± 250 m), the change gradual over 300 m; each of the four once in every four places, never the same twice in a row, the road always starting in the countryside; the horizon's outline follows the place 60 m ahead |
 | Trophy (the achievement "Dawn trophy") | 5 completed days |
 | Police pursuit | 15 s after hitting a police car, the hit car giving chase; a crash during it ends the race as Busted and plays an arrest scene of 3 to 5 s, which ends with the police car stopped behind the player's car, before the result |
 | Speed trap | one per road day from day 2, 120 km/h over a controlled stretch of the last 100 m before it (marked on the road): above 120 at any moment of it means +10 overtakes left at the trap, once (never above the day's target, never on a met day); a stretch wholly at 120 or less gives 1 nitro on every day (at most 2 kept); a speed limit sign 300 m before; from the sign to the trap a large round "120" warning with "RADAR" and the metres left in the sky above the horizon line (in place of the scoreboard's line), and a flat beam across the road from the officer's radar gun, both red with "!" while over and green with "✓" while within (issue #153, spec 037); an officer with a radar gun on the shoulder (hitting the officer ends the race as Busted); on a fine a flash, a camera sound and a photo of the player's car for 2 s with the speed and the overtakes added |
