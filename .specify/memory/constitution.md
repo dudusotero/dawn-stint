@@ -80,7 +80,7 @@ During a race the horizon MUST stay on screen, at the top, and the day MUST pass
 - TypeScript in `strict` mode, Vite, Three.js for rendering, Vitest for unit tests, Playwright (dev only) for Web QA; exact versions are in `package.json`.
 - Supported browsers: current Chrome, Edge, Firefox and Safari on desktop; Chrome on Android and Safari on iOS.
 - The build is a static site (`pnpm build`) that works at a domain root or under a sub-path.
-- No accounts, analytics, ads or tracking. Saved data (best result, achievements, language, settings, nickname) stays in the browser's local storage and nothing personal is sent anywhere; the online relay, when it exists, only forwards race status, nicknames, car choices and quick-message numbers within a room and lists the rooms open to everyone, and stores nothing.
+- No accounts, analytics, ads or tracking. Saved data (best result, achievements, the best try of the race of the day with its ghost until the next day's race, language, settings, nickname) stays in the browser's local storage and nothing personal is sent anywhere; the online relay, when it exists, only forwards race status, nicknames, car choices and quick-message numbers within a room and lists the rooms open to everyone, and stores nothing.
 - The game speaks English and Portuguese. Every player-facing string MUST exist in both languages and be centralized (`src/ui/text.ts`); a feature is not done while a string it adds is missing in one of them.
 - The repository is public: no secrets, tokens, personal data or machine-specific paths in code, docs, logs, screenshots or GitHub text.
 - All code, comments, documentation, specs, commit messages, and GitHub text MUST be in English.
@@ -100,4 +100,4 @@ During a race the horizon MUST stay on screen, at the top, and the day MUST pass
 
 This constitution supersedes all other project practices. Amendments MUST be made via a PR that includes a Sync Impact Report (in the PR description) and is merged only with the owner's approval: by the owner, or by the Coordinator right after the owner approves the PR's head commit on its Needs-you item (in Orca or by Telegram). An approval covers only that commit; a later push needs a new approval, and no agent may approve on the owner's behalf or merge by default. Semantic versioning: MAJOR for incompatible removal or redefinition of principles; MINOR for a new or materially expanded principle or section; PATCH for clarifications. Every plan (`/speckit-plan`) MUST pass the Constitution Check, and every PR review MUST verify compliance, sized by principle VI; extra complexity MUST be justified in the plan's Complexity Tracking section.
 
-**Version**: 1.3.1 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-23
+**Version**: 1.4.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-30
