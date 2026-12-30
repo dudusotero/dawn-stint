@@ -28,7 +28,7 @@ The full design is in [docs/game-design.md](docs/game-design.md).
 | ![The car on the road along the beach, with umbrellas and palm trees on the sand, sailing boats on the sea and the sun over the hills](docs/images/coast.jpg) | ![The car overtaking another among cacti and red rock towers, the sun going down behind a flat-topped mountain](docs/images/desert.jpg) |
 | **The city** | **The same street at night** |
 | ![The car passing a blue van between flat-roofed buildings with striped awnings and small squares with trees](docs/images/city.jpg) | ![The same buildings with their windows lit, pools of light under the street lamps and the headlights on the road ahead](docs/images/city-night.jpg) |
-| **Snow by day** | **Dusk in the countryside** |
+| **Snow in the countryside** | **Dusk in the countryside** |
 | ![The car behind a green truck on a snowy road, with long tree shadows on the snow and the beam of a nitro canister in the distance](docs/images/snow.jpg) | ![The road at dusk, the sun setting on the right behind purple mountains and three vehicles around the car](docs/images/dusk.jpg) |
 | **Fog at night** | **Night and a close pass** |
 | ![Fog at night: only the headlights' beam and the tail lights around the car show the road](docs/images/fog.jpg) | ![Night under the stars and the moon, with "Close!" beside the car just after it overtook a yellow one with little room to spare](docs/images/night.jpg) |
