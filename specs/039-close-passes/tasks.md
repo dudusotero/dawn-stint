@@ -51,7 +51,7 @@ description: "Tasks for spec 039: close passes charge the nitro"
 **Independent test**: tests/core/achievements-close.test.ts.
 
 - [x] T018 [P] [US2] tests/core/achievements-close.test.ts: Paint saver on the 5th that adds a nitro, not on the 4th; Weaving through at 360 ticks, not at 361; Nerves of steel at 20, not at 19, not with a crash after the 10th, not after a crash earlier that day; 23 entries (SC-002)
-- [ ] T019 [US2] src/core/achievements.ts: three ids after `goodDeal`, data-model.md `Tracking.weave`, `Tracking.closeDay`, `Tracking.steady` (plan D5); the comment's count; src/ui/text.ts names and conditions in both languages; update tests pinning 20
+- [x] T019 [US2] src/core/achievements.ts: three ids after `goodDeal`, data-model.md `Tracking.weave`, `Tracking.closeDay`, `Tracking.steady` (plan D5); the comment's count; src/ui/text.ts names and conditions in both languages; update tests pinning 20
 - [x] T020 [US2] src/main.ts `achievements.progress.close` in the snapshot
 
 ## Phase 5: User Story 3 — Online, the marks come back (P3)
@@ -71,9 +71,9 @@ description: "Tasks for spec 039: close passes charge the nitro"
 ## Phase 7: Polish
 
 - [x] T025 tests/balance/close-balance.test.ts (`CLOSE_BALANCE=1`) and specs/039-close-passes/balance.md with SC-004's table (research R7)
-- [ ] T026 [P] docs/game-design.md (FR-007 sources of nitro, FR-037 twenty-three), README.md (achievements count, nitro sources, marks and "FULL", Roadmap), CLAUDE.md (the core module, the presentation, the debug addresses)
-- [ ] T027 specs/039-close-passes/quickstart.md quick addresses pinned by the tests
-- [ ] T028 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; a browser check of one close pass on the build; push
+- [x] T026 [P] docs/game-design.md (FR-007 sources of nitro, FR-037 twenty-three), README.md (achievements count, nitro sources, marks and "FULL", Roadmap), CLAUDE.md (the core module, the presentation, the debug addresses)
+- [x] T027 specs/039-close-passes/quickstart.md quick addresses pinned by the tests
+- [x] T028 `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; a browser check of one close pass on the build; push
 
 ## Dependencies
 
