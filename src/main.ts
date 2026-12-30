@@ -981,6 +981,8 @@ function startRace(dailyOn = false): void {
   scoreboardStale = true;
   touchStale = true;
   tipStale = true;
+  // The race of the day's result has Share (spec 043 FR-006).
+  feed({ kind: 'daily', on: daily !== null });
 }
 
 /**
@@ -2175,7 +2177,6 @@ function leaveOnline(): void {
   endOnlineRace();
   onlineDom?.hide();
   feed({ kind: 'online', on: false });
-  feed({ kind: 'daily', on: daily !== null });
   if (screen.screen === 'online') feed({ kind: 'leaveOnline' });
 }
 
@@ -3048,7 +3049,9 @@ function placeDailyGhost(pose: CarPose): void {
   dailyGhost = null;
   const run = daily;
   const state = loop?.state();
-  if (!stage || run?.ghost == null || !state || onlineRace || !raceShown()) return;
+  // Also behind the pause's screens, where the race stays drawn and the ghost stands still.
+  if (!stage || run?.ghost == null || !state || onlineRace || !(raceShown() || screen.paused))
+    return;
   const { track, end, car } = run.ghost;
   const tick = Math.min(pose.tick, state.tick);
   const place = trackAt(track, tick);
@@ -3068,7 +3071,8 @@ function placeDailyGhost(pose: CarPose): void {
 
 /** The day's ghost's label over its car, or its marker at the screen's edge, as the last draw left it. */
 function showDailyGhost(): void {
-  const frame = dailyGhost !== null && raceShown() && !onlineRace ? dailyGhost : null;
+  const on = (raceShown() || screen.paused) && !onlineRace;
+  const frame = dailyGhost !== null && on ? dailyGhost : null;
   dailyGhostMarks = { label: null, marker: null };
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const text = TEXT[settings.language].dailyGhost;
