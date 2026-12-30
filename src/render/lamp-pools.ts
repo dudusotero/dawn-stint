@@ -15,6 +15,7 @@ import {
   MeshBasicMaterial,
   PlaneGeometry,
   RGBAFormat,
+  SRGBColorSpace,
 } from 'three';
 import { PLACE_CAPACITY } from '../core/place-scenery';
 import { applyBend, type BendUniforms } from './bend';
@@ -56,7 +57,7 @@ function softDisc(): DataTexture {
 export function createLampPools(uniforms: BendUniforms): LampPools {
   const { r, g, b } = LAMP_COLOURS.lampPool;
   const material = new MeshBasicMaterial({
-    color: new Color().setRGB(r, g, b),
+    color: new Color().setRGB(r, g, b, SRGBColorSpace),
     alphaMap: softDisc(),
     transparent: true,
     opacity: 0,

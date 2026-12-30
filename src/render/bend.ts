@@ -173,12 +173,12 @@ uniform vec3 uFogColor;
 // Replaces <color_vertex> for the landscape: the object's own colour only where the vertex is a
 // wall, and the glow's share passed on.
 const GLOW_COLOR_VERTEX = /* glsl */ `
-vColor = vec3( 1.0 );
+vColor = vec4( 1.0 );
 #ifdef USE_COLOR
-	vColor *= color;
+	vColor.rgb *= color.rgb;
 #endif
 #ifdef USE_INSTANCING_COLOR
-	vColor *= mix( vec3( 1.0 ), instanceColor.xyz, aPaint.x );
+	vColor.rgb *= mix( vec3( 1.0 ), instanceColor.rgb, aPaint.x );
 #endif
 vGlowShare = aPaint.y;
 `;

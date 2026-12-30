@@ -132,7 +132,8 @@ function office(): BufferGeometry {
   const w = 8;
   const d = 10;
   const floor = 1.55;
-  const h = floor * 3;
+  // The roof lies on the top slab, not inside it.
+  const h = floor * 3 + 0.4;
   const parts = [box(w - 0.5, h, d - 0.5, 'city.glass', 0, 0, 0)];
   for (let i = 0; i <= 3; i++)
     parts.push(box(w, 0.42, d, 'paper', 0, i * floor - (i ? 0.02 : 0), 0));
@@ -141,7 +142,7 @@ function office(): BufferGeometry {
   parts.push(
     ...roofTop(w, d, h, false),
     box(2.4, 0.9, 3, 'steel', -1.2, h, 1.8),
-    tube(0.05, 0.05, 1.2, 5, 'player1', 1.8, h, -3),
+    tube(0.05, 0.05, 0.9, 5, 'player1', 1.8, h, -3),
     box(3, 0.12, 2.2, 'city.leafDark', 1.4, h + 0.05, 2.4),
   );
   const on = lighting(11);

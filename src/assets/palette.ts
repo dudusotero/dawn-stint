@@ -67,7 +67,7 @@ export const PALETTE = Object.freeze({
       roofTile: 0xc2553f,
     }),
     desert: Object.freeze({
-      ground: 0xd6b27a,
+      ground: 0xc98f55,
       redRock: 0xb95a36,
       redRockLight: 0xdf9560,
       redRockDark: 0xa9502f,

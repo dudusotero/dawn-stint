@@ -31,9 +31,11 @@ All read-only, with `?debug=1`, added to `window.__dawn.snapshot()`. Slice 1 add
 | `places.starsBehind` | boolean | Every outline's `renderOrder` is after the stars', the moon's and the sun's, and the stars test no depth over them |
 | `places.shore` | `{ offset: number, onScreen: boolean } \| null` | The waterline's offset from the centre line at the car (metres) and whether the waterline is on screen somewhere from the car's line to 40 m ahead; null with no coast in the window |
 | `places.foamMoving` | boolean | The foam moved between the last two drawn ticks (false with Reduce effects) |
-| `places.windowsLit` (2) | number | The windows' glow (0 by day, spec 008's night share at night) |
+| `places.windowsLit` (2) | number | The landscape's windows' glow: 0.85 × spec 008's night share (0 by day) |
+| `places.skylineWindows` (2) | number | The skyline's windows as drawn: `windowsLit` less the fog's share, 0 with no city on the horizon |
 | `places.lampPools` (2) | `{ count: number, nearest: number }` | The lamp pools drawn and the nearest pool edge's distance from the centre line (metres) |
-| `places.lighthouseLit` (2) | boolean | The lighthouse's lamp is lit on this frame |
+| `places.lighthouseLit` (2) | boolean | The lighthouse's lamp shows on this frame (at night, the coast's outline above 0.98): dim, or swelling for its flash |
+| `places.lighthouse` (2) | number | Its strength: 0.35 × the night share dim, up to the night share at the flash's peak (30 ticks of every 240 from the drawn tick), dim with Reduce effects, less the fog's share |
 
 ## The landscape (`landscape`, spec 010's block, widened)
 

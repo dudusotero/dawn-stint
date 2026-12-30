@@ -145,7 +145,8 @@ export function createShoreMesh(uniforms: BendUniforms): ShoreMesh {
     BEACH,
     BEACH_LAYER,
     true,
-    [...PAVEMENT_COLOURS, ...PAVEMENT_COLOURS],
+    // The left pavement's columns run from its outer edge in, so its faces turn up as the right's.
+    [...PAVEMENT_COLOURS, ...[...PAVEMENT_COLOURS].reverse()],
     [BEACH.length, PAVEMENT_COLOURS.length, PAVEMENT_COLOURS.length],
   );
   const sea = layer('shore-sea', SEA, SEA_LAYER, false);
@@ -213,7 +214,8 @@ export function createShoreMesh(uniforms: BendUniforms): ShoreMesh {
             [-1, BEACH.length],
             [1, BEACH.length + PAVEMENT_COLOURS.length],
           ] as const) {
-            columns.forEach((at, k) => {
+            columns.forEach((_, k) => {
+              const at = columns[side < 0 ? k : columns.length - 1 - k]!;
               const d = side * (outer + at);
               const v = (r * stride + start + k) * 3;
               array[v] = x + d * cos;

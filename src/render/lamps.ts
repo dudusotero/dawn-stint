@@ -46,8 +46,8 @@ export const LAMP_COLOURS = Object.freeze({
    * the street lamps' pools on the pavement and the lighthouse's lamp.
    */
   windowLight: hex(0xffd58a),
-  lampPool: hex(0xffe0a8),
-  lighthouse: hex(0xfff1c4),
+  lampPool: hex(0xffb765),
+  lighthouse: hex(0xffdf9a),
 });
 
 /** A lamp colour as an sRGB hex number. */

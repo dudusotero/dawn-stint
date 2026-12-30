@@ -165,7 +165,7 @@ export const CITY_ROWS = Object.freeze([
   Object.freeze({ min: 29.5, max: 37.5 }),
 ]);
 /** The share of each row's blocks that is a small square with trees instead. */
-const SQUARE_SHARE = Object.freeze([0.2, 1 / 3, 1 / 3]);
+const SQUARE_SHARE = Object.freeze([0.2, 0.2, 0.2]);
 /** The city's furniture stands on the pavement up to this far beyond the outer face. */
 export const CITY_PAVEMENT_REACH = 4;
 
@@ -546,8 +546,8 @@ function desertObject(seed: number, layout: RoadLayout, item: LandscapeItem): Pl
     return rock('redRock', PLACE_SIZES.bigRock);
   }
   if (item.kind === 'rock') {
-    if (roll < 0.35) return rock('redRock', PLACE_SIZES.redRock);
-    if (roll < 0.55) return rock('rockTower', PLACE_SIZES.rockTower);
+    if (roll < 0.3) return rock('redRock', PLACE_SIZES.redRock);
+    if (roll < 0.6) return rock('rockTower', PLACE_SIZES.rockTower);
     return low();
   }
   if (roll < 0.55) {
