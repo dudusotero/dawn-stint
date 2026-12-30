@@ -38,7 +38,7 @@ A player holds a phone upright inside a mobile browser, whose bars leave about 3
 **Acceptance Scenarios**:
 
 1. **Given** a race at 390 × 664 with touch on, `?debug=1&day=2&seed=9`, no key, **When** the fine comes at tick 15 130, **Then** the photo stands wholly above the horizon line in the sky with "200 km/h" and "+3", the warning is gone from that tick, and the photo is gone 120 race ticks later.
-2. **Given** the same at 360 × 640 with the sun or the moon in the sky's middle, **When** the fine comes, **Then** the photo stands at the nearest place along the warning's line at least 4 px clear of every visible disc.
+2. **Given** the same at 360 × 640, where the sun stands right of the sky's centre at the fine (72 s into the day), **When** the fine comes, **Then** the photo stands at the nearest place along the warning's line at least 4 px clear of every visible disc.
 3. **Given** a phone turned to landscape, a tablet or a desktop window, **When** a fine comes, **Then** the photo stands where spec 037 puts it today, below the horizon line.
 
 ---
@@ -100,7 +100,7 @@ In an online room, the strips with the distance of the players ahead and behind 
 - **SC-002** (FR-001, FR-002, FR-003; layout tests): At the 12 upright phone sizes of SC-001, for a fine at every 5 s of the 180 s day: the sky print is wholly above the horizon line by at least 6 px, at least 6 px inside the safe area, and at least 4 px clear of every visible disc on every frame of its 2 s whenever such a place exists on its line; the warning is not drawn on the fine's tick or after it.
 - **SC-003** (FR-006; layout tests): With the photo's place (sky or below) and with the written notice's place, at every size of SC-001, the ahead and behind strips of one to seven other players never overlap that box.
 - **SC-004** (FR-005, FR-007; unit tests): The written notice reads "200 km/h: +3" in both languages for a fine of 200 km/h adding 3, shows for exactly 180 race ticks from the fine's tick and only when neither place has room; the photo's speed, added overtakes, 120 ticks and Reduce effects' stillness are as on `main`.
-- **SC-005** (FR-001 to FR-004; Web QA, each once): In real time (pause about 70 m before the trap, near tick 15 025 at 40 m/s, then `__dawn.resume()`), not only with `step()`, at `?debug=1&day=2&seed=9` with no key: at 390 × 664 and at 360 × 640 by touch the photo shows in the sky, whole, with "200 km/h" and "+3", the warning gone, the road ahead, the scoreboard and the touch buttons uncovered, gone 2 s later; at 1280 × 720 with the keyboard the photo stands in today's place. Screenshots and the console output of each.
+- **SC-005** (FR-001 to FR-004; Web QA, each once): In real time (pause about 70 m before the trap, near tick 15 025 at about 36 m/s, then `__dawn.resume()`), not only with `step()`, at `?debug=1&day=2&seed=9` with no key: at 390 × 664 and at 360 × 640 by touch the photo shows in the sky, whole, with "200 km/h" and "+3", the warning gone, the road ahead, the scoreboard and the touch buttons uncovered, gone 2 s later; at 1280 × 720 with the keyboard the photo stands in today's place. Screenshots and the console output of each.
 - **SC-006** (FR-006; Web QA once): Online with two pages at 390 × 664, one player fined while the other is behind beyond the drawn stretch: a screenshot of the fined page shows the photo and the behind player's strip both whole, and the snapshot's rects do not overlap.
 
 ## Assumptions
@@ -124,7 +124,7 @@ In an online room, the strips with the distance of the players ahead and behind 
 ## Notes for the plan
 
 - One slice; `Risk: normal`; label `ui`. Hooks: `photoLayout` (`src/ui/photo-layout.ts`) and `radarSignLayout`, `nearDisc`, `discCounts` (`src/ui/radar-sign-layout.ts`) for the sky place; `updatePhoto()`, `updateRadarSign()`, `updatePolice()`, `visibleDiscs()`, `markerAvoid()` and the `layoutMarkers` call in `src/main.ts`; `policeNotice`, `fineLayout`, `FINE_NOTICE_TICKS` (`src/ui/fine-layout.ts`); the discs' places over the 2 s from the drawn seconds (`skyAt`, `backdrop-layout.ts`); v0.26.0's `fineRead` and `fineText` for the notice (`git show v0.26.0:src/ui/text.ts`).
-- Web QA address: `?debug=1&day=2&seed=9`, no key, fined at tick 15 130 at 200 km/h, +3 (spec 031, 036, 037); pause near 15 025 (about 70 m before the trap at 40 m/s), then `__dawn.resume()`. Online: `pnpm preview:online` with two pages at 390 × 664.
+- Web QA address: `?debug=1&day=2&seed=9`, no key, fined at tick 15 130 at 200 km/h, +3 (spec 031, 036, 037); pause near 15 025 (about 70 m before the trap, at about 36 m/s), then `__dawn.resume()`. Online: `pnpm preview:online` with two pages at 390 × 664.
 
 ## Later
 
