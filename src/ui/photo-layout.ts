@@ -5,6 +5,7 @@
  * in, a box out; computed when a photo appears and on resize.
  */
 import type { Rect } from './menu-layout';
+import { nearDisc, type Disc } from './radar-sign-layout';
 import { EDGE, SWEEP_MARGIN } from './scoreboard-layout';
 import type { Box, TouchArea } from './touch-layout';
 
@@ -57,6 +58,8 @@ export interface PhotoPlace {
   readonly picture: Rect;
   readonly captionPx: number;
   readonly form: PhotoForm;
+  /** In the sky (spec 038, upright phones) or below the horizon line (spec 037). */
+  readonly where: 'sky' | 'below';
 }
 
 const overlaps = (a: Rect, b: Rect): boolean =>
@@ -126,8 +129,74 @@ export function photoLayout(input: PhotoInput): PhotoPlace | null {
         },
         captionPx: size.captionPx,
         form,
+        where: 'below',
       };
     }
   }
   return null;
 }
+
+/** An upright phone (spec 038 FR-001): a portrait screen narrower than 600 CSS px. */
+export const uprightPhone = (width: number, height: number): boolean =>
+  height > width && width < 600;
+
+/** Clear of the safe area's top and sides and of the horizon line in the sky, px (the warning's). */
+const SKY_EDGE = 6;
+/** The sky print: the caption beside the smallest picture (spec 038 FR-001). */
+const SKY_SIZE = PHOTO_SIZES[PHOTO_SIZES.length - 1]!;
+/** The sideways search's step in the sky, px: every place along the line is tried. */
+const SKY_STEP = 1;
+
+export interface SkyPhotoInput {
+  readonly width: number;
+  readonly safe: { readonly top: number; readonly left: number; readonly right: number };
+  readonly horizonY: number;
+  /** Every sun or moon disc that counts at any tick of the photo's 2 s (plan D3). */
+  readonly discs: readonly Disc[];
+}
+
+/**
+ * The photo's place in the sky (spec 038 FR-001, FR-002, plan D2): the 166 × 72 print at the top of the
+ * warning's band, centred, else the nearest place along that line clear of every disc, else the
+ * centre; null when the band cannot hold it.
+ */
+export function skyPhotoLayout(input: SkyPhotoInput): PhotoPlace | null {
+  const { width: screen, safe, horizonY, discs } = input;
+  const width = SKY_SIZE.width + PHOTO_BORDER * 2 + captionWidth(SKY_SIZE.captionPx);
+  const height = SKY_SIZE.height + PHOTO_BORDER * 2;
+  const top = Math.max(0, safe.top) + SKY_EDGE;
+  const left = safe.left + SKY_EDGE;
+  const right = safe.right - SKY_EDGE - width;
+  if (horizonY - SKY_EDGE - top < height || right < left) return null;
+  const y = Math.ceil(top);
+  const at = (x: number): PhotoPlace => ({
+    rect: { x, y, width, height },
+    picture: {
+      x: x + PHOTO_BORDER,
+      y: y + PHOTO_BORDER,
+      width: SKY_SIZE.width,
+      height: SKY_SIZE.height,
+    },
+    captionPx: SKY_SIZE.captionPx,
+    form: 'beside',
+    where: 'sky',
+  });
+  const clear = (x: number): boolean => {
+    const rect = { x, y, width, height };
+    for (const disc of discs) if (nearDisc(rect, disc)) return false;
+    return true;
+  };
+  const start = Math.max(left, Math.min(right, Math.round((screen - width) / 2)));
+  if (clear(start)) return at(start);
+  for (let d = SKY_STEP; d <= screen; d += SKY_STEP) {
+    for (const x of [start - d, start + d]) if (x >= left && x <= right && clear(x)) return at(x);
+  }
+  return at(start);
+}
+
+/** Each screen's own place first, then the other one; null when neither has room (FR-005). */
+export const photoPlaceFor = (
+  upright: boolean,
+  sky: () => PhotoPlace | null,
+  below: () => PhotoPlace | null,
+): PhotoPlace | null => (upright ? (sky() ?? below()) : (below() ?? sky()));

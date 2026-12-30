@@ -136,11 +136,13 @@ describe('the fine notice beside the scoreboard (FR-006)', () => {
       speed: '168 km/h',
       added: '+10',
       accessible: 'Fined: 168 km/h, +10',
+      notice: '168 km/h: +10',
     });
     expect(photoTexts({ shown: 152, added: 3 }, 'pt')).toEqual({
       speed: '152 km/h',
       added: '+3',
       accessible: 'Multado: 152 km/h, +3',
+      notice: '152 km/h: +3',
     });
     for (const language of ['en', 'pt'] as const) expect(TEXT[language].radarOk).toBe('Radar: OK');
   });

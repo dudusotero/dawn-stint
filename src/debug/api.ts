@@ -1465,6 +1465,8 @@ export interface DebugSnapshot {
     readonly moving: boolean;
     /** Photos copied since the page loaded. */
     readonly taken: number;
+    /** Where the print stands (spec 038): in the sky on an upright phone, else below the horizon line. */
+    readonly where: 'sky' | 'below' | null;
   };
 }
 
