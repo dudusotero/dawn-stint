@@ -10,6 +10,7 @@ import {
   LABEL_PAD_EM,
   menuLayout,
   MIN_BUTTON_PX,
+  ROW_EMS,
   type MenuScreen,
   type Rect,
 } from '../../src/ui/menu-layout';
@@ -26,6 +27,8 @@ const SIZES: [number, number][] = [
   [360, 560],
   [360, 640],
   [390, 664],
+  [393, 659],
+  [412, 732],
   [740, 360],
 ];
 const SCREENS: MenuScreen[] = [
@@ -368,6 +371,21 @@ describe('the best line and the result screen (spec 007 FR-005 to FR-007)', () =
     expect(layout.textPx * 9.1 + 24).toBeLessThanOrEqual(panel.height);
     expect(LONGEST_ROW.length * TEXT_EM * layout.textPx + 24).toBeLessThanOrEqual(panel.width);
   });
+
+  it.each(SIZES)(
+    'fits the race of the day’s rows in both languages at %d × %d (spec 043 FR-006)',
+    (w, h) => {
+      const layout = menuLayout('result', w, h, false, false, false, undefined, false, true);
+      const panel = layout.panel!;
+      expect(layout.textPx).toBeGreaterThanOrEqual(16);
+      expect(layout.textPx * 9.1 + 24).toBeLessThanOrEqual(panel.height);
+      // Measured in Chromium with Barlow Condensed 600 (label, the 1 em gap, value): the widest
+      // rows of a race of the day are narrower than the rows' budget, `ROW_EMS`.
+      const widest = Math.max(5.3 + 1 + 6.28, 5.27 + 1 + 6.11);
+      expect(widest).toBeLessThanOrEqual(ROW_EMS);
+      expect(widest * layout.textPx + 24).toBeLessThanOrEqual(panel.width);
+    },
+  );
 
   it.each([...SIZES, [360, 560], [740, 360]])(
     'has Share beside Menu under Race again in the race of the day at %d × %d (spec 043 FR-006)',
