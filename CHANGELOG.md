@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.29.0
+
+Full screen on phones: a switch in Options, and the game opens full screen from the home screen (#168; PRs #177 and #181, spec 040).
+
+### What you can see
+
+- Options (also from the pause) has a full-screen button after the effects. Where the browser supports it, it is a switch, "Full screen: on / off" ("Tela cheia: ligada / desligada"), that follows the real state, also after Esc or a system gesture.
+- On iPhone, where the browser has no full-screen mode, the button reads "Full screen" ("Tela cheia") and a tap shows "Share, then Add to Home Screen" ("Compartilhar e depois Adicionar à Tela de Início") inside the button. Once the game runs from the home screen, the button is gone.
+- Your choice is saved and comes back on your first press of the next visit; it turns off when you leave full screen yourself. Leaving full screen never leaves a brake held.
+- The menus, the scoreboard, the online rows and the tips now keep inside the device's safe area (notch and rounded corners).
+- Chrome's automatic install bar no longer opens over a race; installing from the browser's menu still works.
+- In landscape, Options splits into two columns so every button fits.
+
+### Under the hood
+
+- UI, input, settings and static files only (#168; PR #181, spec 040, written in PR #177): `full-screen.ts` and `full-screen-dom.ts`, `settings.fullScreen`, `public/manifest.webmanifest`, `public/icons/`, Safari's tags in `index.html`. `src/core`, `src/net`, `worker/` and `wrangler.jsonc` are unchanged.
+- Debug: `fullScreen` in the snapshot and the `fullScreen` button in `menu.buttons`.
+
 ## v0.28.0
 
 Close passes now charge the nitro: five close passes fill a tank (#166; PRs #175 and #178, spec 039).
