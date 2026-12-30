@@ -60,38 +60,38 @@
 **Goal**: the desert and the city drawn where the order puts them.
 **Independent test**: `?place=desert` and `?place=city` at three times of day; SC-003 for every place.
 
-- [ ] T026 [US1] Add the desert's and the city's mappings (the city's blocks from the tree family's pairs from 4 m, the planted trees from the furniture family) in src/core/place-scenery.ts (data-model.md `Place object.Mapping`) and extend tests/core/place-scenery.test.ts to all four places
-- [ ] T027 [P] [US1] Add `places.desert` and `places.city` tables (at most 12 each) in src/assets/palette.ts (data-model.md `Palette.places`) and the palette test's checks
-- [ ] T028 [P] [US1] Build the desert's models (saguaros, barrel cacti, red rocks, dry bush, wind pump, adobe house, wire fence) in src/render/place-models/desert.ts
-- [ ] T029 [P] [US1] Build the city's models (blocks with windows marked by `glow`, flats, office, shop, planted tree, street lamp, bus stop, bench, hydrant, hedge) in src/render/place-models/city.ts
-- [ ] T030 [US1] Add their `place.desert.*` and `place.city.*` code keys in src/assets/manifest.ts and src/render/place-models/index.ts; extend tests/render/place-models.test.ts
-- [ ] T031 [US1] Draw the city's pavements (outer face to 4 m beyond, both sides, by the city's share) in src/render/shore-mesh.ts and the ground's desert and city colours in src/render/road-mesh.ts
-- [ ] T032 [US1] Add the desert's mesas and the city's skyline (towers ≤ 0.0575, antennas ≤ 0.069 of the viewport) in src/render/outline-look.ts and src/render/backdrop.ts, report `places.cityTowers` and `places.cityAntennas`, and extend tests/render/outlines.test.ts
-- [ ] T033 [US1] Remove slice 1's map of `desert` and `city` to `country` in src/render/place-view.ts
+- [x] T026 [US1] Add the desert's and the city's mappings (the city's blocks from the tree family's pairs from 4 m, the planted trees from the furniture family) in src/core/place-scenery.ts (data-model.md `Place object.Mapping`) and extend tests/core/place-scenery.test.ts to all four places
+- [x] T027 [P] [US1] Add `places.desert` and `places.city` tables (at most 12 each) in src/assets/palette.ts (data-model.md `Palette.places`) and the palette test's checks
+- [x] T028 [P] [US1] Build the desert's models (saguaros, barrel cacti, red rocks, dry bush, wind pump, adobe house, wire fence) in src/render/place-models/desert.ts
+- [x] T029 [P] [US1] Build the city's models (blocks with windows marked by `glow`, flats, office, shop, planted tree, street lamp, bus stop, bench, hydrant, hedge) in src/render/place-models/city.ts
+- [x] T030 [US1] Add their `place.desert.*` and `place.city.*` code keys in src/assets/manifest.ts and src/render/place-models/index.ts; extend tests/render/place-models.test.ts
+- [x] T031 [US1] Draw the city's pavements (outer face to 4 m beyond, both sides, by the city's share) in src/render/shore-mesh.ts and the ground's desert and city colours in src/render/road-mesh.ts (as built: opaque, 3.5 m × min(1, 1.6 × share) from the outer face with a kerb line, in the beach's mesh; the ground colours in `place-look.ts`'s `GROUND_COLOURS`. The review note on PR #188 about the trap sign on the coast's sand was answered by the owner's side: the sign stays on the sand, no cut-out)
+- [x] T032 [US1] Add the desert's mesas and the city's skyline (towers ≤ 0.0575, antennas ≤ 0.069 of the viewport) in src/render/outline-look.ts and src/render/backdrop.ts (as built: `place-look.ts`, with the skyline's windows in the skyline's mesh and a `renderOrder` after the stars, the moon and the sun), report `places.cityTowers` and `places.cityAntennas`, and extend tests/render/outlines.test.ts
+- [x] T033 [US1] Remove slice 1's map of `desert` and `city` to `country` in src/render/place-view.ts
 
 ## Phase 7: User Story 2, slice 2 - The places' night (P2)
 
 **Goal**: windows and lamp pools in the city, the lighthouse's lamp on the coast, no light added.
 **Independent test**: `?place=city&tod=0.8` and `?place=coast&tod=0.8` with and without Reduce effects (quickstart.md).
 
-- [ ] T034 [US2] Add the `glow` term (`uGlow` × `windowLight`, after the lights and before the fog) to the landscape's material in src/render/bend.ts and src/render/landscape.ts, written from spec 008's night share by the stage (plan D14)
-- [ ] T035 [US2] Create src/render/lamp-pools.ts (one additive `InstancedMesh` of soft discs on the pavement, one per street lamp in the window, fog `fade`, made and drawn parked at load) and add the light colours `windowLight`, `lampPool`, `lighthouse` to src/render/lamps.ts
-- [ ] T036 [US2] Add the lighthouse's lamp (one additive point at the outline's lamp, 30 ticks lit of every 240 from the drawn tick while the coast share at the lead is above `LIGHTHOUSE_RISEN`, steady with Reduce effects, hidden by the fog) in src/render/backdrop.ts and test the timing and threshold in tests/render/outlines.test.ts (data-model.md `Places look.outline-look`)
-- [ ] T037 [US2] Expose `places.windowsLit`, `places.lampPools` and `places.lighthouseLit` in src/main.ts and src/debug/api.ts (contracts/debug-api.md)
+- [x] T034 [US2] Add the `glow` term (`uGlow` × `windowLight`, after the lights and before the fog) to the landscape's material in src/render/bend.ts and src/render/landscape.ts, written from spec 008's night share by the stage (plan D14)
+- [x] T035 [US2] Create src/render/lamp-pools.ts (one additive `InstancedMesh` of soft discs on the pavement, one per street lamp in the window, fog `fade`, made and drawn parked at load) and add the light colours `windowLight`, `lampPool`, `lighthouse` to src/render/lamps.ts
+- [x] T036 [US2] Add the lighthouse's lamp (one additive point at the outline's lamp, 30 ticks lit of every 240 from the drawn tick while the coast share at the lead is above `LIGHTHOUSE_RISEN`, steady with Reduce effects, hidden by the fog) in src/render/backdrop.ts and test the timing and threshold in tests/render/outlines.test.ts (data-model.md `Places look.outline-look`)
+- [x] T037 [US2] Expose `places.windowsLit`, `places.lampPools` and `places.lighthouseLit` in src/main.ts and src/debug/api.ts (contracts/debug-api.md)
 
 ## Phase 8: User Story 3 - Two achievements for the journey (P3, slice 2)
 
 **Goal**: "Grand tour" and "City lights", 27 in all.
 **Independent test**: tests/core/achievements-places.test.ts.
 
-- [ ] T038 [US3] Add `grandTour` and `cityLights` after `onARoll` and `Tracking.place`, `Tracking.placesEntered` per plan D17 in src/core/achievements.ts (data-model.md `Tracking.place`, `Tracking.placesEntered`)
-- [ ] T039 [P] [US3] Add both names and conditions in English and Portuguese in src/ui/text.ts, and expose `achievements.progress.places` in src/main.ts and src/debug/api.ts
-- [ ] T040 [P] [US3] Write SC-004's tests (the fourth place earns "Grand tour", three do not; a city entered at night earns "City lights", one entered at dusk does not; 27 entries in both languages) in tests/core/achievements-places.test.ts, pin one day-1 seed that enters a city at night (not promised for every seed, the review's note), and update the tests pinning 25
+- [x] T038 [US3] Add `grandTour` and `cityLights` after `onARoll` and `Tracking.place`, `Tracking.placesEntered` per plan D17 in src/core/achievements.ts (data-model.md `Tracking.place`, `Tracking.placesEntered`)
+- [x] T039 [P] [US3] Add both names and conditions in English and Portuguese in src/ui/text.ts, and expose `achievements.progress.places` in src/main.ts and src/debug/api.ts
+- [x] T040 [P] [US3] Write SC-004's tests (the fourth place earns "Grand tour", three do not; a city entered at night earns "City lights", one entered at dusk does not; 27 entries in both languages) in tests/core/achievements-places.test.ts, pin one day-1 seed that enters a city at night (not promised for every seed, the review's note), and update the tests pinning 25
 
 ## Phase 9: Polish and docs (slice 2)
 
-- [ ] T041 Update docs/game-design.md (FR-037 to twenty-seven citing specs 041 and 042, the desert's and the city's lines of FR-072 and section 8), README.md (the landscape, 27 achievements, the Roadmap) and CLAUDE.md (desert, city, night lights, achievements, their debug fields and quick addresses)
-- [ ] T042 Slice 2 gate: run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; SC-006's counts for all four places against specs/042-four-places/budget.md, the program count through a first change into each place, the counts over 3 minutes against those at 5 s, and `night.sceneLevel`, `road10`, `road20` at `?place=city&tod=0.8` equal to `main`'s (US2 scenario 1); close the draft PR #170 when slice 2's PR opens
+- [x] T041 Update docs/game-design.md (FR-037 to twenty-seven citing specs 041 and 042, the desert's and the city's lines of FR-072 and section 8), README.md (the landscape, 27 achievements, the Roadmap) and CLAUDE.md (desert, city, night lights, achievements, their debug fields and quick addresses)
+- [x] T042 Slice 2 gate: run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; SC-006's counts for all four places against specs/042-four-places/budget.md, the program count through a first change into each place, the counts over 3 minutes against those at 5 s, and `night.sceneLevel`, `road10`, `road20` at `?place=city&tod=0.8` equal to `main`'s (US2 scenario 1); close the draft PR #170 when slice 2's PR opens (left to the coordinator; the counts over 3 minutes were not measured in this slice)
 
 ## Dependencies
 

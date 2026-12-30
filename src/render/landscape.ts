@@ -6,6 +6,7 @@ import {
   DoubleSide,
   DynamicDrawUsage,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   LinearFilter,
   Matrix4,
@@ -24,12 +25,21 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS, type VisualKey } from '../assets/manifest';
 import type { CentreLineSamples } from '../core/road-path';
-import { PLACE_CAPACITY, PLACE_KINDS, type PlaceItem, type PlaceKind } from '../core/place-scenery';
+import {
+  CITY_BLOCKS,
+  PLACE_CAPACITY,
+  PLACE_KINDS,
+  type PlaceItem,
+  type PlaceKind,
+} from '../core/place-scenery';
 import { LANDSCAPE_CAPACITY, LANDSCAPE_KINDS, type LandscapeKind } from '../core/scenery';
-import { applyBend, type BendUniforms } from './bend';
+import { swatch } from '../assets/palette';
+import { applyBend, createGlowUniforms, type BendUniforms } from './bend';
 import type { Vec3 } from './framing';
 import { LANDSCAPE_SNOW, modelOf, shadowShare, turnOf } from './landscape-fit';
+import { LAMP_COLOURS, lampHex } from './lamps';
 import { buildPlaceModel } from './place-models';
+import { PAINT_ATTRIBUTE } from './place-models/parts';
 import type { RoadPoint } from './props';
 import { shadowOpacity, vehicleShadow, type ShadowShape } from './vehicle-shadow';
 
@@ -59,6 +69,9 @@ export interface Landscape {
   shadowOpacity(): number;
   /** Every object the pools can draw at once (fixed). */
   readonly capacity: number;
+  /** The windows' glow (spec 042 FR-009), 0 by day; written by the stage from the night share. */
+  setGlow(share: number): void;
+  glow(): number;
 }
 
 const KEYS: Readonly<Record<LandscapeKind, VisualKey>> = {
@@ -70,11 +83,28 @@ const KEYS: Readonly<Record<LandscapeKind, VisualKey>> = {
   building: 'scenery.building',
 };
 
+/**
+ * The city's blocks take one of four wall colours by their `variant` (the owner's decision on issue
+ * #171), as their `instanceColor`, on the faces their model marks as walls (`walls`).
+ */
+const WALLED: ReadonlySet<string> = new Set<string>(CITY_BLOCKS);
+const WALL_COLOURS: readonly Color[] = (
+  ['city.sand', 'city.brick', 'city.teal', 'city.mustard'] as const
+).map((name) => new Color(swatch(name)));
+
+/** Gives every instance a white `instanceColor`, so every landscape mesh shares one program. */
+function paintable(mesh: InstancedMesh): void {
+  const colours = new Float32Array(mesh.instanceMatrix.count * 3).fill(1);
+  mesh.instanceColor = new InstancedBufferAttribute(colours, 3);
+  mesh.instanceColor.setUsage(DynamicDrawUsage);
+}
+
 /** Height of the soft shadows above the ground: as the vehicles' (over the road's lines). */
 const SHADOW_LIFT = 0.05;
 const SHADOW_CELLS = 4;
 
 interface Model {
+  readonly kind: LandscapeKind | PlaceKind;
   readonly file: string;
   readonly mesh: InstancedMesh;
   used: number;
@@ -178,6 +208,10 @@ function bake(scene: Group, alongAxis: 'x' | 'z'): BufferGeometry {
     const part = new BufferGeometry();
     part.setAttribute('position', source.getAttribute('position'));
     part.setAttribute('color', new BufferAttribute(colours, 3));
+    part.setAttribute(
+      PAINT_ATTRIBUTE,
+      new BufferAttribute(new Float32Array((colours.length / 3) * 2), 2),
+    );
     parts.push(part);
     source.dispose();
   });
@@ -210,7 +244,8 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
   const group = new Group();
   group.name = 'landscape';
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  applyBend(material, uniforms, { snow: LANDSCAPE_SNOW });
+  const glow = createGlowUniforms(lampHex(LAMP_COLOURS.windowLight));
+  applyBend(material, uniforms, { snow: LANDSCAPE_SNOW, glow });
   const models: Record<LandscapeKind | PlaceKind, (Model | null)[]> = {
     tree: [],
     rock: [],
@@ -253,13 +288,14 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
   for (const kind of PLACE_KINDS) {
     models[kind] = buildPlaceModel(kind).map((geometry, index) => {
       const mesh = new InstancedMesh(geometry, material, PLACE_CAPACITY[kind]);
+      paintable(mesh);
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
       mesh.count = 0;
       mesh.name = `landscape-${kind}-${index}`;
       group.add(mesh);
-      return { file: `${kind}-${index}`, mesh, used: 0 };
+      return { kind, file: `${kind}-${index}`, mesh, used: 0 };
     });
   }
 
@@ -279,13 +315,19 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
             for (const m of own as Material[]) m.dispose();
           });
           const mesh = new InstancedMesh(geometry, material, LANDSCAPE_CAPACITY[kind]);
+          paintable(mesh);
           mesh.instanceMatrix.setUsage(DynamicDrawUsage);
           mesh.frustumCulled = false;
           mesh.receiveShadow = true;
           mesh.count = 0;
           mesh.name = `landscape-${kind}-${index}`;
           group.add(mesh);
-          models[kind][index] = { file: url.slice(url.lastIndexOf('/') + 1), mesh, used: 0 };
+          models[kind][index] = {
+            kind,
+            file: url.slice(url.lastIndexOf('/') + 1),
+            mesh,
+            used: 0,
+          };
         })
         .catch((error: unknown) => {
           console.warn(`The landscape model ${url} could not be loaded.`, error);
@@ -347,6 +389,9 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
       const yaw = Math.atan2(point.sin, point.cos) + turnOf(item);
       turn.setFromAxisAngle(up, yaw);
       size.set(item.across, item.height, item.along);
+      if (WALLED.has(item.kind)) {
+        model.mesh.setColorAt(model.used, WALL_COLOURS[item.variant % WALL_COLOURS.length]!);
+      }
       model.mesh.setMatrixAt(model.used++, matrix.compose(place, turn, size));
       if (drawnCount === drawn.length) drawn.push({ item, model: '', x: 0, z: 0, yaw: 0 });
       const record = drawn[drawnCount++] as (typeof drawn)[number];
@@ -362,6 +407,9 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
         if (!model) continue;
         model.mesh.count = model.used;
         model.mesh.instanceMatrix.needsUpdate = true;
+        if (model.used > 0 && WALLED.has(model.kind) && model.mesh.instanceColor) {
+          model.mesh.instanceColor.needsUpdate = true;
+        }
       }
     }
   }
@@ -413,5 +461,9 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
     shadowsOn: () => shadowsOn,
     shadowOpacity: () => opacity,
     capacity,
+    setGlow(share) {
+      glow.uGlow.value = share;
+    },
+    glow: () => glow.uGlow.value,
   };
 }

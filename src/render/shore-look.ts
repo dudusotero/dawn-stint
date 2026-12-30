@@ -116,3 +116,31 @@ export function foamShift(tick: number, s: number, reduced: boolean): number {
   }
   return shift;
 }
+
+/**
+ * The city's pavement (the owner's decision on issue #171): opaque, on both sides, growing out of
+ * the barrier's outer face with the city's share, `PAVEMENT_WIDTH` × min(1, `PAVEMENT_GROWTH` ×
+ * share) wide, with a kerb line `KERB_WIDTH` wide along its outer edge.
+ */
+export const PAVEMENT_WIDTH = 3.5;
+export const PAVEMENT_GROWTH = 1.6;
+export const KERB_WIDTH = 0.2;
+
+/** The pavement's width for the city's share `share` at a place. */
+export function pavementWidth(share: number): number {
+  return PAVEMENT_WIDTH * Math.min(1, Math.max(0, PAVEMENT_GROWTH * share));
+}
+
+/** The pavement's four columns (paving, paving, kerb, kerb) and their colours. */
+export const PAVEMENT_COLOURS: readonly number[] = Object.freeze([
+  swatch('city.pavement'),
+  swatch('city.pavement'),
+  swatch('city.kerb'),
+  swatch('city.kerb'),
+]);
+
+/** The pavement's columns, metres beyond the outer face, for a pavement `width` wide. */
+export function pavementColumns(width: number): readonly [number, number, number, number] {
+  const kerb = Math.min(KERB_WIDTH, width);
+  return [0, width - kerb, width - kerb, width];
+}

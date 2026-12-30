@@ -3454,7 +3454,20 @@ function progressSnapshot(): AchievementsSnapshot['progress'] {
     closeDay: tracking.closeDay,
     steady: tracking.steady,
   };
-  return { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros, close, roll };
+  const places = [...tracking.placesEntered];
+  return {
+    traps,
+    roles,
+    signals,
+    crashFree,
+    burst,
+    pureOpen,
+    turbo,
+    radarNitros,
+    close,
+    roll,
+    places,
+  };
 }
 
 /** The snapshot's audio block where no audio is created (`?race=1`). */

@@ -41,7 +41,20 @@ export const LAMP_COLOURS = Object.freeze({
   policeRed: hex(0xff2b2b),
   policeBlue: hex(0x2f6bff),
   lightBarDark: hex(0x30323a),
+  /**
+   * The places' lights at night (spec 042): the windows of the houses, the blocks and the skyline,
+   * the street lamps' pools on the pavement and the lighthouse's lamp.
+   */
+  windowLight: hex(0xffd58a),
+  lampPool: hex(0xffb765),
+  lighthouse: hex(0xffdf9a),
 });
+
+/** A lamp colour as an sRGB hex number. */
+export function lampHex(colour: Rgb): number {
+  const c = (v: number): number => Math.round(Math.min(Math.max(v, 0), 1) * 255);
+  return (c(colour.r) << 16) | (c(colour.g) << 8) | c(colour.b);
+}
 
 /** A light bar half's colour: its own colour when `lit`, else the bar's dark grey. */
 export function lightBarColour(

@@ -47,13 +47,35 @@ export function part(
   const out = new BufferGeometry();
   out.setAttribute('position', p.clone());
   out.setAttribute('color', new BufferAttribute(colours, 3));
+  out.setAttribute(PAINT_ATTRIBUTE, new BufferAttribute(new Float32Array(p.count * 2), 2));
   out.applyMatrix4(matrix);
   return out;
 }
 
+/**
+ * The landscape's per-vertex marks (spec 042): x, how much of the object's own wall colour
+ * (`instanceColor`) the vertex takes; y, how much it glows with the windows' light at night. Every
+ * landscape geometry has it (zeros for the kits' models), so no draw reads a missing attribute.
+ */
+export const PAINT_ATTRIBUTE = 'aPaint';
+
+function mark(parts: BufferGeometry[], index: 0 | 1): BufferGeometry[] {
+  for (const g of parts) {
+    const a = g.getAttribute(PAINT_ATTRIBUTE) as BufferAttribute;
+    for (let i = 0; i < a.count; i++) a.setComponent(i, index, 1);
+  }
+  return parts;
+}
+
+/** The parts as walls: painted `paper`, they take the object's own wall colour. */
+export const walls = (...parts: BufferGeometry[]): BufferGeometry[] => mark(parts, 0);
+/** The parts as lit windows: they glow with the windows' light at night. */
+export const lit = (...parts: BufferGeometry[]): BufferGeometry[] => mark(parts, 1);
+
 export const at = (x: number, y: number, z: number): Matrix4 =>
   new Matrix4().makeTranslation(x, y, z);
 export const ry = (a: number): Matrix4 => new Matrix4().makeRotationY(a);
+export const rx = (a: number): Matrix4 => new Matrix4().makeRotationX(a);
 export const rz = (a: number): Matrix4 => new Matrix4().makeRotationZ(a);
 
 /** A box `w` × `h` × `d` standing on `y` at (`x`, `z`). */

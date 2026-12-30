@@ -60,6 +60,22 @@ describe('the palette (spec 010 FR-001, SC-001; spec 042 FR-006)', () => {
     );
   });
 
+  it('gives the desert and the city a table each, with the city’s four wall colours told apart', () => {
+    expect(Object.keys(PALETTE.places).sort()).toEqual(['city', 'coast', 'desert']);
+    for (const table of [PALETTE.places.desert, PALETTE.places.city]) {
+      expect(Object.keys(table).length).toBe(12);
+      expect(new Set(Object.values(table)).size).toBe(12);
+    }
+    const walls = [
+      PALETTE.places.city.sand,
+      PALETTE.places.city.brick,
+      PALETTE.places.city.teal,
+      PALETTE.places.city.mustard,
+    ];
+    expect(new Set(walls).size).toBe(4);
+    expect(PALETTE.places.desert.ground).toBe(0xc98f55);
+  });
+
   it('holds every colour of the stylesheet, alpha aside', () => {
     const css = readFileSync('src/style.css', 'utf8');
     const colours: number[] = [];

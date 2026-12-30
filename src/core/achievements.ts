@@ -6,7 +6,8 @@
  * (`onlineEarned` in `src/net/standings.ts`). Pure functions and plain data only.
  */
 import { TICKS_PER_SECOND } from './car';
-import { DAY_TICKS } from './day-clock';
+import { DAY_TICKS, timeOfDay } from './day-clock';
+import { PLACES, placeAt, placeNow, type Place } from './places';
 import { COUNT_WINDOW } from './overtakes';
 import { NITRO_TICKS } from './nitro';
 import {
@@ -49,6 +50,8 @@ export const ACHIEVEMENTS = [
   'nervesOfSteel',
   'headStart',
   'onARoll',
+  'grandTour',
+  'cityLights',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENTS)[number];
 
@@ -135,6 +138,10 @@ export interface Tracking {
   readonly steady: boolean;
   /** The sunrises in a row the tracking saw that carried 1 or more overtakes (spec 041 `onARoll`). */
   readonly roll: number;
+  /** The place at the car now (spec 042, the rules' `placeNow`, never a forced one). */
+  readonly place: Place;
+  /** The places entered in the race, in the order entered, the start's first (`grandTour`). */
+  readonly placesEntered: readonly Place[];
 }
 
 /** The snow's ticks of `day`, with its build-up and its melting (spec 018 FR-001). */
@@ -186,7 +193,14 @@ export function trackRace(state: RaceState): Tracking {
     closeDay: 0,
     steady: true,
     roll: 0,
+    place: placeHere(state),
+    placesEntered: [placeHere(state)],
   };
+}
+
+/** The rules' place at the car (spec 042). */
+function placeHere(state: RaceState): Place {
+  return placeNow(placeAt(state.seed, state.car.distance));
 }
 
 /** The vehicles a tick's passes left wholly behind the car: spec 005's passes, with their states. */
@@ -322,6 +336,17 @@ export function trackTick(
   const roll = completed ? (carried > 0 ? tracking.roll + 1 : 0) : tracking.roll;
   const headStart = completed && carried >= HEAD_START_NEEDED;
   const onARoll = completed && tracking.roll < ROLL_NEEDED && roll >= ROLL_NEEDED;
+  // The places (spec 042 FR-007): a place entered at the car; the fourth makes the grand tour, and
+  // the city entered by night (the race's own time of day, never the debug offset) its lights.
+  const place = placeHere(after);
+  const entering = place !== tracking.place;
+  const placesEntered =
+    entering && !tracking.placesEntered.includes(place)
+      ? [...tracking.placesEntered, place]
+      : tracking.placesEntered;
+  const grandTour =
+    tracking.placesEntered.length < PLACES.length && placesEntered.length === PLACES.length;
+  const cityLights = entering && place === 'city' && timeOfDay(tick).phase === 'night';
   const snowDone = snowOpen && tick === tracking.snow?.to;
   const fogDone = fogOpen && tick === tracking.fog?.to;
   // On the sunrise itself the next day has already begun, with its own target not met (plan D3).
@@ -341,7 +366,9 @@ export function trackTick(
     weaving ||
     nerves ||
     headStart ||
-    onARoll;
+    onARoll ||
+    grandTour ||
+    cityLights;
   if (completed || snowDone || fogDone || met || hundred !== tracking.hundred || more) {
     const dayTick = tick - tracking.dayStart;
     earned = [
@@ -366,11 +393,25 @@ export function trackTick(
       ...(nerves ? (['nervesOfSteel'] as const) : NOTHING),
       ...(headStart ? (['headStart'] as const) : NOTHING),
       ...(onARoll ? (['onARoll'] as const) : NOTHING),
+      ...(grandTour ? (['grandTour'] as const) : NOTHING),
+      ...(cityLights ? (['cityLights'] as const) : NOTHING),
     ];
   }
 
   // At a sunrise the day's roles start again, after the sunrise tick's own passes (spec 027 FR-001).
-  const race = { hundred, traps, radarNitros, signals, crashFree, burst, turbo, weave, roll };
+  const race = {
+    hundred,
+    traps,
+    radarNitros,
+    signals,
+    crashFree,
+    burst,
+    turbo,
+    weave,
+    roll,
+    place,
+    placesEntered,
+  };
   if (tick % DAY_TICKS === 0) return { tracking: { ...trackRace(after), ...race }, earned };
   const same =
     clean === tracking.clean &&
@@ -388,7 +429,9 @@ export function trackTick(
     weave === tracking.weave &&
     closeDay === tracking.closeDay &&
     steady === tracking.steady &&
-    roll === tracking.roll;
+    roll === tracking.roll &&
+    place === tracking.place &&
+    placesEntered === tracking.placesEntered;
   return {
     tracking: same
       ? tracking
