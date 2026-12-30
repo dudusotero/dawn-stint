@@ -1,0 +1,196 @@
+/**
+ * Spec 039 FR-003, FR-004, SC-003, plan D6, D9: at the seven sizes, in English and Portuguese, with
+ * touch on and off and the brake on either side, the word of a close pass stands on the passed side,
+ * at least 16 px, below the horizon line, clear of the road ahead, the scoreboard, the touch buttons
+ * and the photo's box; at 844 × 390 with touch both sides of the car fit. The road ahead, the car's
+ * sweep, the board and the marks are measured on the production build (`tests/ui/fixtures`); the car's
+ * box is projected with the race camera's own math at every offset a close pass can have.
+ */
+import { describe, expect, it } from 'vitest';
+import type { CloseSide } from '../../src/core/close-passes';
+import { VEHICLE_SIZE } from '../../src/core/traffic';
+import { frameFor, projectShare, RACE_CAMERA } from '../../src/render/framing';
+import {
+  WORD_PX,
+  closeWordLayout,
+  createCloseWordLayout,
+  type CloseWordInput,
+} from '../../src/ui/close-word-layout';
+import type { Rect } from '../../src/ui/menu-layout';
+import { quickButtonLayout } from '../../src/ui/online-layout';
+import { photoLayout, type RoadBand } from '../../src/ui/photo-layout';
+import type { Box } from '../../src/ui/touch-layout';
+import { brakeRect, nitroRect, plainArea, ringOverhang } from '../../src/ui/touch-layout';
+import screens from './fixtures/close-word-screens.json';
+
+type Screen = (typeof screens)['1280x720'];
+const SIZES = ['1280x720', '844x390', '390x664', '393x659', '360x640', '412x732', '390x844'];
+/** The word's box, larger than "Close!" and "Fino!" at 20 px in the display face. */
+const WORD = { width: 64, height: 24 };
+/** The box `stage.carRect` measures: a traffic car's footprint, 2 m high. */
+const CAR = { length: VEHICLE_SIZE.car.length, width: VEHICLE_SIZE.car.width, height: 2 };
+
+const toBox = (r: Rect): Box => ({
+  left: r.x,
+  top: r.y,
+  right: r.x + r.width,
+  bottom: r.y + r.height,
+});
+const toRect = (b: Box): Rect => ({
+  x: b.left,
+  y: b.top,
+  width: b.right - b.left,
+  height: b.bottom - b.top,
+});
+const overlaps = (a: Box, b: Box): boolean =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** The car's box on screen at `offset` (positive to the left) on a straight road, as the stage projects it. */
+function carBox(width: number, height: number, offset: number): Box {
+  const frame = frameFor(width / height, RACE_CAMERA);
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const z of [-CAR.length / 2, CAR.length / 2]) {
+    for (const x of [offset - CAR.width / 2, offset + CAR.width / 2]) {
+      for (const y of [0, CAR.height]) {
+        const p = projectShare({ x, y, z }, frame, width / height);
+        left = Math.min(left, p.x * width);
+        right = Math.max(right, p.x * width);
+        top = Math.min(top, p.y * height);
+        bottom = Math.max(bottom, p.y * height);
+      }
+    }
+  }
+  return { left, top, right, bottom };
+}
+
+/**
+ * The car's offsets for a close pass on `side`: the vehicle passed in a lane on that side, the car
+ * from its own lane's centre to beside it (lanes 3.5 m wide, centres at −3.5, 0 and 3.5).
+ */
+function offsetsFor(side: CloseSide): number[] {
+  const out: number[] = [];
+  for (let o = -1.5; o <= 4.5; o += 0.5) out.push(side === 'right' ? o : -o);
+  return out;
+}
+
+interface Case {
+  readonly size: string;
+  readonly mode: 'keys' | 'touch-left' | 'touch-right';
+  readonly language: 'en' | 'pt';
+}
+
+const CASES: Case[] = [];
+for (const size of SIZES)
+  for (const mode of ['keys', 'touch-left', 'touch-right'] as const)
+    for (const language of ['en', 'pt'] as const) CASES.push({ size, mode, language });
+
+function setup({ size, mode, language }: Case) {
+  const screen = (screens as Record<string, Screen>)[size]!;
+  const [w, h] = size.split('x').map(Number) as [number, number];
+  const touch = mode !== 'keys';
+  const side = mode === 'touch-right' ? 'right' : 'left';
+  const area = plainArea(w, h, screen.horizon, side);
+  const board = (screen.boards as Record<string, Box>)[`${mode}/${language}`]!;
+  const road: RoadBand[] = screen.road.map(([top, height, left, right]) => ({
+    top: top!,
+    height: height!,
+    left: left!,
+    right: right!,
+  }));
+  const sweep = toRect(screen.sweep);
+  const buttons: Rect[] = [];
+  if (touch) {
+    buttons.push(brakeRect(area), nitroRect(area));
+    // The pause button by the brake, as `main.ts` places it.
+    buttons.push(quickButtonLayout(area, [ringOverhang(area), sweep, toRect(board)]));
+  }
+  // The photo's box where spec 037 puts it below the horizon (upright phones put it in the sky).
+  const photo =
+    w > h ? photoLayout({ area, sweep, board: toRect(board), avoid: buttons, road }) : null;
+  const avoid: Box[] = [board, ...buttons.map(toBox), ...(photo ? [toBox(photo.rect)] : [])];
+  return { w, h, area, road, avoid, horizon: screen.horizon };
+}
+
+describe('the word of a close pass (SC-003)', () => {
+  it.each(CASES)(
+    'stands on the passed side, clear of everything, at $size, $mode, $language',
+    (c) => {
+      const { w, h, area, road, avoid, horizon } = setup(c);
+      const out = createCloseWordLayout();
+      expect(WORD_PX).toBeGreaterThanOrEqual(16);
+      for (const side of ['left', 'right'] as const) {
+        for (const offset of offsetsFor(side)) {
+          const car = carBox(w, h, offset);
+          const input: CloseWordInput = {
+            width: w,
+            height: h,
+            safe: area.safe,
+            horizonY: horizon,
+            car,
+            side,
+            word: WORD,
+            road,
+            avoid,
+          };
+          closeWordLayout(input, out);
+          const where = `${side} at ${offset} m`;
+          expect(out.shown, where).toBe(true);
+          expect(out.side, where).toBe(side);
+          const box = {
+            left: out.left,
+            top: out.top,
+            right: out.left + out.width,
+            bottom: out.top + out.height,
+          };
+          expect(box.top, where).toBeGreaterThanOrEqual(horizon);
+          expect(box.left).toBeGreaterThanOrEqual(0);
+          expect(box.right).toBeLessThanOrEqual(w);
+          expect(box.bottom).toBeLessThanOrEqual(h);
+          // Beside the car, not over it.
+          expect(overlaps(box, car), where).toBe(false);
+          for (const other of avoid) expect(overlaps(box, other), where).toBe(false);
+          for (const band of road)
+            expect(
+              overlaps(box, {
+                left: band.left,
+                top: band.top,
+                right: band.right,
+                bottom: band.top + band.height,
+              }),
+              where,
+            ).toBe(false);
+        }
+      }
+    },
+  );
+
+  it('takes the other side when the passed side has no room, and none when neither has', () => {
+    const { w, h, area, road, horizon } = setup({ size: '1280x720', mode: 'keys', language: 'en' });
+    const car = carBox(w, h, 0);
+    const out = createCloseWordLayout();
+    const base = { width: w, height: h, safe: area.safe, horizonY: horizon, car, word: WORD, road };
+    const leftHalf: Box = { left: 0, top: 0, right: (car.left + car.right) / 2, bottom: h };
+    closeWordLayout({ ...base, side: 'left', avoid: [leftHalf] }, out);
+    expect(out).toMatchObject({ shown: true, side: 'right' });
+    closeWordLayout(
+      { ...base, side: 'left', avoid: [{ left: 0, top: 0, right: w, bottom: h }] },
+      out,
+    );
+    expect(out).toMatchObject({ shown: false, side: null });
+  });
+});
+
+describe('the marks in the slot of "FULL" (FR-003, plan D6)', () => {
+  it.each(SIZES)(
+    'are narrower than "FULL" / "CHEIO", so the slot is the word’s width, at %s',
+    (size) => {
+      const screen = (screens as Record<string, Screen>)[size]!;
+      for (const language of ['en', 'pt'] as const) {
+        expect(screen.marks[language]).toBeLessThan(screen.slot[language]);
+      }
+    },
+  );
+});

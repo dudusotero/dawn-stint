@@ -30,7 +30,7 @@ description: "Tasks for spec 039: close passes charge the nitro"
 - [x] T006 [P] [US1] tests/audio/close-swell.test.ts: wind and engine at top speed are at least 1.5 dB louder over the first 9 ticks of the swell, peak under 1 (SC-001, research R6)
 - [x] T007 [P] [US1] tests/ui/close-marks.test.ts: `closeMarksView` lit, pop, emptying, full after the emptying, Reduce effects, the fill from a close pass's nitro, `nitroAria` with the marks in both languages
 - [x] T007b [P] [US1] tests/render/close-look.test.ts: the word 42 ticks, fading over its last 18, restarted by a new pass, gone at once on an ended race and with Reduce effects no fade; the streak 18 ticks, none with Reduce effects (FR-004, FR-006)
-- [ ] T008 [P] [US1] tests/ui/close-word-layout.test.ts: the seven sizes, English and Portuguese, touch on and off, both brake sides; the word on the passed side is ≥ 16 px, below the horizon line and clear of the road ahead bands, the board, the touch buttons and the photo's box (sky and below); both sides at 844 × 390 with touch; the slot's marks narrower than "FULL" in both languages (SC-003, plan D6, D9)
+- [x] T008 [P] [US1] tests/ui/close-word-layout.test.ts: the seven sizes, English and Portuguese, touch on and off, both brake sides; the word on the passed side is ≥ 16 px, below the horizon line and clear of the road ahead bands, the board, the touch buttons and the photo's box (sky and below); both sides at 844 × 390 with touch; the slot's marks narrower than "FULL" in both languages (SC-003, plan D6, D9)
 
 ### Implementation
 
@@ -65,7 +65,7 @@ description: "Tasks for spec 039: close passes charge the nitro"
 
 ## Phase 6: Owner's layout notes (issue #166 comment)
 
-- [ ] T023 [P] tests/ui/strips-avoid.test.ts: ahead and behind strips at 390 × 664, 393 × 659, 360 × 640, 412 × 732 and 390 × 844 never overlap the menu button (plan D15)
+- [x] T023 [P] tests/ui/strips-avoid.test.ts: ahead and behind strips at 390 × 664, 393 × 659, 360 × 640, 412 × 732 and 390 × 844 never overlap the menu button (plan D15)
 - [x] T024 src/ui/online-layout.ts `stripAvoidList`; src/main.ts `stripsAvoid()` for the markers, `markerAvoid()` without the photo and the notice for `quickPlace` (plan D15, D16)
 
 ## Phase 7: Polish
