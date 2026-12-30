@@ -130,21 +130,22 @@ describe('days completed', () => {
     return drive(ready, path, 1).earned.map((e) => e[1]);
   };
 
-  it('1, 5 and 10 at the sunrise that completes them, that many or more', () => {
+  it('1, 5 and 7 at the sunrise that completes them, that many or more (spec 045 SC-001)', () => {
     expect(sunriseOf(1, true)).toEqual(['day1']);
     expect(sunriseOf(4, true)).toEqual(['day1']);
     expect(sunriseOf(5, true)).toEqual(['day1', 'days5']);
-    expect(sunriseOf(9, true)).toEqual(['day1', 'days5']);
+    expect(sunriseOf(6, true)).toEqual(['day1', 'days5']);
+    expect(sunriseOf(7, true)).toEqual(['day1', 'days5', 'days10']);
     expect(sunriseOf(10, true)).toEqual(['day1', 'days5', 'days10']);
   });
 
   it('none at a sunrise that ends the race', () => {
-    expect([1, 5, 10].map((day) => sunriseOf(day, false))).toEqual([[], [], []]);
+    expect([1, 5, 7, 10].map((day) => sunriseOf(day, false))).toEqual([[], [], [], []]);
   });
 
-  it('gives a best result the same ones', () => {
-    expect([0, 1, 4, 5, 9, 10].map((days) => earnedByDays(days).length)).toEqual([
-      0, 1, 1, 2, 2, 3,
+  it('gives a best result the same ones (spec 045 SC-002)', () => {
+    expect([0, 1, 4, 5, 6, 7, 10].map((days) => earnedByDays(days).length)).toEqual([
+      0, 1, 1, 2, 2, 3, 3,
     ]);
   });
 });

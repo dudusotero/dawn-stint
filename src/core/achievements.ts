@@ -57,7 +57,13 @@ export const ACHIEVEMENTS = [
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENTS)[number];
 
-const DAYS_NEEDED = { day1: 1, days5: 5, days10: 10 } as const;
+/**
+ * The days completed in one race each day achievement asks for. `days10` ("Endless road") asked for
+ * 10 days in spec 021; spec 045 lowered it to 7 (the day the target reaches its top), but the
+ * identifier stays `days10`: it is what `dawn-stint.achievements` keeps, and renaming it would take
+ * the achievement away from every player who already earned it.
+ */
+const DAYS_NEEDED = { day1: 1, days5: 5, days10: 7 } as const;
 const OVERTAKES_NEEDED = 100;
 /** The nitros added by clean radar stretches that `goodDeal` asks for in one race (spec 036 FR-005). */
 export const RADAR_NITROS_NEEDED = 3;
