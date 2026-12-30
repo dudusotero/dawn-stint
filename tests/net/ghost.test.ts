@@ -162,7 +162,15 @@ describe('away states (spec 013 FR-007)', () => {
       ...sent(honest),
       traffic: { seed: 7, laneSpeeds: [1e300, 0, -1e300], lanePhases: [1e18, 0, 0] },
       weather: { seed: 7, extra: 1 },
-      day: { number: 900, target: 1000, left: 1000, met: false, firstTarget: 1000 },
+      day: {
+        number: 900,
+        target: 1000,
+        left: 1000,
+        met: false,
+        firstTarget: 1000,
+        surplus: 0,
+        carried: 0,
+      },
     };
     const car = awayRace(crafted, params);
     expect(car).toEqual(honest);
@@ -265,7 +273,15 @@ describe('away states (spec 013 FR-007)', () => {
         ...base,
         tick,
         car: { ...base.car, distance: (tick * 40) / 60, speed: 40 },
-        day: { number: day + 1, target: 150, left: 3, met: false, firstTarget: 60 },
+        day: {
+          number: day + 1,
+          target: 150,
+          left: 3,
+          met: false,
+          firstTarget: 60,
+          surplus: 0,
+          carried: 0,
+        },
       };
       const car = awayRace(sent(state), { seed: 7, target: null, day: null });
       expect(car).toMatchObject({ tick, day: { number: day + 1, left: 3 } });
@@ -300,5 +316,35 @@ describe('away cars', () => {
     const path = createRoadPath(7);
     const broken = { ...createRace(7), crash: undefined } as unknown as RaceState;
     expect(stepAwayCar(keep(null, broken), 10, path)).toBeNull();
+  });
+});
+
+describe('the surplus in an away state (spec 041 FR-007, SC-006)', () => {
+  const params = { seed: 21, target: 1, day: null };
+  const path = createRoadPath(21);
+  // Seed 21 with ?target=1 meets its target at 462 with no key; the surplus is given 9 here.
+  let met = createRace(21, { target: 1 });
+  while (met.tick < 470) met = stepRace(met, { steer: 0, brake: false }, path);
+  const state: RaceState = {
+    ...met,
+    day: met.day && { ...met.day, surplus: 9, carried: 3 },
+  };
+
+  it('comes back with the same surplus and amount carried through JSON', () => {
+    expect(state.day?.met).toBe(true);
+    const car = awayRace(sent(state), params);
+    expect(car?.day).toEqual(state.day);
+  });
+
+  it('refuses a state without the new day fields, or out of bounds, or a surplus on a day not met', () => {
+    const day = { ...(state.day as NonNullable<RaceState['day']>) };
+    const without = { ...day } as Record<string, unknown>;
+    delete without.surplus;
+    delete without.carried;
+    expect(awayRace({ ...sent(state), day: without }, params)).toBeNull();
+    expect(awayRace({ ...sent(state), day: { ...day, surplus: -1 } }, params)).toBeNull();
+    expect(awayRace({ ...sent(state), day: { ...day, carried: 1e9 } }, params)).toBeNull();
+    expect(awayRace({ ...sent(state), day: { ...day, left: 3, met: false } }, params)).toBeNull();
+    expect(awayRace({ ...sent(state), day: { ...day, extra: 1 } }, params)).toBeNull();
   });
 });

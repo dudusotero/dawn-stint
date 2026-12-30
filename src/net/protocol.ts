@@ -245,13 +245,21 @@ function isOvertakes(value: unknown): boolean {
 }
 
 /** An online race always has a day. A debug start day can set day 1's target back below 0. */
+/** The highest surplus or amount carried an away state may hold (spec 041 FR-007). */
+export const MAX_SURPLUS = 10_000;
+const DAY_KEYS = ['number', 'target', 'left', 'met', 'firstTarget', 'surplus', 'carried'];
+
+/** The day (spec 007, spec 041): exactly its fields, a surplus only on a met day. */
 function isDay(value: unknown): boolean {
-  if (!isRecord(value) || !isInt(value.number, 1, 1000) || typeof value.met !== 'boolean')
-    return false;
+  if (!isRecord(value) || !keysAre(value, DAY_KEYS)) return false;
+  if (!isInt(value.number, 1, 1000) || typeof value.met !== 'boolean') return false;
   return (
     isInt(value.target, 0, 1000) &&
     isInt(value.left, 0, 1000) &&
-    isInt(value.firstTarget, -1000, 1000)
+    isInt(value.firstTarget, -1000, 1000) &&
+    isInt(value.surplus, 0, MAX_SURPLUS) &&
+    isInt(value.carried, 0, MAX_SURPLUS) &&
+    (value.met || value.surplus === 0)
   );
 }
 

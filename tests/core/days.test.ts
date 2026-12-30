@@ -26,7 +26,15 @@ describe('the day target (FR-001, SC-001)', () => {
     expect(dayTarget(1, 1)).toBe(1);
     expect(dayTarget(2, 1)).toBe(16);
     expect(dayTarget(2, 145)).toBe(150);
-    expect(startDay(2, 1)).toEqual({ number: 2, target: 16, left: 16, met: false, firstTarget: 1 });
+    expect(startDay(2, 1)).toEqual({
+      number: 2,
+      target: 16,
+      left: 16,
+      met: false,
+      firstTarget: 1,
+      surplus: 0,
+      carried: 0,
+    });
   });
 });
 
@@ -40,11 +48,11 @@ describe('the overtakes left (FR-001, SC-001)', () => {
     expect(countDay(day, 5, 0)).toMatchObject({ left: 0, met: true });
   });
 
-  it('is met at 0 and being passed changes nothing until the next sunrise', () => {
+  it('is met at 0 and stays met; passes and vehicles passing then count the surplus (spec 041)', () => {
     const met = countDay({ ...day, left: 1 }, 1, 0);
-    expect(met).toMatchObject({ left: 0, met: true });
+    expect(met).toMatchObject({ left: 0, met: true, surplus: 0 });
     expect(countDay(met, 0, 3)).toBe(met);
-    expect(countDay(met, 2, 0)).toBe(met);
+    expect(countDay(met, 2, 0)).toMatchObject({ left: 0, met: true, surplus: 2 });
   });
 });
 
@@ -141,11 +149,19 @@ describe('the turn of the day and the end (FR-002, SC-001)', () => {
     expect(stepRace(passing.race, NONE, passing.path).day?.left).toBe(11);
   });
 
-  it('does not carry extra overtakes into the next day', () => {
-    const met = { ...startDay(1, 1), left: 0, met: true };
+  it("carries the surplus into the next day, the sunrise tick's pass included (spec 041)", () => {
+    const met = { ...startDay(1, 1), left: 0, met: true, surplus: 4 };
     const { race, path } = raceBefore(DAY_TICKS, met, { pass: true });
     const next = stepRace(race, NONE, path);
-    expect(next.day).toEqual({ number: 2, target: 16, left: 16, met: false, firstTarget: 1 });
+    expect(next.day).toEqual({
+      number: 2,
+      target: 16,
+      left: 11,
+      met: false,
+      firstTarget: 1,
+      surplus: 0,
+      carried: 5,
+    });
   });
 
   it('turns the day on the race tick only: a debug day offset changes neither days nor distance', () => {

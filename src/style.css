@@ -245,6 +245,45 @@ body {
   color: #ffd4a3;
 }
 
+/*
+ * The number's row (spec 041 plan D7): the number with "for" / "tomorrow" or the sunrise's discount
+ * beside it, centred together. Its inline size is contained, so the board is exactly as wide as the
+ * other rows make it, as before; its height stays the number's line.
+ */
+.scoreboard-row {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  contain: inline-size;
+}
+
+.scoreboard-beside {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.scoreboard-beside-line,
+.scoreboard-discount {
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  font-style: normal;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.scoreboard-discount {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreboard-beside[hidden],
+.scoreboard-discount[hidden] {
+  display: none;
+}
+
 /* The speed keeps one width from 0 to 200 km/h, so it never moves the board. */
 .scoreboard-speed {
   display: inline-block;

@@ -128,6 +128,7 @@ import {
   NO_AWARDS,
   AWARD_MS,
   addAwards,
+  awardInSky,
   awardLayout,
   stepAwards,
   type AwardPlace,
@@ -906,7 +907,28 @@ function awardPlace(): AwardPlace | null {
   if (awards.queue.length === 0 || isHidden()) return null;
   if (screen.screen === 'result') return standingsOn ? 'standings' : 'result';
   if (screen.screen !== 'race' || !raceShown() || tipOn || photoOn || notice !== null) return null;
-  return watch ? 'watch' : 'race';
+  if (watch) return 'watch';
+  // In the sky (the small upright phones) it waits while the radar warning holds that band, as it
+  // does for the photo (spec 041 plan D10); the warning was placed on the frame before.
+  if (radarHeld !== null && awardSky()) return null;
+  return 'race';
+}
+
+/** Whether the race's notice goes in the sky now (spec 041 FR-005, plan D9). */
+function awardSky(): boolean {
+  if (!scoreboard) return false;
+  const width = awardDom?.rect()?.width;
+  return awardInSky(touchArea, raceSweep, toRect(scoreboard.view().rect), awardAvoid(), width);
+}
+
+/** The touch buttons the race's notice keeps clear of. */
+function awardAvoid(): Box[] {
+  const avoid: Box[] = [];
+  const brake = brakeBox();
+  if (brake) avoid.push(toRect(brake));
+  const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
+  for (const button of buttons) if (touchOn && button) avoid.push(button);
+  return avoid;
 }
 
 /** The notice's box for its `width`, beside the road or in the out notice's place (FR-005). */
@@ -921,13 +943,8 @@ function awardRect(width: number): Box {
     );
     return { x: Math.round(x + (out.width - width) / 2), y, width, height: out.height };
   }
-  const avoid: Box[] = [];
-  const brake = brakeBox();
-  if (brake) avoid.push(toRect(brake));
-  const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
-  for (const button of buttons) if (touchOn && button) avoid.push(button);
   const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
-  return awardLayout(touchArea, width, raceSweep, board, avoid);
+  return awardLayout(touchArea, width, raceSweep, board, awardAvoid(), visibleDiscs());
 }
 
 /** The achievements' notices on each frame, one at a time (spec 021 FR-004, FR-005). */
@@ -3370,6 +3387,14 @@ function achievementsSnapshot(): AchievementsSnapshot {
           id,
           text: ACHIEVEMENT_TEXT[settings.language][id].name,
           place,
+          where:
+            place !== 'race'
+              ? null
+              : touchArea.width >= touchArea.height
+                ? 'landscape'
+                : rect.y < touchArea.horizonY
+                  ? 'sky'
+                  : 'under',
           msLeft: Math.max(0, AWARD_MS - (menuNow - since)),
           rect,
         }
@@ -3385,13 +3410,13 @@ function progressSnapshot(): AchievementsSnapshot['progress'] {
   const driving =
     screen.screen === 'race' || screen.screen === 'pause' || screen.screen === 'giveUp';
   if (tracking === null || watch !== null || !driving) return null;
-  const { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros } = tracking;
+  const { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros, roll } = tracking;
   const close = {
     weave: [...tracking.weave],
     closeDay: tracking.closeDay,
     steady: tracking.steady,
   };
-  return { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros, close };
+  return { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros, close, roll };
 }
 
 /** The snapshot's audio block where no audio is created (`?race=1`). */

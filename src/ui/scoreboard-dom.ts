@@ -1,7 +1,7 @@
 /**
  * The scoreboard's DOM adapter (spec 005 research R11, spec 007 research R4): one element with the
- * day and a bar of the day's progress, the label over the overtakes left (or "Target met" in their
- * place), and the speed with the distance, shown only while the race is on top and placed by the
+ * day and a bar of the day's progress, the label over the overtakes left (or "Target met" over the
+ * surplus with "for tomorrow" beside it, spec 041), and the speed with the distance, shown only while the race is on top and placed by the
  * pure `scoreboardLayout` under the car's sweep or in a bottom corner. It holds no rule: its texts
  * come from `scoreboardTexts`, written in the frame after they change, and the board is laid out
  * again only when a text that sets its width changes length.
@@ -15,6 +15,16 @@ export interface ScoreboardView {
   readonly rect: { left: number; top: number; right: number; bottom: number };
   readonly label: string;
   readonly text: string;
+  /** The two lines beside the number as drawn, or null (spec 041 FR-003). */
+  readonly beside: readonly [string, string] | null;
+  /** The sunrise count-down's discount as drawn, or '' (spec 041 FR-004). */
+  readonly discount: string;
+  readonly countdown: null | {
+    readonly shown: true;
+    readonly ticksLeft: number;
+    readonly from: number;
+    readonly to: number;
+  };
   readonly day: string;
   readonly speed: string;
   readonly distance: string;
@@ -73,7 +83,16 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
   const bar = span(element, 'scoreboard-bar');
   const fill = span(bar, 'scoreboard-fill');
   const label = span(element, 'scoreboard-label');
-  const number = span(element, 'scoreboard-number');
+  // The number's row (spec 041 plan D7): the number and, beside it, "for" / "tomorrow" in two small
+  // lines or the sunrise's discount. The row's inline size is contained, so it never widens the board.
+  const row = span(element, 'scoreboard-row');
+  const number = span(row, 'scoreboard-number');
+  const beside = span(row, 'scoreboard-beside');
+  beside.hidden = true;
+  const besideTop = span(beside, 'scoreboard-beside-line');
+  const besideBottom = span(beside, 'scoreboard-beside-line');
+  const discount = span(row, 'scoreboard-discount');
+  discount.hidden = true;
   const values = span(element, 'scoreboard-values');
   const speed = span(values, 'scoreboard-speed');
   span(values, 'scoreboard-dot').textContent = '·';
@@ -113,6 +132,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
   let placed: ScoreboardLayout | undefined;
   let last: { width: number; height: number; sweep: Box; avoid?: Box; safe?: Box } | undefined;
   let progress = -1;
+  let countdown: ScoreboardTexts['countdown'] = null;
 
   function sizes(numberPx: number, labelPx: number, valuesPx: number): void {
     number.style.fontSize = `${numberPx}px`;
@@ -250,6 +270,13 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
       relayout = write(number, texts.text) || relayout;
       relayout = write(distance, texts.distance) || relayout;
       label.hidden = texts.label === '';
+      // Beside the number: no layout, the row is contained (spec 041 plan D7).
+      write(besideTop, texts.besideTop);
+      write(besideBottom, texts.besideBottom);
+      beside.hidden = texts.besideTop === '';
+      write(discount, texts.discount);
+      discount.hidden = texts.discount === '';
+      countdown = texts.countdown;
       relayout = updateTanks(texts) || relayout;
       element.classList.toggle('is-met', texts.met);
       const share = Math.round(texts.progress * 1000) / 1000;
@@ -268,6 +295,11 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
         rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
         label: label.textContent ?? '',
         text: number.textContent ?? '',
+        beside: beside.hidden
+          ? null
+          : [besideTop.textContent ?? '', besideBottom.textContent ?? ''],
+        discount: discount.hidden ? '' : (discount.textContent ?? ''),
+        countdown: countdown && { shown: true, ...countdown },
         day: day.textContent ?? '',
         speed: speed.textContent ?? '',
         distance: distance.textContent ?? '',

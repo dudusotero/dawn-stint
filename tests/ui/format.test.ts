@@ -55,6 +55,10 @@ describe('scoreboardTexts', () => {
       label: 'Overtakes left',
       text: '16',
       met: false,
+      besideTop: '',
+      besideBottom: '',
+      discount: '',
+      countdown: null,
       speed: '200 km/h',
       distance: '12.3 km',
       progress: 0.5,
@@ -98,9 +102,9 @@ describe('scoreboardTexts', () => {
     expect(read(running, 136, 'en', false)).toMatchObject({ nitro: '', tanks: null });
   });
 
-  it('says the target is met in place of the overtakes left', () => {
+  it('says the target is met in place of the overtakes left while watching (spec 041 FR-003)', () => {
     const met = { ...startDay(1, 60), left: 0, met: true };
-    expect(scoreboardTexts({ tick: 0, car, day: met }, 'pt')).toMatchObject({
+    expect(scoreboardTexts({ tick: 0, car, day: met }, 'pt', false)).toMatchObject({
       day: 'Dia 1',
       label: '',
       text: 'Meta cumprida',

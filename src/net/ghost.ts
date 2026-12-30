@@ -131,7 +131,7 @@ export function ghostsToShow<G extends { readonly number: number; readonly kept:
 
 /**
  * The away state `value` of the room's race `params` as this page may step it, or null when it is
- * refused. Only the car, the crash, the overtakes, the day's progress and the police (spec 026) come
+ * refused. Only the car, the crash, the overtakes, the day's progress (with spec 041's surplus) and the police (spec 026) come
  * from the message; the traffic, the weather and the day's number and target follow from the room's race, so a crafted
  * plan never reaches the rules (FR-007).
  */
@@ -146,6 +146,9 @@ export function awayRace(value: unknown, params: RaceParams): RaceState | null {
   const number = Math.floor(value.tick / DAY_TICKS) + 1;
   const target = dayTarget(number, firstTarget);
   const left = Math.min(value.day.left, target);
+  // The surplus and the amount carried come back with the page (spec 041 FR-007).
+  const surplus = left === 0 ? value.day.surplus : 0;
+  const { carried } = value.day;
   return {
     seed: room.seed,
     tick: value.tick,
@@ -155,7 +158,7 @@ export function awayRace(value: unknown, params: RaceParams): RaceState | null {
     weather: room.weather,
     crash: value.crash,
     overtakes: value.overtakes,
-    day: { number, target, left, met: left === 0, firstTarget },
+    day: { number, target, left, met: left === 0, firstTarget, surplus, carried },
     result: null,
     police: value.police,
     nitro: value.nitro,
