@@ -23,6 +23,8 @@ export interface ButtonTimes {
   readonly sincePressMs: number | null;
   readonly leavingMs: number | null;
   readonly reducedMotion: boolean;
+  /** How much of the highlight's lift and tilt this button gets (`highlightShare`); all when absent. */
+  readonly highlightShare?: number;
 }
 
 /** Eight buttons, the most a screen has, come in within a second (spec 003 US2-1). */
@@ -40,14 +42,26 @@ const PRESS_SCALE = 0.04;
 const PRESS_DROP_PX = 2;
 const PRESS_BRIGHTNESS = 0.1;
 const LEAVE_DROP_PX = 24;
+const TILT_RAD = (Math.abs(HIGHLIGHT_TILT_DEG) * Math.PI) / 180;
+/** What a highlighted button leaves free under whatever is above it (spec 046 FR-001). */
+export const HIGHLIGHT_CLEAR_PX = 2;
 
 /**
  * The most a settled highlighted button of this size reaches above its settled rect (spec 044):
- * the lift plus the tilt's rise of a top corner about the centre. UI code, so `Math.sin` is fine.
+ * the lift plus the tilt's rise of a top corner about the centre, with `share` of both. UI code, so
+ * `Math.sin` is fine.
  */
-export function highlightRise(width: number): number {
-  const tilt = (Math.abs(HIGHLIGHT_TILT_DEG) * Math.PI) / 180;
-  return HIGHLIGHT_LIFT_PX + (width / 2) * Math.sin(tilt);
+export function highlightRise(width: number, share = 1): number {
+  return HIGHLIGHT_LIFT_PX * share + (width / 2) * Math.sin(TILT_RAD * share);
+}
+
+/**
+ * How much of the highlight's lift and tilt a button of this width gets with `room` px free above it
+ * (spec 046 FR-002): all of both, or the share that leaves `HIGHLIGHT_CLEAR_PX` free.
+ */
+export function highlightShare(width: number, room: number): number {
+  // The tilt's arc, never less than its rise, so the share never passes the room.
+  return Math.min(1, (room - HIGHLIGHT_CLEAR_PX) / (HIGHLIGHT_LIFT_PX + (width / 2) * TILT_RAD));
 }
 
 const clamp01 = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x);
@@ -71,6 +85,7 @@ export function buttonPose(times: ButtonTimes): ButtonPose {
     (times.sincePressMs === null || times.sincePressMs >= PRESS_MS) &&
     (times.leavingMs === null || times.leavingMs >= LEAVE_MS);
 
+  const lean = highlight * (times.highlightShare ?? 1);
   const opacity = entrance * (1 - leave);
   const brightness = 1 + HIGHLIGHT_BRIGHTNESS * highlight + PRESS_BRIGHTNESS * press;
   if (times.reducedMotion) {
@@ -80,11 +95,11 @@ export function buttonPose(times: ButtonTimes): ButtonPose {
     opacity,
     liftPx: plain(
       -ENTRANCE_DROP_PX * (1 - entrance) +
-        HIGHLIGHT_LIFT_PX * highlight -
+        HIGHLIGHT_LIFT_PX * lean -
         PRESS_DROP_PX * press -
         LEAVE_DROP_PX * leave,
     ),
-    tiltDeg: plain(HIGHLIGHT_TILT_DEG * highlight),
+    tiltDeg: plain(HIGHLIGHT_TILT_DEG * lean),
     scale: 1 - PRESS_SCALE * press,
     brightness,
     settled,

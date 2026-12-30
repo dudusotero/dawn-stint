@@ -45,7 +45,8 @@ export interface MenuLayout {
   readonly best: Rect | null;
   /**
    * The result screen's texts, above its buttons (spec 007 FR-005), or the pause's heading or
-   * question above its own (spec 017 FR-004), or the car's name (spec 022 FR-002); null elsewhere.
+   * question above its own (spec 017 FR-004), or the car's name (spec 022 FR-002), or the list of
+   * achievements over Back (spec 021); null elsewhere.
    */
   readonly panel: Rect | null;
   /** The font size of the best line and of the result's rows, in CSS px (the heading is 1.5×). */
@@ -375,8 +376,8 @@ function settledLayout(
 
   if (screen === 'achievements') {
     // Only Back is the menu's; the list is `achievements-dom.ts`'s (spec 021).
-    const { back } = achievementsLayout(width, height, area.safe);
-    return { logo: null, buttons: { back }, volume: null, fontPx, ...none };
+    const { back, list } = achievementsLayout(width, height, area.safe);
+    return { logo: null, buttons: { back }, volume: null, fontPx, ...none, panel: list };
   }
 
   if (screen === 'first') {
@@ -666,6 +667,21 @@ function settledLayout(
     ...none,
     linePx: fullScreenRect ? linePxFor(fullScreenRect.width) : MIN_LINE_PX,
   };
+}
+
+/**
+ * The room over a button, CSS px: from its settled top up to the lowest thing drawn over any part of
+ * its width; Infinity with nothing there. The highlight's lift and tilt keep inside it (spec 046).
+ */
+export function roomAbove(layout: MenuLayout, id: ButtonId): number {
+  const { logo, best, panel, volume, buttons } = layout;
+  const own = buttons[id];
+  if (own === undefined) return Number.POSITIVE_INFINITY;
+  const above = [logo, best, panel, volume, ...Object.values(buttons)].filter(
+    (r): r is Rect =>
+      r !== null && r.y + r.height <= own.y && r.x < own.x + own.width && own.x < r.x + r.width,
+  );
+  return Math.min(...above.map((r) => own.y - r.y - r.height));
 }
 
 function contains(r: Rect, x: number, y: number): boolean {
