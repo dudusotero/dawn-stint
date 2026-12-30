@@ -224,7 +224,7 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
     },
   );
 
-  // Nineteen rows since spec 033: a tall phone scrolls them too.
+  // Thirteen rows since spec 041 (rows of at least 40 px): a tall phone scrolls them too.
   it.each([
     [375, 480],
     [844, 390],
@@ -238,7 +238,7 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
     });
     const rows = Math.ceil(ACHIEVEMENTS.length / layout.columns);
     expect(layout.list.height).toBeLessThan(rows * layout.rowPx);
-    expect(layout.rowPx).toBeGreaterThanOrEqual(42);
+    expect(layout.rowPx).toBeGreaterThanOrEqual(40);
     const { list, back } = layout;
     expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
     expect(layout.back.y + layout.back.height).toBeLessThanOrEqual(height);

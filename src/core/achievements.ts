@@ -1,6 +1,6 @@
 /**
  * The achievements (spec 021 FR-001, FR-002; spec 027 FR-001, FR-002; spec 033 FR-006; spec 036
- * FR-005; spec 039 FR-007): the twenty-three identifiers and the rules of the twenty-one a race earns, read from the race's
+ * FR-005; spec 039 FR-007; spec 041 FR-006): the twenty-five identifiers and the rules of the twenty-three a race earns, read from the race's
  * states before and after each tick. They stand beside the race: nothing
  * of them is in `RaceState` and no rule reads them. The two online ones follow from the room's table
  * (`onlineEarned` in `src/net/standings.ts`). Pure functions and plain data only.
@@ -47,6 +47,8 @@ export const ACHIEVEMENTS = [
   'paintSaver',
   'weavingThrough',
   'nervesOfSteel',
+  'headStart',
+  'onARoll',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENTS)[number];
 
@@ -70,6 +72,11 @@ const SIGNALLING = new Set(['signal', 'move', 'signalBack', 'moveBack']);
 export const SUNSET_TICK = 117 * TICKS_PER_SECOND;
 /** The last 10 s of the day start at this tick; the sunrise that ends it counts. */
 export const LAST_SECONDS_TICK = DAY_TICKS - 10 * TICKS_PER_SECOND;
+
+/** The overtakes carried into a day that `headStart` asks for (spec 041 FR-006). */
+export const HEAD_START_NEEDED = 20;
+/** The sunrises in a row carrying 1 or more that `onARoll` asks for. */
+export const ROLL_NEEDED = 3;
 
 /** The overtakes during a single nitro that `fullSend` asks for (spec 033 FR-006). */
 export const BURST_NEEDED = 5;
@@ -126,6 +133,8 @@ export interface Tracking {
   readonly closeDay: number;
   /** No crash outside protection since then. */
   readonly steady: boolean;
+  /** The sunrises in a row the tracking saw that carried 1 or more overtakes (spec 041 `onARoll`). */
+  readonly roll: number;
 }
 
 /** The snow's ticks of `day`, with its build-up and its melting (spec 018 FR-001). */
@@ -176,6 +185,7 @@ export function trackRace(state: RaceState): Tracking {
     weave: [],
     closeDay: 0,
     steady: true,
+    roll: 0,
   };
 }
 
@@ -307,6 +317,11 @@ export function trackTick(
   const nerves = steady && tracking.closeDay < NERVES_NEEDED && closeDay >= NERVES_NEEDED;
 
   const completed = after.day.number > before.day.number;
+  // The overtakes carried at the sunrise (spec 041 FR-006): a day turned with some, or with none.
+  const carried = completed ? after.day.carried : 0;
+  const roll = completed ? (carried > 0 ? tracking.roll + 1 : 0) : tracking.roll;
+  const headStart = completed && carried >= HEAD_START_NEEDED;
+  const onARoll = completed && tracking.roll < ROLL_NEEDED && roll >= ROLL_NEEDED;
   const snowDone = snowOpen && tick === tracking.snow?.to;
   const fogDone = fogOpen && tick === tracking.fog?.to;
   // On the sunrise itself the next day has already begun, with its own target not met (plan D3).
@@ -324,7 +339,9 @@ export function trackTick(
     deal ||
     paint ||
     weaving ||
-    nerves;
+    nerves ||
+    headStart ||
+    onARoll;
   if (completed || snowDone || fogDone || met || hundred !== tracking.hundred || more) {
     const dayTick = tick - tracking.dayStart;
     earned = [
@@ -347,11 +364,13 @@ export function trackTick(
       ...(paint ? (['paintSaver'] as const) : NOTHING),
       ...(weaving ? (['weavingThrough'] as const) : NOTHING),
       ...(nerves ? (['nervesOfSteel'] as const) : NOTHING),
+      ...(headStart ? (['headStart'] as const) : NOTHING),
+      ...(onARoll ? (['onARoll'] as const) : NOTHING),
     ];
   }
 
   // At a sunrise the day's roles start again, after the sunrise tick's own passes (spec 027 FR-001).
-  const race = { hundred, traps, radarNitros, signals, crashFree, burst, turbo, weave };
+  const race = { hundred, traps, radarNitros, signals, crashFree, burst, turbo, weave, roll };
   if (tick % DAY_TICKS === 0) return { tracking: { ...trackRace(after), ...race }, earned };
   const same =
     clean === tracking.clean &&
@@ -368,7 +387,8 @@ export function trackTick(
     turbo === tracking.turbo &&
     weave === tracking.weave &&
     closeDay === tracking.closeDay &&
-    steady === tracking.steady;
+    steady === tracking.steady &&
+    roll === tracking.roll;
   return {
     tracking: same
       ? tracking
