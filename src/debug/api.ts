@@ -1052,6 +1052,8 @@ export interface OnlineSnapshot {
     readonly stale: boolean;
     readonly drawn: boolean;
     readonly opacity: number;
+    /** How much of it shows, 0 to 1: 0 inside the viewer's own car, 1 clear of it. */
+    readonly share: number;
     readonly fogHidden: false;
     readonly label: { readonly x: number; readonly y: number } | null;
     readonly marker: null | {

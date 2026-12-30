@@ -66,7 +66,14 @@ import { createKeyboard } from './input/keyboard';
 import { createMenuInput } from './input/menu-input';
 import { createTouch, mergeCommands } from './input/touch';
 import { createLoop, raceDrive, titleDriveOf, type Drive, type Loop } from './loop';
-import { ghostPlace, ghostsToShow, GHOST_OPACITY, STALE_OPACITY, type Place } from './net/ghost';
+import {
+  clearShare,
+  ghostPlace,
+  ghostsToShow,
+  GHOST_OPACITY,
+  STALE_OPACITY,
+  type Place,
+} from './net/ghost';
 import { createListSession } from './net/list-session';
 import { MARKER_TALL, layoutMarkers, markerText, type Box } from './net/markers';
 import { SHOW_MS, quickKey, type QuickId } from './net/quick';
@@ -2474,6 +2481,7 @@ interface GhostFrame {
   readonly stale: boolean;
   readonly drawn: boolean;
   readonly opacity: number;
+  readonly share: number;
   readonly marker: null | { side: 'ahead' | 'behind'; text: string; rect: Box | null };
   readonly label: { x: number; y: number } | null;
   /** The player's quick message, as on their row, or ''. */
@@ -2822,7 +2830,9 @@ function updateOnline(): void {
     const name = nameOf(room, ghost.number);
     const slot = draws.length;
     const speed = cars.get(ghost.number)?.speed ?? 0;
-    if (drawn) draws.push({ ...place, color, car: player.car, opacity, speed });
+    // While watching there is no car of the player's own to keep clear.
+    const share = watch ? 1 : clearShare(gap, place.offset - state.car.offset);
+    if (drawn) draws.push({ ...place, color, car: player.car, opacity, speed, share });
     frames.push({
       number: ghost.number,
       nickname: name,
@@ -2838,6 +2848,7 @@ function updateOnline(): void {
       stale,
       drawn,
       opacity: drawn ? opacity : 0,
+      share,
       marker: drawn
         ? null
         : { side: gap > 0 ? 'ahead' : 'behind', text: markerText(name, gap), rect: null },
@@ -2855,7 +2866,7 @@ function updateOnline(): void {
       text: f.nickname,
       says: f.says,
       color: hexOf(f.color),
-      opacity: f.opacity,
+      opacity: (f.opacity < 0.4 ? 0.6 : 1) * (f.says === '' ? f.share : 1),
     }));
   onlineDom?.setLabels(labels, viewport, touchArea.horizonY);
   const marked = frames.filter((f) => f.marker !== null);
@@ -3057,6 +3068,7 @@ function onlineSnapshot(): DebugSnapshot['online'] {
       stale: f.stale,
       drawn: f.drawn,
       opacity: f.opacity,
+      share: f.share,
       fogHidden: false as const,
       label: f.label && { ...f.label },
       marker: f.marker &&

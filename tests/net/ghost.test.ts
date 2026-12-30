@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
 import { DAY_TICKS } from '../../src/core/day-clock';
+import { ROAD_LAYOUT, startCarPlace } from '../../src/core/road';
 import {
   AWAY_STEPS_PER_FRAME,
   BLEND_MS,
   NO_CORRECTION,
   awayRace,
+  clearShare,
   corrected,
   gapOf,
   ghostPlace,
@@ -106,6 +108,38 @@ describe('the ghosts to show (spec 022 FR-007, SC-001)', () => {
       [2, 'heavyweight', playerColor(2), false],
       [3, 'violetHour', playerColor(3), true],
     ]);
+  });
+});
+
+describe('a ghost in the viewer’s own car', () => {
+  const { length, width } = startCarPlace(ROAD_LAYOUT);
+
+  it('is not drawn over the car while both are in the same place', () => {
+    expect(clearShare(0, 0)).toBe(0);
+    expect(clearShare(0.4, 0)).toBe(0);
+    expect(clearShare(0, -0.4)).toBe(0);
+  });
+
+  it('is whole once the two cars no longer overlap, ahead, behind and at either side', () => {
+    for (const [gap, side] of [
+      [length, 0],
+      [-length, 0],
+      [0, width],
+      [0, -width],
+      [60, 0],
+    ] as const)
+      expect(clearShare(gap, side)).toBe(1);
+  });
+
+  it('comes out little by little, never back and forth', () => {
+    let last = 0;
+    for (let side = 0; side <= width; side += 0.05) {
+      const share = clearShare(0, side);
+      expect(share).toBeGreaterThanOrEqual(last);
+      expect(share - last).toBeLessThan(0.07);
+      last = share;
+    }
+    expect(last).toBeGreaterThan(0.9);
   });
 });
 

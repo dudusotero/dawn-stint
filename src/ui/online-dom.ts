@@ -506,7 +506,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         }
         node.style.transform = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translate(-50%, -100%)`;
         node.style.color = item.color;
-        node.style.opacity = String(item.opacity < 0.4 ? 0.6 : 1);
+        node.style.opacity = String(item.opacity);
       });
     },
     setMarkers(items) {

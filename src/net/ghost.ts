@@ -8,6 +8,7 @@ import { playerColor } from '../assets/palette';
 import { createRace, stepRace, type InputCommand, type RaceState } from '../core/race';
 import { DAY_TICKS } from '../core/day-clock';
 import { dayTarget } from '../core/days';
+import { ROAD_LAYOUT, startCarPlace } from '../core/road';
 import type { RoadPath } from '../core/road-path';
 import { isAwayState, type RaceParams, type RoomPlayer, type Status } from './protocol';
 import { keep, type Kept } from './standings';
@@ -82,6 +83,21 @@ export function isStale(arrivedAt: number, now: number): boolean {
 /** Metres from the viewer's car to the ghost along the road (positive ahead). */
 export function gapOf(ghostDistance: number, viewerDistance: number): number {
   return ghostDistance - viewerDistance;
+}
+
+/** Below this share of a car's size apart, a ghost stands inside the viewer's car and is not drawn over it. */
+const INSIDE = 0.25;
+const OWN_CAR = startCarPlace(ROAD_LAYOUT);
+
+/**
+ * How much of a ghost shows over the viewer's own car: 0 while the two are in the same place, 1
+ * once they no longer overlap. Two cars drawn in one place fight for every pixel, and the player's
+ * own car has to stay readable.
+ */
+export function clearShare(gap: number, side: number): number {
+  const apart = Math.max(Math.abs(gap) / OWN_CAR.length, Math.abs(side) / OWN_CAR.width);
+  const k = Math.min(1, Math.max(0, (apart - INSIDE) / (1 - INSIDE)));
+  return k * k * (3 - 2 * k);
 }
 
 export function inDrawnStretch(gap: number): boolean {
