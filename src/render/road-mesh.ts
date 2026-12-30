@@ -10,7 +10,7 @@ import {
 } from 'three';
 import { ROAD_LAYOUT, type RoadLayout } from '../core/road';
 import type { CentreLineSamples } from '../core/road-path';
-import { applyBend, type BendUniforms } from './bend';
+import { applyBend, type BendUniforms, type PlaceGroundUniforms } from './bend';
 import { ROAD_END_Z, ROAD_ROWS, ROAD_START_Z, ROW_STEP } from './road-window';
 
 /**
@@ -166,7 +166,11 @@ function straightSamples(): CentreLineSamples {
   return samples;
 }
 
-export function createRoadMesh(uniforms: BendUniforms, layout: RoadLayout = ROAD_LAYOUT): RoadMesh {
+export function createRoadMesh(
+  uniforms: BendUniforms,
+  layout: RoadLayout = ROAD_LAYOUT,
+  place?: PlaceGroundUniforms,
+): RoadMesh {
   const halfLanes = (layout.laneCount * layout.laneWidth) / 2;
   const outer = halfLanes + layout.shoulderWidth;
   const halfLine = LINE_WIDTH / 2;
@@ -229,7 +233,10 @@ export function createRoadMesh(uniforms: BendUniforms, layout: RoadLayout = ROAD
       material.polygonOffsetFactor = polygonOffset;
       material.polygonOffsetUnits = polygonOffset;
     }
-    applyBend(material, uniforms, { snow: SNOW[name] });
+    applyBend(material, uniforms, {
+      snow: SNOW[name],
+      ...(name === 'ground' && place ? { place } : {}),
+    });
     materials.push(material);
     const mesh = new Mesh(geometry, material);
     mesh.name = name;

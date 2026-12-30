@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PALETTE, isSwatch } from '../../src/assets/palette';
+import { PALETTE, isBaseSwatch, isSwatch } from '../../src/assets/palette';
 import { BARRIER_COLOUR, BARRIER_SNOW } from '../../src/render/props';
 import { COLOURS, SNOW } from '../../src/render/road-mesh';
 import { SKY_KEYS } from '../../src/render/day-sky';
@@ -47,10 +47,17 @@ describe('the road is readable at every snow cover (spec 018 FR-003, US1-4)', ()
   });
 });
 
-describe('the palette (spec 010 FR-001, SC-001)', () => {
-  it('has at most 32 named colours', () => {
-    expect(Object.keys(PALETTE.swatches).length).toBeLessThanOrEqual(32);
-    expect(PALETTE.id).toBe('dawn-1');
+describe('the palette (spec 010 FR-001, SC-001; spec 042 FR-006)', () => {
+  it('keeps the 32 base swatches and adds a table of at most 12 per new place', () => {
+    expect(Object.keys(PALETTE.swatches).length).toBe(32);
+    expect(PALETTE.id).toBe('dawn-2');
+    const tables = Object.values(PALETTE.places) as Readonly<Record<string, number>>[];
+    for (const table of tables) expect(Object.keys(table).length).toBeLessThanOrEqual(12);
+    const total = 32 + tables.reduce((n, table) => n + Object.keys(table).length, 0);
+    expect(total).toBeLessThanOrEqual(68);
+    expect(Object.keys(PALETTE.places).every((p) => ['coast', 'desert', 'city'].includes(p))).toBe(
+      true,
+    );
   });
 
   it('holds every colour of the stylesheet, alpha aside', () => {
@@ -63,7 +70,7 @@ describe('the palette (spec 010 FR-001, SC-001)', () => {
     }
     expect(css).not.toMatch(/#[0-9a-fA-F]{3}\b(?![0-9a-fA-F])/);
     expect(colours.length).toBeGreaterThan(10);
-    for (const colour of colours) expect(isSwatch(colour), colour.toString(16)).toBe(true);
+    for (const colour of colours) expect(isBaseSwatch(colour), colour.toString(16)).toBe(true);
   });
 
   it('holds every surface colour of the scene built by code', () => {

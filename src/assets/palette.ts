@@ -1,13 +1,14 @@
 /**
- * The game's one palette (spec 010 FR-001, design FR-070): every colour the game gives to a surface
+ * The game's one palette (spec 010 FR-001, spec 042 FR-006, design FR-070): every colour the game gives to a surface
  * comes from these swatches, the ground, the road and its markings, the barriers, the mountains,
  * the snow's whites, the dust and tracks, and the interface (`src/style.css`, which uses the same
- * values, alpha aside). Light keeps its own tables (the sky and the light through the day, the sun,
+ * values, alpha aside), and one table per place (spec 042) for the beach's, the desert's and the
+ * city's code-built ground and models, at most 12 swatches each beside the base 32. Light keeps its own tables (the sky and the light through the day, the sun,
  * the moon, the stars, the lamps and the beam, the fog), and the Kenney models keep their own
  * colours; the swatches are chosen to sit with them. Plain numbers, `0xRRGGBB` in sRGB.
  */
 export const PALETTE = Object.freeze({
-  id: 'dawn-1',
+  id: 'dawn-2',
   swatches: Object.freeze({
     // The interface (and the page's background, the renderer's clear colour).
     night: 0x1d2550,
@@ -49,17 +50,59 @@ export const PALETTE = Object.freeze({
     player7: 0x5ef2d6,
     player8: 0xff7ac8,
   }),
+  // The places' tables (spec 042 FR-006): the base 32 above stay as they are.
+  places: Object.freeze({
+    coast: Object.freeze({
+      grass: 0x7f9450,
+      sand: 0xe3c78e,
+      wetSand: 0xc7a873,
+      foam: 0xf4fbfa,
+      shallowSea: 0x4fc0c4,
+      sea: 0x2f95b4,
+      deepSea: 0x1c5a8a,
+      palmLeaf: 0x63b98a,
+      palmShade: 0x378b6e,
+      trunk: 0x9a6a45,
+      straw: 0xd2ab66,
+      roofTile: 0xc2553f,
+    }),
+  }),
 });
 
 export type SwatchName = keyof typeof PALETTE.swatches;
 
-/** The swatch named `name`. */
-export function swatch(name: SwatchName): number {
-  return PALETTE.swatches[name];
+/** A place with a table of its own (the countryside uses the base swatches). */
+export type PaletteTable = keyof typeof PALETTE.places;
+/** A swatch of a place's table, as `place.name`, e.g. `coast.sand`. */
+export type PlaceSwatchName = {
+  [P in PaletteTable]: `${P}.${string & keyof (typeof PALETTE.places)[P]}`;
+}[PaletteTable];
+
+/** The swatch named `name`: a base swatch, or a place's as `place.name`. */
+export function swatch(name: SwatchName | PlaceSwatchName): number {
+  const dot = name.indexOf('.');
+  if (dot < 0) return PALETTE.swatches[name as SwatchName];
+  const table = PALETTE.places[name.slice(0, dot) as PaletteTable] as Readonly<
+    Record<string, number>
+  >;
+  const colour = table[name.slice(dot + 1)];
+  if (colour === undefined) throw new Error(`No swatch ${name}`);
+  return colour;
 }
 
-/** Whether `colour` (`0xRRGGBB`) is one of the palette's swatches. */
+/** Every swatch of the palette: the base 32 and each place's table. */
+export function allSwatches(): number[] {
+  const tables = Object.values(PALETTE.places).flatMap((table) => Object.values(table) as number[]);
+  return [...(Object.values(PALETTE.swatches) as number[]), ...tables];
+}
+
+/** Whether `colour` (`0xRRGGBB`) is one of the palette's swatches, base or of a place. */
 export function isSwatch(colour: number): boolean {
+  return allSwatches().includes(colour);
+}
+
+/** Whether `colour` is a base swatch (the interface's colours come only from these). */
+export function isBaseSwatch(colour: number): boolean {
   return (Object.values(PALETTE.swatches) as number[]).includes(colour);
 }
 

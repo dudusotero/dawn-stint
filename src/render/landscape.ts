@@ -24,21 +24,18 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ASSETS, type VisualKey } from '../assets/manifest';
 import type { CentreLineSamples } from '../core/road-path';
-import {
-  LANDSCAPE_CAPACITY,
-  LANDSCAPE_KINDS,
-  type LandscapeItem,
-  type LandscapeKind,
-} from '../core/scenery';
+import { PLACE_CAPACITY, PLACE_KINDS, type PlaceItem, type PlaceKind } from '../core/place-scenery';
+import { LANDSCAPE_CAPACITY, LANDSCAPE_KINDS, type LandscapeKind } from '../core/scenery';
 import { applyBend, type BendUniforms } from './bend';
 import type { Vec3 } from './framing';
-import { LANDSCAPE_SNOW, modelOf, turnOf } from './landscape-fit';
+import { LANDSCAPE_SNOW, modelOf, shadowShare, turnOf } from './landscape-fit';
+import { buildPlaceModel } from './place-models';
 import type { RoadPoint } from './props';
 import { shadowOpacity, vehicleShadow, type ShadowShape } from './vehicle-shadow';
 
 /** A landscape object of the last draw, with where it stands around the floating origin. */
 export interface DrawnLandscape {
-  readonly item: LandscapeItem;
+  readonly item: PlaceItem;
   /** The model's file name, e.g. `tree_oak.glb`. */
   readonly model: string;
   readonly x: number;
@@ -50,7 +47,7 @@ export interface DrawnLandscape {
 export interface Landscape {
   readonly group: Group;
   /** Places `items` on the centre line's `samples` (relative to the anchor). */
-  update(samples: CentreLineSamples, items: readonly LandscapeItem[]): void;
+  update(samples: CentreLineSamples, items: readonly PlaceItem[]): void;
   /** Lays the objects' soft shadows for the key light (as `vehicles.shade`); after `update`. */
   shade(direction: Vec3, strength: number, visibility: number): void;
   /** The objects of the last `update` (records reused in place: read them before the next draw). */
@@ -214,14 +211,19 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
   group.name = 'landscape';
   const material = new MeshLambertMaterial({ vertexColors: true, flatShading: true });
   applyBend(material, uniforms, { snow: LANDSCAPE_SNOW });
-  const models: Record<LandscapeKind, (Model | null)[]> = {
+  const models: Record<LandscapeKind | PlaceKind, (Model | null)[]> = {
     tree: [],
     rock: [],
     sign: [],
     pole: [],
     fence: [],
     building: [],
+    ...(Object.fromEntries(PLACE_KINDS.map((kind) => [kind, []])) as unknown as Record<
+      PlaceKind,
+      Model[]
+    >),
   };
+  // A window holds no more objects than the countryside's capacity, whatever its places.
   const capacity = LANDSCAPE_KINDS.reduce((n, kind) => n + LANDSCAPE_CAPACITY[kind], 0);
 
   const shadowMaterial = new MeshBasicMaterial({
@@ -245,6 +247,21 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
   group.add(shadows);
   let shadowsOn = true;
   let opacity = 0;
+
+  // The places' models (spec 042) are built in code at load, each variant one instanced mesh
+  // through the same material, so no program is compiled when a place first shows.
+  for (const kind of PLACE_KINDS) {
+    models[kind] = buildPlaceModel(kind).map((geometry, index) => {
+      const mesh = new InstancedMesh(geometry, material, PLACE_CAPACITY[kind]);
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      mesh.receiveShadow = true;
+      mesh.count = 0;
+      mesh.name = `landscape-${kind}-${index}`;
+      group.add(mesh);
+      return { file: `${kind}-${index}`, mesh, used: 0 };
+    });
+  }
 
   const loader = new GLTFLoader();
   for (const kind of LANDSCAPE_KINDS) {
@@ -277,7 +294,7 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
   }
 
   const drawn: {
-    item: LandscapeItem;
+    item: PlaceItem;
     model: string;
     x: number;
     z: number;
@@ -315,7 +332,7 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
     return true;
   }
 
-  function update(samples: CentreLineSamples, items: readonly LandscapeItem[]): void {
+  function update(samples: CentreLineSamples, items: readonly PlaceItem[]): void {
     drawnCount = 0;
     for (const list of Object.values(models)) for (const model of list) if (model) model.used = 0;
     for (const item of items) {
@@ -358,7 +375,9 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
     }
     for (let i = 0; i < drawnCount; i++) {
       const d = drawn[i] as (typeof drawn)[number];
-      vehicleShadow(d.x, d.z, d.yaw, d.item.along, d.item.across, d.item.height, direction, shape);
+      const { along, across, height } = d.item;
+      const share = shadowShare(d.item);
+      vehicleShadow(d.x, d.z, d.yaw, along * share, across * share, height, direction, shape);
       matrix.set(
         shape.firstX,
         0,

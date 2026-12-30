@@ -29,6 +29,13 @@ describe('asset manifest', () => {
       'scenery.fence',
       'scenery.building',
       'road.barrier',
+      'place.coast.palm',
+      'place.coast.umbrella',
+      'place.coast.kiosk',
+      'place.coast.boat',
+      'place.coast.beachHouse',
+      'place.coast.ropeFence',
+      'place.coast.duneBush',
     ];
     expect(Object.keys(ASSETS).sort()).toEqual([...keys].sort());
     for (const key of keys) expect(ASSETS[key]).toBeDefined();

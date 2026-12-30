@@ -24,7 +24,28 @@ export type VisualKey =
   | 'scenery.pole'
   | 'scenery.fence'
   | 'scenery.building'
-  | 'road.barrier';
+  | 'road.barrier'
+  | PlaceVisualKey;
+
+/** The places' models (spec 042 FR-003): built in code, one key per kind of object. */
+export type PlaceVisualKey =
+  | 'place.coast.palm'
+  | 'place.coast.umbrella'
+  | 'place.coast.kiosk'
+  | 'place.coast.boat'
+  | 'place.coast.beachHouse'
+  | 'place.coast.ropeFence'
+  | 'place.coast.duneBush';
+
+/** The code builders of the places' models (`src/render/place-models/`). */
+export type PlaceBuilder =
+  | 'coast.palm'
+  | 'coast.umbrella'
+  | 'coast.kiosk'
+  | 'coast.boat'
+  | 'coast.beachHouse'
+  | 'coast.ropeFence'
+  | 'coast.duneBush';
 
 /**
  * One paint of a Kenney vehicle drawn in another colour (spec 022 FR-005, `repaint.ts`); the kit's
@@ -63,7 +84,7 @@ export type AssetSource =
       /** The models drawn with one paint in another colour, by address. */
       readonly repaints?: Readonly<Record<string, Repaint>>;
     }
-  | { readonly kind: 'code'; readonly builder: 'barrier' };
+  | { readonly kind: 'code'; readonly builder: 'barrier' | PlaceBuilder };
 
 const CAR_KIT = 'models/kenney-car-kit/';
 const NATURE_KIT = 'models/kenney-nature-kit/';
@@ -156,6 +177,14 @@ export const ASSETS: Readonly<Record<VisualKey, AssetSource>> = Object.freeze({
     `${SUBURBAN_KIT}building-type-i.glb`,
   ),
   'road.barrier': Object.freeze({ kind: 'code', builder: 'barrier' }),
+  // The places (spec 042): the game's own models, built in code; the countryside keeps the kits'.
+  'place.coast.palm': Object.freeze({ kind: 'code', builder: 'coast.palm' }),
+  'place.coast.umbrella': Object.freeze({ kind: 'code', builder: 'coast.umbrella' }),
+  'place.coast.kiosk': Object.freeze({ kind: 'code', builder: 'coast.kiosk' }),
+  'place.coast.boat': Object.freeze({ kind: 'code', builder: 'coast.boat' }),
+  'place.coast.beachHouse': Object.freeze({ kind: 'code', builder: 'coast.beachHouse' }),
+  'place.coast.ropeFence': Object.freeze({ kind: 'code', builder: 'coast.ropeFence' }),
+  'place.coast.duneBush': Object.freeze({ kind: 'code', builder: 'coast.duneBush' }),
 });
 
 /** The engines of the player's cars (spec 022 FR-006), which `cars.ts` names. */

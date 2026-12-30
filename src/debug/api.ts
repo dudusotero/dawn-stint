@@ -36,6 +36,8 @@ export interface CurveSnapshot {
 /** The race as the game rules hold it; never depends on the viewport. Speeds in metres per second. */
 export interface RaceSnapshot {
   readonly tick: number;
+  /** The rules' place at the car (spec 042); never `?place=`. */
+  readonly place: RacePlaceSnapshot;
   /** 60. */
   readonly ticksPerSecond: number;
   readonly paused: boolean;
@@ -603,24 +605,67 @@ export interface LivelySnapshot {
   readonly speed: number;
 }
 
-export type LandscapeKindSnapshot = 'tree' | 'rock' | 'sign' | 'pole' | 'fence' | 'building';
+export type LandscapeKindSnapshot =
+  | 'tree'
+  | 'rock'
+  | 'sign'
+  | 'pole'
+  | 'fence'
+  | 'building'
+  | 'palm'
+  | 'umbrella'
+  | 'kiosk'
+  | 'boat'
+  | 'beachHouse'
+  | 'ropeFence'
+  | 'duneBush';
+
+export type PlaceSnapshotName = 'country' | 'coast' | 'desert' | 'city';
+
+/** The rules' place at the car (spec 042 contract, `race.place`). */
+export interface RacePlaceSnapshot {
+  readonly now: PlaceSnapshotName;
+  readonly from: PlaceSnapshotName;
+  readonly to: PlaceSnapshotName;
+  readonly share: number;
+  readonly slot: number;
+  readonly changing: boolean;
+  readonly toChange: number;
+  readonly ticksToChange: number;
+  readonly next: PlaceSnapshotName;
+}
+
+/** The places as drawn (spec 042 contract, `places`). */
+export interface PlacesSnapshot {
+  readonly forced: PlaceSnapshotName | null;
+  readonly drawn: PlaceSnapshotName;
+  readonly ground: { readonly near: string; readonly far: string; readonly share: number };
+  readonly outlines: Readonly<
+    Record<'mountains' | 'coast', { readonly share: number; readonly top: number }>
+  >;
+  readonly starsBehind: boolean;
+  readonly shore: { readonly offset: number; readonly onScreen: boolean } | null;
+  readonly foamMoving: boolean;
+}
 
 /** The landscape as drawn (spec 010). */
 export interface LandscapeSnapshot {
   readonly objects: readonly {
     readonly kind: LandscapeKindSnapshot;
+    /** The place it belongs to (spec 042). */
+    readonly place: PlaceSnapshotName;
     readonly side: 'left' | 'right';
     readonly model: string;
     readonly ahead: number;
     readonly beyond: number;
     readonly height: number;
-    /** What its outline covers, if anything: the road ahead or a vehicle (FR-005). */
-    readonly covers: 'road' | 'vehicle' | null;
+    /** What its outline covers: the road ahead, a vehicle, a canister, the radar's sign or officer. */
+    readonly covers: 'road' | 'vehicle' | 'canister' | 'sign' | 'officer' | null;
   }[];
   readonly counts: Readonly<Record<LandscapeKindSnapshot, number>>;
   readonly drawn: number;
   readonly capacity: number;
-  /** Outlines over the road from the car's line to 40 m ahead or over a vehicle. */
+  /** Outlines over the road from the car's line to 40 m ahead, a vehicle, a canister, the sign or officer. */
   readonly overlaps: number;
   /** The highest top above the horizon line, as a share of the viewport height. */
   readonly maxRise: number;
@@ -1483,6 +1528,8 @@ export interface DebugSnapshot {
     readonly colors: Readonly<Record<string, string>>;
   };
   readonly landscape?: LandscapeSnapshot;
+  /** The places as drawn, on every screen that draws the scene (spec 042). */
+  readonly places?: PlacesSnapshot;
   readonly lively?: { readonly car: LivelySnapshot };
   readonly dust?: { readonly active: boolean; readonly puffs: number };
   readonly trail?: {

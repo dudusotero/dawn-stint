@@ -14,6 +14,7 @@ import {
 import { createRng, nextFloat } from '../core/rng';
 import { backdropLayout, type BackdropLayout, type DiscPlace } from './backdrop-layout';
 import type { Rgb, SkyState } from './day-sky';
+import { COAST_OUTLINE, type Outline, type OutlineShares } from './place-look';
 
 /** The weather over the backdrop (spec 009 research R6), all 0 without weather. */
 export interface BackdropWeather {
@@ -23,6 +24,9 @@ export interface BackdropWeather {
   /** 0..1: the mountains' whitening. */
   readonly snow: number;
 }
+
+/** The countryside's mountains alone (the first screen, the title drive, the countryside). */
+const MOUNTAINS_ONLY: OutlineShares = Object.freeze({ mountains: 1, coast: 0 });
 
 const CLEAR: BackdropWeather = Object.freeze({ fog: 0, fogColor: { r: 0, g: 0, b: 0 }, snow: 0 });
 
@@ -52,7 +56,12 @@ export interface Backdrop {
     aspect: number,
     sky: SkyState,
     weather?: BackdropWeather,
+    outlines?: OutlineShares,
   ): BackdropLayout;
+  /** Each outline's share as last drawn (spec 042): its height is the strip's times its share. */
+  outlineShares(): OutlineShares;
+  /** Every outline is drawn after the stars, the moon and the sun, which test no depth (spec 042 FR-004). */
+  starsBehind(): boolean;
   /** The stars' size follows the drawing buffer's pixels: call on every resize. */
   setPixelRatio(ratio: number): void;
   /**
@@ -141,16 +150,29 @@ export function createBackdrop(): Backdrop {
   // Mountains: a strip over the full width with the horizon at y = 0 and the ridge at its heights
   // (0..1), placed on the horizon line and scaled to the strip's height share. The base row sits
   // one strip-height below the horizon, under the ground, so no sky shows between them.
-  const mountainGeometry = ridgeGeometry();
+  const mountainGeometry = ridgeGeometry(RIDGE.map((h, i) => [i / (RIDGE.length - 1), h] as const));
   const mountainMaterial = backdropMaterial({});
   const mountains = new Mesh(mountainGeometry, mountainMaterial);
+  // The places' outlines (spec 042 FR-002, FR-004): strips like the mountains', after the stars,
+  // the moon and the sun, so no star shows in front of them; they sink and rise with their share.
+  const coastGeometry = ridgeGeometry(COAST_OUTLINE);
+  const coast = new Mesh(coastGeometry, mountainMaterial);
+  let shares: OutlineShares = MOUNTAINS_ONLY;
+  // Every outline is drawn on the first frame, so its geometry is uploaded at load.
+  let primed = false;
 
-  const layers = [sky, stars, moon, sun, mountains];
+  const silhouettes = [mountains, coast];
+  const layers = [sky, stars, moon, sun, ...silhouettes];
   layers.forEach((layer, order) => {
     layer.renderOrder = order;
     layer.frustumCulled = false;
   });
   scene.add(...layers);
+
+  function starsBehind(): boolean {
+    const last = Math.max(stars.renderOrder, moon.renderOrder, sun.renderOrder);
+    return !starMaterial.depthTest && silhouettes.every((mesh) => mesh.renderOrder > last);
+  }
 
   /** Places the sky's row `row` at the share `share` from the top. */
   function setRowAt(row: number, share: number): void {
@@ -189,6 +211,7 @@ export function createBackdrop(): Backdrop {
     aspect: number,
     state: SkyState,
     weather: BackdropWeather = CLEAR,
+    outlines: OutlineShares = MOUNTAINS_ONLY,
   ): BackdropLayout {
     const layout = backdropLayout(horizonShare, aspect, state);
     const { fog, fogColor } = weather;
@@ -228,14 +251,29 @@ export function createBackdrop(): Backdrop {
     const snowy = fogged(state.colors.mountains, weather.snow * SNOW_RIDGE_MIX, SNOW_RIDGE);
     const ridge = fogged(snowy, fog, fogColor);
     mountainMaterial.color.setRGB(ridge.r, ridge.g, ridge.b, SRGBColorSpace);
-    mountains.position.set(0, 1 - layout.mountains.base, 0);
-    mountains.scale.set(1, layout.mountains.base - layout.mountains.peak, 1);
+    const strip = layout.mountains.base - layout.mountains.peak;
+    shares = outlines;
+    for (const [mesh, share] of [
+      [mountains, outlines.mountains],
+      [coast, outlines.coast],
+    ] as const) {
+      mesh.visible = share > 0 || !primed;
+      mesh.position.set(0, 1 - layout.mountains.base, 0);
+      mesh.scale.set(1, Math.max(share, 1e-3) * strip, 1);
+    }
+    primed = true;
     return layout;
   }
 
   function dispose(): void {
     scene.clear();
-    for (const geometry of [skyGeometry, starGeometry, discGeometry, mountainGeometry]) {
+    for (const geometry of [
+      skyGeometry,
+      starGeometry,
+      discGeometry,
+      mountainGeometry,
+      coastGeometry,
+    ]) {
       geometry.dispose();
     }
     const materials = [skyMaterial, starMaterial, moonMaterial, sunMaterial, mountainMaterial];
@@ -246,6 +284,8 @@ export function createBackdrop(): Backdrop {
     scene,
     camera,
     update,
+    outlineShares: () => shares,
+    starsBehind,
     setPixelRatio(ratio) {
       starMaterial.size = STAR_SIZE * ratio;
     },
@@ -272,13 +312,13 @@ function backdropMaterial(options: { color?: number; vertexColors?: boolean }): 
   });
 }
 
-/** The ridge strip: for each ridge point a vertex below the horizon (y = −1) and one on the ridge. */
-function ridgeGeometry(): BufferGeometry {
-  const last = RIDGE.length - 1;
-  const positions = new Float32Array(RIDGE.length * 2 * 3);
+/** A ridge strip: for each (x, height) point a vertex below the horizon (y = −1) and one on it. */
+function ridgeGeometry(points: Outline): BufferGeometry {
+  const last = points.length - 1;
+  const positions = new Float32Array(points.length * 2 * 3);
   const index: number[] = [];
-  RIDGE.forEach((h, i) => {
-    positions.set([i / last, -1, 0, i / last, h, 0], i * 6);
+  points.forEach(([x, h], i) => {
+    positions.set([x, -1, 0, x, h, 0], i * 6);
     if (i < last) index.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
   });
   const geometry = new BufferGeometry();

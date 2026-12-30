@@ -23,6 +23,7 @@ import { hasControl, isProtected } from './core/crash';
 import { relationOf } from './core/overtakes';
 import { vehicleRole } from './core/roles';
 import { isBetterResult, resultNow } from './core/days';
+import { placeAt, placeNow } from './core/places';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
 import { PHASE_AT } from './core/lane-change';
@@ -55,6 +56,7 @@ import {
   type DebugSnapshot,
   type FullScreenSnapshot,
   type OnlineSnapshot,
+  type RacePlaceSnapshot,
   type RaceSnapshot,
 } from './debug/api';
 import { readUrlFlags } from './debug/flags';
@@ -402,12 +404,31 @@ function curvesAhead(road: RoadPath, distance: number): RaceSnapshot['curvesAhea
   return curves;
 }
 
+/** The rules' place at the car (spec 042 contract, `race.place`); never `?place=`. */
+function placeSnapshot(state: RaceState): RacePlaceSnapshot {
+  const at = placeAt(state.seed, state.car.distance);
+  const changing = at.from !== at.to;
+  const toChange = changing ? 0 : at.nextChange - state.car.distance;
+  return {
+    now: placeNow(at),
+    from: at.from,
+    to: at.to,
+    share: at.share,
+    slot: at.slot,
+    changing,
+    toChange,
+    ticksToChange: Math.ceil((toChange / TOP_SPEED) * TICKS_PER_SECOND),
+    next: placeAt(state.seed, at.nextChange + 1).to,
+  };
+}
+
 /** The snapshot's `race` block, in metres, metres per second and degrees. */
 function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSnapshot {
   const { car, lastCommand, crash, overtakes } = state;
   const roadHeading = headingAt(road, car.distance);
   return {
     tick: state.tick,
+    place: placeSnapshot(state),
     ticksPerSecond: TICKS_PER_SECOND,
     paused,
     playerPaused: screen.paused,
@@ -3143,6 +3164,7 @@ if (hasWebGL2()) {
       path,
       frame: flags.race ? 'race' : 'title',
       car: settings.car,
+      ...(flags.place ? { place: flags.place } : {}),
     });
     // After the stage's first frame, so everything Reduce effects hides was drawn once (FR-007).
     stage.setReduced(settings.reduceEffects);
@@ -3615,6 +3637,7 @@ if (flags.debug) {
         ),
       },
       landscape: stage.landscape(),
+      places: stage.places(),
       lively: stage.lively(),
       dust: stage.dust(),
       trail: stage.trail(),

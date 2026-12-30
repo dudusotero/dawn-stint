@@ -34,16 +34,25 @@ import {
   type RoadPath,
 } from '../core/road-path';
 import {
+  BARRIER_THICKNESS as BARRIER_OUTER,
   TRAP_SIGN,
-  landscapeWindow,
-  beyondBarrier,
   trapSignOffset,
   type LandscapeKind,
 } from '../core/scenery';
+import { canistersBetween } from '../core/nitro';
+import {
+  PLACE_KINDS,
+  placeLandscapeWindow,
+  shoreOffset,
+  type PlaceKind,
+  type PlaceSource,
+} from '../core/place-scenery';
+import { placeNow, type Place } from '../core/places';
 import {
   OFFICER_OFFSET,
   STRETCH_LENGTH,
   officerOf,
+  officersBetween,
   trapVehicle,
   trapsBetween,
   type Fine,
@@ -62,8 +71,24 @@ import type {
   ViewportSnapshot,
 } from '../debug/api';
 import { createBackdrop, STAR_COUNT } from './backdrop';
-import { backdropLayout, type BackdropLayout, type DiscPlace } from './backdrop-layout';
-import { applyBend, createBendUniforms } from './bend';
+import {
+  MOUNTAIN_HEIGHT,
+  backdropLayout,
+  type BackdropLayout,
+  type DiscPlace,
+} from './backdrop-layout';
+import { applyBend, createBendUniforms, createPlaceGroundUniforms, setLinear } from './bend';
+import {
+  COAST_OUTLINE,
+  GROUND_COLOURS,
+  OUTLINE_LEAD,
+  groundChange,
+  outlineShares,
+  outlineTop,
+  type GroundChange,
+} from './place-look';
+import { drawnAt, drawnSource } from './place-view';
+import { createShoreMesh } from './shore-mesh';
 import type { LoadedCar } from './car';
 import { createCarModels } from './car-models';
 import { BEAM, footprintInBeam, roadLevels } from './beam';
@@ -437,19 +462,33 @@ export interface NightView {
   };
 }
 
+/** The places as drawn (spec 042 contract, `places`). */
+export interface PlacesView {
+  readonly forced: Place | null;
+  readonly drawn: Place;
+  readonly ground: { readonly near: string; readonly far: string; readonly share: number };
+  readonly outlines: Readonly<
+    Record<'mountains' | 'coast', { readonly share: number; readonly top: number }>
+  >;
+  readonly starsBehind: boolean;
+  readonly shore: { readonly offset: number; readonly onScreen: boolean } | null;
+  readonly foamMoving: boolean;
+}
+
 /** The landscape as last drawn (spec 010 contract, `landscape`). */
 export interface LandscapeView {
   readonly objects: readonly {
-    readonly kind: LandscapeKind;
+    readonly kind: LandscapeKind | PlaceKind;
+    readonly place: Place;
     readonly side: 'left' | 'right';
     readonly model: string;
     readonly ahead: number;
     readonly beyond: number;
     readonly height: number;
-    /** What its outline covers, if anything (FR-005). */
-    readonly covers: 'road' | 'vehicle' | null;
+    /** What its outline covers, if anything (spec 010 FR-005, widened by spec 042 FR-004). */
+    readonly covers: 'road' | 'vehicle' | 'canister' | 'sign' | 'officer' | null;
   }[];
-  readonly counts: Record<LandscapeKind, number>;
+  readonly counts: Record<LandscapeKind | PlaceKind, number>;
   readonly drawn: number;
   readonly capacity: number;
   readonly overlaps: number;
@@ -496,6 +535,8 @@ export interface StageOptions {
   readonly frame?: 'race' | 'title';
   /** The player's car, the only model of a car loaded at once (spec 022 FR-008). */
   readonly car: CarId;
+  /** `?place=` (spec 042): that place drawn on the whole page; else the seed's in a race. */
+  readonly place?: Place;
 }
 
 /** The player's car as drawn (spec 022 contract, `car.drawn`). */
@@ -580,6 +621,8 @@ export interface Stage {
   info(): { viewport: ViewportSnapshot; renderer: RendererSnapshot };
   /** The landscape as last drawn, measured on the picture (spec 010 contract, a fresh object). */
   landscape(): LandscapeView;
+  /** The places as last drawn (spec 042). */
+  places(): PlacesView;
   /** The player car's lively details as last drawn (a fresh object). */
   lively(): LivelyView;
   /** The dust and the snow tracks as last drawn (fresh objects). */
@@ -676,12 +719,24 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const scene = new Scene();
   const camera = new PerspectiveCamera(40, 1, NEAR, FAR);
 
-  const road = createRoadMesh(uniforms);
+  // The ground's colour by place (spec 042 FR-002), written per draw.
+  const ground = createPlaceGroundUniforms(GROUND_COLOURS.country);
+  const road = createRoadMesh(uniforms, ROAD_LAYOUT, ground);
+  const shore = createShoreMesh(uniforms);
   const props = createProps(uniforms);
   const landscape = createLandscape(uniforms);
   const vehicles = createVehicles(uniforms);
   let traffic: TrafficPlan | null = null;
-  scene.add(road.group, props.group, landscape.group, vehicles.group);
+  scene.add(road.group, shore.group, props.group, landscape.group, vehicles.group);
+  // The places drawn (spec 042, plan D16): `?place=` on the whole page; the countryside on every
+  // drive without traffic (the first screen, the title drive, the car screen); else the seed's.
+  const placeFlag: Place | null = options.place ?? null;
+  const forcedPlace = (): Place | null => placeFlag ?? (traffic === null ? 'country' : null);
+  let placeSource: PlaceSource = drawnSource(path.seed, forcedPlace());
+  let groundNow: GroundChange = { from: 'country', to: 'country', start: 0, end: 1 };
+  let shoreAtCar: number | null = null;
+  let foamBefore = 0;
+  let foamMoving = false;
   const ghosts = createGhosts(uniforms);
   let ghostList: readonly GhostDraw[] = [];
   scene.add(ghosts.group);
@@ -993,10 +1048,20 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     );
     road.update(samples);
     props.update(samples);
+    placeSource = drawnSource(path.seed, forcedPlace());
     landscape.update(
       samples,
-      landscapeWindow(path.seed, ROAD_LAYOUT, pose.distance, traffic !== null),
+      placeLandscapeWindow(path.seed, ROAD_LAYOUT, pose.distance, traffic !== null, placeSource),
     );
+    shoreAtCar = shore.update(samples, path.seed, placeSource, pose.tick, pose.distance);
+    foamMoving = shore.foam() !== foamBefore;
+    foamBefore = shore.foam();
+    const here = placeSource(pose.distance);
+    groundNow = groundChange(here, placeSource(here.nextChange + 1), pose.distance);
+    setLinear(ground.uPlaceFrom.value, GROUND_COLOURS[groundNow.from]);
+    setLinear(ground.uPlaceTo.value, GROUND_COLOURS[groundNow.to]);
+    ground.uPlaceStart.value = groundNow.start;
+    ground.uPlaceEnd.value = groundNow.end;
     lastSamples = samples;
     policeDraw = policeAt();
     vehicles.update(traffic, pose.tick, pose.distance, samples, path, policeDraw);
@@ -1074,11 +1139,14 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const dayTick = (pose.tick + dayOffset) % DAY_TICKS;
     const seconds = dayTick / TICKS_PER_SECOND;
     drawnSky = skyAt(seconds);
-    layout = backdrop.update(frame.horizonShare, aspect, drawnSky, {
-      fog: fogNow.amount,
-      fogColor: FOG_COLOR,
-      snow: far,
-    });
+    shore.setSky(drawnSky.colors.horizon);
+    layout = backdrop.update(
+      frame.horizonShare,
+      aspect,
+      drawnSky,
+      { fog: fogNow.amount, fogColor: FOG_COLOR, snow: far },
+      outlineShares(placeSource(pose.distance + OUTLINE_LEAD)),
+    );
     // The night (spec 008): the share, the darkness outside the beam and the car's own floor.
     nightNow = nightShare(seconds);
     const level0 = drawnSky.light.level;
@@ -1591,6 +1659,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     ghosts.setReduced(on);
     landscape.setShadows(!on);
     dustTrail.setReduced(on);
+    shore.setReduced(on);
   }
 
   function snow(): SnowView {
@@ -1630,6 +1699,59 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       dust: dustTrail.dustOn(),
       trails: dustTrail.trailsOn(),
       landscapeShadows: landscape.shadowsOn(),
+    };
+  }
+
+  /** The places as last drawn (spec 042 contract, `places`). */
+  function placesView(): PlacesView {
+    const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+    const mix = (a: number, b: number, k: number): number => {
+      let out = 0;
+      for (const shift of [16, 8, 0]) {
+        const x = (a >> shift) & 255;
+        const y = (b >> shift) & 255;
+        out |= Math.round(x + (y - x) * k) << shift;
+      }
+      return out;
+    };
+    const shareAt = (lead: number): number => {
+      const g = groundNow;
+      const u = Math.min(1, Math.max(0, (lead - g.start) / Math.max(g.end - g.start, 0.001)));
+      return u * u * (3 - 2 * u);
+    };
+    const colourAt = (lead: number): string =>
+      hex(mix(GROUND_COLOURS[groundNow.from], GROUND_COLOURS[groundNow.to], shareAt(lead)));
+    const shares = backdrop.outlineShares();
+    const strip = MOUNTAIN_HEIGHT;
+    let shoreView: PlacesView['shore'] = null;
+    // The sea is on screen when the waterline is, somewhere from the car's line to 40 m ahead.
+    const centre: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
+    if (shoreAtCar !== null && lastSamples !== null) {
+      let onScreen = false;
+      for (let ahead = 0; ahead <= 40 && !onScreen; ahead += 5) {
+        const s = pose.distance + ahead;
+        if (!pointAt(lastSamples, s, centre)) continue;
+        const offset = shoreOffset(path.seed, ROAD_LAYOUT, s, placeSource);
+        const p = share({
+          x: centre.x - offset * centre.cos,
+          y: 0,
+          z: centre.z + offset * centre.sin,
+        });
+        onScreen = p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1;
+      }
+      shoreView = { offset: shoreAtCar, onScreen };
+    }
+    return {
+      forced: forcedPlace(),
+      drawn: placeNow(drawnAt(path.seed, forcedPlace(), pose.distance)),
+      ground: { near: colourAt(0), far: colourAt(120), share: shareAt(120) },
+      outlines: {
+        mountains: { share: shares.mountains, top: shares.mountains * strip },
+        coast: { share: shares.coast, top: shares.coast * strip * outlineTop(COAST_OUTLINE) },
+      },
+      starsBehind: backdrop.starsBehind(),
+      shore: shoreView,
+      foamMoving,
     };
   }
 
@@ -1700,14 +1822,51 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         hull: outline(p.x, p.z, p.yaw, p.length, p.width, p.height),
         depth: projectShare({ x: p.x, y: p.height / 2, z: p.z }, frame, aspect).depth,
       }));
-    const counts: Record<LandscapeKind, number> = {
-      tree: 0,
-      rock: 0,
-      sign: 0,
-      pole: 0,
-      fence: 0,
-      building: 0,
+    // The canisters, the radar's sign and its officer in the drawn stretch (spec 042 FR-004).
+    const others: { kind: 'canister' | 'sign' | 'officer'; hull: ScreenPoint[]; depth: number }[] =
+      [];
+    const at: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
+    const addBox = (
+      kind: 'canister' | 'sign' | 'officer',
+      s: number,
+      offset: number,
+      along: number,
+      across: number,
+      tall: number,
+    ): void => {
+      if (lastSamples === null || !pointAt(lastSamples, s, at)) return;
+      const x = at.x + offset * at.cos;
+      const z = at.z - offset * at.sin;
+      const yaw = Math.atan2(at.sin, at.cos);
+      others.push({
+        kind,
+        hull: outline(x, z, yaw, along, across, tall),
+        depth: projectShare({ x, y: tall / 2, z }, frame, aspect).depth,
+      });
     };
+    if (traffic !== null) {
+      const from = pose.distance - 30;
+      const to = pose.distance + 120;
+      for (const c of canistersBetween(path.seed, from, to))
+        addBox('canister', c.place, c.offset, 1, 1, 1.6);
+      for (const trap of trapsBetween(path.seed, from - 400, to + 400)) {
+        if (trap.signPlace >= from && trap.signPlace <= to) {
+          addBox(
+            'sign',
+            trap.signPlace,
+            trapSignOffset(ROAD_LAYOUT),
+            TRAP_SIGN.along,
+            TRAP_SIGN.across,
+            TRAP_SIGN.height,
+          );
+        }
+      }
+      for (const o of officersBetween(path.seed, from, to))
+        addBox('officer', o.place, o.offset, o.size, o.size, 1.8);
+    }
+    const counts = Object.fromEntries(
+      [...['tree', 'rock', 'sign', 'pole', 'fence', 'building'], ...PLACE_KINDS].map((k) => [k, 0]),
+    ) as Record<LandscapeKind | PlaceKind, number>;
     let overlaps = 0;
     let maxRise = -Infinity;
     const objects = landscape.drawn().map((d) => {
@@ -1718,19 +1877,21 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       // An object hides a vehicle only from in front of it: one behind it is hidden by it instead.
       const depth = projectShare({ x: d.x, y: item.height / 2, z: d.z }, frame, aspect).depth;
       const vehicle = vehicleOutlines.some((v) => depth < v.depth && convexOverlap(hull, v.hull));
-      if (road || vehicle) overlaps += 1;
+      const other = others.find((o) => depth < o.depth && convexOverlap(hull, o.hull));
+      if (road || vehicle || other) overlaps += 1;
       for (const point of hull) {
         if (point.x >= 0 && point.x <= width)
           maxRise = Math.max(maxRise, (horizonY - point.y) / height);
       }
       return {
         kind: item.kind,
+        place: item.place,
         side: item.offset > 0 ? ('left' as const) : ('right' as const),
         model: d.model,
         ahead: item.s - pose.distance,
-        beyond: beyondBarrier(item, ROAD_LAYOUT),
+        beyond: Math.abs(item.offset) - item.across / 2 - ROAD_LAYOUT.barrierOffset - BARRIER_OUTER,
         height: item.height,
-        covers: road ? ('road' as const) : vehicle ? ('vehicle' as const) : null,
+        covers: road ? ('road' as const) : vehicle ? ('vehicle' as const) : (other?.kind ?? null),
       };
     });
     return {
@@ -2415,6 +2576,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     view,
     info,
     landscape: landscapeView,
+    places: placesView,
     lively: livelyView,
     dust: () => ({ active: dustTrail.puffs() > 0, puffs: dustTrail.puffs() }),
     trail: () => ({ ...dustTrail.trail() }),
