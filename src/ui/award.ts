@@ -80,12 +80,15 @@ export function awardInSky(
 /**
  * The notice in the sky (spec 041 FR-005, plan D9): at the top of the band the fine's photo uses
  * (spec 038), 6 px under the safe area's top, centred, else the nearest place along that line clear
- * of every disc that counts; null when the band above the horizon line cannot hold it.
+ * of every disc that counts; null when the band above the horizon line cannot hold it. A `kept` x
+ * (the place drawn on the frame before) stays while it is still clear, so the notice does not step
+ * along with a moving disc.
  */
 export function skyAwardLayout(
   area: TouchArea,
   width: number,
   discs: readonly Disc[],
+  kept: number | null = null,
 ): Rect | null {
   const { safe } = area;
   const left = safe.left + SKY_EDGE;
@@ -96,6 +99,7 @@ export function skyAwardLayout(
   const at = (x: number): Rect => ({ x, y, width: wide, height: AWARD_HEIGHT_PX });
   const clear = (x: number): boolean => discs.every((disc) => !nearDisc(at(x), disc));
   const last = right - wide;
+  if (kept !== null && kept >= left && kept <= last && clear(kept)) return at(kept);
   const start = Math.max(left, Math.min(last, Math.round((area.width - wide) / 2)));
   if (clear(start)) return at(start);
   for (let d = SKY_STEP; d <= area.width; d += SKY_STEP) {
@@ -109,7 +113,7 @@ export function skyAwardLayout(
  * as wide as high: just under the horizon, against the right edge. On a higher one: just under the
  * scoreboard `board`, as near its middle as the touch buttons in `avoid` let it; with no room there,
  * between the car's `sweep` and the scoreboard; with none either, in the sky clear of the sun's and
- * moon's `discs` (spec 041), never over the board.
+ * moon's `discs` (spec 041), never over the board, keeping the sky's `keptSkyX` while it is clear.
  */
 export function awardLayout(
   area: TouchArea,
@@ -118,6 +122,7 @@ export function awardLayout(
   board: Rect,
   avoid: readonly Rect[],
   discs: readonly Disc[] = [],
+  keptSkyX: number | null = null,
 ): Rect & { readonly where: AwardWhere } {
   const { safe } = area;
   const left = safe.left + EDGE;
@@ -154,7 +159,7 @@ export function awardLayout(
       if (clear(place)) return place;
     }
   // No room under the board (the small upright phones): in the sky (spec 041 FR-005).
-  const sky = skyAwardLayout(area, width, discs);
+  const sky = skyAwardLayout(area, width, discs, keptSkyX);
   if (sky) return { ...sky, where: 'sky' };
   // A screen smaller than any phone held upright: at its bottom, behind the car.
   return at(clamp(middle), safe.bottom - SWEEP_MARGIN - AWARD_HEIGHT_PX);

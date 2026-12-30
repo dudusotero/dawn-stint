@@ -94,6 +94,20 @@ describe('the notice in the sky (FR-005)', () => {
     expect(nearDisc(moved!, sun)).toBe(false);
   });
 
+  it('keeps the place it had while that place stays clear of a moving disc', () => {
+    const { area } = areaOf('360x640', 'left', INSETS[0]!);
+    const first = skyAwardLayout(area, 200, [{ x: 100, y: 30, r: 14 }])!;
+    expect(first.x).not.toBe(80);
+    // The sun moves 2 px: the kept place is still clear, so it stays.
+    const next = skyAwardLayout(area, 200, [{ x: 98, y: 30, r: 14 }], first.x);
+    expect(next?.x).toBe(first.x);
+    // A kept place a disc now covers is given up for a clear one.
+    const sun = { x: 300, y: 30, r: 14 };
+    const moved = skyAwardLayout(area, 200, [sun], first.x)!;
+    expect(moved.x).not.toBe(first.x);
+    expect(nearDisc(moved, sun)).toBe(false);
+  });
+
   it('has no place when the band above the horizon is shorter than the notice', () => {
     const { area } = areaOf('360x640', 'left', { top: 80, bottom: 0 });
     expect(skyAwardLayout(area, 200, [])).toBeNull();

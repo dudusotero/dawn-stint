@@ -327,13 +327,21 @@ describe('the surplus in an away state (spec 041 FR-007, SC-006)', () => {
   while (met.tick < 470) met = stepRace(met, { steer: 0, brake: false }, path);
   const state: RaceState = {
     ...met,
-    day: met.day && { ...met.day, surplus: 9, carried: 3 },
+    day: met.day && { ...met.day, surplus: 9, carried: 0 },
   };
 
   it('comes back with the same surplus and amount carried through JSON', () => {
     expect(state.day?.met).toBe(true);
     const car = awayRace(sent(state), params);
     expect(car?.day).toEqual(state.day);
+  });
+
+  it("carries nothing into a race's first day, whatever the message says", () => {
+    const day = { ...(state.day as NonNullable<RaceState['day']>), carried: 3 };
+    const car = awayRace({ ...sent(state), day }, params);
+    expect(car?.day?.number).toBe(1);
+    expect(car?.day?.carried).toBe(0);
+    expect(car?.day?.surplus).toBe(9);
   });
 
   it('refuses a state without the new day fields, or out of bounds, or a surplus on a day not met', () => {

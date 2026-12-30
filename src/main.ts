@@ -944,8 +944,22 @@ function awardRect(width: number): Box {
     return { x: Math.round(x + (out.width - width) / 2), y, width, height: out.height };
   }
   const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
-  return awardLayout(touchArea, width, raceSweep, board, awardAvoid(), visibleDiscs());
+  const place = awardLayout(
+    touchArea,
+    width,
+    raceSweep,
+    board,
+    awardAvoid(),
+    visibleDiscs(),
+    awardSkyX,
+  );
+  awardSkyX = place.where === 'sky' ? place.x : null;
+  return place;
 }
+
+/** The sky notice's x on the frame before, kept while it stays clear of the discs (spec 041). */
+let awardSkyX: number | null = null;
+let awardSkyId: string | undefined;
 
 /** The achievements' notices on each frame, one at a time (spec 021 FR-004, FR-005). */
 function updateAward(): void {
@@ -953,6 +967,8 @@ function updateAward(): void {
   const { place, queue } = awards;
   const id = place === null ? undefined : queue[0];
   const name = id ? ACHIEVEMENT_TEXT[settings.language][id].name : '';
+  if (id !== awardSkyId) awardSkyX = null; // each notice is placed afresh, then kept
+  awardSkyId = id;
   awardDom?.set(place === 'race' || place === 'watch' ? name : '', awardRect);
   resultDom?.setAward(place === 'result' ? name : '');
   standingsDom?.setAward(place === 'standings' ? name : '');

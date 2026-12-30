@@ -259,6 +259,11 @@ body {
   contain: inline-size;
 }
 
+/* A watched met day keeps main's view, "Target met" in the number's place, which widens the board. */
+.scoreboard-row.is-word {
+  contain: none;
+}
+
 .scoreboard-beside {
   display: flex;
   flex-direction: column;

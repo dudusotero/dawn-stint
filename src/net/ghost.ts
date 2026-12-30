@@ -146,9 +146,10 @@ export function awayRace(value: unknown, params: RaceParams): RaceState | null {
   const number = Math.floor(value.tick / DAY_TICKS) + 1;
   const target = dayTarget(number, firstTarget);
   const left = Math.min(value.day.left, target);
-  // The surplus and the amount carried come back with the page (spec 041 FR-007).
+  // The surplus and the amount carried come back with the page (spec 041 FR-007); a race's first
+  // day carries nothing.
   const surplus = left === 0 ? value.day.surplus : 0;
-  const { carried } = value.day;
+  const carried = number === 1 ? 0 : value.day.carried;
   return {
     seed: room.seed,
     tick: value.tick,

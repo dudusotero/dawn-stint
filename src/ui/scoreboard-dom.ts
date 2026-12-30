@@ -279,6 +279,13 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
       countdown = texts.countdown;
       relayout = updateTanks(texts) || relayout;
       element.classList.toggle('is-met', texts.met);
+      // While watching a met day the number is the words "Target met" (main's view, spec 041
+      // FR-003): the row then sizes the board as before instead of being contained.
+      const word = texts.met && texts.label === '';
+      if (row.classList.contains('is-word') !== word) {
+        row.classList.toggle('is-word', word);
+        relayout = true;
+      }
       const share = Math.round(texts.progress * 1000) / 1000;
       if (share !== progress) {
         progress = share;
