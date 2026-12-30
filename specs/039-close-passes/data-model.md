@@ -34,5 +34,5 @@ A bust returns before step 2's charge; an ended race no longer steps.
 
 - `CloseMarksView` (`src/ui/nitro-tanks.ts`): `lit`, `pop` (index or −1), `emptying` (0 to 1), `full`, `shown`.
 - `CloseWordLook` (`src/render/close-look.ts`): `shown`, `side`, `ticksLeft`, `opacity`.
-- `CloseStreakLook`: `shown`, `opacity`, `fromPlace`, `fromOffset`, `toPlace`, `toOffset`.
+- `CloseStreakLook`: `shown`, `opacity`, `since`, `place`, `edge`, `toward`.
 - `CloseWordLayout` (`src/ui/close-word-layout.ts`): the box and the side used, or null.

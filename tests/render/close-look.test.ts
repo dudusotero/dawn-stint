@@ -1,7 +1,6 @@
 /** Spec 039 FR-004, FR-006, plan D10, D11: the word's and the streak's timelines. */
 import { describe, expect, it } from 'vitest';
 import { createClose, type CloseState } from '../../src/core/close-passes';
-import { createRace } from '../../src/core/race';
 import {
   STREAK_TICKS,
   WORD_FADE_TICKS,
@@ -11,7 +10,6 @@ import {
   createCloseStreakLook,
   createCloseWordLook,
 } from '../../src/render/close-look';
-import { trafficBetween } from '../../src/core/traffic';
 
 const passed = (tick: number, side: 'left' | 'right' = 'right', vehicleId = 3): CloseState => ({
   ...createClose(),
@@ -44,27 +42,25 @@ describe('the word (FR-004)', () => {
 });
 
 describe('the streak (FR-004)', () => {
-  it('runs from the car’s rear corner to the passed vehicle’s nose, fading over 18 ticks', () => {
-    const race = createRace(21);
-    const plan = race.traffic!;
-    const tick = 600;
-    const vehicle = trafficBetween(plan, tick, 0, 10_000)[0]!;
-    const car = { distance: vehicle.place + vehicle.length / 2 + 4, offset: vehicle.offset + 3 };
-    const close = passed(tick, 'right', vehicle.id);
-    const look = { ...closeStreakLook(createCloseStreakLook(), close, plan, car, tick, false) };
-    expect(look.shown).toBe(true);
-    expect(look.opacity).toBe(1);
-    expect(look.toPlace).toBeCloseTo(vehicle.place + vehicle.length / 2, 9);
-    expect(look.fromPlace).toBeLessThan(car.distance);
-    expect(look.fromOffset).toBeLessThan(car.offset);
-    expect(look.toOffset).toBeGreaterThan(vehicle.offset);
-    const later = closeStreakLook(createCloseStreakLook(), close, plan, car, tick + 9, false);
-    expect(later.opacity).toBeCloseTo(0.5, 9);
-    expect(
-      closeStreakLook(createCloseStreakLook(), close, plan, car, tick + STREAK_TICKS, false).shown,
-    ).toBe(false);
-    expect(closeStreakLook(createCloseStreakLook(), close, plan, car, tick, true).shown).toBe(
-      false,
-    );
+  const car = { distance: 500, offset: 1.5 };
+  const streak = (close: CloseState | null, tick: number, ended = false) => ({
+    ...closeStreakLook(createCloseStreakLook(), close, car, tick, ended),
+  });
+
+  it('runs beside the car on the passed side, whatever the passed vehicle does, for 18 ticks', () => {
+    const left = streak(passed(600, 'left'), 600);
+    expect(left).toMatchObject({ shown: true, opacity: 1, since: 0, place: 500, toward: 1 });
+    expect(left.edge).toBeGreaterThan(car.offset);
+    const right = streak(passed(600, 'right'), 609);
+    expect(right).toMatchObject({ shown: true, since: 9, toward: -1 });
+    expect(right.opacity).toBeCloseTo(0.5, 9);
+    expect(right.edge - car.offset).toBeCloseTo(car.offset - left.edge, 9);
+    expect(streak(passed(600), 600 + STREAK_TICKS).shown).toBe(false);
+  });
+
+  it('is gone before the pass, with none, and at once on an ended race', () => {
+    expect(streak(passed(600), 599).shown).toBe(false);
+    expect(streak(null, 600).shown).toBe(false);
+    expect(streak(passed(600), 600, true)).toMatchObject({ shown: false, opacity: 0, since: 0 });
   });
 });

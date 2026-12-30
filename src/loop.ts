@@ -206,14 +206,7 @@ function poseBetween(
     if (pose.closeStreak !== null) pose.closeStreak.shown = false;
   } else {
     pose.closeStreak ??= createCloseStreakLook();
-    closeStreakLook(
-      pose.closeStreak,
-      current.close,
-      current.traffic,
-      pose,
-      pose.tick,
-      current.result !== null,
-    );
+    closeStreakLook(pose.closeStreak, current.close, pose, pose.tick, current.result !== null);
   }
   // The officer's leap (spec 031 FR-007), between its last two loop ticks.
   const o = police.officer;

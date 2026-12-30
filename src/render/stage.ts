@@ -124,7 +124,13 @@ import { RADAR_GUN, officerGeometry } from './officer-mesh';
 import { OFFICER_HEIGHT, OFFICER_WINDOW, type OfficerPoseName } from './officer';
 import { SIGN_FACE, SIGN_PLATE, trapSignGeometry } from './trap-sign-mesh';
 import { STRETCH_MARK, stretchMarkGeometry } from './stretch-mark-mesh';
-import { STREAK_WIDTH, STREAK_Y, placeStreak, streakGeometry } from './close-streak-mesh';
+import {
+  STREAK_STRIPS,
+  parkStreaks,
+  placeStreaks,
+  streakGeometry,
+  type StreakEnds,
+} from './close-streak-mesh';
 import type { CloseStreakLook } from './close-look';
 import { createCanisters } from './canister-mesh';
 import {
@@ -748,8 +754,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     strength: 0,
     ahead: 0,
   };
-  // The close pass's streak (spec 039 FR-004, plan D11): one white quad, unlit, faded by the fog,
-  // its corners written per draw; with a polygon offset beyond the radar beam's.
+  // The close pass's streak (spec 039 FR-004, plan D11): two white strips of wind, unlit, faded by
+  // the fog, their corners written per draw; with a polygon offset beyond the radar beam's.
   const streakMaterial = new MeshBasicMaterial({
     color: swatch('paper'),
     transparent: true,
@@ -767,9 +773,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   streak.castShadow = false;
   streak.receiveShadow = false;
   streak.renderOrder = 3;
-  placeStreak(streakGeo, 0, 0, 0, 0, PARKED_Y);
+  parkStreaks(streakGeo, PARKED_Y);
   scene.add(streak);
-  const streakDrawn = { shown: false, opacity: 0, x: 0, z: 0, yaw: 0, length: 0 };
+  const streakDrawn = { shown: false, opacity: 0 };
+  const streakEnds: StreakEnds = { ax: 0, az: 0, bx: 0, bz: 0 };
   for (const mesh of [trapSign, officerMesh, stretchMark]) {
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
@@ -1157,8 +1164,6 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     photosTaken += 1;
   }
 
-  const streakFrom: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
-  const streakTo: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
   /**
    * The close pass's streak (spec 039 plan D11) from the loop's look, on the player's own race with
    * the car shown and without Reduce effects; parked otherwise.
@@ -1169,26 +1174,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       look.shown &&
       carShown &&
       !reduced &&
-      pointAt(samples, look.fromPlace, streakFrom) &&
-      pointAt(samples, look.toPlace, streakTo);
-    if (!on) {
-      if (streakDrawn.shown) placeStreak(streakGeo, 0, 0, 0, 0, PARKED_Y);
-      streakDrawn.shown = false;
-      streakDrawn.opacity = 0;
-      streakMaterial.opacity = 0;
-      return;
-    }
-    const ax = streakFrom.x + look.fromOffset * streakFrom.cos;
-    const az = streakFrom.z - look.fromOffset * streakFrom.sin;
-    const bx = streakTo.x + look.toOffset * streakTo.cos;
-    const bz = streakTo.z - look.toOffset * streakTo.sin;
-    streakDrawn.length = placeStreak(streakGeo, ax, az, bx, bz, STREAK_Y);
-    streakDrawn.shown = true;
-    streakDrawn.opacity = look.opacity;
-    streakDrawn.x = (ax + bx) / 2;
-    streakDrawn.z = (az + bz) / 2;
-    streakDrawn.yaw = Math.atan2(bx - ax, bz - az);
-    streakMaterial.opacity = look.opacity;
+      placeStreaks(streakGeo, samples, look, streakEnds);
+    if (!on && streakDrawn.shown) parkStreaks(streakGeo, PARKED_Y);
+    streakDrawn.shown = on;
+    streakDrawn.opacity = on ? look.opacity : 0;
+    streakMaterial.opacity = streakDrawn.opacity;
   }
 
   const trapPoint: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
@@ -2346,18 +2336,20 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     fitPursuer,
     carRect,
     closeStreak() {
+      const { ax, az, bx, bz } = streakEnds;
+      const road = STREAK_STRIPS[0]!;
       return {
         shown: streakDrawn.shown,
         opacity: streakDrawn.opacity,
         rect: streakDrawn.shown
           ? boxRect(
-              streakDrawn.x,
-              streakDrawn.z,
-              streakDrawn.yaw,
-              Math.max(streakDrawn.length, 0.01),
-              STREAK_WIDTH,
-              STREAK_Y,
-              STREAK_Y,
+              (ax + bx) / 2,
+              (az + bz) / 2,
+              Math.atan2(bx - ax, bz - az),
+              Math.max(Math.hypot(bx - ax, bz - az), 0.01),
+              road.width,
+              road.y,
+              road.y,
             )
           : null,
       };
