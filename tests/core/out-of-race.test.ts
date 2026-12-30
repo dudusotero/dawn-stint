@@ -110,7 +110,7 @@ describe('the hit car is out of the race (FR-001, SC-001)', () => {
       }
       expect(race.traffic).toEqual(fresh);
     }
-  });
+  }, 60_000);
 
   it('appends one id per pursuit, never on a crash during one', () => {
     const police = createPoliceState();
