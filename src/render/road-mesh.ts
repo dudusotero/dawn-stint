@@ -2,6 +2,7 @@ import { swatch } from '../assets/palette';
 import {
   BufferAttribute,
   BufferGeometry,
+  Color,
   DynamicDrawUsage,
   Group,
   Mesh,
@@ -73,6 +74,8 @@ export interface RoadMesh {
    * relative to the car's anchor (the origin). Rewrites vertex positions only.
    */
   update(samples: CentreLineSamples): void;
+  /** Prototype: the ground's colour of the place (linear mix of two swatches). */
+  setGround(from: number, to: number, t: number): void;
   /** Frees the geometries and materials; the group is removed from its parent. */
   dispose(): void;
 }
@@ -322,10 +325,15 @@ export function createRoadMesh(uniforms: BendUniforms, layout: RoadLayout = ROAD
   }
 
   update(straightSamples());
+  const groundA = new Color();
+  const groundB = new Color();
 
   return {
     group,
     update,
+    setGround(from, to, t) {
+      materials[0]!.color.copy(groundA.set(from)).lerp(groundB.set(to), t);
+    },
     dispose() {
       group.removeFromParent();
       for (const [, geometry] of parts) geometry.dispose();

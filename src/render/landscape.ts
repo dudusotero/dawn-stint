@@ -31,6 +31,9 @@ import {
   type LandscapeKind,
 } from '../core/scenery';
 import { applyBend, type BendUniforms } from './bend';
+import { placeModels, type PlaceModel } from './place-models';
+import type { OwnItem, OwnList } from './place-scenery';
+import { radialTexture } from './lamp-meshes';
 import type { Vec3 } from './framing';
 import { LANDSCAPE_SNOW, modelOf, turnOf } from './landscape-fit';
 import type { RoadPoint } from './props';
@@ -60,6 +63,8 @@ export interface Landscape {
   shadowsOn(): boolean;
   /** The soft shadows' opacity as last drawn (0 while none show). */
   shadowOpacity(): number;
+  /** Prototype: the lights of the places at the night's share. */
+  night(share: number): void;
   /** Every object the pools can draw at once (fixed). */
   readonly capacity: number;
 }
@@ -237,7 +242,7 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
   });
   applyBend(shadowMaterial, uniforms, { fog: 'fade' });
   const shadowGeometry = new PlaneGeometry(1, 1, SHADOW_CELLS, SHADOW_CELLS).rotateX(-Math.PI / 2);
-  const shadows = new InstancedMesh(shadowGeometry, shadowMaterial, capacity);
+  const shadows = new InstancedMesh(shadowGeometry, shadowMaterial, 400);
   shadows.instanceMatrix.setUsage(DynamicDrawUsage);
   shadows.frustumCulled = false;
   shadows.count = 0;
@@ -245,6 +250,68 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
   group.add(shadows);
   let shadowsOn = true;
   let opacity = 0;
+
+  // Prototype: the places' own models, their night lights and the street lamps' pools of light.
+  const lightMaterial = new MeshBasicMaterial({
+    vertexColors: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  applyBend(lightMaterial, uniforms, { fog: 'fade' });
+  interface OwnPool {
+    model: PlaceModel;
+    mesh: InstancedMesh;
+    lights: InstancedMesh | null;
+    used: number;
+  }
+  const own = new Map<OwnList, OwnPool[]>();
+  const made = placeModels();
+  for (const [place, lists] of Object.entries(made)) {
+    for (const [name, list] of Object.entries(lists as Record<string, PlaceModel[]>)) {
+      own.set(
+        `${place}.${name}` as OwnList,
+        list.map((m) => {
+          const mesh = new InstancedMesh(m.geometry, material, 90);
+          mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+          mesh.frustumCulled = false;
+          mesh.receiveShadow = true;
+          mesh.count = 0;
+          group.add(mesh);
+          let lights: InstancedMesh | null = null;
+          if (m.lights) {
+            lights = new InstancedMesh(m.lights, lightMaterial, 90);
+            lights.instanceMatrix.setUsage(DynamicDrawUsage);
+            lights.frustumCulled = false;
+            lights.count = 0;
+            group.add(lights);
+          }
+          return { model: m, mesh, lights, used: 0 };
+        }),
+      );
+    }
+  }
+  const poolMaterial = new MeshBasicMaterial({
+    color: 0xffb765,
+    map: radialTexture(),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: 2,
+    polygonOffset: true,
+    polygonOffsetFactor: -3,
+    polygonOffsetUnits: -3,
+  });
+  applyBend(poolMaterial, uniforms, { fog: 'fade' });
+  const lampPools = new InstancedMesh(
+    new PlaneGeometry(1, 1, 4, 4).rotateX(-Math.PI / 2),
+    poolMaterial,
+    90,
+  );
+  lampPools.frustumCulled = false;
+  lampPools.count = 0;
+  group.add(lampPools);
+  let poolCount = 0;
 
   const loader = new GLTFLoader();
   for (const kind of LANDSCAPE_KINDS) {
@@ -318,9 +385,47 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
   function update(samples: CentreLineSamples, items: readonly LandscapeItem[]): void {
     drawnCount = 0;
     for (const list of Object.values(models)) for (const model of list) if (model) model.used = 0;
-    for (const item of items) {
+    for (const list of own.values()) for (const p of list) p.used = 0;
+    poolCount = 0;
+    for (const item of items as readonly OwnItem[]) {
       // A speed trap's sign has its own mesh (spec 031 FR-001, `trap-sign-mesh.ts`).
       if (item.trapDay !== undefined) continue;
+      if (item.own) {
+        const pools = own.get(item.own.list)!;
+        const pool = pools[item.own.pick % pools.length]!;
+        if (pool.used >= 90 || !roadAt(samples, item.s)) continue;
+        place.set(point.x + item.offset * point.cos, 0, point.z - item.offset * point.sin);
+        const base = Math.atan2(point.sin, point.cos);
+        const facing = item.own.turn === 'road';
+        const yaw = base + (facing ? (item.offset > 0 ? Math.PI : 0) : (item.own.turn as number));
+        turn.setFromAxisAngle(up, yaw);
+        const k = item.own.scale;
+        const m = pool.model.size;
+        size.set(m.x * k, m.y * k, m.z * k);
+        matrix.compose(place, turn, size);
+        pool.mesh.setMatrixAt(pool.used, matrix);
+        pool.lights?.setMatrixAt(pool.used, matrix);
+        pool.used++;
+        if (item.own.list === 'city.lamp' && poolCount < 90) {
+          const inward = item.offset > 0 ? -1 : 1;
+          const at = item.offset + inward * 0.4;
+          matrix.compose(
+            new Vector3(point.x + at * point.cos, 0.06, point.z - at * point.sin),
+            turn,
+            new Vector3(5.2, 1, 5.2),
+          );
+          lampPools.setMatrixAt(poolCount++, matrix);
+        }
+        if (drawnCount === drawn.length) drawn.push({ item, model: '', x: 0, z: 0, yaw: 0 });
+        const record = drawn[drawnCount++] as (typeof drawn)[number];
+        const wide = item.own.list === 'coast.palm' ? 0.75 : 1;
+        record.item = { ...item, along: m.z * k * wide, across: m.x * k * wide, height: m.y * k };
+        record.model = pool.model.name;
+        record.x = place.x;
+        record.z = place.z;
+        record.yaw = facing ? base : yaw;
+        continue;
+      }
       const list = models[item.kind];
       const model = list[modelOf(item, list.length)];
       if (!model || model.used >= model.mesh.instanceMatrix.count) continue;
@@ -347,6 +452,22 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
         model.mesh.instanceMatrix.needsUpdate = true;
       }
     }
+    finishOwn();
+  }
+
+  function finishOwn(): void {
+    for (const list of own.values()) {
+      for (const p of list) {
+        p.mesh.count = p.used;
+        p.mesh.instanceMatrix.needsUpdate = true;
+        if (p.lights) {
+          p.lights.count = p.used;
+          p.lights.instanceMatrix.needsUpdate = true;
+        }
+      }
+    }
+    lampPools.count = poolCount;
+    lampPools.instanceMatrix.needsUpdate = true;
   }
 
   function shade(direction: Vec3, strength: number, visibility: number): void {
@@ -356,7 +477,7 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
       shadows.count = 0;
       return;
     }
-    for (let i = 0; i < drawnCount; i++) {
+    for (let i = 0; i < Math.min(drawnCount, 400); i++) {
       const d = drawn[i] as (typeof drawn)[number];
       vehicleShadow(d.x, d.z, d.yaw, d.item.along, d.item.across, d.item.height, direction, shape);
       matrix.set(
@@ -379,7 +500,7 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
       );
       shadows.setMatrixAt(i, matrix);
     }
-    shadows.count = drawnCount;
+    shadows.count = Math.min(drawnCount, 400);
     shadows.instanceMatrix.needsUpdate = true;
   }
 
@@ -388,6 +509,10 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
     update,
     shade,
     drawn: () => drawn.slice(0, drawnCount),
+    night(share: number) {
+      lightMaterial.opacity = share;
+      poolMaterial.opacity = share * 0.36;
+    },
     setShadows(on) {
       shadowsOn = on;
     },

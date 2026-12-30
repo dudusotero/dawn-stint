@@ -96,6 +96,9 @@ import {
 import { lightDirection, SHADOW_BOX } from './light-geometry';
 import { createProps, pointAt, type RoadPoint } from './props';
 import { createLandscape } from './landscape';
+import { createCoastMesh } from './coast-mesh';
+import { placeObjects } from './place-scenery';
+import { forcePlace, placeAt, shareOf } from '../core/places';
 import { clipHidden, convexHull, convexOverlap, type ScreenPoint } from './landscape-view';
 import { createDustTrail, type TrailView } from './dust-trail';
 import { wheelRevs } from './lively';
@@ -655,9 +658,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   const road = createRoadMesh(uniforms);
   const props = createProps(uniforms);
   const landscape = createLandscape(uniforms);
+  const coast = createCoastMesh(uniforms);
+  forcePlace(new URLSearchParams(location.search).get('place'));
+  const GROUND = { country: 0x58743d, coast: 0x7f9450, desert: 0xc98f55, city: 0x8d938c } as const;
   const vehicles = createVehicles(uniforms);
   let traffic: TrafficPlan | null = null;
-  scene.add(road.group, props.group, landscape.group, vehicles.group);
+  scene.add(road.group, coast.group, props.group, landscape.group, vehicles.group);
   const ghosts = createGhosts(uniforms);
   let ghostList: readonly GhostDraw[] = [];
   scene.add(ghosts.group);
@@ -946,9 +952,18 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     );
     road.update(samples);
     props.update(samples);
+    const here = placeAt(path.seed, pose.distance + 15);
+    road.setGround(GROUND[here.from], GROUND[here.to], here.t);
+    coast.update(path.seed, samples, pose.distance, pose.tick, drawnSky.colors.horizon);
     landscape.update(
       samples,
-      landscapeWindow(path.seed, ROAD_LAYOUT, pose.distance, traffic !== null),
+      placeObjects(
+        path.seed,
+        ROAD_LAYOUT,
+        pose.distance - 30,
+        pose.distance + 126,
+        landscapeWindow(path.seed, ROAD_LAYOUT, pose.distance, traffic !== null),
+      ),
     );
     lastSamples = samples;
     policeDraw = policeAt();
@@ -1026,11 +1041,23 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const dayTick = (pose.tick + dayOffset) % DAY_TICKS;
     const seconds = dayTick / TICKS_PER_SECOND;
     drawnSky = skyAt(seconds);
-    layout = backdrop.update(frame.horizonShare, aspect, drawnSky, {
-      fog: fogNow.amount,
-      fogColor: FOG_COLOR,
-      snow: far,
-    });
+    const ahead = placeAt(path.seed, pose.distance + 60);
+    const dark = nightShare(seconds);
+    layout = backdrop.update(
+      frame.horizonShare,
+      aspect,
+      drawnSky,
+      { fog: fogNow.amount, fogColor: FOG_COLOR, snow: far },
+      {
+        country: shareOf(ahead, 'country'),
+        coast: shareOf(ahead, 'coast'),
+        desert: shareOf(ahead, 'desert'),
+        city: shareOf(ahead, 'city'),
+        night: dark,
+        tick: pose.tick,
+      },
+    );
+    landscape.night(dark);
     // The night (spec 008): the share, the darkness outside the beam and the car's own floor.
     nightNow = nightShare(seconds);
     const level0 = drawnSky.light.level;
