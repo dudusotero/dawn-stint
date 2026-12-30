@@ -61,11 +61,13 @@ export interface TipLayout {
 export function tipLayout(
   viewport: { width: number; height: number },
   horizonY: number,
+  safe = { left: 0, top: 0, right: viewport.width, bottom: viewport.height },
 ): TipLayout {
-  const width = Math.min(TIP_MAX_WIDTH, viewport.width - 2 * TIP_EDGE);
+  // Inside the safe area (spec 040 FR-006).
+  const width = Math.min(TIP_MAX_WIDTH, safe.right - safe.left - 2 * TIP_EDGE);
   return {
-    left: (viewport.width - width) / 2,
-    top: Math.max(horizonY, HORIZON_BAND_BOTTOM * viewport.height) + TIP_GAP,
+    left: (safe.left + safe.right - width) / 2,
+    top: Math.max(horizonY, HORIZON_BAND_BOTTOM * viewport.height, safe.top) + TIP_GAP,
     width,
     fontPx: TIP_PX,
   };

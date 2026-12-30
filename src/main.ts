@@ -53,6 +53,7 @@ import {
   type AchievementsSnapshot,
   type DebugControls,
   type DebugSnapshot,
+  type FullScreenSnapshot,
   type OnlineSnapshot,
   type RaceSnapshot,
 } from './debug/api';
@@ -106,7 +107,7 @@ import { registerFonts } from './ui/fonts';
 import { transitionAt, type TransitionFrame } from './ui/handover';
 import { createSpeedLinesDom, type SpeedLinesDom } from './ui/speed-lines-dom';
 import { speedLines } from './render/nitro-look';
-import { createMenuDom, type MenuDom } from './ui/menu-dom';
+import { createMenuDom, type MenuButtonView, type MenuDom } from './ui/menu-dom';
 import { createScoreboard, type ScoreboardDom } from './ui/scoreboard-dom';
 import { createCloseMarksView, createTanksView, fullPass } from './ui/nitro-tanks';
 import { hitTest, menuLayout, type MenuScreen } from './ui/menu-layout';
@@ -220,6 +221,7 @@ import { createTipsDom, type TipsDom } from './ui/tips-dom';
 import { stepVolume, type Settings } from './ui/settings';
 import { ACHIEVEMENT_TEXT, TEXT } from './ui/text';
 import { createTouchDom, type TouchDom } from './ui/touch-dom';
+import { blockInstallPrompt, createFullScreen, type FullScreen } from './ui/full-screen-dom';
 import { brakeRect, nitroRect, ringOverhang, type Rect, type TouchArea } from './ui/touch-layout';
 
 const flags = readUrlFlags(window.location.search);
@@ -245,6 +247,8 @@ function deviceStorage(): SettingsStorage | undefined {
 const storage = deviceStorage();
 // The settings kept on the device, read before the first screen is drawn; a first visit takes the browser's language.
 let settings: Settings = loadSettings(storage, navigator.languages);
+// No automatic install bar over a race (spec 040): from the page's load, on every page.
+blockInstallPrompt(window);
 document.documentElement.lang = settings.language;
 /** The best result kept on the device, or for the visit where storage is blocked (spec 007 FR-006). */
 let best: BestResult | null = loadBest(storage);
@@ -619,6 +623,8 @@ function policeNoticeSnapshot(kind: 'fine' | 'getaway'): DebugSnapshot['fineNoti
 let stage: Stage | undefined;
 let loop: Loop | undefined;
 let menuDom: MenuDom | undefined;
+/** Full screen (spec 040), with the menus. */
+let fullScreen: FullScreen | undefined;
 let scoreboard: ScoreboardDom | undefined;
 let speedLinesDom: SpeedLinesDom | undefined;
 let resultDom: ResultDom | undefined;
@@ -907,7 +913,12 @@ function awardPlace(): AwardPlace | null {
 function awardRect(width: number): Box {
   if (watch) {
     const viewport = { width: window.innerWidth, height: window.innerHeight };
-    const { x, y, ...out } = noticeLayout(viewport, touchArea.horizonY, shownRowsBox);
+    const { x, y, ...out } = noticeLayout(
+      viewport,
+      touchArea.horizonY,
+      shownRowsBox,
+      touchArea.safe,
+    );
     return { x: Math.round(x + (out.width - width) / 2), y, width, height: out.height };
   }
   const avoid: Box[] = [];
@@ -1448,7 +1459,15 @@ function showResult(): void {
     rows: resultRows(ended, best, settings.language),
     newBest: newBest ? text.newBest : '',
   });
-  const { panel, textPx } = menuLayout('result', window.innerWidth, window.innerHeight);
+  const { panel, textPx } = menuLayout(
+    'result',
+    window.innerWidth,
+    window.innerHeight,
+    false,
+    false,
+    false,
+    touchArea,
+  );
   if (panel) resultDom.layout(panel, textPx);
 }
 
@@ -1668,6 +1687,10 @@ function act(action: MenuAction): void {
       settings = { ...settings, reduceEffects: !settings.reduceEffects };
       stage?.setReduced(settings.reduceEffects);
       break;
+    case 'toggleFullScreen':
+      // The press already acted inside its gesture (`feed`); the change itself saves the choice.
+      updateFullScreen();
+      return;
     case 'toggleSides':
       settings = { ...settings, brakeSide: settings.brakeSide === 'left' ? 'right' : 'left' };
       touchArea = measureTouchArea();
@@ -1683,6 +1706,34 @@ function act(action: MenuAction): void {
   touchStale = true;
 }
 
+/**
+ * The options' full-screen button on each frame (spec 040 FR-001, FR-002): shown unless the game runs
+ * from the home screen, its label from the screen's real state, the home-screen line until Options
+ * closes.
+ */
+function updateFullScreen(): void {
+  if (!fullScreen || !menuDom) return;
+  const offer = fullScreen.offer();
+  const shown = offer !== 'none';
+  if (screen.fullScreen !== shown) feed({ kind: 'fullScreen', shown });
+  if (screen.screen !== 'options' && fullScreen.view().lineShown) fullScreen.hideLine();
+  const text = TEXT[settings.language];
+  if (offer === 'switch') {
+    const on = fullScreen.active();
+    menuDom.setFullScreen(on ? text.fullScreenOn : text.fullScreenOff, false, on);
+  } else {
+    const line = fullScreen.view().lineShown;
+    menuDom.setFullScreen(line ? text.addToHome : text.fullScreen, line, null);
+  }
+}
+
+/** The full-screen choice to keep (spec 040 FR-004), saved at once when it changes. */
+function setFullScreenSaved(on: boolean): void {
+  if (settings.fullScreen === on) return;
+  settings = { ...settings, fullScreen: on };
+  saveSettings(storage, settings);
+}
+
 function cue(kind: MenuCue): void {
   audio?.cue(kind === 'highlight' ? 'sound.highlight' : 'sound.press');
 }
@@ -1694,6 +1745,11 @@ function feed(input: MenuInput): void {
   if (screen.screen !== 'race' && screen.screen !== 'online') lastMenu = screen.screen;
   updateAchievementsScreen();
   if (step.cue) cue(step.cue);
+  // Inside the gesture that fed it: a browser grants full screen only there (spec 040 plan D3).
+  if (step.cue === 'press' && screen.pressed?.button === 'fullScreen') {
+    fullScreen?.press();
+    updateFullScreen();
+  }
   if (step.action) act(step.action);
   // The first screen has no loop: draw the menu's change at once, also the title screen's first frame.
   if (fromFirst) menuDom?.update(screen, menuNow, reducedMotion);
@@ -1735,7 +1791,7 @@ function updateScoreboard(): void {
     touchStale = true;
     const { carSweep } = stage.view();
     raceSweep = toRect(carSweep);
-    scoreboard.layout(window.innerWidth, window.innerHeight, carSweep, brakeBox());
+    scoreboard.layout(window.innerWidth, window.innerHeight, carSweep, brakeBox(), touchArea.safe);
     scoreboardStale = false;
   }
 }
@@ -1752,7 +1808,11 @@ function updateTip(): void {
   }
   if (tipStale) {
     tipsDom.layout(
-      tipLayout({ width: window.innerWidth, height: window.innerHeight }, touchArea.horizonY),
+      tipLayout(
+        { width: window.innerWidth, height: window.innerHeight },
+        touchArea.horizonY,
+        touchArea.safe,
+      ),
     );
     tipStale = false;
   }
@@ -2195,7 +2255,9 @@ function renderStandings(): void {
     rows: texts.rows.map((row) => ({ ...row, color: hexOf(playerColor(row.number)) })),
     message,
   });
-  standingsDom.layout(standingsLayout(window.innerWidth, window.innerHeight, withSwitch));
+  standingsDom.layout(
+    standingsLayout(window.innerWidth, window.innerHeight, withSwitch, touchArea.safe),
+  );
 }
 
 /** The host starts the room's race (the lobby's Start, the standings' Rematch): its seed and flags. */
@@ -2421,7 +2483,7 @@ function updateQuick(): Box[] {
 /** The widest rows of an online race: 8 players with the longest texts. */
 function widestRows(area: TouchArea): Box {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
-  return rowsLayout(viewport, area.horizonY, MAX_ROWS_PX, MAX_PLAYERS);
+  return rowsLayout(viewport, area.horizonY, MAX_ROWS_PX, MAX_PLAYERS, area.safe);
 }
 
 /** The messages button's place over an online race, clear of the car, the rows and the bar. */
@@ -2429,7 +2491,9 @@ function quickPlace(area: TouchArea): Box {
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const sweep = stage ? [toRect(stage.view().carSweep)] : [];
   const bar =
-    watch && scoreboard ? Object.values(watchLayout(viewport, scoreboard.view().rect)) : [];
+    watch && scoreboard
+      ? Object.values(watchLayout(viewport, scoreboard.view().rect, area.safe))
+      : [];
   // The online race menu's first place too (spec 033: above the nitro button it could meet it).
   const panel = raceMenuLayout(area, []).panel;
   return quickButtonLayout(area, [...sweep, widestRows(area), ...markerAvoid(), ...bar, panel]);
@@ -2606,7 +2670,7 @@ function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: 
   shownRows = { rows, tick };
   const rowsBox = watchDom.setRows(
     rows,
-    (width) => rowsLayout(viewport, horizonY, width, rows.length),
+    (width) => rowsLayout(viewport, horizonY, width, rows.length, touchArea.safe),
     rowsStale,
   );
   shownRowsBox = rowsBox;
@@ -2615,7 +2679,7 @@ function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: 
   if (notice && frameNow >= notice.until) notice = null;
   shownNotice = notice && {
     texts: notice.texts,
-    rect: noticeLayout(viewport, horizonY, rowsBox),
+    rect: noticeLayout(viewport, horizonY, rowsBox, touchArea.safe),
   };
   watchDom.setNotice(shownNotice);
 
@@ -2632,7 +2696,7 @@ function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: 
         text: text.watching.replace('{nickname}', nickname),
         tick,
         place: watchedCar(tick, start).place,
-        layout: watchLayout(viewport, scoreboard.view().rect),
+        layout: watchLayout(viewport, scoreboard.view().rect, touchArea.safe),
       };
     }
   }
@@ -3099,6 +3163,7 @@ if (hasWebGL2()) {
           updateOnline();
           updateRaceSound();
           audio?.previewFrame();
+          updateFullScreen();
           menuDom?.update(screen, menuNow, reducedMotion);
           updateScoreboard();
           updateTip();
@@ -3129,6 +3194,17 @@ if (stage && !flags.race) {
   awardDom = createAwardDom(document.body);
   achievementsDom = createAchievementsDom(document.body);
   menuDom.setLabels(settings);
+  fullScreen = createFullScreen(window, {
+    saved: () => settings.fullScreen,
+    setSaved: setFullScreenSaved,
+    // Every held finger is let go, as when the page loses focus (plan D7), and all is laid out again.
+    onChange: () => {
+      touch.release();
+      onScreenChange();
+      updateFullScreen();
+    },
+  });
+  updateFullScreen();
   onlineDom = createOnline();
   watchDom = createWatchDom(document.body, {
     previous: () => watchInput('previous'),
@@ -3198,6 +3274,7 @@ if (stage && !flags.race) {
               screen.online,
               screen.open,
               touchArea,
+              screen.fullScreen,
             ),
             x,
             y,
@@ -3205,42 +3282,72 @@ if (stage && !flags.race) {
     // The online screen's inputs keep their keys (spec 013).
     menuOnTop: () => screen.screen !== 'race' && screen.screen !== 'online',
     // Synchronously inside the gesture, before the input that may open the title screen.
-    onActivate: () => sound.unlock(),
+    onActivate: () => {
+      // A saved full screen comes back on the first press (spec 040 FR-004), which also acts.
+      fullScreen?.restore();
+      sound.unlock();
+    },
   });
 }
 
-if (stage) {
+/** Everything laid out again for a new screen: a resize, a turn, full screen (spec 040 FR-003). */
+function onScreenChange(): void {
   const drawn = stage;
+  if (!drawn) return;
+  drawn.resize();
+  scoreboardStale = true;
+  // The touch controls follow the new area at once; a turned screen drops the joystick (R4).
+  const turned = isLandscape() !== landscape;
+  landscape = isLandscape();
+  touchArea = measureTouchArea();
+  touch.relayout(turned);
+  touchStale = true;
+  photoStale = true;
+  tipStale = true;
+  rowsStale = true;
+  raceMenuStale = true;
+  if (!menuDom) return;
+  if (standingsOn) renderStandings();
+  else if (screen.screen === 'result') showResult();
+  // Resizing the overlay clears it: keep the title's copied frame through the cross-fade.
+  if (handoverFrame.phase !== 'crossfade') fitHandover();
+  menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight, touchArea);
+  layoutAchievements();
+  if (screen.screen === 'first') {
+    drawn.redraw();
+    menuDom.update(screen, menuNow, reducedMotion);
+  }
+}
+
+if (stage) {
   // Also fires on orientation changes and when a phone's browser bar changes height.
-  window.addEventListener('resize', () => {
-    drawn.resize();
-    scoreboardStale = true;
-    // The touch controls follow the new area at once; a turned screen drops the joystick (R4).
-    const turned = isLandscape() !== landscape;
-    landscape = isLandscape();
-    touchArea = measureTouchArea();
-    touch.relayout(turned);
-    touchStale = true;
-    photoStale = true;
-    tipStale = true;
-    rowsStale = true;
-    raceMenuStale = true;
-    if (!menuDom) return;
-    if (standingsOn) renderStandings();
-    else if (screen.screen === 'result') showResult();
-    // Resizing the overlay clears it: keep the title's copied frame through the cross-fade.
-    if (handoverFrame.phase !== 'crossfade') fitHandover();
-    menuDom.layout(menuScreen(), window.innerWidth, window.innerHeight, touchArea);
-    layoutAchievements();
-    if (screen.screen === 'first') {
-      drawn.redraw();
-      menuDom.update(screen, menuNow, reducedMotion);
-    }
-  });
+  window.addEventListener('resize', onScreenChange);
 } else {
   const message = document.querySelector<HTMLParagraphElement>('#message')!;
   message.textContent = TEXT[settings.language].noWebGL;
   message.hidden = false;
+}
+
+/** The snapshot's `fullScreen` block (spec 040's contract). */
+function fullScreenSnapshot(buttons: readonly MenuButtonView[]): FullScreenSnapshot | null {
+  if (!fullScreen) return null;
+  const view = fullScreen.view();
+  const drawn = buttons.find((button) => button.id === 'fullScreen');
+  return {
+    offer: view.offer,
+    active: view.active,
+    saved: settings.fullScreen,
+    restorePending: view.restorePending,
+    hiddenSinceEntry: view.hiddenSinceEntry,
+    button: drawn
+      ? {
+          label: drawn.label,
+          rect: { ...drawn.rect },
+          line: view.lineShown && view.offer === 'addToHome',
+          linePx: menuDom?.linePx() ?? 0,
+        }
+      : null,
+  };
 }
 
 /** The snapshot's `day` block: the rules' time of day of the drive on screen at its tick. */
@@ -3357,6 +3464,7 @@ if (flags.debug) {
       achievements: achievementsSnapshot(),
       ready: stage.isReady(),
       settings: { ...settings },
+      fullScreen: fullScreenSnapshot(rects.buttons),
       touch: {
         on: touchOn,
         side: settings.brakeSide,

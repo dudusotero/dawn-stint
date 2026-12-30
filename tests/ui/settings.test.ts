@@ -17,6 +17,7 @@ describe('defaultSettings', () => {
       reduceEffects: false,
       nickname: '',
       car: 'earlyRiser',
+      fullScreen: false,
     });
     expect(defaultSettings(['en-US'])).toEqual({
       language: 'en',
@@ -26,6 +27,7 @@ describe('defaultSettings', () => {
       reduceEffects: false,
       nickname: '',
       car: 'earlyRiser',
+      fullScreen: false,
     });
   });
 });
@@ -42,6 +44,7 @@ describe('parseSettings', () => {
       reduceEffects: true,
       nickname: '',
       car: 'earlyRiser',
+      fullScreen: false,
     } as const;
     expect(parseSettings(serializeSettings(saved), browser)).toEqual(saved);
     expect(parseSettings('{"language":"en","volume":0,"muted":false}', ['pt-BR'])).toEqual({
@@ -52,6 +55,7 @@ describe('parseSettings', () => {
       reduceEffects: false,
       nickname: '',
       car: 'earlyRiser',
+      fullScreen: false,
     });
   });
 
@@ -86,6 +90,7 @@ describe('parseSettings', () => {
       expect(parseSettings(JSON.stringify({ ...kept, car }), browser)).toEqual({
         ...kept,
         car: 'earlyRiser',
+        fullScreen: false,
       });
   });
 
@@ -105,6 +110,7 @@ describe('parseSettings', () => {
       reduceEffects: true,
       nickname: '',
       car: 'violetHour',
+      fullScreen: false,
     };
     const bad: Record<string, unknown[]> = {
       language: ['es', 'PT', 1, null],

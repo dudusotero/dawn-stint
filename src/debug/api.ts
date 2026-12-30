@@ -810,6 +810,7 @@ export type ButtonIdSnapshot =
   | 'volumeUp'
   | 'mute'
   | 'effects'
+  | 'fullScreen'
   | 'sides'
   | 'previousCar'
   | 'nextCar'
@@ -850,6 +851,24 @@ export interface SettingsSnapshot {
   readonly nickname: string;
   /** The saved car (spec 022). */
   readonly car: CarId;
+  /** The saved full-screen choice (spec 040). */
+  readonly fullScreen: boolean;
+}
+
+/** Full screen (`specs/040-full-screen/contracts/debug-api.md`). */
+export interface FullScreenSnapshot {
+  readonly offer: 'switch' | 'addToHome' | 'none';
+  readonly active: boolean;
+  readonly saved: boolean;
+  readonly restorePending: boolean;
+  readonly hiddenSinceEntry: boolean;
+  /** The options screen's button as drawn, else null. */
+  readonly button: null | {
+    readonly label: string;
+    readonly rect: RectSnapshot;
+    readonly line: boolean;
+    readonly linePx: number;
+  };
 }
 
 /** The player's car (`specs/022-choose-car/contracts/debug-api.md`). */
@@ -1389,6 +1408,8 @@ export interface DebugSnapshot {
   /** Car model loaded and drawn; false on `no-webgl`. */
   readonly ready: boolean;
   readonly settings?: SettingsSnapshot;
+  /** On every screen with the menus; null with `?race=1` (spec 040). */
+  readonly fullScreen?: FullScreenSnapshot | null;
   /** On every screen except no-webgl (spec 022). */
   readonly car?: CarChoiceSnapshot;
   /** On every screen except no-webgl (spec 006). */

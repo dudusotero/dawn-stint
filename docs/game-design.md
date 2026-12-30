@@ -265,7 +265,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-031**: During the race the screen MUST show: day, overtakes left (or target met), total distance, speed and the day's progress.
 - **FR-032**: At the end of a day with the target met, the next day MUST begin without interruption; without the target met, the race MUST end.
 - **FR-033**: The result of a race MUST be the number of completed days and, as the tie-breaker, the distance; there is no separate score. The result screen also shows the total overtakes, the device's record and the options to race again and to go back to the start.
-- **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects and the side of the controls, and the achievements earned, and nothing else.
+- **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects, full screen and the side of the controls, and the achievements earned, and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
 - **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
 - **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the twenty-three kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`, `specs/036-radar-stretch/spec.md`, `specs/039-close-passes/spec.md`).
@@ -287,7 +287,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-051**: The camera MUST follow the car and keep a fixed orientation (it does not turn with the curves), always facing the horizon; moving the control to one side MUST move the car to that same side of the screen, despite the diagonal.
 - **FR-052**: The ground MUST curve away from the player, so that the horizon appears on screen with a high camera; the curvature is visual only and MUST NOT change any rule, distance or collision.
 - **FR-053**: The stretch of road visible ahead of the car MUST be enough for the reaction times of criterion SC-004; the game's speed is tuned to that stretch, and not the other way round.
-- **FR-054**: The game MUST work in a computer browser with a keyboard (arrow keys or A and D to steer, down arrow or S to brake, Space for the nitro) and in a phone browser with touch, in portrait and landscape, without installing anything.
+- **FR-054**: The game MUST work in a computer browser with a keyboard (arrow keys or A and D to steer, down arrow or S to brake, Space for the nitro) and in a phone browser with touch, in portrait and landscape, without installing anything. The game MAY also be put on a phone's home screen, which installs nothing beyond the browser's own shortcut (owner's decision, issue #168).
 - **FR-055**: On touch, the joystick MUST appear where the finger touches the right half of the screen and only steer the car; the brake MUST be a fixed button in the bottom left corner, with the nitro's button directly above it; an option swaps the sides.
 - **FR-056**: The whole screen MUST be readable on a 390 × 844 phone and on a 1280 × 720 monitor, in both languages.
 - **FR-057**: There MUST be a Reduce effects option, which changes no rule and no result.

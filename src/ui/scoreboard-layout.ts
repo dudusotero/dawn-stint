@@ -70,13 +70,13 @@ function grown(box: Box): Box {
   };
 }
 
-function fits(box: Box, viewport: Viewport, sweep: Box, avoid: Box | undefined): boolean {
+function fits(box: Box, safe: Box, sweep: Box, avoid: Box | undefined): boolean {
   const clear = grown(sweep);
   if (avoid && overlaps(box, grown(avoid))) return false;
   return (
-    box.left >= EDGE &&
-    box.right <= viewport.width - EDGE &&
-    box.bottom <= viewport.height - EDGE &&
+    box.left >= safe.left + EDGE &&
+    box.right <= safe.right - EDGE &&
+    box.bottom <= safe.bottom - EDGE &&
     box.top >= sweep.top &&
     !overlaps(box, clear)
   );
@@ -87,21 +87,23 @@ export function scoreboardLayout(
   sweep: Box,
   measure: Measure,
   avoid?: Box,
+  safe: Box = { left: 0, top: 0, right: viewport.width, bottom: viewport.height },
 ): ScoreboardLayout {
   let last: ScoreboardLayout | undefined;
   for (let step = 0; step <= STEPS; step++) {
     const numberPx = NUMBER_PX - ((NUMBER_PX - MIN_NUMBER_PX) * step) / STEPS;
     const labelPx = LABEL_PX - ((LABEL_PX - MIN_LABEL_PX) * step) / STEPS;
     const { width, height } = measure(numberPx, labelPx);
-    const bottomTop = viewport.height - EDGE - height;
+    // Inside the safe area (spec 040 FR-006).
+    const bottomTop = safe.bottom - EDGE - height;
     const under = {
       place: 'under' as const,
       left: (sweep.left + sweep.right) / 2 - width / 2,
       top: sweep.bottom + SWEEP_MARGIN,
     };
     const corners = [
-      { place: 'left' as const, left: EDGE, top: bottomTop },
-      { place: 'right' as const, left: viewport.width - EDGE - width, top: bottomTop },
+      { place: 'left' as const, left: safe.left + EDGE, top: bottomTop },
+      { place: 'right' as const, left: safe.right - EDGE - width, top: bottomTop },
     ];
     // Under the sweep, moved sideways just clear of the touch buttons when its centre meets them
     // (spec 033: the nitro button above the brake).
@@ -127,7 +129,7 @@ export function scoreboardLayout(
         valuePx: valuePx(labelPx),
         place,
       };
-      if (fits(box, viewport, sweep, avoid)) return layout;
+      if (fits(box, safe, sweep, avoid)) return layout;
       last = layout;
     }
   }

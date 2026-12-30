@@ -94,6 +94,13 @@ export interface MenuDom {
   setLabels(settings: Settings): void;
   /** The state the standings' switch shows: the room is open to everyone (spec 015). */
   setSwitch(on: boolean): void;
+  /**
+   * The full-screen button (spec 040): its label, whether it shows the share icon with the label as
+   * the home-screen line, and the switch's state (null where it is no switch).
+   */
+  setFullScreen(label: string, line: boolean, checked: boolean | null): void;
+  /** The home-screen line's font size as laid out. */
+  linePx(): number;
   rects(): MenuRects;
   /**
    * The title screen's best-result line, or null for none (spec 007 FR-006), with the trophy mark
@@ -142,6 +149,25 @@ function write(target: Item, pose: ButtonPose): void {
   target.settled = pose.settled;
 }
 
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** The share icon of the home-screen line: a box open at the top with an arrow up, drawn by the game. */
+function createShareIcon(): SVGSVGElement {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 16 16');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('share-icon');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', 'M5.5 6.5H3.5V14.5H12.5V6.5H10.5M8 10V1.5M5 4.5L8 1.5L11 4.5');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '1.6');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  return svg;
+}
+
 function rectOf(element: Element): Rect {
   const box = element.getBoundingClientRect();
   return { x: box.x, y: box.y, width: box.width, height: box.height };
@@ -155,7 +181,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     const ofScreen = new Map<ButtonId, Item>();
     // Every button a screen can show; the options' sides button is shown only with touch on.
     for (const id of new Set([
-      ...buttonsOf(screen, true),
+      ...buttonsOf(screen, true, false, false, false, true),
       ...buttonsOf(screen, true, true, true, true),
     ])) {
       const button = item(root, 'menu-button');
@@ -192,13 +218,16 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   let online = false;
   let rematch = false;
   let open = false;
+  let fullScreen = false;
+  let linePx = 0;
+  let fullScreenShown = { label: '', line: false, checked: null as boolean | null };
 
   /** The buttons of the screen drawn now, in their order, without those it does not show. */
   function buttonsOfShown(): Map<ButtonId, Item> {
     const ofScreen = shown === null ? undefined : buttons.get(shown);
     const result = new Map<ButtonId, Item>();
     if (shown === null || ofScreen === undefined) return result;
-    for (const id of buttonsOf(shown, touch, online, rematch, open)) {
+    for (const id of buttonsOf(shown, touch, online, rematch, open, fullScreen)) {
       const button = ofScreen.get(id);
       if (button) result.set(id, button);
     }
@@ -209,7 +238,18 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     size = { width, height };
     raceArea = area;
     placed = screen;
-    const rects: MenuLayout = menuLayout(screen, width, height, touch, online, open, area);
+    const rects: MenuLayout = menuLayout(
+      screen,
+      width,
+      height,
+      touch,
+      online,
+      open,
+      area,
+      fullScreen,
+    );
+    linePx = rects.linePx;
+    root.style.setProperty('--line-px', `${rects.linePx}px`);
     root.style.setProperty('--menu-font', `${rects.fontPx}px`);
     root.style.setProperty('--text-px', `${rects.textPx}px`);
     if (rects.best) place(best.element, rects.best);
@@ -260,9 +300,10 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function update(state: ScreenState, nowMs: number, reducedMotion: boolean): void {
     const sinceOpen = nowMs - state.openedAt;
     let leavingMs: number | null = null;
-    if (state.online !== online || state.open !== open) {
+    if (state.online !== online || state.open !== open || state.fullScreen !== fullScreen) {
       online = state.online;
       open = state.open;
+      fullScreen = state.fullScreen;
       if (placed !== null) layout(placed, size.width, size.height);
       if (shown !== null) show(shown);
     }
@@ -349,6 +390,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       volumeUp: '+',
       mute: settings.muted ? text.soundOff : text.soundOn,
       effects: settings.reduceEffects ? text.effectsReduced : text.effectsFull,
+      // Written by `setFullScreen`.
+      fullScreen: '',
       sides: settings.brakeSide === 'left' ? text.brakeLeft : text.brakeRight,
       previousCar: '‹',
       nextCar: '›',
@@ -368,6 +411,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     writePlate();
     for (const ofScreen of buttons.values())
       for (const [id, button] of ofScreen) {
+        if (id === 'fullScreen') continue;
         if (button.element.textContent !== labels[id]) button.element.textContent = labels[id];
       }
     for (const ofScreen of buttons.values()) {
@@ -440,5 +484,35 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       ofScreen.get('open')?.element.setAttribute('aria-checked', String(on));
   }
 
-  return { layout, setTouch, update, setLabels, setSwitch, rects, settled, setBest };
+  function setFullScreen(label: string, line: boolean, checked: boolean | null): void {
+    const last = fullScreenShown;
+    if (last.label === label && last.line === line && last.checked === checked) return;
+    fullScreenShown = { label, line, checked };
+    for (const ofScreen of buttons.values()) {
+      const element = ofScreen.get('fullScreen')?.element;
+      if (!element) continue;
+      element.classList.toggle('is-line', line);
+      element.setAttribute('role', checked === null ? 'button' : 'switch');
+      if (checked === null) element.removeAttribute('aria-checked');
+      else element.setAttribute('aria-checked', String(checked));
+      element.replaceChildren();
+      if (line) element.append(createShareIcon());
+      const span = document.createElement('span');
+      span.textContent = label;
+      element.append(span);
+    }
+  }
+
+  return {
+    layout,
+    setTouch,
+    update,
+    setLabels,
+    setSwitch,
+    setFullScreen,
+    linePx: () => linePx,
+    rects,
+    settled,
+    setBest,
+  };
 }
