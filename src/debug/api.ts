@@ -1776,7 +1776,7 @@ export interface DailySnapshot {
     /** Length of the saved text. */
     readonly chars: number;
   };
-  /** The ghost of the race on top as the last draw placed it. */
+  /** The ghost of the race on top as the last draw placed it; `label` and `marker` null behind a menu. */
   readonly ghost: null | {
     readonly tick: number;
     readonly place: {

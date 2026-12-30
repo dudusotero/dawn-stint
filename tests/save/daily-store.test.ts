@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { nextDaily, type DailyDate } from '../../src/core/daily';
 import {
   DAILY_KEY,
+  MAX_KEPT,
   loadDaily,
   parseDaily,
   saveDaily,
@@ -100,8 +101,32 @@ describe('the day’s best kept on the device (FR-005, SC-003)', () => {
       edited(good, (d) => ((d.track as { t: number[] }).t = [1, 59, 60])),
       // Its last tick is not the end.
       edited(good, (d) => (d.end = 121)),
+      // A key the record does not have, at the top or in the track.
+      edited(good, (d) => (d.extra = 1)),
+      edited(good, (d) => ((d.track as Record<string, unknown>).y = [0, 0, 0])),
+      // A date no calendar has: 31 February, 29 February of a common year, 31 April.
+      edited(good, (d) => (d.date = [2026, 2, 31])),
+      edited(good, (d) => (d.date = [2027, 2, 29])),
+      edited(good, (d) => (d.date = [2026, 4, 31])),
+      // More kept ticks than any race could keep.
+      edited(good, (d) => {
+        const n = MAX_KEPT + 1;
+        d.end = n - 1;
+        d.track = {
+          t: [0, ...Array<number>(n - 1).fill(1)],
+          d: Array<number>(n).fill(0),
+          x: Array<number>(n).fill(0),
+          h: Array<number>(n).fill(0),
+        };
+      }),
     ];
     for (const text of damaged) expect(parseDaily(text)).toBeNull();
+    // A leap day is a date.
+    expect(parseDaily(edited(good, (d) => (d.date = [2028, 2, 29])))?.date).toEqual({
+      year: 2028,
+      month: 2,
+      day: 29,
+    });
     expect(loadDaily(memoryStorage({ [DAILY_KEY]: serializeDaily(good) }), DEC_31)).toBeNull();
   });
 

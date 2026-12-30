@@ -3049,9 +3049,8 @@ function placeDailyGhost(pose: CarPose): void {
   dailyGhost = null;
   const run = daily;
   const state = loop?.state();
-  // Also behind the pause's screens, where the race stays drawn and the ghost stands still.
-  if (!stage || run?.ghost == null || !state || onlineRace || !(raceShown() || screen.paused))
-    return;
+  // Also behind the pause's screens and the result, where the race stays drawn: the ghost stands still.
+  if (!stage || run?.ghost == null || !state || onlineRace) return;
   const { track, end, car } = run.ghost;
   const tick = Math.min(pose.tick, state.tick);
   const place = trackAt(track, tick);
@@ -3071,8 +3070,8 @@ function placeDailyGhost(pose: CarPose): void {
 
 /** The day's ghost's label over its car, or its marker at the screen's edge, as the last draw left it. */
 function showDailyGhost(): void {
-  const on = (raceShown() || screen.paused) && !onlineRace;
-  const frame = dailyGhost !== null && on ? dailyGhost : null;
+  // Behind a menu only the car stays: a label or a marker would lie over the menu's buttons.
+  const frame = dailyGhost !== null && raceShown() && !onlineRace ? dailyGhost : null;
   dailyGhostMarks = { label: null, marker: null };
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const text = TEXT[settings.language].dailyGhost;
@@ -3145,6 +3144,7 @@ function shareDaily(): void {
     const clipboard = navigator.clipboard as Clipboard | undefined;
     if (!clipboard) {
       share.path = 'failed';
+      share.copiedAt = performance.now();
       return;
     }
     clipboard.writeText(`${share.text} ${share.url}`).then(
@@ -3153,7 +3153,9 @@ function shareDaily(): void {
         share.copiedAt = performance.now();
       },
       () => {
+        // Outside the press's gesture (after a failed share sheet) a browser may refuse: say so.
         share.path = 'failed';
+        share.copiedAt = performance.now();
       },
     );
   };
@@ -3173,13 +3175,19 @@ function shareDaily(): void {
 }
 
 /** Ms left of "Copied" in Share's label. */
+/** Share's label now: "Copied", or "Not shared" when neither the sheet nor the copy worked, for 2 s. */
+function shareLabel(): string {
+  const text = TEXT[settings.language];
+  if (lastShare === null || copiedMsLeft() <= 0) return text.share;
+  return lastShare.path === 'failed' ? text.notShared : text.copied;
+}
+
 const copiedMsLeft = (): number =>
   lastShare === null ? 0 : Math.max(0, COPIED_MS - (performance.now() - lastShare.copiedAt));
 
 /** Share's label on each frame: "Copied" for 2 s after a copy, else "Share". */
 function updateShareLabel(): void {
-  const text = TEXT[settings.language];
-  menuDom?.setShareLabel(copiedMsLeft() > 0 ? text.copied : text.share);
+  menuDom?.setShareLabel(shareLabel());
 }
 
 /** The snapshot's `daily` block (spec 043's debug contract). */
@@ -3187,7 +3195,6 @@ function dailySnapshot(): DailySnapshot {
   const today = todayDate();
   const saved = dailyOf(today);
   const frame = dailyGhost;
-  const text = TEXT[settings.language];
   return {
     today: { date: dateKey(today), seed: dailySeed(today) },
     onTop: daily && { date: dateKey(daily.date), seed: daily.seed },
@@ -3228,7 +3235,7 @@ function dailySnapshot(): DailySnapshot {
       url: lastShare.url,
       path: lastShare.path,
       copiedMsLeft: copiedMsLeft(),
-      label: copiedMsLeft() > 0 ? text.copied : text.share,
+      label: shareLabel(),
     },
   };
 }

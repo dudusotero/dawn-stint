@@ -29,13 +29,15 @@ daily: {
     opacity: number;                    // as drawn (0.5 × share × fade, 0 when not drawn)
     share: number;                      // FR-004's share, 0 to 1
     fade: number;                       // the end fade, 1 until end − 30, 0 at end
+    // Label and marker are null behind a menu (pause, give up, options, result), where only the car
+    // stays drawn, standing still, so neither lies over the menu's buttons.
     label: null | { text: string; x: number; y: number; opacity: number };
     marker: null | { text: string; side: 'ahead' | 'behind'; rect: Rect | null; opacity: number };
   };
   share: null | {                       // the last Share press of this page
     text: string; url: string;
-    path: 'sheet' | 'aborted' | 'copied' | 'failed';
-    copiedMsLeft: number;               // > 0 while "Copied" shows
+    path: 'sheet' | 'aborted' | 'copied' | 'failed' | 'pending';
+    copiedMsLeft: number;               // > 0 while "Copied" (or "Not shared" on 'failed') shows
     label: string;                      // Share's label as drawn now
   };
 }

@@ -66,7 +66,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   nextCar: [],
   back: ['back'],
   raceAgain: ['raceAgain'],
-  share: ['share'],
+  share: ['share', 'copied', 'notShared'],
   rematch: ['rematch'],
   menu: ['menu'],
   open: ['openSwitch'],
@@ -99,8 +99,8 @@ const EXPECTED: Record<ButtonId, string[]> = {
   nextCar: ['›'],
   back: ['Back', 'Voltar'],
   raceAgain: ['Race again', 'Correr de novo'],
-  // Share reads "Copied" for a moment (spec 043 FR-007).
-  share: ['Share', 'Compartilhar', 'Copied', 'Copiado'],
+  // Share reads "Copied" or "Not shared" for a moment (spec 043 FR-007).
+  share: ['Share', 'Compartilhar', 'Copied', 'Copiado', 'Not shared', 'Não enviado'],
   rematch: ['Rematch', 'Revanche'],
   menu: ['Menu'],
   open: ['Open to everyone', 'Aberta a todos'],

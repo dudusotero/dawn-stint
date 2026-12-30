@@ -27,6 +27,40 @@ export interface DailyRecord {
   readonly track: Track;
 }
 
+/** The record's keys and its track's, exactly: any other key is a damaged record. */
+const RECORD_KEYS = [
+  'v',
+  'date',
+  'days',
+  'distance',
+  'overtakes',
+  'end',
+  'car',
+  'improvements',
+  'track',
+];
+const TRACK_KEYS = ['t', 'd', 'x', 'h'];
+/**
+ * The most kept ticks a track may have: a ten-day race keeps about 8 500, so this leaves room for any
+ * real race and refuses a text no try could have written.
+ */
+export const MAX_KEPT = 50_000;
+
+const hasExactKeys = (data: object, keys: readonly string[]): boolean => {
+  const own = Object.keys(data);
+  return own.length === keys.length && keys.every((key) => Object.hasOwn(data, key));
+};
+
+/** Days in a month of the Gregorian calendar. */
+const daysIn = (year: number, month: number): number =>
+  month === 2
+    ? (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0
+      ? 29
+      : 28
+    : [4, 6, 9, 11].includes(month)
+      ? 30
+      : 31;
+
 const isWhole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 const isInt = (value: unknown): value is number =>
@@ -38,13 +72,16 @@ const isInts = (value: unknown): value is number[] => Array.isArray(value) && va
 function dateOf(value: unknown): DailyDate | null {
   if (!Array.isArray(value) || value.length !== 3 || !value.every(isInt)) return null;
   const [year, month, day] = value as [number, number, number];
-  if (year < 1970 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (year < 1970 || year > 9999 || month < 1 || month > 12) return null;
+  if (day < 1 || day > daysIn(year, month)) return null;
   return { year, month, day };
 }
 
 function trackOf(value: unknown, end: number): Track | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  if (!hasExactKeys(value, TRACK_KEYS)) return null;
   const { t, d, x, h } = value as Record<string, unknown>;
+  if (!Array.isArray(t) || t.length > MAX_KEPT) return null;
   if (!isInts(t) || !isInts(d) || !isInts(x) || !isInts(h)) return null;
   const n = t.length;
   if (n < 2 || d.length !== n || x.length !== n || h.length !== n) return null;
@@ -65,6 +102,7 @@ export function parseDaily(raw: string | null): DailyRecord | null {
     return null;
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
+  if (!hasExactKeys(data, RECORD_KEYS)) return null;
   const { v, date, days, distance, overtakes, end, car, improvements, track } = data as Record<
     string,
     unknown

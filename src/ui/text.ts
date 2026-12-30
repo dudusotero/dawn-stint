@@ -90,6 +90,8 @@ export interface Text {
   readonly newBestOfDay: string;
   readonly dailyGhost: string;
   readonly copied: string;
+  /** Share's label when neither the share sheet nor the clipboard worked. */
+  readonly notShared: string;
   /** `{date}`, `{n}` the race day, `{km}` and `{overtakes}`. */
   readonly shareDaily: string;
   readonly oneOvertake: string;
@@ -264,6 +266,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     newBestOfDay: 'New best of the day!',
     dailyGhost: 'Best',
     copied: 'Copied',
+    notShared: 'Not shared',
     shareDaily:
       'Dawn Stint, race of the day ({date}): day {n}, {km}, {overtakes}. Can you do better?',
     oneOvertake: '1 overtake',
@@ -404,6 +407,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     newBestOfDay: 'Novo recorde do dia!',
     dailyGhost: 'Melhor',
     copied: 'Copiado',
+    notShared: 'Não enviado',
     shareDaily: 'Dawn Stint, corrida do dia ({date}): dia {n}, {km}, {overtakes}. Faz melhor?',
     oneOvertake: '1 ultrapassagem',
     manyOvertakes: '{n} ultrapassagens',
