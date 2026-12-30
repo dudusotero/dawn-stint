@@ -77,7 +77,7 @@ A player who left full screen on closes the game. On the next visit their first 
 
 ### Edge Cases
 
-- On Android the back gesture or the system leaves full screen in the middle of a race while a finger holds the brake or the joystick: the race goes on, the label follows, and the held touch is released as on a rotation, so nothing stays held; the player touches again.
+- On Android the back gesture or the system leaves full screen in the middle of a race while a finger holds the brake or the joystick: the race goes on, the label follows, and every held touch is released when full screen changes (as when the page loses focus), so nothing stays held; the player touches again.
 - On a computer the player presses Esc in a race in full screen: the browser leaves full screen; whether the page also sees the key (and pauses) is the browser's choice, and both are fine (owner's decision).
 - The player switches to another app and back: full screen is gone, the saved choice stays on, and the next press brings it back.
 - The phone turns while in full screen: the layout follows as on any rotation and full screen stays as the browser keeps it.
@@ -117,7 +117,7 @@ A player who left full screen on closes the game. On the next visit their first 
 - The owner tries the release candidate on a real phone (issue Acceptance); that is the check of the real iPhone and Android home screens, which no headless browser opens.
 - "Full screen" asks for the whole page (every layer the game draws), so the menus, the notices and the touch controls stay visible in full screen; the plan names the element.
 - On touch a browser counts a press as a gesture on the finger's lift, not its landing; the restore of FR-004 and the switch act there where the browser requires it, as the sound's unlock already does (`src/input/menu-input.ts`, which calls `onActivate` inside the gestures where a browser lets audio start).
-- Leaving full screen when the page is hidden is told from leaving it while shown by the page's visibility at that moment; the plan settles the order in which a browser reports the two.
+- Leaving full screen "because the page was hidden" means the page was hidden at any moment since it entered full screen, since a browser may report the exit only once the page is shown again (plan D5).
 - The line "Share, then Add to Home Screen" names Safari's menu items as English and Portuguese iPhones show them; the share icon is drawn by the game (a square with an arrow up, in the button's text colour), not taken from Apple.
 - The `fullscreen` display of the manifest hides Android's status bar too; Safari treats it as `standalone`, and with the translucent status bar the page draws under it, which is why FR-006 holds on the home screen.
 - On an iPhone the home-screen game may keep its own storage apart from the browser's (record, achievements, settings): the README says so (FR-008) and the game does nothing about it.
@@ -128,4 +128,5 @@ A player who left full screen on closes the game. On the next visit their first 
 - The full-screen button in the online race's menu (spec 023) and on the title screen.
 - An install prompt of the game's own, offline play or a service worker (excluded by the owner).
 - Locking the orientation on the home screen.
+- No button (instead of the home-screen line) where the Fullscreen API is present but disabled, as in an iframe without `allow="fullscreen"`.
 - Sharing the record and achievements between the home-screen game and the browser on an iPhone.
