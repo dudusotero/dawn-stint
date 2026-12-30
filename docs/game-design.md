@@ -93,7 +93,7 @@ At the top of the screen there is always a horizon: sky, sun or moon, and a line
 
 ### User Story 4 - The day's target and the end of the race (priority P1)
 
-Each race day lasts about 3 minutes and has an overtake target. The screen shows how many overtakes are left, the current day and the distance. A player who meets the target before the sun rises again goes on to the next day, with a higher target. A player who does not sees the end-of-race screen with the result and can race again.
+Each race day lasts about 3 minutes and has an overtake target. The screen shows how many overtakes are left, the current day and the distance. A player who meets the target before the sun rises again goes on to the next day, with a higher target; every overtake beyond the target counts for the next day, which starts with that many fewer overtakes left (at least 1; owner's decision of 2026-12-30, issue #167, `specs/041-overtake-carryover/spec.md`). A player who does not sees the end-of-race screen with the result and can race again.
 
 **Why this priority**: it gives the race a goal, tension and an end. With User Stories 1, 2 and 3, it forms the first playable version.
 
@@ -102,8 +102,8 @@ Each race day lasts about 3 minutes and has an overtake target. The screen shows
 **Acceptance scenarios**:
 
 1. **Given** the start of a day, **When** the race goes on, **Then** the screen shows the day number, the overtakes left, the total distance, the speed and how much of the day has passed.
-2. **Given** the target met before the end of the day, **When** that happens, **Then** the screen says so clearly, and the player keeps driving until the sun rises.
-3. **Given** the end of a day with the target met, **When** the sun rises, **Then** the next day begins with the new target, without interrupting the race.
+2. **Given** the target met before the end of the day, **When** that happens, **Then** the screen says so clearly ("Target met" over "+N for tomorrow"), and the player keeps driving until the sun rises; each further overtake adds 1 for tomorrow and each vehicle that overtakes the player takes 1 back, never below 0.
+3. **Given** the end of a day with the target met, **When** the sun rises, **Then** the next day begins with the new target minus the overtakes carried over (at least 1 left), the number running down from the target with the discount beside it ("75 − 22"), without interrupting the race.
 4. **Given** the end of a day without the target met, **When** the sun rises, **Then** the race ends and the result appears: completed days, distance and total overtakes.
 5. **Given** the result screen, **When** the result is the best ever made on that device (more days; on a tie, more distance), **Then** it is saved and shown as the record.
 6. **Given** the result screen, **When** the player chooses to race again, **Then** a new race starts within a few seconds, with another road.
@@ -253,7 +253,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 ### Traffic
 
 - **FR-020**: The traffic MUST travel in the same direction as the player, slower than the player's top speed, at varied speeds, following the curves; there are NO oncoming vehicles.
-- **FR-021**: Passing a vehicle MUST reduce the overtakes left by 1; being overtaken MUST increase them by 1, without going above the day's target and without undoing a target already met.
+- **FR-021**: Passing a vehicle MUST reduce the overtakes left by 1; being overtaken MUST increase them by 1, without going above the day's target and without undoing a target already met. Once the target is met, each further pass MUST add 1 to the day's surplus and each vehicle overtaking the player MUST take 1 from it, never below 0 (`specs/041-overtake-carryover/spec.md`).
 - **FR-022**: The traffic MUST NEVER block all 3 lanes at the same time.
 - **FR-023**: The traffic MUST have several vehicle models (cars, vans and trucks); trucks are longer and slower. Motorcycles are left out.
 - **FR-024**: Cars and vans MAY change to the next lane after 1.5 s of turn signal, from day 2 on, more each day up to day 5, and return to their own lane after signalling again; trucks keep their lane.
@@ -262,13 +262,13 @@ A player types a nickname, creates a room and gives the code or the link to frie
 ### Day, target and result
 
 - **FR-030**: Each day MUST have a fixed length and an overtake target, set by a table (starting values in section 8).
-- **FR-031**: During the race the screen MUST show: day, overtakes left (or target met), total distance, speed and the day's progress.
-- **FR-032**: At the end of a day with the target met, the next day MUST begin without interruption; without the target met, the race MUST end.
+- **FR-031**: During the race the screen MUST show: day, overtakes left (or target met with the surplus for tomorrow), total distance, speed and the day's progress.
+- **FR-032**: At the end of a day with the target met, the next day MUST begin without interruption, with its own target and `max(1, target − surplus)` overtakes left (`specs/041-overtake-carryover/spec.md`); without the target met, the race MUST end. The result (days, distance, total overtakes) does not show the surplus.
 - **FR-033**: The result of a race MUST be the number of completed days and, as the tie-breaker, the distance; there is no separate score. The result screen also shows the total overtakes, the device's record and the options to race again and to go back to the start.
 - **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects, full screen and the side of the controls, and the achievements earned, and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
 - **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
-- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the twenty-three kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`, `specs/036-radar-stretch/spec.md`, `specs/039-close-passes/spec.md`).
+- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the twenty-five kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`, `specs/036-radar-stretch/spec.md`, `specs/039-close-passes/spec.md`, `specs/041-overtake-carryover/spec.md`).
 
 ### Horizon, day cycle and weather
 
@@ -362,6 +362,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Phases of a day | sunrise 10%, full daylight 40%, dusk 15%, night 35% |
 | Day 1 target | 60 overtakes |
 | Target of the following days | +15 per day, up to 150 |
+| Overtakes beyond the target | carried over to the next day, which starts with target − surplus left (at least 1), no cap on the surplus |
 | Lanes | 3 |
 | Player's top speed | 200 km/h on the speedometer, 280 with a nitro |
 | Traffic speed | cars and vans 50% to 75% of the player's top speed; trucks 40% to 55% |
@@ -398,7 +399,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - Traffic in the same direction, with several vehicle models (cars, vans, trucks), cars and vans change lanes after a turn signal since the owner's decision of 2026-12-21 in issue #110 (the first version had no lane changes), no oncoming vehicles and no motorcycles.
 - A crash only takes speed away, except during a police pursuit, when it ends the race as Busted (owner's decision of 2026-12-21, issue #111), and hitting a speed trap's officer, which ends it as Busted too (issue #136); being overtaken undoes one overtake.
 - No items, fuel or damage; the nitro is the only boost (issue #144).
-- Days of about 3 minutes, a race of 5 to 15 minutes; the race ends on the day the target is not met.
+- Days of about 3 minutes, a race of 5 to 15 minutes, longer for a player who carries overtakes over from day to day (issue #167); the race ends on the day the target is not met.
 - Result: completed days and, as the tie-breaker, distance.
 - Three cars to choose from since the owner's decision in issue #85, each with its own engine and all driving the same; the first version had a single one. No tutorial, with two tips in the first race.
 

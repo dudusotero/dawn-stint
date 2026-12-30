@@ -49,10 +49,10 @@
 ## Phase 6: Polish & cross-cutting
 
 - [x] T019 Run SC-004 after the change and write the before/after table in specs/041-overtake-carryover/balance.md
-- [ ] T020 [P] Update docs/game-design.md (User Story 4, FR-021, FR-031, FR-032, FR-037 to twenty-five citing spec 041, section 8's table, section 9's race length)
-- [ ] T021 [P] Update README.md (how a day works, the count of achievements) and CLAUDE.md (days.ts rule, achievements count, award notice place, the debug fields and quick addresses)
+- [x] T020 [P] Update docs/game-design.md (User Story 4, FR-021, FR-031, FR-032, FR-037 to twenty-five citing spec 041, section 8's table, section 9's race length)
+- [x] T021 [P] Update README.md (how a day works, the count of achievements) and CLAUDE.md (days.ts rule, achievements count, award notice place, the debug fields and quick addresses)
 - [x] T022 Fill the quick addresses found in T005 into specs/041-overtake-carryover/quickstart.md
-- [ ] T023 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; check the drawn board box against `main` with a quick Playwright look at 360 × 640 and 1280 × 720
+- [x] T023 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; check the drawn board box against `main` with a quick Playwright look at 360 × 640 and 1280 × 720
 
 ## Dependencies
 
