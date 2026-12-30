@@ -416,3 +416,26 @@ export function menuButtonLayout(area: TouchArea, quick: Rect, avoid: readonly R
   }
   return above;
 }
+
+/** What the online strips keep clear of (spec 039 plan D15, D16, the owner's notes on #166). */
+export interface StripAvoid {
+  readonly board: Rect | null;
+  readonly brake: Rect | null;
+  /** The Menu button of an online race (the touch pause button's place), with touch on. */
+  readonly menu: Rect | null;
+  /** The photo of a fine, or the written notice in its stead (spec 038 FR-006). */
+  readonly photo: Rect | null;
+  readonly notice: Rect | null;
+}
+
+/**
+ * The strips' avoid list: the board and the brake (what the messages button also keeps clear of),
+ * plus the Menu button, the photo and the written notice, which only the strips avoid, so a resize
+ * during a photo never moves the messages button.
+ */
+export function stripAvoidList(avoid: StripAvoid): Rect[] {
+  const list: Rect[] = [];
+  for (const box of [avoid.photo, avoid.notice, avoid.board, avoid.brake, avoid.menu])
+    if (box !== null) list.push(box);
+  return list;
+}

@@ -62,6 +62,8 @@ describe('scoreboardTexts', () => {
       nitro: '',
       tanks: null,
       nitroFull: '',
+      fullWord: '',
+      marks: null,
     });
   });
 
@@ -75,7 +77,8 @@ describe('scoreboardTexts', () => {
       end: null,
       lastTaken: null,
     });
-    expect(read(kept(1), 100, 'en').nitro).toBe('Nitro 1 of 2');
+    // Spec 039 FR-003: the close-pass marks join the text while fewer than 2 are kept.
+    expect(read(kept(1), 100, 'en').nitro).toBe('Nitro 1 of 2, 0 of 5 close passes');
     expect(read(kept(1), 100, 'en').nitroFull).toBe('');
     expect(read(kept(2), 100, 'en')).toMatchObject({
       nitro: 'Nitro 2 of 2, full',
@@ -86,8 +89,8 @@ describe('scoreboardTexts', () => {
       nitroFull: 'CHEIO',
     });
     const running = { count: 0, start: 100, end: 280, lastTaken: null };
-    expect(read(running, 136, 'en').nitro).toBe('Nitro 0 of 2, 2.4 s left');
-    expect(read(running, 136, 'pt').nitro).toBe('Nitro 0 de 2, faltam 2,4 s');
+    expect(read(running, 136, 'en').nitro).toBe('Nitro 0 of 2, 2.4 s left, 0 of 5 close passes');
+    expect(read(running, 136, 'pt').nitro).toBe('Nitro 0 de 2, faltam 2,4 s, 0 de 5 finos');
     const fullRunning = { count: 2, start: 100, end: 280, lastTaken: 9 };
     expect(read(fullRunning, 136, 'en').nitro).toBe('Nitro 2 of 2, full, 2.4 s left');
     expect(read(fullRunning, 136, 'pt').nitro).toBe('Nitro 2 de 2, cheio, faltam 2,4 s');

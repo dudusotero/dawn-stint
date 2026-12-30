@@ -108,7 +108,7 @@ import { createSpeedLinesDom, type SpeedLinesDom } from './ui/speed-lines-dom';
 import { speedLines } from './render/nitro-look';
 import { createMenuDom, type MenuDom } from './ui/menu-dom';
 import { createScoreboard, type ScoreboardDom } from './ui/scoreboard-dom';
-import { createTanksView, fullPass } from './ui/nitro-tanks';
+import { createCloseMarksView, createTanksView, fullPass } from './ui/nitro-tanks';
 import { hitTest, menuLayout, type MenuScreen } from './ui/menu-layout';
 import {
   createScreenState,
@@ -133,6 +133,10 @@ import {
 } from './ui/award';
 import { createAwardDom, type AwardDom } from './ui/award-dom';
 import { createFineDom, type FineDom } from './ui/fine-dom';
+import { createCloseWordDom, type CloseWordDom } from './ui/close-word-dom';
+import { closeWordLayout, createCloseWordLayout } from './ui/close-word-layout';
+import { closeWordLook, createCloseWordLook } from './render/close-look';
+import { gapAcross } from './core/close-passes';
 import { createRadarSignDom, type RadarSignDom } from './ui/radar-sign-dom';
 import {
   RADAR_SIGN_FORMS,
@@ -193,6 +197,7 @@ import {
   quickChoiceLayout,
   rowsLayout,
   standingsLayout,
+  stripAvoidList,
   watchLayout,
   type WatchLayout,
 } from './ui/online-layout';
@@ -252,6 +257,7 @@ let tracking: Tracking | null = null;
 let lastFullPass: number | null = null;
 /** The scoreboard's nitro tanks, written in place each frame (spec 035 FR-008). */
 const tanksOut = createTanksView();
+const marksOut = createCloseMarksView();
 /** The notices waiting and the one showing. */
 let awards = NO_AWARDS;
 /** The tips are due on the race on top: no race had ended on the device when it started (FR-004). */
@@ -267,7 +273,8 @@ function newRace(): { race: RaceState; path: RoadPath } {
   tipsDue = best === null;
   const racePath = createRoadPath(raceSeed);
   const options = flags.day === undefined ? raceOptions : { ...raceOptions, startDay: flags.day };
-  const race = createRace(raceSeed, { ...options, path: racePath });
+  // `?close` (debug only, spec 039 FR-008): the start marks.
+  const race = createRace(raceSeed, { ...options, path: racePath, closeMarks: flags.close });
   // `?nitro` (debug only, spec 035 FR-007): the start count, on the plain state before its first tick.
   const nitro =
     flags.nitro === undefined || race.nitro === null
@@ -323,7 +330,7 @@ function trafficSnapshot(state: RaceState): RaceSnapshot['traffic'] {
           : relation === 'behind'
             ? car.distance - half - (v.place + v.length / 2)
             : 0;
-      return { ...v, gap, relation, role: vehicleRole(v) };
+      return { ...v, gap, relation, role: vehicleRole(v), sideGap: gapAcross(car, v) };
     });
   // Spec 025: the changes about to signal, from the current window and the next.
   const upcoming = [];
@@ -441,6 +448,11 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
     curvesAhead: curvesAhead(road, car.distance),
     police: policeRaceSnapshot(state),
     ...nitroSnapshot(state),
+    close: state.close && {
+      ...state.close,
+      open: state.close.open.map((stretch) => ({ ...stretch })),
+      last: state.close.last && { ...state.close.last },
+    },
     status: state.result === null ? 'running' : 'ended',
     result: state.result && { ...state.result },
   };
@@ -618,6 +630,7 @@ let tipOn = false;
 let awardDom: AwardDom | undefined;
 /** The police (spec 026): the fine's notice and the text of a speed trap's sign. */
 let fineDom: FineDom | undefined;
+let closeWordDom: CloseWordDom | undefined;
 /** The radar as seen (spec 037): the large warning in the sky and the photo of the fine. */
 let radarSignDom: RadarSignDom | undefined;
 let photoDom: PhotoDom | undefined;
@@ -942,6 +955,86 @@ const SIGN_LABEL_AHEAD = 60;
 function nitroLookSnapshot(view: Stage): DebugSnapshot['nitro'] {
   const { flames, fovDeg, widen } = view.nitro();
   return { flames, fovDeg, widen, speedLines: speedLinesDom?.count() ?? 0 };
+}
+
+// The word of a close pass (spec 039 FR-004): its look and place, written in place each frame.
+const closeLook = createCloseWordLook();
+const closePlace = createCloseWordLayout();
+const closeAvoid: (CssBox | null)[] = [];
+const boxOf = (r: Rect | null | undefined): CssBox | null =>
+  r ? { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height } : null;
+
+/**
+ * The word at the car on each frame (spec 039 FR-004, FR-006, plan D9, D10, D17): the player's own
+ * race only, never while watching, gone at once once the race ended; beside the car on the passed
+ * side, clear of the road ahead, the board, the touch buttons, the photo and the written notice.
+ */
+function updateCloseWord(): void {
+  if (!stage || !loop || !closeWordDom) return;
+  const state = loop.state();
+  const own = raceShown() && state !== undefined && watch === null;
+  closeWordLook(
+    closeLook,
+    own ? state.close : null,
+    own ? state.tick : 0,
+    settings.reduceEffects,
+    !own || state.result !== null,
+  );
+  closePlace.shown = false;
+  closePlace.side = null;
+  if (!own || !closeLook.shown || closeLook.side === null) {
+    closeWordDom.place(null, 0);
+    return;
+  }
+  const car = stage.carRect(stage.nitro().distance, state.car.offset);
+  if (car === null) {
+    closeWordDom.place(null, 0);
+    return;
+  }
+  closeAvoid.length = 0;
+  if (scoreboard?.isShown()) closeAvoid.push(scoreboard.view().rect);
+  closeAvoid.push(brakeBox() ?? null);
+  if (touchOn) {
+    closeAvoid.push(boxOf(touchArea.pause));
+    if (onlineRace) closeAvoid.push(boxOf(raceQuick?.view().button));
+  }
+  if (photoOn && photoPlace) closeAvoid.push(boxOf(photoPlace.rect));
+  if (fineNoticeOn) closeAvoid.push(boxOf(fineDom?.view()?.rect));
+  closeWordLayout(
+    {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      safe: touchArea.safe,
+      horizonY: touchArea.horizonY,
+      car,
+      side: closeLook.side,
+      word: closeWordDom.size(TEXT[settings.language].closeWord),
+      road: stage.roadAheadBands(),
+      avoid: closeAvoid,
+    },
+    closePlace,
+  );
+  closeWordDom.place(closePlace.shown ? closePlace : null, closeLook.opacity);
+}
+
+/** The snapshot's `closeWord` block (spec 039 contract). */
+function closeWordSnapshot(): DebugSnapshot['closeWord'] {
+  const drawn = closeWordDom?.view() ?? null;
+  return {
+    shown: drawn !== null,
+    text: drawn?.text ?? '',
+    side: drawn !== null ? closePlace.side : null,
+    passedSide: closeLook.side,
+    rect: drawn && {
+      left: drawn.rect.x,
+      top: drawn.rect.y,
+      right: drawn.rect.x + drawn.rect.width,
+      bottom: drawn.rect.y + drawn.rect.height,
+    },
+    px: drawn?.px ?? 0,
+    ticksLeft: closeLook.ticksLeft,
+    opacity: drawn?.opacity ?? 0,
+  };
 }
 
 /** The nitro's speed lines (spec 033 FR-005), from the car as the stage last drew it. */
@@ -1631,6 +1724,7 @@ function updateScoreboard(): void {
         lastFullPass,
         settings.reduceEffects,
         tanksOut,
+        marksOut,
       ),
     )
   ) {
@@ -2272,20 +2366,33 @@ interface GhostFrame {
 let ghostFrames: GhostFrame[] = [];
 
 /**
- * What the markers keep clear of: the scoreboard, the touch brake button, and the photo of the fine
- * or the written notice in its stead (spec 038 FR-006).
+ * What the messages button keeps clear of: the scoreboard and the touch brake button (spec 039 plan
+ * D16: never the photo or the written notice, so a resize during a photo cannot move it).
  */
 function markerAvoid(): Box[] {
   const avoid: Box[] = [];
-  if (photoOn && photoPlace) avoid.push(photoPlace.rect);
-  const notice = fineNoticeOn ? (fineDom?.view() ?? null) : null;
-  if (notice) avoid.push(notice.rect);
   if (scoreboard?.isShown()) {
     avoid.push(toRect(scoreboard.view().rect));
   }
   const brake = brakeBox();
   if (brake) avoid.push(toRect(brake));
   return avoid;
+}
+
+/**
+ * What the online strips keep clear of (spec 039 plan D15, D16): the board and the brake, the photo
+ * of the fine or the written notice in its stead (spec 038 FR-006), and the Menu button with touch on.
+ */
+function stripsAvoid(): Box[] {
+  const notice = fineNoticeOn ? (fineDom?.view() ?? null) : null;
+  const brake = brakeBox();
+  return stripAvoidList({
+    board: scoreboard?.isShown() ? toRect(scoreboard.view().rect) : null,
+    brake: brake ? toRect(brake) : null,
+    menu: touchOn ? (touchArea.pause ?? null) : null,
+    photo: photoOn && photoPlace ? photoPlace.rect : null,
+    notice: notice?.rect ?? null,
+  });
 }
 
 function toRect(box: { left: number; top: number; right: number; bottom: number }): Box {
@@ -2382,9 +2489,8 @@ function leaveRace(): void {
 
 /** What the panel avoids on a landscape screen: everything the race shows below the horizon. */
 function raceMenuAvoid(): Box[] {
-  const avoid = [widestRows(touchArea), ...markerAvoid()];
+  const avoid = [widestRows(touchArea), ...stripsAvoid()];
   if (stage) avoid.push(toRect(stage.view().carSweep));
-  if (touchOn && touchArea.pause) avoid.push(touchArea.pause);
   const quick = raceQuick?.view().button;
   if (quick) avoid.push(quick);
   if (shownWatch) avoid.push(...Object.values(shownWatch.layout));
@@ -2579,7 +2685,7 @@ function updateOnline(): void {
   const clock = session.raceClock(now) ?? state.tick;
   const tick = watch ? Math.max(clock - 1, start.tick) : Math.floor(clock);
   const cars = carsAt(tick, watch ? null : state);
-  const avoid = [...markerAvoid(), ...updateWatch(cars, tick, start), ...updateQuick()];
+  const avoid = [...stripsAvoid(), ...updateWatch(cars, tick, start), ...updateQuick()];
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const viewerDistance = watch ? watchedCar(tick, start).place.distance : state.car.distance;
   const frames: GhostFrame[] = [];
@@ -2953,6 +3059,7 @@ if (hasWebGL2()) {
     tipsDom = createTipsDom(document.body);
     trapSignDom = createTrapSignDom(document.body);
     fineDom = createFineDom(document.body);
+    closeWordDom = createCloseWordDom(document.body);
     radarSignDom = createRadarSignDom(document.body);
     photoDom = createPhotoDom(document.body);
     stage.setPhotoTarget(photoDom.context);
@@ -2973,6 +3080,7 @@ if (hasWebGL2()) {
           updateTip();
           updateTouch();
           updatePolice();
+          updateCloseWord();
           updateNitroLook();
         },
       });
@@ -2998,6 +3106,7 @@ if (hasWebGL2()) {
           updateRaceMenu();
           updateAward();
           updatePolice();
+          updateCloseWord();
           updateNitroLook();
         },
       });
@@ -3170,7 +3279,12 @@ function progressSnapshot(): AchievementsSnapshot['progress'] {
     screen.screen === 'race' || screen.screen === 'pause' || screen.screen === 'giveUp';
   if (tracking === null || watch !== null || !driving) return null;
   const { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros } = tracking;
-  return { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros };
+  const close = {
+    weave: [...tracking.weave],
+    closeDay: tracking.closeDay,
+    steady: tracking.steady,
+  };
+  return { traps, roles, signals, crashFree, burst, pureOpen, turbo, radarNitros, close };
 }
 
 /** The snapshot's audio block where no audio is created (`?race=1`). */
@@ -3361,6 +3475,8 @@ if (flags.debug) {
       radarBeam: stage.police().radarBeam,
       radarSign: radarSignSnapshot(),
       photo: photoSnapshot(),
+      closeWord: closeWordSnapshot(),
+      closeStreak: stage.closeStreak(),
     };
   };
   installDebugApi(read, controls);

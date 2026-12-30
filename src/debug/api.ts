@@ -164,6 +164,23 @@ export interface RaceSnapshot {
     readonly end: number | null;
     readonly lastTaken: number | null;
   };
+  /** The close passes (spec 039 contract): null on the title drive. */
+  readonly close: null | {
+    readonly marks: number;
+    readonly open: readonly {
+      readonly id: number;
+      readonly gap: number;
+      readonly touched: boolean;
+    }[];
+    readonly last: null | {
+      readonly tick: number;
+      readonly vehicleId: number;
+      readonly side: 'left' | 'right';
+      readonly lit: number;
+    };
+    readonly passes: number;
+    readonly nitros: number;
+  };
   /** The canisters from 20 m behind the car to 300 m ahead (spec 033); empty on the title drive. */
   readonly canisters: readonly {
     readonly id: number;
@@ -213,6 +230,8 @@ export interface VehicleSnapshot {
   readonly change: ChangeSnapshot | null;
   /** Spec 027 FR-003: the role the rules give it. */
   readonly role: 'ambulance' | 'fireTruck' | 'police' | null;
+  /** Spec 039: metres across between the car's and the vehicle's facing sides (negative overlapping). */
+  readonly sideGap: number;
 }
 
 /** A vehicle's lane change at the snapshot's tick (`specs/025-lane-change-signals/contracts/debug-api.md`). */
@@ -268,6 +287,15 @@ export interface ScoreboardSnapshot {
     readonly highlight: 'blinking' | 'still' | 'none';
     readonly blinkOff: boolean;
     readonly rect: CssRect;
+  };
+  /** The close-pass marks as drawn (spec 039 contract), or null while hidden or watching. */
+  readonly marks: null | {
+    readonly shown: boolean;
+    readonly lit: number;
+    readonly pop: number;
+    readonly emptying: number;
+    readonly rect: CssRect;
+    readonly slot: CssRect;
   };
 }
 
@@ -1066,6 +1094,12 @@ export interface AchievementsSnapshot {
     readonly turbo: number | null;
     /** Spec 036: the nitros added by clean radar stretches toward `goodDeal`. */
     readonly radarNitros: number;
+    /** Spec 039: `weavingThrough`'s last ticks, `nervesOfSteel`'s day count and whether it holds. */
+    readonly close: {
+      readonly weave: readonly number[];
+      readonly closeDay: number;
+      readonly steady: boolean;
+    };
   };
   /** The list as drawn on 'achievements'; null elsewhere. */
   readonly list: null | {
@@ -1209,7 +1243,8 @@ export interface RaceSoundSnapshot {
     readonly gear: number;
     readonly load: number;
   };
-  readonly wind: VoiceSnapshot;
+  /** The wind, with `swell` the close-pass level added now, before the volume (spec 039). */
+  readonly wind: VoiceSnapshot & { readonly swell: number };
   /** The louder of the two tyre sounds (the snow's when equal), and each of them (spec 018 FR-005). */
   readonly tyres: VoiceSnapshot & {
     readonly kind: 'asphalt' | 'shoulder' | 'snow' | 'none';
@@ -1241,6 +1276,10 @@ export interface RaceSoundSnapshot {
     readonly canisterFull: number;
     /** Nitros added by a radar's line (spec 036), played with `sound.canister`. */
     readonly radarNitro: number;
+    /** Ticks with close passes (spec 039), with no cue. */
+    readonly closePass: number;
+    /** Nitros added by close passes (spec 039), played with `sound.canister`. */
+    readonly closeNitro: number;
   };
   readonly played: {
     readonly crash: number;
@@ -1250,6 +1289,7 @@ export interface RaceSoundSnapshot {
     readonly canister: number;
     readonly canisterFull: number;
     readonly radarNitro: number;
+    readonly closeNitro: number;
   };
   readonly lastEvent: null | {
     readonly kind:
@@ -1260,7 +1300,9 @@ export interface RaceSoundSnapshot {
       | 'fine'
       | 'canister'
       | 'canisterFull'
-      | 'radarNitro';
+      | 'radarNitro'
+      | 'closePass'
+      | 'closeNitro';
     readonly tick: number;
   };
   readonly sources: Readonly<Record<RaceSoundKeySnapshot, 'file' | 'generated'>>;
@@ -1425,6 +1467,23 @@ export interface DebugSnapshot {
     readonly text: string;
     readonly rect: PoliceRect;
     readonly ticksLeft: number;
+  };
+  /** The word of a close pass at the car (spec 039 contract). */
+  readonly closeWord?: {
+    readonly shown: boolean;
+    readonly text: string;
+    readonly side: 'left' | 'right' | null;
+    readonly passedSide: 'left' | 'right' | null;
+    readonly rect: CssRect | null;
+    readonly px: number;
+    readonly ticksLeft: number;
+    readonly opacity: number;
+  };
+  /** The close pass's streak on the road as drawn (spec 039 contract). */
+  readonly closeStreak?: {
+    readonly shown: boolean;
+    readonly opacity: number;
+    readonly rect: CssRect | null;
   };
   /** The radar's beam as drawn (spec 037 contract); null with no race drawn. */
   readonly radarBeam?: null | {

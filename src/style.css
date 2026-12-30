@@ -277,13 +277,47 @@ body {
   transform: scaleY(0);
 }
 
-.scoreboard-tank[hidden],
-.scoreboard-nitro-full[hidden] {
+.scoreboard-tank[hidden] {
   display: none;
 }
 
-.scoreboard-nitro-full {
+/*
+ * "FULL" and the five close-pass marks (spec 039 FR-003, plan D6) share one grid cell; the one not
+ * shown is only invisible, so the slot keeps the wider one's width and the board never grows.
+ */
+.scoreboard-slot {
+  display: grid;
+  align-items: center;
   margin-left: 0.15em;
+}
+
+.scoreboard-slot > * {
+  grid-area: 1 / 1;
+}
+
+.scoreboard-nitro-full.is-off,
+.scoreboard-marks.is-off {
+  visibility: hidden;
+}
+
+.scoreboard-marks {
+  display: flex;
+  align-items: center;
+  gap: 0.1em;
+}
+
+/* A mark: an outline, filled once lit, so it reads by shape as well as colour. */
+.scoreboard-mark {
+  display: block;
+  box-sizing: border-box;
+  width: 0.26em;
+  height: 0.6em;
+  border: 1.5px solid #5ef2d6;
+  border-radius: 0.13em;
+}
+
+.scoreboard-mark.is-lit {
+  background: #5ef2d6;
 }
 
 /* A full pass (spec 035 FR-003, FR-004): the tanks blink, or a still ring with Reduce effects. */
@@ -1350,6 +1384,27 @@ body {
   color: #f2f3f5;
   background: linear-gradient(to top, #ff6b5e 0 3px, transparent 3px), rgba(29, 37, 80, 0.88);
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
+/* The word of a close pass beside the car (spec 039 FR-004), placed by src/ui/close-word-layout.ts. */
+.close-word {
+  position: fixed;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  line-height: 1.1;
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  color: #f2f3f5;
+  text-shadow:
+    0 0 3px rgba(29, 37, 80, 0.9),
+    0 1px 2px rgba(29, 37, 80, 0.9);
+}
+
+.close-word[hidden] {
+  display: none;
 }
 
 .fine-notice.is-quiet {

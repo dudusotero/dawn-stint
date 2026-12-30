@@ -59,7 +59,15 @@ const LOOPS = [
   'sound.siren',
 ] as const satisfies readonly RaceSoundKey[];
 
-type CueKind = 'crash' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull' | 'radarNitro';
+type CueKind =
+  | 'crash'
+  | 'target'
+  | 'dayTurn'
+  | 'fine'
+  | 'canister'
+  | 'canisterFull'
+  | 'radarNitro'
+  | 'closeNitro';
 const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
   crash: 'sound.crash',
   target: 'sound.target',
@@ -69,6 +77,8 @@ const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
   canisterFull: 'sound.canisterFull',
   // A radar's nitro plays the collect cue, counted on its own (spec 036 FR-002).
   radarNitro: 'sound.canister',
+  // A fifth close pass's nitro too (spec 039 FR-003).
+  closeNitro: 'sound.canister',
 };
 const CUE_KINDS = [
   'crash',
@@ -78,6 +88,7 @@ const CUE_KINDS = [
   'canister',
   'canisterFull',
   'radarNitro',
+  'closeNitro',
 ] as const satisfies readonly CueKind[];
 const EVENT_KINDS = [
   'crash',
@@ -88,6 +99,8 @@ const EVENT_KINDS = [
   'canister',
   'canisterFull',
   'radarNitro',
+  'closePass',
+  'closeNitro',
 ] as const satisfies readonly EventKind[];
 const DRY_TYRE_KEYS: Readonly<Record<Exclude<DryTyreKind, 'none'>, RaceSoundKey>> = {
   asphalt: 'sound.tyres.asphalt',
@@ -105,8 +118,7 @@ const FADE_S = 0.1;
 /** The sources stop this long after the fade starts. */
 const STOP_AFTER_S = 1;
 
-export type EventKind =
-  'crash' | 'barrier' | 'target' | 'dayTurn' | 'fine' | 'canister' | 'canisterFull' | 'radarNitro';
+export type EventKind = CueKind | 'barrier' | 'closePass';
 
 interface Voice {
   readonly playing: boolean;
@@ -123,7 +135,8 @@ export interface RaceSoundView {
     readonly gear: number;
     readonly load: number;
   };
-  readonly wind: Voice;
+  /** The wind, with `swell` the close-pass level added now, before the volume (spec 039). */
+  readonly wind: Voice & { readonly swell: number };
   readonly tyres: Voice & {
     readonly kind: TyreKind;
     readonly snow: Voice;
@@ -497,7 +510,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
         if (!found[kind]) continue;
         events[kind] += 1;
         lastEvent = { kind, tick: after.tick };
-        if (kind !== 'barrier') queued.add(kind);
+        // The barrier and a close pass have no cue (a close pass swells the wind, spec 039 FR-005).
+        if (kind !== 'barrier' && kind !== 'closePass') queued.add(kind);
       }
     },
 
@@ -574,7 +588,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
           gear: engine.gear,
           load: engine.load,
         },
-        wind: voice(mix.wind),
+        wind: { ...voice(mix.wind), swell: live ? mix.swell : 0 },
         tyres: {
           ...voice(mix.tyres.level),
           kind: live ? mix.tyres.kind : 'none',

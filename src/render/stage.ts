@@ -124,6 +124,8 @@ import { RADAR_GUN, officerGeometry } from './officer-mesh';
 import { OFFICER_HEIGHT, OFFICER_WINDOW, type OfficerPoseName } from './officer';
 import { SIGN_FACE, SIGN_PLATE, trapSignGeometry } from './trap-sign-mesh';
 import { STRETCH_MARK, stretchMarkGeometry } from './stretch-mark-mesh';
+import { STREAK_WIDTH, STREAK_Y, placeStreak, streakGeometry } from './close-streak-mesh';
+import type { CloseStreakLook } from './close-look';
 import { createCanisters } from './canister-mesh';
 import {
   BEAM_HEIGHT,
@@ -233,6 +235,15 @@ export interface CarPose {
   readonly nitroFull?: boolean;
   /** The radar as seen on the current tick (spec 037), or none. */
   readonly radar?: RadarLook | null;
+  /** The close pass's streak (spec 039 FR-004), or none. */
+  readonly closeStreak?: CloseStreakLook | null;
+}
+
+/** The close pass's streak as last drawn (spec 039 contract). */
+export interface CloseStreakView {
+  readonly shown: boolean;
+  readonly opacity: number;
+  readonly rect: CssRect | null;
 }
 
 /** The nitro's look as last drawn (spec 033 contract): the flames' size, the camera and its pull-back. */
@@ -621,6 +632,8 @@ export interface Stage {
   fitPursuer(place: number, offset: number): number;
   /** The CSS px rect of a car's box at a place and offset on the last drawn road, or null (spec 028). */
   carRect(place: number, offset: number): CssRect | null;
+  /** The close pass's streak as last drawn (spec 039; a fresh object). */
+  closeStreak(): CloseStreakView;
   /** The scoreboard's box (CSS px), which the camera's flash keeps clear of (spec 031 FR-004). */
   setFlashAvoid(board: FlashBox | null): void;
 }
@@ -735,6 +748,28 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     strength: 0,
     ahead: 0,
   };
+  // The close pass's streak (spec 039 FR-004, plan D11): one white quad, unlit, faded by the fog,
+  // its corners written per draw; with a polygon offset beyond the radar beam's.
+  const streakMaterial = new MeshBasicMaterial({
+    color: swatch('paper'),
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: DoubleSide,
+  });
+  streakMaterial.polygonOffset = true;
+  streakMaterial.polygonOffsetFactor = -8;
+  streakMaterial.polygonOffsetUnits = -8;
+  applyBend(streakMaterial, uniforms, { fog: 'fade' });
+  const streakGeo = streakGeometry();
+  const streak = new Mesh(streakGeo, streakMaterial);
+  streak.frustumCulled = false;
+  streak.castShadow = false;
+  streak.receiveShadow = false;
+  streak.renderOrder = 3;
+  placeStreak(streakGeo, 0, 0, 0, 0, PARKED_Y);
+  scene.add(streak);
+  const streakDrawn = { shown: false, opacity: 0, x: 0, z: 0, yaw: 0, length: 0 };
   for (const mesh of [trapSign, officerMesh, stretchMark]) {
     mesh.frustumCulled = false;
     mesh.receiveShadow = true;
@@ -960,6 +995,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     vehicles.update(traffic, pose.tick, pose.distance, samples, path, policeDraw);
     ghosts.update(ghostList, samples, pose.tick);
     placeTrap(samples, next);
+    placeCloseStreak(samples, next.closeStreak ?? null);
     canisters.update(
       traffic === null ? null : path.seed,
       pose.distance,
@@ -1119,6 +1155,40 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       target.height,
     );
     photosTaken += 1;
+  }
+
+  const streakFrom: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
+  const streakTo: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
+  /**
+   * The close pass's streak (spec 039 plan D11) from the loop's look, on the player's own race with
+   * the car shown and without Reduce effects; parked otherwise.
+   */
+  function placeCloseStreak(samples: CentreLineSamples, look: CloseStreakLook | null): void {
+    const on =
+      look !== null &&
+      look.shown &&
+      carShown &&
+      !reduced &&
+      pointAt(samples, look.fromPlace, streakFrom) &&
+      pointAt(samples, look.toPlace, streakTo);
+    if (!on) {
+      if (streakDrawn.shown) placeStreak(streakGeo, 0, 0, 0, 0, PARKED_Y);
+      streakDrawn.shown = false;
+      streakDrawn.opacity = 0;
+      streakMaterial.opacity = 0;
+      return;
+    }
+    const ax = streakFrom.x + look.fromOffset * streakFrom.cos;
+    const az = streakFrom.z - look.fromOffset * streakFrom.sin;
+    const bx = streakTo.x + look.toOffset * streakTo.cos;
+    const bz = streakTo.z - look.toOffset * streakTo.sin;
+    streakDrawn.length = placeStreak(streakGeo, ax, az, bx, bz, STREAK_Y);
+    streakDrawn.shown = true;
+    streakDrawn.opacity = look.opacity;
+    streakDrawn.x = (ax + bx) / 2;
+    streakDrawn.z = (az + bz) / 2;
+    streakDrawn.yaw = Math.atan2(bx - ax, bz - az);
+    streakMaterial.opacity = look.opacity;
   }
 
   const trapPoint: RoadPoint = { x: 0, z: 0, sin: 0, cos: 1 };
@@ -2275,6 +2345,23 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     police: policeView,
     fitPursuer,
     carRect,
+    closeStreak() {
+      return {
+        shown: streakDrawn.shown,
+        opacity: streakDrawn.opacity,
+        rect: streakDrawn.shown
+          ? boxRect(
+              streakDrawn.x,
+              streakDrawn.z,
+              streakDrawn.yaw,
+              Math.max(streakDrawn.length, 0.01),
+              STREAK_WIDTH,
+              STREAK_Y,
+              STREAK_Y,
+            )
+          : null,
+      };
+    },
     redraw: () => draw(pose),
     setDayOffset(ticks) {
       dayOffset = ticks;
