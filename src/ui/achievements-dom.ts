@@ -103,9 +103,11 @@ export function createAchievementsDom(root: HTMLElement): AchievementsDom {
       }
       head.style.fontSize = `${layout.headingPx}px`;
       list.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
-      // At least as high as laid out, and higher where a text takes a second line.
+      // At least as high as laid out (each row's least height), and higher where a text takes a second
+      // line: `max-content`, since an `auto` row never grows past its least in a list that scrolls.
       const lines = Math.ceil(rows.length / columns);
-      list.style.gridTemplateRows = `repeat(${lines}, minmax(${rowPx}px, auto))`;
+      list.style.gridTemplateRows = `repeat(${lines}, max-content)`;
+      list.style.setProperty('--row-px', `${rowPx}px`);
       list.style.setProperty('--name-px', `${namePx}px`);
       list.style.setProperty('--condition-px', `${conditionPx}px`);
     },

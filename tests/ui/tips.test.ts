@@ -67,4 +67,28 @@ describe('the tips of a first race (spec 007 FR-004, SC-005)', () => {
       expect(bottom).toBeLessThan(sweepTop);
     },
   );
+
+  it('goes beside the touch buttons where a low window brings them as high as the tip', () => {
+    // The column of a 640 × 280 window as drawn: the pause, the nitro and the brake.
+    const column = { left: 16, top: 44, right: 88 };
+    const low = tipLayout({ width: 640, height: 280 }, 49, undefined, column);
+    expect(low.left).toBeGreaterThanOrEqual(column.right);
+    expect(low.left + low.width).toBeLessThanOrEqual(640 - 12);
+    // The brake on the right.
+    const right = { left: 552, top: 44, right: 624 };
+    const mirrored = tipLayout({ width: 640, height: 280 }, 49, undefined, right);
+    expect(mirrored.left).toBeGreaterThanOrEqual(12);
+    expect(mirrored.left + mirrored.width).toBeLessThanOrEqual(right.left);
+    // Higher windows and upright phones keep it centred.
+    for (const [width, height] of [
+      [740, 360],
+      [844, 390],
+      [390, 664],
+    ] as const) {
+      const below = { left: 16, top: 0.37 * height, right: 88 };
+      const at = tipLayout({ width, height }, 0.175 * height, undefined, below);
+      expect(at).toEqual(tipLayout({ width, height }, 0.175 * height));
+      expect(at.left + at.width / 2).toBeCloseTo(width / 2);
+    }
+  });
 });

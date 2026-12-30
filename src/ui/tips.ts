@@ -57,17 +57,33 @@ export interface TipLayout {
   readonly fontPx: number;
 }
 
-/** Centred under the horizon band (and under `horizonY` if lower), within the screen's sides. */
+/** A tip of one line's height: its text and the padding above and below it. */
+const TIP_LINE_PX = 1.3 * TIP_PX + 16;
+
+/**
+ * Centred under the horizon band (and under `horizonY` if lower), within the screen's sides. On a
+ * landscape screen so low that the column of the touch buttons (`buttons`) reaches as high as the
+ * tip, it goes beside that column.
+ */
 export function tipLayout(
   viewport: { width: number; height: number },
   horizonY: number,
   safe = { left: 0, top: 0, right: viewport.width, bottom: viewport.height },
+  buttons?: { readonly left: number; readonly top: number; readonly right: number },
 ): TipLayout {
+  const top = Math.max(horizonY, HORIZON_BAND_BOTTOM * viewport.height, safe.top) + TIP_GAP;
   // Inside the safe area (spec 040 FR-006).
-  const width = Math.min(TIP_MAX_WIDTH, safe.right - safe.left - 2 * TIP_EDGE);
+  let from = safe.left + TIP_EDGE;
+  let to = safe.right - TIP_EDGE;
+  const middle = (safe.left + safe.right) / 2;
+  if (buttons && viewport.width >= viewport.height && buttons.top < top + TIP_LINE_PX) {
+    if (buttons.left < middle) from = Math.max(from, buttons.right + TIP_EDGE);
+    else to = Math.min(to, buttons.left - TIP_EDGE);
+  }
+  const width = Math.min(TIP_MAX_WIDTH, to - from);
   return {
-    left: (safe.left + safe.right - width) / 2,
-    top: Math.max(horizonY, HORIZON_BAND_BOTTOM * viewport.height, safe.top) + TIP_GAP,
+    left: Math.min(Math.max(middle - width / 2, from), to - width),
+    top,
     width,
     fontPx: TIP_PX,
   };

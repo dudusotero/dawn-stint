@@ -99,6 +99,10 @@ export const LAST_ROW_EM = 9 * 0.68 + 2 * LABEL_PAD_EM;
 const LAST_THREE_EMS = [ACHIEVEMENTS_EM, OPTIONS_EM, LAST_ROW_EM];
 /** The same for "Compartilhar" (12 characters), beside Menu on the race of the day's result. */
 export const SHARE_EM = 12 * 0.68 + 2 * LABEL_PAD_EM;
+/** The same for "Correr de novo" (14 characters), beside Menu on a low landscape screen's result. */
+export const RACE_AGAIN_EM = 14 * 0.68 + 2 * LABEL_PAD_EM;
+/** The same for "Menu", in that row with Share between them on the race of the day's. */
+const MENU_EM = 4 * 0.68 + 2 * LABEL_PAD_EM;
 /** The same for the longest car's name, "Early Riser" or "Hora Violeta" (12 characters). */
 export const CAR_NAME_EM = 12 * 0.68 + 2 * LABEL_PAD_EM;
 /** The smallest and largest text of the car's name (spec 022 FR-002). */
@@ -120,7 +124,10 @@ function rect(x: number, y: number, width: number, height: number): Rect {
   };
 }
 
-/** The smallest the logo gets when the options' five rows need its room (spec 006 research R7). */
+/**
+ * The smallest the logo gets when the options' rows need its room (spec 006 research R7); with less
+ * than that over them the options go without it.
+ */
 export const MIN_LOGO_PX = 32;
 
 /** The smallest and largest text of the best line and the result's rows (spec 007). */
@@ -165,8 +172,10 @@ const PAUSE_CHARS = { pause: 8, giveUp: 23 } as const;
 /**
  * The pause screen and its question (spec 017 FR-004, FR-005): a text over a column of buttons,
  * centred inside the safe area and wholly below the horizon, at the bottom on a portrait screen and
- * in the middle of that room on a landscape one. The question leaves the place of the pause's Give up
- * empty, so a double tap there never gives up.
+ * in the middle of that room on a landscape one. Where a landscape window is too low for the three
+ * rows (a phone on its side with the browser's bar), Options and Give up share the second, and the
+ * question's two buttons the first. The question leaves the place of the pause's Give up empty, so a
+ * double tap there never gives up.
  */
 function pauseLayout(
   screen: 'pause' | 'giveUp',
@@ -186,26 +195,34 @@ function pauseLayout(
   );
   // One height for both screens, so their buttons share their places.
   const plateHeight = Math.round(buttonHeight * 0.8);
-  const stack = plateHeight + 3 * (buttonHeight + PAUSE_GAP_PX);
+  const stackOf = (rows: number) => plateHeight + rows * (buttonHeight + PAUSE_GAP_PX);
   const roomTop = Math.ceil(Math.max(horizonY, safe.top)) + GAP_PX;
   const bottom = safe.bottom - margin;
+  const low = landscape && roomTop + stackOf(3) > bottom;
+  const stack = stackOf(low ? 2 : 3);
   const top = landscape
     ? Math.max(roomTop, roomTop + (bottom - roomTop - stack) / 2)
     : bottom - stack;
   const width = Math.min(room, PAUSE_BUTTON_PX);
-  const at = (row: number) =>
+  const half = (width - PAUSE_GAP_PX) / 2;
+  /** A row's button: the whole of it, or its left (0) or right (1) half. */
+  const at = (row: number, side?: 0 | 1) =>
     rect(
-      middle - width / 2,
+      middle - width / 2 + (side === 1 ? half + PAUSE_GAP_PX : 0),
       top + plateHeight + PAUSE_GAP_PX + row * (buttonHeight + PAUSE_GAP_PX),
-      width,
+      side === undefined ? width : half,
       buttonHeight,
     );
+  const buttons = low
+    ? screen === 'pause'
+      ? { resume: at(0), options: at(1, 0), giveUp: at(1, 1) }
+      : { back: at(0, 0), giveUp: at(0, 1) }
+    : screen === 'pause'
+      ? { resume: at(0), options: at(1), giveUp: at(2) }
+      : { back: at(0), giveUp: at(1) };
   return {
     logo: null,
-    buttons:
-      screen === 'pause'
-        ? { resume: at(0), options: at(1), giveUp: at(2) }
-        : { back: at(0), giveUp: at(1) },
+    buttons,
     volume: null,
     fontPx,
     best: null,
@@ -222,6 +239,31 @@ export function menuSizes(width: number, height: number): { margin: number; butt
     margin: clamp(Math.min(width, height) * 0.04, 12, 32),
     buttonHeight: Math.round(clamp(height * share, MIN_BUTTON_PX, 72)),
   };
+}
+
+/**
+ * Buttons side by side in `width`, each as wide as its label (`ems`) asks at the largest font that
+ * lets them all in, up to `maxPx`, and sharing what is left.
+ */
+function sharedRow(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  ems: readonly number[],
+  maxPx: number,
+): { rects: Rect[]; px: number } {
+  const room = width - (ems.length - 1) * GAP_PX;
+  const widthsAt = (px: number) => ems.map((em) => Math.ceil(em * px));
+  const total = (widths: readonly number[]) => widths.reduce((sum, w) => sum + w, 0);
+  let px = Math.min(maxPx, Math.floor(room / total(ems)));
+  if (total(widthsAt(px)) > room) px -= 1;
+  const widths = widthsAt(px);
+  const spare = (room - total(widths)) / ems.length;
+  const rects = widths.map((w, i) =>
+    rect(x + total(widths.slice(0, i)) + i * (spare + GAP_PX), y, w + spare, height),
+  );
+  return { rects, px };
 }
 
 function moved(r: Rect, dx: number, dy: number): Rect {
@@ -365,10 +407,13 @@ function settledLayout(
 
   if (screen === 'result') {
     // Race again and Menu at the bottom of the column; the texts in the room above them. The race of
-    // the day has Share beside Menu, and both rows run wider where "Compartilhar" needs it.
-    const stack = 2 * buttonHeight + GAP_PX;
-    const top = bottom - stack;
-    const panelHeight = top - GAP_PX - margin;
+    // the day has Share beside Menu, and both rows run wider where "Compartilhar" needs it. Where a
+    // landscape window leaves the texts less than they need (a phone on its side with the browser's
+    // bar), all the buttons share a row as wide as the panel.
+    const roomOver = (rows: number) => bottom - margin - rows * (buttonHeight + GAP_PX);
+    const low = landscape && roomOver(2) < PANEL_LINES * MIN_TEXT_PX + 2 * PANEL_PAD_PX;
+    const panelHeight = roomOver(low ? 1 : 2);
+    const top = margin + panelHeight + GAP_PX;
     const panelWidth = wideWidth;
     const textPx = clamp(
       Math.floor(
@@ -380,6 +425,25 @@ function settledLayout(
       MIN_TEXT_PX,
       MAX_TEXT_PX,
     );
+    const texts = {
+      logo: null,
+      volume: null,
+      best: null,
+      panel: rect(wideX, margin, panelWidth, panelHeight),
+      textPx,
+      linePx: MIN_LINE_PX,
+    };
+    if (low) {
+      const ems = daily ? [RACE_AGAIN_EM, SHARE_EM, MENU_EM] : [RACE_AGAIN_EM, MENU_EM];
+      const { rects, px } = sharedRow(x, top, panelWidth, buttonHeight, ems, fontPx);
+      const [raceAgain, ...others] = rects as [Rect, ...Rect[]];
+      const menu = others.at(-1)!;
+      return {
+        ...texts,
+        buttons: daily ? { raceAgain, share: others[0]!, menu } : { raceAgain, menu },
+        fontPx: px,
+      };
+    }
     const secondY = top + buttonHeight + GAP_PX;
     const half = Math.max(
       Math.floor((columnWidth - GAP_PX) / 2),
@@ -387,7 +451,7 @@ function settledLayout(
     );
     const smallPx = Math.min(fontPx, Math.floor(half / SHARE_EM));
     return {
-      logo: null,
+      ...texts,
       buttons: daily
         ? {
             raceAgain: rect(x, top, Math.max(columnWidth, 2 * half + GAP_PX), buttonHeight),
@@ -398,13 +462,8 @@ function settledLayout(
             raceAgain: rect(x, top, columnWidth, buttonHeight),
             menu: rect(x, secondY, columnWidth, buttonHeight),
           },
-      volume: null,
       fontPx,
       ...(daily && { fonts: { share: smallPx, menu: smallPx } }),
-      best: null,
-      panel: rect(wideX, margin, panelWidth, panelHeight),
-      textPx,
-      linePx: MIN_LINE_PX,
     };
   }
 
@@ -465,9 +524,11 @@ function settledLayout(
   // there (five rows on a phone held sideways), on the bottom margin with the logo shrunk above it.
   const roomTop = margin + logoHeight + 2 * GAP_PX + extra;
   let top = landscape ? roomTop + (bottom - roomTop - stackHeight) / 2 : bottom - stackHeight;
+  let logoRoom = logoHeight;
   if (landscape && top < roomTop) {
     top = bottom - stackHeight;
-    logoHeight = Math.max(MIN_LOGO_PX, Math.floor(top - GAP_PX - extra - margin));
+    logoRoom = Math.floor(top - GAP_PX - extra - margin);
+    logoHeight = Math.max(MIN_LOGO_PX, logoRoom);
   }
   const logo = rect(x, margin, columnWidth, logoHeight);
   const rowY = (row: number) => top + row * (buttonHeight + GAP_PX);
@@ -500,21 +561,8 @@ function settledLayout(
       linePx: MIN_LINE_PX,
     };
     if (titleSplit) {
-      // The last row's three buttons are as wide as their labels ask, and share what is left.
-      const room = rowWidth - 2 * GAP_PX;
-      const widthsAt = (px: number) => LAST_THREE_EMS.map((em) => Math.ceil(em * px));
-      const total = (widths: readonly number[]) => widths.reduce((sum, w) => sum + w, 0);
-      let px = Math.min(smallPx, Math.floor(room / total(LAST_THREE_EMS)));
-      if (total(widthsAt(px)) > room) px -= 1;
-      const widths = widthsAt(px);
-      const spare = (room - total(widths)) / 3;
-      const third = (column: 0 | 1 | 2) =>
-        rect(
-          x + total(widths.slice(0, column)) + column * (spare + GAP_PX),
-          rowY(2),
-          widths[column]! + spare,
-          buttonHeight,
-        );
+      const { rects, px } = sharedRow(x, rowY(2), rowWidth, buttonHeight, LAST_THREE_EMS, smallPx);
+      const [achievements, options, language] = rects as [Rect, Rect, Rect];
       return {
         ...common,
         buttons: {
@@ -522,9 +570,9 @@ function settledLayout(
           car: cell(0, 1),
           daily: cell(1, 0),
           together: cell(1, 1),
-          achievements: third(0),
-          options: third(1),
-          language: third(2),
+          achievements,
+          options,
+          language,
         },
         fontPx: px,
       };
@@ -584,7 +632,7 @@ function settledLayout(
     buttonHeight,
   );
   return {
-    logo: split ? rect(x, margin, firstWidth, logoHeight) : logo,
+    logo: logoRoom < MIN_LOGO_PX ? null : split ? rect(x, margin, firstWidth, logoHeight) : logo,
     buttons: {
       language: at(0),
       volumeDown: rect(x, rowY(1), square, buttonHeight),

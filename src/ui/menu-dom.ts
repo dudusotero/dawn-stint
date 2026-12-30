@@ -214,6 +214,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
 
   let size = { width: 0, height: 0 };
   let placed: MenuScreen | null = null;
+  /** Whether the screen placed has a logo: the options go without it in a very low window. */
+  let withLogo = true;
   /** The menu screen drawn now; it stays while it leaves after Play, then null. */
   let shown: MenuScreen | null = null;
   let highlighted: Item | null = null;
@@ -262,6 +264,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       platePx = rects.textPx;
       place(plate.element, rects.panel);
     }
+    withLogo = rects.logo !== null;
+    if (shown === screen) logo.element.hidden = !withLogo;
     if (rects.logo) {
       place(logo.element, rects.logo);
       const logoFont = Math.min(
@@ -283,7 +287,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function show(screen: MenuScreen | null): void {
     shown = screen;
     root.hidden = screen === null;
-    logo.element.hidden = NO_LOGO.has(screen);
+    logo.element.hidden = !withLogo || NO_LOGO.has(screen);
     plate.element.hidden = screen === null || !(screen in plateTexts);
     writePlate();
     best.element.hidden = screen !== 'title' || bestText === null;
@@ -461,7 +465,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     }
     return {
       buttons: views,
-      logo: NO_LOGO.has(shown) ? null : rectOf(logo.element),
+      logo: logo.element.hidden ? null : rectOf(logo.element),
       plate: plate.element.hidden
         ? null
         : {

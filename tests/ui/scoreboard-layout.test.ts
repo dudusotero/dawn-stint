@@ -121,6 +121,60 @@ describe('the scoreboard layout (FR-007, SC-006)', () => {
   });
 });
 
+/**
+ * Phones on their side with the browser's bar: the sweep as `SIZES`, and the board as drawn with the
+ * nitro's row (spec 035): 171 × 147 px, 157 × 131 at the minimums.
+ */
+describe('scoreboardLayout in a window too short for the board beside the sweep', () => {
+  const SHORT: readonly { width: number; height: number; sweep: Box }[] = [
+    {
+      width: 800,
+      height: 290,
+      sweep: { left: 342.81, top: 148.35, right: 477.12, bottom: 216.22 },
+    },
+    {
+      width: 800,
+      height: 280,
+      sweep: { left: 344.78, top: 143.23, right: 474.47, bottom: 208.76 },
+    },
+    { width: 640, height: 260, sweep: { left: 268.72, top: 133.0, right: 389.15, bottom: 193.85 } },
+    {
+      width: 568,
+      height: 250,
+      sweep: { left: 234.69, top: 127.89, right: 350.49, bottom: 186.39 },
+    },
+  ];
+  const measure: Measure = (n, l) => ({
+    width: 157 + 7 * (l - MIN_LABEL_PX),
+    height: 131 + (n - MIN_NUMBER_PX) + 4 * (l - MIN_LABEL_PX),
+  });
+
+  for (const { width, height, sweep } of SHORT) {
+    it(`stands whole in a bottom corner at ${width} × ${height}, clear of the touch buttons`, () => {
+      const alone = scoreboardLayout({ width, height }, sweep, measure);
+      expect(alone).toMatchObject({ place: 'left', left: EDGE, numberPx: MIN_NUMBER_PX });
+      for (const side of ['left', 'right'] as const) {
+        const r = brakeRect(plainArea(width, height, 0.175 * height, side));
+        const brake = { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height };
+        const layout = scoreboardLayout({ width, height }, sweep, measure, brake);
+        expect(layout.place).toBe(side === 'left' ? 'right' : 'left');
+        expect(layout.top + layout.height).toBe(height - EDGE);
+        expect(layout.left).toBeGreaterThanOrEqual(EDGE);
+        expect(layout.left + layout.width).toBeLessThanOrEqual(width - EDGE);
+      }
+    });
+  }
+
+  it('takes the bottom-right corner when nothing is clear, never a place out of the window', () => {
+    const layout = scoreboardLayout(
+      { width: 320, height: 200 },
+      { left: 90, top: 100, right: 230, bottom: 160 },
+      measure,
+    );
+    expect(layout).toMatchObject({ place: 'right', top: 200 - EDGE - 131 });
+  });
+});
+
 describe('scoreboardLayout with the touch brake button (spec 006 FR-005)', () => {
   const measure = measureFor(TEXT.pt.overtakesLeft);
   const overlaps = (a: Box, b: Box) =>

@@ -10,7 +10,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Apply the owner's agent's patch `dawn-stint-190-telas-baixas-v0.32.0-2.patch` (the second version; the coordinator gives its path; never write that path in the repo or on GitHub) with `git apply --index` on the feature branch from `main` fd1b7e2, unchanged, and commit it alone (`feat(ui): …`); it touches `src/main.ts`, `src/style.css`, `src/ui/{achievements-dom,award,menu-dom,menu-layout,scoreboard-layout,tips}.ts` and `tests/ui/{award,menu-layout,scoreboard-layout,tips}.test.ts` (research R1). Run `pnpm lint`, `pnpm typecheck`, `pnpm test`; all must pass before T002.
+- [x] T001 Apply the owner's agent's patch `dawn-stint-190-telas-baixas-v0.32.0-2.patch` (the second version; the coordinator gives its path; never write that path in the repo or on GitHub) with `git apply --index` on the feature branch from `main` fd1b7e2, unchanged, and commit it alone (`feat(ui): …`); it touches `src/main.ts`, `src/style.css`, `src/ui/{achievements-dom,award,menu-dom,menu-layout,scoreboard-layout,tips}.ts` and `tests/ui/{award,menu-layout,scoreboard-layout,tips}.test.ts` (research R1). Run `pnpm lint`, `pnpm typecheck`, `pnpm test`; all must pass before T002.
 
 ## Phase 2: Foundational
 

@@ -10,6 +10,9 @@ import {
   LABEL_PAD_EM,
   menuLayout,
   MIN_BUTTON_PX,
+  MIN_LOGO_PX,
+  PANEL_LINES,
+  PANEL_PAD_PX,
   ROW_EMS,
   type MenuScreen,
   type Rect,
@@ -387,7 +390,8 @@ describe('the best line and the result screen (spec 007 FR-005 to FR-007)', () =
     },
   );
 
-  it.each([...SIZES, [360, 560], [740, 360]])(
+  // 568 × 320 is a low window: its three buttons share a row, checked with the others below.
+  it.each([...SIZES.filter(([, h]) => h !== 320), [360, 560], [740, 360]])(
     'has Share beside Menu under Race again in the race of the day at %d × %d (spec 043 FR-006)',
     (w, h) => {
       const usual = menuLayout('result', w, h);
@@ -456,4 +460,89 @@ describe('the pause screen and its question (spec 017 FR-004, FR-005)', () => {
       expect(overlaps(of('pause').buttons.giveUp!, of('giveUp').buttons.giveUp!)).toBe(false);
     },
   );
+});
+
+describe('a landscape window as low as a phone on its side with the browser’s bar', () => {
+  // A 360 px Android phone in Chrome (740 × 280, 800 × 280, 640 × 280), a small iPhone in Safari, and
+  // the race's horizon as drawn there.
+  const LOW: [number, number, number][] = [
+    [800, 280, 49],
+    [740, 280, 49],
+    [640, 280, 49],
+    [667, 331, 58],
+  ];
+  const inside = (r: Rect, w: number, h: number) =>
+    r.x >= 0 && r.y >= 0 && r.x + r.width <= w && r.y + r.height <= h;
+
+  it.each(LOW)('keeps the pause and its question whole at %d × %d', (w, h, horizonY) => {
+    const area = { safe: { left: 0, top: 0, right: w, bottom: h }, horizonY };
+    const of = (screen: MenuScreen) => menuLayout(screen, w, h, true, false, false, area, true);
+    for (const screen of ['pause', 'giveUp'] as const) {
+      const { panel, buttons, fontPx } = of(screen);
+      const rects = Object.entries(buttons) as [ButtonId, Rect][];
+      expect(panel!.y).toBeGreaterThan(horizonY);
+      rects.forEach(([id, r], i) => {
+        expect(inside(r, w, h)).toBe(true);
+        expect(r.height).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
+        expect(r.y).toBeGreaterThan(panel!.y + panel!.height);
+        for (const [, other] of rects.slice(i + 1)) expect(overlaps(r, other)).toBe(false);
+        for (const label of labelsOf(id)) expect(fits(label, r, fontPx)).toBe(true);
+      });
+    }
+    // A double tap on the pause's Give up never gives up.
+    const { x, y, width, height } = of('pause').buttons.giveUp!;
+    expect(hitTest(of('giveUp'), x + width / 2, y + height / 2)).toBeNull();
+  });
+
+  it.each(LOW)('drops the logo from the options where it has no room at %d × %d', (w, h) => {
+    const { logo, buttons } = menuLayout('options', w, h, true, false, false, undefined, true);
+    const top = Math.min(...Object.values(buttons).map((r) => r!.y));
+    for (const r of Object.values(buttons)) expect(inside(r!, w, h)).toBe(true);
+    if (logo) {
+      expect(logo.height).toBeGreaterThanOrEqual(MIN_LOGO_PX);
+      expect(logo.y + logo.height).toBeLessThan(top);
+    }
+    expect(logo === null).toBe(h < 300);
+    // The title keeps it: its rows are three.
+    expect(menuLayout('title', w, h).logo).not.toBeNull();
+  });
+
+  it.each<[number, number, number]>([...LOW, [568, 320, 56]])(
+    'leaves the result’s texts their room at %d × %d',
+    (w, h) => {
+      for (const daily of [false, true]) {
+        const layout = menuLayout('result', w, h, true, false, false, undefined, true, daily);
+        const { panel, buttons, textPx, fontPx } = layout;
+        // The heading, four rows, the new best and the achievement: 10.9 em and the padding.
+        expect(panel!.height).toBeGreaterThanOrEqual(10.9 * textPx + 2 * PANEL_PAD_PX - 4);
+        const row = Object.entries(buttons) as [ButtonId, Rect][];
+        expect(row.map(([id]) => id)).toEqual(
+          daily ? ['raceAgain', 'share', 'menu'] : ['raceAgain', 'menu'],
+        );
+        expect(fontPx).toBeGreaterThanOrEqual(16);
+        row.forEach(([id, r], i) => {
+          expect(inside(r, w, h)).toBe(true);
+          expect(r.y).toBe(row[0]![1].y);
+          expect(r.y).toBeGreaterThanOrEqual(panel!.y + panel!.height);
+          expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
+          if (i > 0) expect(r.x - row[i - 1]![1].x - row[i - 1]![1].width).toBeGreaterThan(8);
+          for (const label of labelsOf(id)) expect(fits(label, r, fontPx), label).toBe(true);
+        });
+        const last = row.at(-1)![1];
+        expect(Math.abs(last.x + last.width - panel!.x - panel!.width)).toBeLessThanOrEqual(1);
+      }
+    },
+  );
+
+  it('keeps the two rows of the result’s buttons where the texts have their room', () => {
+    for (const [w, h] of [
+      [740, 360],
+      [844, 390],
+      [1280, 720],
+    ] as const) {
+      const { panel, buttons } = menuLayout('result', w, h);
+      expect(buttons.menu!.y).toBeGreaterThan(buttons.raceAgain!.y);
+      expect(panel!.height).toBeGreaterThanOrEqual(PANEL_LINES * 16 + 2 * PANEL_PAD_PX);
+    }
+  });
 });

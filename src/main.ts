@@ -914,6 +914,18 @@ function brakeBox() {
   };
 }
 
+/** The whole column of the touch buttons: the brake, the nitro and the pause or the online menu. */
+function touchColumn() {
+  const box = brakeBox();
+  if (box === undefined || flags.race) return box;
+  const pause = onlineRace ? menuPlace(touchArea) : pausePlace(touchArea);
+  return {
+    left: Math.min(box.left, pause.x),
+    top: Math.min(box.top, pause.y),
+    right: Math.max(box.right, pause.x + pause.width),
+  };
+}
+
 /** The pause button's place by the brake (spec 017 FR-002), clear of what the race shows. */
 function pausePlace(area: TouchArea): Rect {
   const avoid = [ringOverhang(area)];
@@ -2001,6 +2013,7 @@ function updateTip(): void {
         { width: window.innerWidth, height: window.innerHeight },
         touchArea.horizonY,
         touchArea.safe,
+        touchColumn(),
       ),
     );
     tipStale = false;
