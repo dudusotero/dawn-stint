@@ -152,6 +152,10 @@ export interface Text {
   readonly nitroAriaLeft: string;
   readonly nitroAriaFull: string;
   readonly nitroAriaFullLeft: string;
+  /** Added to the tanks' accessible text while fewer than 2 are kept (spec 039 FR-003). */
+  readonly closeAria: string;
+  /** The word at the car on a close pass (spec 039 FR-004). */
+  readonly closeWord: string;
   readonly limit: string;
   readonly radarPlate: string;
   /** The notice of a clean end of a pursuit, in the fine notice's place (spec 028 FR-004). */
@@ -281,6 +285,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     nitroAriaLeft: 'Nitro {n} of 2, {s} s left',
     nitroAriaFull: 'Nitro 2 of 2, full',
     nitroAriaFullLeft: 'Nitro 2 of 2, full, {s} s left',
+    closeAria: ', {m} of 5 close passes',
+    closeWord: 'Close!',
     limit: '120',
     radarPlate: 'Radar',
     gotAway: 'You got away!',
@@ -402,6 +408,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     nitroAriaLeft: 'Nitro {n} de 2, faltam {s} s',
     nitroAriaFull: 'Nitro 2 de 2, cheio',
     nitroAriaFullLeft: 'Nitro 2 de 2, cheio, faltam {s} s',
+    closeAria: ', {m} de 5 finos',
+    closeWord: 'Fino!',
     limit: '120',
     radarPlate: 'Radar',
     gotAway: 'Escapou!',
@@ -503,6 +511,12 @@ export const ACHIEVEMENT_TEXT: Readonly<
     },
     sayCheese: { name: 'Say cheese', condition: 'Pass a radar above 250 km/h' },
     goodDeal: { name: 'Good deal', condition: 'Earn 3 nitros from radars in one race' },
+    paintSaver: { name: 'Paint saver', condition: 'Fill a nitro with close passes' },
+    weavingThrough: { name: 'Weaving through', condition: 'Make 4 close passes within 6 seconds' },
+    nervesOfSteel: {
+      name: 'Nerves of steel',
+      condition: 'Make 20 close passes in a day without a crash',
+    },
   },
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
@@ -549,6 +563,9 @@ export const ACHIEVEMENT_TEXT: Readonly<
     },
     sayCheese: { name: 'Sorria para a foto', condition: 'Passe por um radar acima de 250 km/h' },
     goodDeal: { name: 'Bom negócio', condition: 'Ganhe 3 nitros de radares em uma corrida' },
+    paintSaver: { name: 'Sem riscar a pintura', condition: 'Encha um nitro com finos' },
+    weavingThrough: { name: 'Costurando o trânsito', condition: 'Tire 4 finos em 6 segundos' },
+    nervesOfSteel: { name: 'Nervos de aço', condition: 'Tire 20 finos em um dia sem bater' },
   },
 };
 

@@ -238,7 +238,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-004**: Hitting a vehicle MUST reduce the speed to a fixed fraction and take control away for a short instant; the race does NOT end because of crashes, and there is no damage. The only exception is the police pursuit (spec 026): running into a police car starts a 15 s pursuit, and a crash with any vehicle during it ends the race at once as Busted, counted as a race that ended at that moment. Hitting the officer who stands on the right shoulder at each speed trap (spec 031) also ends the race at once as Busted, with or without a pursuit, outside the protection after a crash; the officer leaps clear and is never shown hurt.
 - **FR-005**: On the shoulder, the speed MUST drop little by little to a low floor and recover on returning to the road.
 - **FR-006**: Beyond the shoulder there MUST be a barrier on both sides that the car does not go through; scraping it takes speed away.
-- **FR-007**: The game MUST NOT have items, fuel or anything to collect other than the nitro: canisters on the road, and one nitro for a speed trap's stretch passed wholly at 120 km/h or less (`specs/036-radar-stretch/spec.md`, issue #153), at most 2 kept, each giving one 3 s boost to 280 km/h (`specs/033-nitro/spec.md`, issue #144); no other boost.
+- **FR-007**: The game MUST NOT have items, fuel or anything to collect other than the nitro: canisters on the road, one nitro for a speed trap's stretch passed wholly at 120 km/h or less (`specs/036-radar-stretch/spec.md`, issue #153), and one nitro for every five close passes, overtakes that leave 0.5 m or less between the two sides without a touch, counted by five marks beside the tanks (`specs/039-close-passes/spec.md`, issue #166), at most 2 kept, each giving one 3 s boost to 280 km/h (`specs/033-nitro/spec.md`, issue #144); no other boost.
 - **FR-008**: The player MUST be able to choose one of three cars on the title screen, all free from the start, by seeing each one and hearing its engine. The choice changes only the look and the engine's sound, never the speed, the handling or the size in a crash; a future choice of color changes only the look.
 
 ### Road
@@ -268,7 +268,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects and the side of the controls, and the achievements earned, and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
 - **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
-- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the twenty kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`, `specs/036-radar-stretch/spec.md`).
+- **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the twenty-three kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`, `specs/036-radar-stretch/spec.md`, `specs/039-close-passes/spec.md`).
 
 ### Horizon, day cycle and weather
 

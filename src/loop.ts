@@ -27,6 +27,7 @@ import {
 import type { ArrestPose, CarPose, OfficerPose, PursuerPose, Stage } from './render/stage';
 import { whiteAt } from './render/weather-look';
 import { createRadarLook, radarLook, type RadarLook } from './render/radar-look';
+import { closeStreakLook, createCloseStreakLook, type CloseStreakLook } from './render/close-look';
 import { createOfficer, stepOfficer, type OfficerState } from './render/officer';
 
 /**
@@ -161,6 +162,7 @@ function poseBetween(
     lastTaken: number | null;
     nitroFull: boolean;
     radar: RadarLook | null;
+    closeStreak: CloseStreakLook | null;
   };
   pose.tick = previous.tick + (current.tick - previous.tick) * t;
   pose.distance = a.distance + (b.distance - a.distance) * t;
@@ -197,6 +199,14 @@ function poseBetween(
       police.lastPass,
       current.tick,
     );
+  }
+  // The close pass's streak (spec 039 plan D11), from the drawn place and tick; the stage hides it
+  // while watching and with Reduce effects.
+  if (current.close === null || current.close.last === null) {
+    if (pose.closeStreak !== null) pose.closeStreak.shown = false;
+  } else {
+    pose.closeStreak ??= createCloseStreakLook();
+    closeStreakLook(pose.closeStreak, current.close, pose, pose.tick, current.result !== null);
   }
   // The officer's leap (spec 031 FR-007), between its last two loop ticks.
   const o = police.officer;
@@ -316,6 +326,7 @@ export function createLoop(options: LoopOptions): Loop {
     lastTaken: null,
     nitroFull: false,
     radar: null,
+    closeStreak: null,
     lively: { speed: 0, rolled: 0, lean: 0, lateralAccel: 0, state: undefined },
   };
   // The trap's officer stepped beside the player's own race (spec 031 FR-007), never a watched one.

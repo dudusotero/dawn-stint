@@ -159,6 +159,7 @@ export function awayRace(value: unknown, params: RaceParams): RaceState | null {
     result: null,
     police: value.police,
     nitro: value.nitro,
+    close: value.close,
   };
 }
 

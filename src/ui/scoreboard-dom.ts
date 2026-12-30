@@ -7,6 +7,7 @@
  * again only when a text that sets its width changes length.
  */
 import type { ScoreboardTexts } from './format';
+import { CLOSE_PER_NITRO } from '../core/close-passes';
 import { MAX_TANKS, type TanksHighlight } from './nitro-tanks';
 import { scoreboardLayout, valuePx, type Box, type ScoreboardLayout } from './scoreboard-layout';
 
@@ -36,6 +37,15 @@ export interface ScoreboardView {
     readonly highlight: TanksHighlight;
     readonly blinkOff: boolean;
     readonly rect: { left: number; top: number; right: number; bottom: number };
+  };
+  /** The close-pass marks as drawn (spec 039 contract), or null while the row is hidden. */
+  readonly marks: null | {
+    readonly shown: boolean;
+    readonly lit: number;
+    readonly pop: number;
+    readonly emptying: number;
+    readonly rect: { left: number; top: number; right: number; bottom: number };
+    readonly slot: { left: number; top: number; right: number; bottom: number };
   };
 }
 
@@ -84,10 +94,18 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
     fills.push(span(tank, 'scoreboard-tank-fill'));
     fillsDrawn.push(0);
   }
-  const fullLabel = span(nitro, 'scoreboard-nitro-full');
-  fullLabel.setAttribute('aria-hidden', 'true');
-  fullLabel.hidden = true;
+  // "FULL" and the five close-pass marks share one grid cell (spec 039 plan D6): the one not shown
+  // is only invisible, so the slot is always as wide as the wider of the two and the board never jumps.
+  const slot = span(nitro, 'scoreboard-slot');
+  slot.setAttribute('aria-hidden', 'true');
+  const fullLabel = span(slot, 'scoreboard-nitro-full');
+  fullLabel.classList.add('is-off');
+  const marksRow = span(slot, 'scoreboard-marks');
+  const marks: HTMLSpanElement[] = [];
+  const marksDrawn = { shown: true, lit: -1, pop: -1, popScale: 1, opacity: 1 };
+  for (let i = 0; i < CLOSE_PER_NITRO; i++) marks.push(span(marksRow, 'scoreboard-mark'));
   let tanksDrawn: ScoreboardTexts['tanks'] = null;
+  let marksView: ScoreboardTexts['marks'] = null;
   element.style.visibility = 'hidden';
   root.append(element);
 
@@ -146,15 +164,58 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
         fills[i]!.style.transform = `scaleY(${fill})`;
       }
     }
-    if ((texts.nitroFull === '') !== fullLabel.hidden) {
-      fullLabel.hidden = texts.nitroFull === '';
-      relayout = true;
-    }
-    relayout = write(fullLabel, texts.nitroFull) || relayout;
+    relayout = write(fullLabel, texts.fullWord) || relayout;
+    fullLabel.classList.toggle('is-off', texts.nitroFull === '');
+    updateMarks(texts.marks);
     // The highlight changes no size: a border always there, and the tanks' visibility.
     nitro.classList.toggle('is-still', view.highlight === 'still');
     nitro.classList.toggle('is-blink-off', view.blinkOff);
     return relayout;
+  }
+
+  /** The marks in place (spec 039 FR-003): classes and two style values, written only on change. */
+  function updateMarks(view: ScoreboardTexts['marks']): void {
+    marksView = view;
+    if (view === null) return;
+    if (view.shown !== marksDrawn.shown) {
+      marksDrawn.shown = view.shown;
+      marksRow.classList.toggle('is-off', !view.shown);
+    }
+    if (view.lit !== marksDrawn.lit) {
+      marksDrawn.lit = view.lit;
+      for (let i = 0; i < CLOSE_PER_NITRO; i++) marks[i]!.classList.toggle('is-lit', i < view.lit);
+    }
+    // The pop: a scale up and back over its ticks, from the race's tick (so a pause freezes it).
+    const scale =
+      view.pop < 0 ? 1 : Math.round((1 + 0.5 * Math.sin(Math.PI * view.popShare)) * 100) / 100;
+    if (view.pop !== marksDrawn.pop || scale !== marksDrawn.popScale) {
+      if (marksDrawn.pop >= 0) marks[marksDrawn.pop]!.style.transform = '';
+      marksDrawn.pop = view.pop;
+      marksDrawn.popScale = scale;
+      if (view.pop >= 0) marks[view.pop]!.style.transform = `scale(${scale})`;
+    }
+    const opacity = Math.round((1 - view.emptying) * 100) / 100;
+    if (opacity !== marksDrawn.opacity) {
+      marksDrawn.opacity = opacity;
+      marksRow.style.opacity = opacity === 1 ? '' : String(opacity);
+    }
+  }
+
+  function marksDrawnView(): ScoreboardView['marks'] {
+    const view = marksView;
+    if (view === null || nitro.hidden) return null;
+    const box = (e: HTMLElement) => {
+      const r = e.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    };
+    return {
+      shown: view.shown,
+      lit: view.lit,
+      pop: view.pop,
+      emptying: view.emptying,
+      rect: box(marksRow),
+      slot: box(slot),
+    };
   }
 
   function tanksView(): ScoreboardView['tanks'] {
@@ -168,7 +229,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
       full: view.full,
       tanks: view.tanks,
       fills: view.fills.slice(0, view.tanks),
-      label: fullLabel.hidden ? '' : (fullLabel.textContent ?? ''),
+      label: fullLabel.classList.contains('is-off') ? '' : (fullLabel.textContent ?? ''),
       highlight: view.highlight,
       blinkOff: view.blinkOff,
       rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
@@ -217,6 +278,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
         place: placed?.place ?? null,
         nitro: nitro.hidden ? '' : (nitro.getAttribute('aria-label') ?? ''),
         tanks: tanksView(),
+        marks: marksDrawnView(),
       };
     },
   };

@@ -246,6 +246,33 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect(
       isAwayState({ ...good, police: { ...police, lastFine: { ...fine, added: 0 } } }, 7),
     ).toBe(true);
+    // Spec 039 FR-008: the marks, the open stretches and the last close pass parse exactly.
+    const close = {
+      marks: 3,
+      open: [
+        { id: -4, gap: 0.21, touched: false },
+        { id: 12, gap: -0.05, touched: true },
+      ],
+      last: { tick: 400, vehicleId: 9, side: 'left', lit: 3 },
+      passes: 8,
+      nitros: 1,
+    };
+    expect(isAwayState({ ...good, close }, 7)).toBe(true);
+    for (const bad of [
+      { ...good, close: undefined },
+      { ...good, close: null },
+      { ...good, close: { ...close, marks: 5 } },
+      { ...good, close: { ...close, extra: 1 } },
+      { ...good, close: { ...close, nitros: 9 } },
+      { ...good, close: { ...close, open: [...close.open].reverse() } },
+      { ...good, close: { ...close, open: [{ id: 1, gap: 0.2 }] } },
+      { ...good, close: { ...close, open: [{ id: 1, gap: 1e300, touched: false }] } },
+      { ...good, close: { ...close, last: { ...close.last, side: 'up' } } },
+      { ...good, close: { ...close, last: { ...close.last, lit: 6 } } },
+      { ...good, close: { ...close, last: { tick: 1, vehicleId: 2, side: 'left' } } },
+    ]) {
+      expect(isAwayState(bad, 7)).toBe(false);
+    }
     for (const bad of [
       { ...good, tick: -1_000_000_000 },
       { ...good, tick: MAX_AWAY_TICK + 1 },

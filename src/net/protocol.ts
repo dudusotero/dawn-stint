@@ -7,6 +7,7 @@ import { carOr, type CarId } from '../assets/cars';
 import { NITRO_SPEED } from '../core/car';
 import { hasControl } from '../core/crash';
 import { DAY_TICKS } from '../core/day-clock';
+import { CLOSE_PER_NITRO } from '../core/close-passes';
 import { CANISTERS_PER_DAY, NITRO_MAX, NITRO_TICKS } from '../core/nitro';
 import { FINE, MAX_OUT_OF_RACE, PURSUIT_TICKS, TRAP_REWARD, speedShown } from '../core/police';
 import type { RaceState } from '../core/race';
@@ -320,6 +321,39 @@ function isNitroState(value: unknown): boolean {
   return isTick(start) && isTick(end) && end >= start && end - start <= NITRO_TICKS;
 }
 
+/** Open side-by-side stretches a state may carry: far more than the vehicles beside one car. */
+const MAX_CLOSE_OPEN = 64;
+/** A stretch's gap across is within the road's width either way. */
+const MAX_CLOSE_GAP = 20;
+const isVehicleId = (value: unknown): value is number => isInt(value, -0x7fffffff, 0x7fffffff);
+
+/** The close passes part of a race (spec 039 FR-008): exactly its fields, the stretches sorted by id. */
+function isCloseState(value: unknown): boolean {
+  if (!isRecord(value) || !keysAre(value, ['marks', 'open', 'last', 'passes', 'nitros'])) {
+    return false;
+  }
+  const { marks, open, last, passes, nitros } = value;
+  if (!isInt(marks, 0, CLOSE_PER_NITRO - 1) || !isCount(passes) || !isCount(nitros)) return false;
+  if (nitros > passes) return false;
+  if (!Array.isArray(open) || open.length > MAX_CLOSE_OPEN) return false;
+  let previous = -Infinity;
+  for (const entry of open as unknown[]) {
+    if (!isRecord(entry) || !keysAre(entry, ['id', 'gap', 'touched'])) return false;
+    if (!isVehicleId(entry.id) || entry.id <= previous) return false;
+    if (!isWithin(entry.gap, -MAX_CLOSE_GAP, MAX_CLOSE_GAP)) return false;
+    if (typeof entry.touched !== 'boolean') return false;
+    previous = entry.id;
+  }
+  if (last === null) return true;
+  if (!isRecord(last) || !keysAre(last, ['tick', 'vehicleId', 'side', 'lit'])) return false;
+  return (
+    isTick(last.tick) &&
+    isVehicleId(last.vehicleId) &&
+    (last.side === 'left' || last.side === 'right') &&
+    isInt(last.lit, 0, CLOSE_PER_NITRO)
+  );
+}
+
 /**
  * Whether `value` is the state of a race still running that a page may be sent (FR-007): every
  * field `stepRace` reads, the car's numbers within what the rules can reach, an integer tick from 0
@@ -336,7 +370,7 @@ export function isAwayState(value: unknown, seed: number | null = null): value i
   if (!isRecord(v.lastCommand) || !isInt(v.lastCommand.steer, -1000, 1000)) return false;
   if (typeof v.lastCommand.brake !== 'boolean') return false;
   if (v.lastCommand.nitro !== undefined && typeof v.lastCommand.nitro !== 'boolean') return false;
-  if (!isNitroState(v.nitro)) return false;
+  if (!isNitroState(v.nitro) || !isCloseState(v.close)) return false;
   const traffic = v.traffic;
   if (!isRecord(traffic) || traffic.seed !== v.seed) return false;
   if (!isTriple(traffic.laneSpeeds) || !isTriple(traffic.lanePhases)) return false;

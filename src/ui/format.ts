@@ -6,7 +6,17 @@
 import { timeOfDay } from '../core/day-clock';
 import type { DayState } from '../core/days';
 import type { NitroState } from '../core/nitro';
-import { createTanksView, rewardFillTick, tanksView, type TanksView } from './nitro-tanks';
+import type { CloseState } from '../core/close-passes';
+import {
+  closeFillTick,
+  closeMarksView,
+  createCloseMarksView,
+  createTanksView,
+  rewardFillTick,
+  tanksView,
+  type CloseMarksView,
+  type TanksView,
+} from './nitro-tanks';
 import { SPEEDOMETER_FACTOR, speedShown, type PoliceState } from '../core/police';
 import { shownNickname } from '../net/nickname';
 import type { QuickId, Said } from '../net/quick';
@@ -77,6 +87,10 @@ export interface ScoreboardTexts {
   readonly tanks: TanksView | null;
   /** "FULL" / "CHEIO" beside the tanks while 2 are kept (spec 035 FR-002), else ''. */
   readonly nitroFull: string;
+  /** The word "FULL" / "CHEIO" in the player's language, which sizes the slot it shares with the marks. */
+  readonly fullWord: string;
+  /** The five close-pass marks (spec 039 FR-003), or null where no tanks show. */
+  readonly marks: CloseMarksView | null;
 }
 
 /** The scoreboard's lines for a race state. */
@@ -90,6 +104,7 @@ export function scoreboardTexts(
     readonly result?: unknown;
     readonly nitro?: NitroState | null;
     readonly police?: Pick<PoliceState, 'stretch' | 'lastPass'>;
+    readonly close?: CloseState | null;
   },
   language: Language,
   /** False while another player's race is watched: the tanks are the driver's own. */
@@ -100,22 +115,39 @@ export function scoreboardTexts(
   reduced = false,
   /** The tanks' view, written in place (made once by the caller; FR-008). */
   tanksOut: TanksView = createTanksView(),
+  /** The marks' view, written in place (made once by the caller). */
+  marksOut: CloseMarksView = createCloseMarksView(),
 ): ScoreboardTexts {
   const text = TEXT[language];
   const day = race.day;
   const met = day?.met ?? false;
   const nitro = own ? (race.nitro ?? null) : null;
   // A nitro added by a radar's line fills its tank (spec 036 FR-002).
-  const rewardTick =
+  const close = race.close ?? null;
+  const radarTick =
     race.seed === undefined
       ? null
       : rewardFillTick(race.seed, race.police?.lastPass ?? null, nitro);
+  // A fifth close pass's nitro fills its tank as a radar's does (spec 039 FR-003): the newer fill.
+  const closeTick =
+    race.seed === undefined
+      ? null
+      : closeFillTick(race.seed, close, nitro, race.tick, race.car.distance);
+  const rewardTick =
+    closeTick === null
+      ? radarTick
+      : radarTick === null
+        ? closeTick
+        : Math.max(radarTick, closeTick);
   const tanks =
     nitro === null ? null : tanksView(tanksOut, nitro, race.tick, lastPass, reduced, rewardTick);
+  const marks = nitro === null ? null : closeMarksView(marksOut, close, nitro, race.tick, reduced);
   return {
-    nitro: tanks === null ? '' : nitroAria(tanks, language),
+    nitro: tanks === null ? '' : nitroAria(tanks, language, close?.marks ?? 0),
     tanks,
-    nitroFull: tanks?.full === true ? text.nitroFull : '',
+    nitroFull: marks?.full === true ? text.nitroFull : '',
+    fullWord: tanks === null ? '' : text.nitroFull,
+    marks,
     day: text.day.replace('{n}', String(day?.number ?? 1)),
     label: met ? '' : text.overtakesLeft,
     text: met ? text.targetMet : String(day?.left ?? 0),
@@ -126,8 +158,11 @@ export function scoreboardTexts(
   };
 }
 
-/** The tanks' accessible text in `language` (spec 035 FR-005). */
-export function nitroAria(tanks: TanksView, language: Language): string {
+/**
+ * The tanks' accessible text in `language` (spec 035 FR-005), with the close-pass marks while fewer
+ * than 2 are kept (spec 039 FR-003).
+ */
+export function nitroAria(tanks: TanksView, language: Language, marks = 0): string {
   const text = TEXT[language];
   const seconds = tanks.secondsLeft.toFixed(1);
   const template = tanks.full
@@ -137,9 +172,10 @@ export function nitroAria(tanks: TanksView, language: Language): string {
     : tanks.inUse
       ? text.nitroAriaLeft
       : text.nitroAria;
-  return template
+  const base = template
     .replace('{n}', String(tanks.count))
     .replace('{s}', language === 'pt' ? seconds.replace('.', ',') : seconds);
+  return tanks.full ? base : base + text.closeAria.replace('{m}', String(marks));
 }
 
 export interface ResultRow {

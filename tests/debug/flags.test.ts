@@ -93,4 +93,13 @@ describe('url flags', () => {
       expect(readUrlFlags(`?debug=1&nitro=${bad}`).nitro).toBeUndefined();
     }
   });
+
+  it('read start close-pass marks from 0 to 4 only in debug mode (spec 039 FR-008)', () => {
+    expect(readUrlFlags('?debug=1&close=4').close).toBe(4);
+    expect(readUrlFlags('?debug=1&close=0').close).toBe(0);
+    expect(readUrlFlags('?close=3').close).toBeUndefined();
+    for (const bad of ['5', '-1', '1.5', 'x', '', '03']) {
+      expect(readUrlFlags(`?debug=1&close=${bad}`).close).toBeUndefined();
+    }
+  });
 });
