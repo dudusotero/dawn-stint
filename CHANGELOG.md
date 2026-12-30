@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.32.0
+
+The race of the day: one race a day, the same for everyone, that you can try as many times as you like against your own ghost (#172; PR #192, spec PR #187, spec 043).
+
+### What you can see
+
+- A new "Race of the day" ("Corrida do dia") button on the title screen, right under Play. Its road, traffic, weather and places come from the date on your device, so everyone who plays it on that date drives the same race, and the next date brings another.
+- From your second try of a date, your best try of the day drives along as a translucent ghost labelled "Best" ("Melhor"), with a marker at the edge of the screen when it is out of view. It starts with you, touches nothing, fades out where its race ended, and is hidden while it is in the same place as your car.
+- The result screen shows the day's best and says "New best of the day!" ("Novo recorde do dia!") when you beat it. "Race again" starts the same race again.
+- A Share button ("Compartilhar") opens your device's share sheet, or copies the text and says "Copied" ("Copiado") where there is none, or "Not shared" ("Não enviado") if neither works. The text holds the day's best and a link that opens the game on the title screen with Race of the day highlighted. The game sends nothing by itself.
+- Two new achievements, "Own rival" ("Rival de si mesmo", beat your own ghost) and "Third time lucky" ("Na terceira vai", improve the day's best three times on one day), 29 in total. With 29 rows, the achievements list rows are slightly smaller so they still fit on one 1280 × 720 screen.
+- Saved data: the day's best try, with its ghost, is now saved on your device (`dawn-stint.daily`) for that date only; the next date's first race replaces it. With storage blocked the race of the day still works and the ghost lasts for the visit. Nothing else you saved changes.
+- Online: the race of the day is not offered in online rooms. Online races are unchanged, except that an online ghost is now hidden while it overlaps your own car, as the day's ghost is.
+
+### Under the hood
+
+- Rules (#172; PR #192, spec 043): `src/core/daily.ts` turns the device's local date into the seed with an integer hash (the core has no clock) and keeps the tries' improvements; `RaceState` is unchanged. The date is read once in `main.ts` when the race starts.
+- Saving: `src/save/ghost-track.ts` records a try as the car's places by tick (within 10 cm at every tick, a ten-day race about 112 000 characters) and `src/save/daily-store.ts` keeps it under `dawn-stint.daily` with a strict parse.
+- Online and relay: `src/net/ghost.ts` gains the over-the-car hiding and the end fade; the relay (`worker/`, `wrangler.jsonc`) is unchanged.
+- Docs: the constitution already lists the race of the day's saved data (PR #173); `docs/game-design.md`, the README and `CLAUDE.md` are updated.
+- Debug: a `daily` block in the snapshot and `?daily=1`; set the browser's date to fix the day.
+
 ## v0.31.0
 
 The road now passes through four places, each with its own scenery: countryside, beach, desert and city (#171; PRs #188 and #189, spec 042).
