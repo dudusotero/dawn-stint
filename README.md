@@ -43,6 +43,10 @@ In the menus, any key or a tap starts the game; the arrow keys or Tab move betwe
 
 Press Escape or P to pause a race; on a phone, tap the button with two bars above the Nitro button. The race also pauses by itself when you switch to another tab or app or lock the phone, and waits for you. Escape, P or Resume goes on from the same moment, and only what you press from then on steers and brakes. From the pause you can open Options, or give the race up: the game asks once, and the race counts for your best result as if it had ended there. A pause lasts as long as the page stays open: closing or reloading it loses the race. An online race does not pause: there, Escape or P (or, on a phone, the button with three bars above the speech bubble) opens a small menu while your car keeps racing. Tab and Shift+Tab move between its buttons and Enter or Space presses one, while the arrow keys, A, D, S, the joystick and the brake still drive. It changes the volume, the mute and the language, and Leave race, after asking once, takes you out of the room to the title screen; the race counts for your best result as if it had ended there, and the others see you out with the distance you covered. Escape, P, the button or Continue closes it.
 
+### Full screen
+
+Options has a Full screen button. Where the browser can go full screen (Android, computers, iPads) it is a switch: press it and the browser's bars go; press it again, or use Escape or the phone's back gesture, to leave. The game remembers it: on your next visit the first press brings full screen back. On an iPhone, whose browsers do not let a page go full screen, the button shows how to put the game on the home screen: tap Share, then Add to Home Screen. Opened from the home screen, on an iPhone or on Android, the game fills the whole screen with no bars and the button does not show; nothing is installed beyond the browser's own shortcut. On an iPhone the game opened from the home screen may keep its record, achievements and settings apart from the browser's.
+
 ## Playing online
 
 Choose Play together, type a nickname and create a room, or join one with its 4-letter code or its link. Once two to eight players are in, the host starts the race, and everyone drives their own copy of the same road, traffic and weather. The rows under the horizon list every player: those still racing in order of distance, each with the overtakes left in their day, then those who are out, with the day they went out; your own row is marked.
@@ -81,6 +85,7 @@ In the lobby, while racing and while watching, the keys 1 to 8 send a quick mess
 - The speed trap seen: a red or green radar beam across the road, a large "120 / RADAR" warning in the sky in place of the scoreboard's line, and a photo of your car when you are fined.
 - The photo of the fine on phones held upright: in the sky where the radar warning stood, and a written line where no photo fits.
 - Close passes: overtaking with half a metre or less to spare lights one of five marks beside the nitro tanks, and five fill a nitro, with a "Close!" at the car, a streak on the road and a rush of wind; three achievements for driving close, 23 in all.
+- Full screen on phones: a switch in Options where the browser allows it, the way to the home screen where it does not, and the game opened from the home screen with no browser bars.
 
 ## How it is made
 

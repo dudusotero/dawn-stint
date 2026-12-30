@@ -32,6 +32,8 @@ export type ButtonId =
   | 'volumeUp'
   | 'mute'
   | 'effects'
+  /** Spec 040: the full-screen switch, or the way to the home screen. */
+  | 'fullScreen'
   | 'sides'
   | 'previousCar'
   | 'nextCar'
@@ -57,6 +59,8 @@ export type MenuInput =
   | { kind: 'time'; ms: number }
   /** The page's first finger touch: the options screen gains the sides button (spec 006 FR-004). */
   | { kind: 'touch' }
+  /** Whether the options screen shows the full-screen button (spec 040 FR-001: not on the home screen). */
+  | { kind: 'fullScreen'; shown: boolean }
   /** The race on top has ended: the result screen opens (spec 007 FR-005). */
   /** `tap`: the arrest scene was skipped by a pointer press, so the result takes the tap guard (spec 028). */
   | { kind: 'raceEnded'; tap?: boolean }
@@ -99,6 +103,8 @@ export interface ScreenState {
   readonly now: number;
   /** The touch controls are on (spec 006 FR-001). */
   readonly touch: boolean;
+  /** The options screen shows the full-screen button (spec 040 FR-001). */
+  readonly fullScreen: boolean;
   /** The page is in an online room (spec 013): the result screen is the standings'. */
   readonly online: boolean;
   /** The standings offer Rematch (spec 014). */
@@ -127,6 +133,7 @@ export type MenuAction =
   | 'volumeUp'
   | 'toggleMute'
   | 'toggleEffects'
+  | 'toggleFullScreen'
   | 'toggleSides'
   | 'back'
   | 'raceAgain'
@@ -164,7 +171,7 @@ const FROM_TITLE: ReadonlySet<ScreenId> = new Set(['options', 'achievements', 'c
 const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   first: ['start'],
   title: ['play', 'car', 'together', 'achievements', 'options', 'language'],
-  options: ['language', 'volumeDown', 'volumeUp', 'mute', 'effects', 'back'],
+  options: ['language', 'volumeDown', 'volumeUp', 'mute', 'effects', 'fullScreen', 'back'],
   race: [],
   result: ['raceAgain', 'menu'],
   online: [],
@@ -190,6 +197,7 @@ const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
   'volumeUp',
   'mute',
   'effects',
+  'fullScreen',
   'sides',
   'back',
 ];
@@ -206,6 +214,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   volumeUp: 'volumeUp',
   mute: 'toggleMute',
   effects: 'toggleEffects',
+  fullScreen: 'toggleFullScreen',
   sides: 'toggleSides',
   previousCar: 'previousCar',
   nextCar: 'nextCar',
@@ -254,7 +263,8 @@ const isPauseKey = (code: string, down: readonly string[]): boolean =>
 
 /**
  * The buttons of a screen in highlight order; the first screen's whole area is the Start button.
- * The options screen has the sides button only with the touch controls on.
+ * The options screen has the sides button only with the touch controls on, and the full-screen
+ * button only with `fullScreen` (spec 040), after the effects.
  */
 export function buttonsOf(
   screen: ScreenId,
@@ -262,12 +272,15 @@ export function buttonsOf(
   online = false,
   rematch = false,
   open = false,
+  fullScreen = false,
 ): readonly ButtonId[] {
   if (online && screen === 'result') {
     if (open) return rematch ? RESULT_REMATCH_OPEN : RESULT_OPEN;
     return rematch ? RESULT_REMATCH : RESULT_ONLINE;
   }
-  return touch && screen === 'options' ? OPTIONS_WITH_TOUCH : BUTTONS[screen];
+  if (screen !== 'options') return BUTTONS[screen];
+  const all = touch ? OPTIONS_WITH_TOUCH : BUTTONS.options;
+  return fullScreen ? all : all.filter((id) => id !== 'fullScreen');
 }
 
 /** The state at load: the first screen on top at menu clock `now`. */
@@ -283,6 +296,7 @@ export function createScreenState(now = 0): ScreenState {
     down: [],
     now,
     touch: false,
+    fullScreen: false,
     online: false,
     rematch: false,
     open: false,
@@ -293,7 +307,7 @@ export function createScreenState(now = 0): ScreenState {
 }
 
 const shownButtons = (state: ScreenState): readonly ButtonId[] =>
-  buttonsOf(state.screen, state.touch, state.online, state.rematch, state.open);
+  buttonsOf(state.screen, state.touch, state.online, state.rematch, state.open, state.fullScreen);
 
 /** Too soon after an online race's result screen opened for a press to be meant for it. */
 const isGuarded = (state: ScreenState): boolean =>
@@ -309,6 +323,7 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
   if (input.kind === 'time') return onTime(state, input.ms);
   if (input.kind === 'key') return onKey(state, input);
   if (input.kind === 'touch') return NOTHING(state.touch ? state : { ...state, touch: true });
+  if (input.kind === 'fullScreen') return NOTHING(fullScreenShown(state, input.shown));
   if (input.kind === 'raceEnded') {
     // Keys held now are ignored on the result screen until released, as on every screen that opens.
     // A room's race also ends for a page that waits on its result or in the lobby (spec 014).
@@ -343,6 +358,19 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
     !shownButtons(state).includes(input.button);
   const early = input.phase === 'down' && (isGuarded(state) || isTapGuarded(state));
   return onPointer(state, gone || early ? { ...input, button: null } : input);
+}
+
+/** The full-screen button comes or goes: a highlight, a press or a finger on it does not outlive it. */
+function fullScreenShown(state: ScreenState, shown: boolean): ScreenState {
+  if (state.fullScreen === shown) return state;
+  const next = { ...state, fullScreen: shown };
+  if (shown) return next;
+  return {
+    ...next,
+    highlighted: state.highlighted === 'fullScreen' ? 'back' : state.highlighted,
+    pressed: state.pressed?.button === 'fullScreen' ? null : state.pressed,
+    armed: state.armed?.button === 'fullScreen' ? null : state.armed,
+  };
 }
 
 /** Rematch or the switch comes or goes: a highlight, a press or a finger on it does not outlive it. */

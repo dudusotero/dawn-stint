@@ -55,7 +55,7 @@ export interface ScoreboardDom {
   /** Writes the texts that changed; true when one changed its width and it was laid out again. */
   update(texts: ScoreboardTexts): boolean;
   /** Places the board for the viewport and the car's sweep, clear of `avoid` if given (CSS px). */
-  layout(width: number, height: number, sweep: Box, avoid?: Box): void;
+  layout(width: number, height: number, sweep: Box, avoid?: Box, safe?: Box): void;
   view(): ScoreboardView;
 }
 
@@ -111,7 +111,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
 
   let shown = false;
   let placed: ScoreboardLayout | undefined;
-  let last: { width: number; height: number; sweep: Box; avoid?: Box } | undefined;
+  let last: { width: number; height: number; sweep: Box; avoid?: Box; safe?: Box } | undefined;
   let progress = -1;
 
   function sizes(numberPx: number, labelPx: number, valuesPx: number): void {
@@ -120,13 +120,13 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
     element.style.setProperty('--value-px', `${valuesPx}px`);
   }
 
-  function layout(width: number, height: number, sweep: Box, avoid?: Box): void {
-    last = { width, height, sweep, avoid };
+  function layout(width: number, height: number, sweep: Box, avoid?: Box, safe?: Box): void {
+    last = { width, height, sweep, avoid, safe };
     const measure = (numberPx: number, labelPx: number) => {
       sizes(numberPx, labelPx, valuePx(labelPx));
       return { width: element.offsetWidth, height: element.offsetHeight };
     };
-    placed = scoreboardLayout({ width, height }, sweep, measure, avoid);
+    placed = scoreboardLayout({ width, height }, sweep, measure, avoid, safe);
     sizes(placed.numberPx, placed.labelPx, placed.valuePx);
     element.style.left = `${placed.left}px`;
     element.style.top = `${placed.top}px`;
@@ -258,7 +258,7 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
         fill.style.transform = `scaleX(${share})`;
       }
       if (!relayout || !last) return false;
-      layout(last.width, last.height, last.sweep, last.avoid);
+      layout(last.width, last.height, last.sweep, last.avoid, last.safe);
       return true;
     },
     layout,

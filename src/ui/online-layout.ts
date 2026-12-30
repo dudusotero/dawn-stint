@@ -62,7 +62,25 @@ export function standingsLayout(
   width: number,
   height: number,
   withSwitch = false,
+  safe?: Box,
 ): StandingsLayout {
+  // Inside the safe area (spec 040 FR-006): laid out in its size, moved by its top left.
+  if (safe && (safe.left > 0 || safe.top > 0 || safe.right < width || safe.bottom < height)) {
+    const inner = standingsLayout(safe.right - safe.left, safe.bottom - safe.top, withSwitch);
+    const at = (r: Rect): Rect => ({
+      x: Math.round(r.x + safe.left),
+      y: Math.round(r.y + safe.top),
+      width: r.width,
+      height: r.height,
+    });
+    const { rematch, menu, open } = inner.buttons;
+    return {
+      ...inner,
+      panel: at(inner.panel),
+      message: at(inner.message),
+      buttons: { rematch: at(rematch), menu: at(menu), ...(open && { open: at(open) }) },
+    };
+  }
   const margin = Math.round(clamp(Math.min(width, height) * 0.04, 12, 32));
   const share = width >= height ? 0.1 : 0.07;
   const buttonHeight = Math.round(clamp(height * share, MIN_BUTTON_PX, 72));
@@ -110,17 +128,29 @@ export const MAX_ROWS_PX = 302;
 /** Room between the horizon and what lies under it. */
 const UNDER_HORIZON_PX = 8;
 
-/** The panel of `count` rows, `width` wide as its texts need (spec 014 FR-004). */
+/** The whole viewport as a safe area, where none is given. */
+const whole = (viewport: Viewport): Box => ({
+  left: 0,
+  top: 0,
+  right: viewport.width,
+  bottom: viewport.height,
+});
+
+/**
+ * The panel of `count` rows, `width` wide as its texts need (spec 014 FR-004), inside the safe area
+ * (spec 040 FR-006).
+ */
 export function rowsLayout(
   viewport: Viewport,
   horizonY: number,
   width: number,
   count: number,
+  safe: Box = whole(viewport),
 ): Rect {
   return {
-    x: EDGE,
-    y: Math.round(horizonY) + UNDER_HORIZON_PX,
-    width: Math.min(width, viewport.width - 2 * EDGE),
+    x: Math.round(safe.left) + EDGE,
+    y: Math.round(Math.max(horizonY, safe.top)) + UNDER_HORIZON_PX,
+    width: Math.min(width, Math.round(safe.right - safe.left) - 2 * EDGE),
     height: count * ROW_PX + 2 * ROWS_PAD_PX,
   };
 }
@@ -132,15 +162,22 @@ export const MAX_NOTICE_PX = 400;
  * The out notice under the horizon (FR-002): on a portrait screen under the rows; on a landscape one
  * in the middle, but right of the widest rows, so that a message on one neither meets nor moves it.
  */
-export function noticeLayout(viewport: Viewport, horizonY: number, rows: Rect | null): Rect {
+export function noticeLayout(
+  viewport: Viewport,
+  horizonY: number,
+  rows: Rect | null,
+  safe: Box = whole(viewport),
+): Rect {
   const landscape = viewport.width >= viewport.height;
-  const left = landscape ? EDGE + MAX_ROWS_PX + SWEEP_MARGIN : EDGE;
-  const width = Math.min(MAX_NOTICE_PX, viewport.width - EDGE - left);
+  const edge = Math.round(safe.left) + EDGE;
+  const right = Math.round(safe.right) - EDGE;
+  const left = landscape ? edge + MAX_ROWS_PX + SWEEP_MARGIN : edge;
+  const width = Math.min(MAX_NOTICE_PX, right - left);
   return {
-    x: Math.max(left, Math.round((viewport.width - width) / 2)),
+    x: Math.max(left, Math.round((safe.left + safe.right - width) / 2)),
     y:
       landscape || rows === null
-        ? Math.round(horizonY) + UNDER_HORIZON_PX
+        ? Math.round(Math.max(horizonY, safe.top)) + UNDER_HORIZON_PX
         : rows.y + rows.height + SWEEP_MARGIN,
     width,
     height: NOTICE_HEIGHT_PX,
@@ -163,16 +200,20 @@ const MAX_WATCH_LABEL_PX = 320;
  * The watching view's bar at the bottom (FR-003): centred on a portrait screen, where the scoreboard
  * is higher up, else in the wider room beside the scoreboard.
  */
-export function watchLayout(viewport: Viewport, scoreboard: Box): WatchLayout {
+export function watchLayout(
+  viewport: Viewport,
+  scoreboard: Box,
+  safe: Box = whole(viewport),
+): WatchLayout {
   const { width, height } = viewport;
-  let left = 0;
-  let right = width;
+  let left = Math.round(safe.left);
+  let right = Math.round(safe.right);
   if (width >= height) {
-    if (width - scoreboard.right >= scoreboard.left) left = scoreboard.right;
+    if (right - scoreboard.right >= scoreboard.left - left) left = scoreboard.right;
     else right = scoreboard.left;
   }
   const middle = (left + right) / 2;
-  const top = height - EDGE - MIN_BUTTON_PX;
+  const top = Math.round(safe.bottom) - EDGE - MIN_BUTTON_PX;
   const total = 2 * MIN_BUTTON_PX + WATCH_MENU_PX + 2 * GAP_PX;
   const x = Math.round(middle - total / 2);
   const button = (at: number, wide: number): Rect => ({

@@ -36,6 +36,12 @@ export interface Text {
   /** The effects button's two labels: full effects, Reduce effects on (spec 008). */
   readonly effectsFull: string;
   readonly effectsReduced: string;
+  /** The full-screen switch's two labels (spec 040 FR-001 a). */
+  readonly fullScreenOn: string;
+  readonly fullScreenOff: string;
+  /** The full-screen button where the page cannot go full screen, and its line (FR-001 b). */
+  readonly fullScreen: string;
+  readonly addToHome: string;
   /** The scoreboard's day; `{n}` is the day's number (spec 007). */
   readonly day: string;
   /** The scoreboard's label over the overtakes left. */
@@ -206,6 +212,10 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     brakeRight: 'Brake: right',
     effectsFull: 'Effects: full',
     effectsReduced: 'Effects: reduced',
+    fullScreenOn: 'Full screen: on',
+    fullScreenOff: 'Full screen: off',
+    fullScreen: 'Full screen',
+    addToHome: 'Share, then Add to Home Screen',
     day: 'Day {n}',
     overtakesLeft: 'Overtakes left',
     targetMet: 'Target met',
@@ -329,6 +339,10 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     brakeRight: 'Freio: direita',
     effectsFull: 'Efeitos: completos',
     effectsReduced: 'Efeitos: reduzidos',
+    fullScreenOn: 'Tela cheia: ligada',
+    fullScreenOff: 'Tela cheia: desligada',
+    fullScreen: 'Tela cheia',
+    addToHome: 'Compartilhar e depois Adicionar à Tela de Início',
     day: 'Dia {n}',
     overtakesLeft: 'Faltam',
     targetMet: 'Meta cumprida',
