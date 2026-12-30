@@ -536,7 +536,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
   en: {
     day1: { name: 'First sunrise', condition: 'Complete 1 day' },
     days5: { name: 'Dawn trophy', condition: 'Complete 5 days in one race' },
-    days10: { name: 'Endless road', condition: 'Complete 10 days in one race' },
+    days10: { name: 'Endless road', condition: 'Complete 7 days in one race' },
     cleanDay: { name: 'Not a scratch', condition: 'Complete a day without a crash' },
     snow: {
       name: 'Steady on snow',
@@ -594,7 +594,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
     days5: { name: 'Troféu da alvorada', condition: 'Complete 5 dias em uma corrida' },
-    days10: { name: 'Estrada sem fim', condition: 'Complete 10 dias em uma corrida' },
+    days10: { name: 'Estrada sem fim', condition: 'Complete 7 dias em uma corrida' },
     cleanDay: { name: 'Nem um arranhão', condition: 'Complete um dia sem bater' },
     snow: {
       name: 'Firme na neve',
