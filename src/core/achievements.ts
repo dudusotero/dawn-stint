@@ -1,6 +1,6 @@
 /**
  * The achievements (spec 021 FR-001, FR-002; spec 027 FR-001, FR-002; spec 033 FR-006; spec 036
- * FR-005): the twenty identifiers and the rules of the eighteen a race earns, read from the race's
+ * FR-005; spec 039 FR-007): the twenty-three identifiers and the rules of the twenty-one a race earns, read from the race's
  * states before and after each tick. They stand beside the race: nothing
  * of them is in `RaceState` and no rule reads them. The two online ones follow from the room's table
  * (`onlineEarned` in `src/net/standings.ts`). Pure functions and plain data only.
@@ -44,6 +44,9 @@ export const ACHIEVEMENTS = [
   'turboGetaway',
   'sayCheese',
   'goodDeal',
+  'paintSaver',
+  'weavingThrough',
+  'nervesOfSteel',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENTS)[number];
 
@@ -51,6 +54,12 @@ const DAYS_NEEDED = { day1: 1, days5: 5, days10: 10 } as const;
 const OVERTAKES_NEEDED = 100;
 /** The nitros added by clean radar stretches that `goodDeal` asks for in one race (spec 036 FR-005). */
 export const RADAR_NITROS_NEEDED = 3;
+/** Close passes within `WEAVE_TICKS` that `weavingThrough` asks for (spec 039 FR-007). */
+export const WEAVE_NEEDED = 4;
+/** 6 s: the first to the last of them at most this many ticks apart. */
+export const WEAVE_TICKS = 360;
+/** Close passes in one race day without a crash that `nervesOfSteel` asks for. */
+export const NERVES_NEEDED = 20;
 /** The traps whose whole stretch was at the limit or under it that `byTheBook` asks for in one race. */
 export const TRAPS_NEEDED = 5;
 /** The overtakes of a signalling car or van that `signalReader` asks for in one race. */
@@ -111,6 +120,12 @@ export interface Tracking {
   readonly pureOpen: boolean;
   /** The start of the pursuit a nitro was used in (`turboGetaway`), or null. */
   readonly turbo: number | null;
+  /** The ticks of the race's last close passes, at most `WEAVE_NEEDED − 1` (spec 039). */
+  readonly weave: readonly number[];
+  /** Close passes since the day's sunrise, or since the tracking started (`nervesOfSteel`). */
+  readonly closeDay: number;
+  /** No crash outside protection since then. */
+  readonly steady: boolean;
 }
 
 /** The snow's ticks of `day`, with its build-up and its melting (spec 018 FR-001). */
@@ -158,6 +173,9 @@ export function trackRace(state: RaceState): Tracking {
     burst: null,
     pureOpen: dayTick === 0,
     turbo: null,
+    weave: [],
+    closeDay: 0,
+    steady: true,
   };
 }
 
@@ -267,6 +285,27 @@ export function trackTick(
   const turboEarned = getaway && turbo !== null && turbo === pursuit?.start;
   const cheese = line !== null && line.shown > CHEESE_SHOWN;
 
+  // The close passes' three (spec 039 FR-007), from the race's own counts.
+  const closeBefore = before.close;
+  const closeAfter = after.close;
+  const closes =
+    closeBefore !== null && closeAfter !== null ? closeAfter.passes - closeBefore.passes : 0;
+  const paint =
+    closeBefore !== null && closeAfter !== null && closeAfter.nitros > closeBefore.nitros;
+  let weave = tracking.weave;
+  let weaving = false;
+  if (closes > 0) {
+    const recent = [...weave, ...new Array<number>(closes).fill(tick)].filter(
+      (t) => tick - t <= WEAVE_TICKS,
+    );
+    weaving = recent.length >= WEAVE_NEEDED;
+    weave = recent.slice(-(WEAVE_NEEDED - 1));
+  }
+  // A crash spoils the rest of the day, its own tick's close passes included.
+  const steady = tracking.steady && !crashed;
+  const closeDay = tracking.closeDay + closes;
+  const nerves = steady && tracking.closeDay < NERVES_NEEDED && closeDay >= NERVES_NEEDED;
+
   const completed = after.day.number > before.day.number;
   const snowDone = snowOpen && tick === tracking.snow?.to;
   const fogDone = fogOpen && tick === tracking.fog?.to;
@@ -274,7 +313,18 @@ export function trackTick(
   const met = !before.day.met && (after.day.met || completed);
 
   let earned = NOTHING;
-  const more = getaway || book || convoy || reader || send || pure || cheese || deal;
+  const more =
+    getaway ||
+    book ||
+    convoy ||
+    reader ||
+    send ||
+    pure ||
+    cheese ||
+    deal ||
+    paint ||
+    weaving ||
+    nerves;
   if (completed || snowDone || fogDone || met || hundred !== tracking.hundred || more) {
     const dayTick = tick - tracking.dayStart;
     earned = [
@@ -294,11 +344,14 @@ export function trackTick(
       ...(turboEarned ? (['turboGetaway'] as const) : NOTHING),
       ...(cheese ? (['sayCheese'] as const) : NOTHING),
       ...(deal ? (['goodDeal'] as const) : NOTHING),
+      ...(paint ? (['paintSaver'] as const) : NOTHING),
+      ...(weaving ? (['weavingThrough'] as const) : NOTHING),
+      ...(nerves ? (['nervesOfSteel'] as const) : NOTHING),
     ];
   }
 
   // At a sunrise the day's roles start again, after the sunrise tick's own passes (spec 027 FR-001).
-  const race = { hundred, traps, radarNitros, signals, crashFree, burst, turbo };
+  const race = { hundred, traps, radarNitros, signals, crashFree, burst, turbo, weave };
   if (tick % DAY_TICKS === 0) return { tracking: { ...trackRace(after), ...race }, earned };
   const same =
     clean === tracking.clean &&
@@ -312,9 +365,14 @@ export function trackTick(
     crashFree === tracking.crashFree &&
     burst === tracking.burst &&
     pureOpen === tracking.pureOpen &&
-    turbo === tracking.turbo;
+    turbo === tracking.turbo &&
+    weave === tracking.weave &&
+    closeDay === tracking.closeDay &&
+    steady === tracking.steady;
   return {
-    tracking: same ? tracking : { ...tracking, clean, snowOpen, fogOpen, roles, pureOpen, ...race },
+    tracking: same
+      ? tracking
+      : { ...tracking, clean, snowOpen, fogOpen, roles, pureOpen, closeDay, steady, ...race },
     earned,
   };
 }

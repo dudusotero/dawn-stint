@@ -170,6 +170,19 @@ describe('away states (spec 013 FR-007)', () => {
     expect(awayRace(sent(honest), { ...params, seed: 8 })).toBeNull();
   });
 
+  it('keep the close passes: marks, open stretches and the last pass (spec 039 FR-008)', () => {
+    const path = createRoadPath(21);
+    let state = createRace(21, { closeMarks: 3 });
+    // Seed 21 passes a van close at 462: at 461 its stretch is open.
+    while (state.tick < 461) state = stepRace(state, { steer: 0, brake: false }, path);
+    expect(state.close?.open.length).toBeGreaterThan(0);
+    const car = awayRace(sent(state), { seed: 21, target: null, day: null });
+    expect(car?.close).toEqual(state.close);
+    const back = car && stepAwayCar(keep(null, car), 462, path)?.latest;
+    expect(back?.close?.marks).toBe(4);
+    expect(back?.close?.last?.tick).toBe(462);
+  });
+
   it('step with bounded work at every bound at once', () => {
     const path = createRoadPath(7);
     const tick = MAX_AWAY_TICK - 600;

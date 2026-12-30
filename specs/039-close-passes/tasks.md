@@ -14,9 +14,9 @@ description: "Tasks for spec 039: close passes charge the nitro"
 
 ## Phase 2: Foundational (the rule in the core)
 
-- [ ] T002 Create src/core/close-passes.ts: `CLOSE_GAP` 0.5, `CLOSE_PER_NITRO` 5, `CloseState`, `CloseStretch`, `ClosePass` as in data-model.md (data-model.md `CloseState.marks`, `CloseState.open`, `CloseState.last`, `CloseState.passes`, `CloseState.nitros`, `CloseStretch.id`, `CloseStretch.gap`, `CloseStretch.touched`, `ClosePass.tick`, `ClosePass.vehicleId`, `ClosePass.side`, `ClosePass.lit`), `createClose(marks)`, `gapAcross`, `closeStep` (plan D2) and `chargeClose` (plan D4)
-- [ ] T003 Wire it in src/core/race.ts: `RaceState.close`, `RaceOptions.closeMarks`, `closeStep` after `updateOvertakes`, `chargeClose` after `passTraps` and before the sunrise check (plan D3)
-- [ ] T004 [P] Fix every literal `RaceState` built in tests and src (src/net/ghost.ts `awayRace`, test helpers) so typecheck passes
+- [x] T002 Create src/core/close-passes.ts: `CLOSE_GAP` 0.5, `CLOSE_PER_NITRO` 5, `CloseState`, `CloseStretch`, `ClosePass` as in data-model.md (data-model.md `CloseState.marks`, `CloseState.open`, `CloseState.last`, `CloseState.passes`, `CloseState.nitros`, `CloseStretch.id`, `CloseStretch.gap`, `CloseStretch.touched`, `ClosePass.tick`, `ClosePass.vehicleId`, `ClosePass.side`, `ClosePass.lit`), `createClose(marks)`, `gapAcross`, `closeStep` (plan D2) and `chargeClose` (plan D4)
+- [x] T003 Wire it in src/core/race.ts: `RaceState.close`, `RaceOptions.closeMarks`, `closeStep` after `updateOvertakes`, `chargeClose` after `passTraps` and before the sunrise check (plan D3)
+- [x] T004 [P] Fix every literal `RaceState` built in tests and src (src/net/ghost.ts `awayRace`, test helpers) so typecheck passes
 
 ## Phase 3: User Story 1 — A brave pass pays (P1) 🎯 MVP
 
@@ -26,7 +26,7 @@ description: "Tasks for spec 039: close passes charge the nitro"
 
 ### Tests
 
-- [ ] T005 [P] [US1] tests/core/close-passes.test.ts: 0.49 m gives a close pass and 0.51 m does not; a touch with and without protection spoils it; a lane-changing vehicle measured from its real place; a pass at 56 m/s; being overtaken, the trap car and a police car out of the race never count; fifth mark with 0, 1, 2 kept → 1, 2, 2 nitros and 0, 0, 4 marks; a crash with another vehicle and a sunrise keep the marks; canister, radar, close pass on one tick never pass 2; braking back forgets the stretch; same seed and commands give the same state, also after a JSON round trip mid-race; the quick addresses found on seeded races with no key
+- [x] T005 [P] [US1] tests/core/close-passes.test.ts: 0.49 m gives a close pass and 0.51 m does not; a touch with and without protection spoils it; a lane-changing vehicle measured from its real place; a pass at 56 m/s; being overtaken, the trap car and a police car out of the race never count; fifth mark with 0, 1, 2 kept → 1, 2, 2 nitros and 0, 0, 4 marks; a crash with another vehicle and a sunrise keep the marks; canister, radar, close pass on one tick never pass 2; braking back forgets the stretch; same seed and commands give the same state, also after a JSON round trip mid-race; the quick addresses found on seeded races with no key
 - [ ] T006 [P] [US1] tests/audio/close-swell.test.ts: wind and engine at top speed are at least 1.5 dB louder over the first 9 ticks of the swell, peak under 1 (SC-001, research R6)
 - [ ] T007 [P] [US1] tests/ui/close-marks.test.ts: `closeMarksView` lit, pop, emptying, full after the emptying, Reduce effects, the fill from a close pass's nitro, `nitroAria` with the marks in both languages
 - [ ] T007b [P] [US1] tests/render/close-look.test.ts: the word 42 ticks, fading over its last 18, restarted by a new pass, gone at once on an ended race and with Reduce effects no fade; the streak 18 ticks, none with Reduce effects (FR-004, FR-006)
@@ -60,8 +60,8 @@ description: "Tasks for spec 039: close passes charge the nitro"
 
 **Independent test**: tests/net protocol and ghost tests.
 
-- [ ] T021 [P] [US3] tests/net/: `isAwayState` accepts a state with marks, open stretches and a last close pass and refuses a missing, extra or out-of-bound key; `awayRace` keeps it; the message stays under `AWAY_LIMIT`
-- [ ] T022 [US3] src/net/protocol.ts `isCloseState` and src/net/ghost.ts `awayRace` (plan D13; data-model.md `CloseState.marks`, `CloseState.open`, `CloseState.last`, `CloseState.passes`, `CloseState.nitros`, `CloseStretch.id`, `CloseStretch.gap`, `CloseStretch.touched`, `ClosePass.tick`, `ClosePass.vehicleId`, `ClosePass.side`, `ClosePass.lit`)
+- [x] T021 [P] [US3] tests/net/: `isAwayState` accepts a state with marks, open stretches and a last close pass and refuses a missing, extra or out-of-bound key; `awayRace` keeps it; the message stays under `AWAY_LIMIT`
+- [x] T022 [US3] src/net/protocol.ts `isCloseState` and src/net/ghost.ts `awayRace` (plan D13; data-model.md `CloseState.marks`, `CloseState.open`, `CloseState.last`, `CloseState.passes`, `CloseState.nitros`, `CloseStretch.id`, `CloseStretch.gap`, `CloseStretch.touched`, `ClosePass.tick`, `ClosePass.vehicleId`, `ClosePass.side`, `ClosePass.lit`)
 
 ## Phase 6: Owner's layout notes (issue #166 comment)
 

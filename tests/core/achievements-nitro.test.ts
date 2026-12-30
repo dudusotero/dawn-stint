@@ -54,9 +54,10 @@ const first = (list: readonly Earned[], id: AchievementId): Earned | undefined =
   list.find((e) => e.id === id);
 
 describe('the list (SC-003)', () => {
-  it('has twenty identifiers, the fifteen first in today’s order, then the nitro’s four and goodDeal (spec 036)', () => {
-    expect(ACHIEVEMENTS).toHaveLength(20);
-    expect(ACHIEVEMENTS.slice(15)).toEqual([
+  it('has twenty-three identifiers: the fifteen, the nitro’s four, goodDeal, then spec 039’s three', () => {
+    expect(ACHIEVEMENTS).toHaveLength(23);
+    expect(ACHIEVEMENTS.slice(20)).toEqual(['paintSaver', 'weavingThrough', 'nervesOfSteel']);
+    expect(ACHIEVEMENTS.slice(15, 20)).toEqual([
       'fullSend',
       'pureEngine',
       'turboGetaway',

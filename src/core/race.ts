@@ -5,6 +5,13 @@
  * alone, and the day turns at every sunrise of the day clock (spec 007).
  */
 import { STEER_MAX, TOP_SPEED, createCar, stepCar, type CarState } from './car';
+import {
+  chargeClose,
+  closeStep,
+  createClose,
+  type CloseState,
+  type FoundPass,
+} from './close-passes';
 import { resolveContact } from './contact';
 import {
   applyCrash,
@@ -81,6 +88,8 @@ export interface RaceState {
   police: PoliceState;
   /** The nitros kept and the current or last one (spec 033); null for a race with no target. */
   nitro: NitroState | null;
+  /** The close passes' marks and open stretches (spec 039); null where the nitro is null. */
+  close: CloseState | null;
 }
 
 /** Metres around the car searched for contact: the longest half-lengths plus a tick's travel. */
@@ -115,6 +124,8 @@ export interface RaceOptions {
   startDay?: number;
   /** The race's road (`createRoadPath(seed)`), read only with `startDay` above 1. */
   path?: RoadPath;
+  /** Debug only (`?close`, spec 039): the marks lit at the start, 0 to 4. */
+  closeMarks?: number;
 }
 
 /**
@@ -153,6 +164,7 @@ export function createRace(seed: number, options: RaceOptions = {}): RaceState {
     result: null,
     police: createPoliceState(),
     nitro: options.target === false ? null : createNitro(),
+    close: options.target === false ? null : createClose(options.closeMarks ?? 0),
   };
 }
 
@@ -179,7 +191,8 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
   const boost = nitroUnderWay(nitro, tick);
   const stepped = stepCar(state.car, effective, previousSteer, path, cover, boost);
   let car = stepped;
-  let { crash, overtakes, police } = state;
+  let { crash, overtakes, police, close } = state;
+  let found: readonly FoundPass[] = [];
   let day = state.day;
 
   const plan = state.traffic;
@@ -264,6 +277,12 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
       police,
       trafficBetween(plan, tick, car.distance - COUNT_WINDOW, car.distance + COUNT_WINDOW),
     );
+    // The close passes beside the count (spec 039 FR-001), charged after the radar's line below.
+    if (close !== null) {
+      const step = closeStep(close.open, overtakes.sides, near, stepped, car);
+      if (step.open.length > 0 || close.open.length > 0) close = { ...close, open: step.open };
+      found = step.found;
+    }
     overtakes = updateOvertakes(overtakes, near, car);
   }
   // The canisters the car's footprint swept over this tick, up to the place after the push.
@@ -295,6 +314,12 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
       day = passed.day as DayState;
       nitro = passed.nitro;
     }
+    // The tick's close passes, after the canister and the radar, each checking the room (FR-002).
+    if (found.length > 0 && close !== null && nitro !== null) {
+      const charged = chargeClose(close, nitro, found, tick);
+      close = charged.close;
+      nitro = charged.nitro;
+    }
     if (tick % DAY_TICKS === 0) {
       if (day.met) {
         day = startDay(day.number + 1, day.firstTarget);
@@ -318,6 +343,7 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
     result,
     police,
     nitro,
+    close,
   };
 }
 
