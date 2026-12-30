@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.32.1
+
+Every screen now fits a phone held sideways under the browser's bar, down to 280 px high (#190; PR #200, spec PR #196, spec 044).
+
+### What you can see
+
+- During a race the scoreboard (overtakes left, speed, distance and nitro) stands whole in the bottom corner away from the touch buttons; before, at 800 × 280, 640 × 280 and 568 × 250 its lower half ran off the screen.
+- The first race's tip stands beside the touch buttons' column instead of crossing the pause and nitro buttons, and an achievement's notice moves beside the buttons where they reach its row.
+- The pause and its question fit the short window: Resume takes the first row and Options and Give up share the second, and the question's Back and Give up share one row, so "Give up" is no longer past the bottom edge and a double tap on the pause cannot give up by mistake.
+- The options leave the logo out where it has less than 32 px, so a highlighted button no longer covers it.
+- On the result screen the buttons share one row as wide as the panel, so "New best!" and the achievement's name are no longer cut off.
+- The achievements list's rows grow when a condition takes two lines (seen in Portuguese on small screens), so it is no longer drawn over the next row.
+- Computers, 740 × 360, 844 × 390 and the upright phones keep their layouts, apart from the achievements' rows of two lines. Turning the phone in the middle of a race lays everything out again and releases the held joystick and brake, as before.
+- Saved data and online play: no change. No new text, asset or dependency.
+
+### Under the hood
+
+- UI only (#190; PR #200, spec 044, written in PR #196): `src/ui/scoreboard-layout.ts`, `menu-layout.ts`, `menu-dom.ts`, `menu-anim.ts` (`highlightRise`), `tips.ts`, `achievements-dom.ts`, `result-dom.ts` and `src/style.css`, with a test per acceptance scenario. `src/core`, `src/net`, `worker/` and `wrangler.jsonc` are unchanged.
+- Docs: `docs/game-design.md` and the agent guide give the new smallest sizes.
+
 ## v0.32.0
 
 The race of the day: one race a day, the same for everyone, that you can try as many times as you like against your own ghost (#172; PR #192, spec PR #187, spec 043).
