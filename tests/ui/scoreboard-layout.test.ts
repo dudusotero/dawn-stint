@@ -10,7 +10,8 @@ import {
   valuePx,
 } from '../../src/ui/scoreboard-layout';
 import { TEXT } from '../../src/ui/text';
-import { brakeRect, plainArea } from '../../src/ui/touch-layout';
+import { quickButtonLayout } from '../../src/ui/online-layout';
+import { brakeRect, nitroRect, plainArea } from '../../src/ui/touch-layout';
 
 // The car's sweep (`view().carSweep`, CSS px: from barrier to barrier at every road heading and
 // steering angle) measured on a production build of this branch with `?race=1&debug=1&seed=1`, in
@@ -198,5 +199,109 @@ describe('scoreboardLayout with the touch brake button (spec 006 FR-005)', () =>
         else expect(layout.place).toBe('right');
       }
     }
+  });
+});
+
+/**
+ * Spec 044 US1: a phone held sideways under the browser's bar. The sweeps were measured on a
+ * production build of this branch (`?race=1&debug=1&seed=1`, headless Chromium), and the board is
+ * measured as drawn there with the nitro's row in Portuguese: 157 × 131 px at the minimums, 171 ×
+ * 147 at the full size.
+ */
+describe('scoreboardLayout on a phone held sideways (spec 044)', () => {
+  const measure: Measure = (n, l) => ({
+    width: 157 + 7 * (l - MIN_LABEL_PX),
+    height: 131 + (n - MIN_NUMBER_PX) + 4 * (l - MIN_LABEL_PX),
+  });
+  const LOW: Readonly<Record<string, { width: number; height: number; sweep: Box }>> = {
+    '800 × 280': {
+      width: 800,
+      height: 280,
+      sweep: { left: 344.78, top: 143.23, right: 474.47, bottom: 208.76 },
+    },
+    '740 × 280': {
+      width: 740,
+      height: 280,
+      sweep: { left: 314.78, top: 143.23, right: 444.47, bottom: 208.76 },
+    },
+    '640 × 280': {
+      width: 640,
+      height: 280,
+      sweep: { left: 264.78, top: 143.23, right: 394.47, bottom: 208.76 },
+    },
+    '667 × 331': {
+      width: 667,
+      height: 331,
+      sweep: { left: 268.22, top: 169.32, right: 421.53, bottom: 246.79 },
+    },
+  };
+  const overlaps = (a: Box, b: Box) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  const box = (r: { x: number; y: number; width: number; height: number }): Box => ({
+    left: r.x,
+    top: r.y,
+    right: r.x + r.width,
+    bottom: r.y + r.height,
+  });
+
+  /** The board whole, clear of the sweep and of the whole touch column, the brake on each side. */
+  function checkSideways(size: string, corner: boolean): void {
+    const { width, height, sweep } = LOW[size]!;
+    const alone = scoreboardLayout({ width, height }, sweep, measure);
+    if (corner) expect(alone.place).toBe('left');
+    for (const side of ['left', 'right'] as const) {
+      const area = plainArea(width, height, 0.175 * height, side);
+      const brake = box(brakeRect(area));
+      const nitro = box(nitroRect(area));
+      const column = {
+        left: Math.min(brake.left, nitro.left),
+        top: nitro.top,
+        right: Math.max(brake.right, nitro.right),
+        bottom: brake.bottom,
+      };
+      const layout = scoreboardLayout({ width, height }, sweep, measure, column);
+      const board = {
+        left: layout.left,
+        top: layout.top,
+        right: layout.left + layout.width,
+        bottom: layout.top + layout.height,
+      };
+      // The pause button is placed after the board, clear of it (`pausePlace` in `main.ts`).
+      const pause = box(
+        quickButtonLayout(area, [
+          {
+            x: sweep.left,
+            y: sweep.top,
+            width: sweep.right - sweep.left,
+            height: sweep.bottom - sweep.top,
+          },
+          {
+            x: board.left,
+            y: board.top,
+            width: board.right - board.left,
+            height: board.bottom - board.top,
+          },
+        ]),
+      );
+      if (corner) expect(layout.place, `${size} ${side}`).toBe(side === 'left' ? 'right' : 'left');
+      expect(board.left).toBeGreaterThanOrEqual(EDGE);
+      expect(board.top).toBeGreaterThanOrEqual(EDGE);
+      expect(board.right).toBeLessThanOrEqual(width - EDGE);
+      expect(board.bottom).toBeLessThanOrEqual(height - EDGE);
+      expect(overlaps(board, sweep), `${size} ${side} sweep`).toBe(false);
+      for (const button of [brake, nitro, pause]) {
+        expect(overlaps(board, button), `${size} ${side} touch`).toBe(false);
+      }
+      expect(layout.numberPx).toBeGreaterThanOrEqual(MIN_NUMBER_PX);
+      expect(layout.labelPx).toBeGreaterThanOrEqual(MIN_LABEL_PX);
+    }
+  }
+
+  it('US1 AS1: whole in the bottom corner away from the touch buttons at 800, 740 and 640 × 280', () => {
+    for (const size of ['800 × 280', '740 × 280', '640 × 280']) checkSideways(size, true);
+  });
+
+  it('US1 AS2: whole and clear of the sweep and the touch buttons at 667 × 331', () => {
+    checkSideways('667 × 331', false);
   });
 });
