@@ -85,6 +85,15 @@ export interface Text {
   /** The race of the day (spec 043): the title's button, and Share on its result. */
   readonly daily: string;
   readonly share: string;
+  /** The race of the day's result, ghost and Share (spec 043 FR-004, FR-006, FR-007). */
+  readonly bestOfDay: string;
+  readonly newBestOfDay: string;
+  readonly dailyGhost: string;
+  readonly copied: string;
+  /** `{date}`, `{n}` the race day, `{km}` and `{overtakes}`. */
+  readonly shareDaily: string;
+  readonly oneOvertake: string;
+  readonly manyOvertakes: string;
   readonly nickname: string;
   readonly nicknameHint: string;
   readonly createRoom: string;
@@ -251,6 +260,14 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     together: 'Play together',
     daily: 'Race of the day',
     share: 'Share',
+    bestOfDay: 'Best of the day',
+    newBestOfDay: 'New best of the day!',
+    dailyGhost: 'Best',
+    copied: 'Copied',
+    shareDaily:
+      'Dawn Stint, race of the day ({date}): day {n}, {km}, {overtakes}. Can you do better?',
+    oneOvertake: '1 overtake',
+    manyOvertakes: '{n} overtakes',
     nickname: 'Nickname',
     nicknameHint: '1 to 12 letters, digits and single spaces',
     createRoom: 'Create room',
@@ -383,6 +400,13 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     together: 'Jogar juntos',
     daily: 'Corrida do dia',
     share: 'Compartilhar',
+    bestOfDay: 'Recorde do dia',
+    newBestOfDay: 'Novo recorde do dia!',
+    dailyGhost: 'Melhor',
+    copied: 'Copiado',
+    shareDaily: 'Dawn Stint, corrida do dia ({date}): dia {n}, {km}, {overtakes}. Faz melhor?',
+    oneOvertake: '1 ultrapassagem',
+    manyOvertakes: '{n} ultrapassagens',
     nickname: 'Apelido',
     nicknameHint: '1 a 12 letras, números e espaços simples',
     createRoom: 'Criar sala',

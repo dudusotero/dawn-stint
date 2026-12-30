@@ -100,6 +100,14 @@ export function clearShare(gap: number, side: number): number {
   return k * k * (3 - 2 * k);
 }
 
+/** The ticks over which the day's ghost fades out before its try's end (spec 043 FR-004). */
+export const END_FADE_TICKS = 30;
+
+/** How much of the day's ghost shows at `tick` for a try that ended at `end`: 1, then down to 0. */
+export function endFade(tick: number, end: number): number {
+  return Math.min(1, Math.max(0, (end - tick) / END_FADE_TICKS));
+}
+
 export function inDrawnStretch(gap: number): boolean {
   return gap >= -DRAWN_STRETCH.behind && gap <= DRAWN_STRETCH.ahead;
 }

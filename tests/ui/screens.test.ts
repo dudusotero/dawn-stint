@@ -846,3 +846,23 @@ describe('the car screen (spec 022 FR-002, plan D14 and D16)', () => {
     expect(run(back, [time(t + 300), ...tap('language'), time(t + 1500)]).actions).toEqual([]);
   });
 });
+
+describe('the race of the day link (spec 043 FR-007)', () => {
+  it('opens the title from the first screen with Race of the day highlighted; one Enter starts it', () => {
+    const landed = reduceScreen(createScreenState(), { kind: 'highlight', button: 'daily' }).state;
+    expect([landed.screen, landed.highlighted]).toEqual(['title', 'daily']);
+    const { state, actions } = run(landed, [
+      time(1000),
+      keyDown('Enter'),
+      keyUp('Enter'),
+      time(1500),
+    ]);
+    expect([state.screen, actions]).toEqual(['race', ['daily']]);
+  });
+
+  it('highlights nothing that the screen on top does not show', () => {
+    const title = titleScreen();
+    const step = reduceScreen(title, { kind: 'highlight', button: 'share' });
+    expect(step.state.highlighted).toBe(title.highlighted);
+  });
+});

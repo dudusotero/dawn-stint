@@ -76,6 +76,11 @@ export type MenuInput =
   | { kind: 'online'; on: boolean }
   /** The race on top is the race of the day: its result has Share (spec 043 FR-006). */
   | { kind: 'daily'; on: boolean }
+  /**
+   * Highlights a button of the screen on top; from the first screen it opens the title screen first,
+   * as a room link opens the online screen (spec 043 FR-007: the `?daily=1` link).
+   */
+  | { kind: 'highlight'; button: ButtonId }
   /** The standings' Rematch is offered to this player, or no longer (spec 014 FR-007). */
   | { kind: 'rematch'; offered: boolean }
   /** The same for the standings' switch "Open to everyone" (spec 015 FR-001). */
@@ -365,6 +370,11 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
     return NOTHING(offer(state, input.kind, input.offered));
   if (input.kind === 'online') return NOTHING({ ...state, online: input.on });
   if (input.kind === 'daily') return NOTHING({ ...state, daily: input.on });
+  if (input.kind === 'highlight') {
+    const on = state.screen === 'first' ? open(state, 'title') : state;
+    if (!shownButtons(on).includes(input.button)) return NOTHING(on);
+    return NOTHING({ ...on, highlighted: input.button, highlightedAt: state.now });
+  }
   if (input.kind === 'openOnline') {
     return NOTHING(open({ ...state, online: true }, 'online'));
   }

@@ -105,7 +105,10 @@ export function loadDailyText(storage: SettingsStorage | undefined): string | nu
 }
 
 /** The saved record of `date`, or null: none, damaged, of another date, or storage that fails. */
-export function loadDaily(storage: SettingsStorage | undefined, date: DailyDate): DailyRecord | null {
+export function loadDaily(
+  storage: SettingsStorage | undefined,
+  date: DailyDate,
+): DailyRecord | null {
   const record = parseDaily(loadDailyText(storage));
   return record !== null && sameDate(record.date, date) ? record : null;
 }

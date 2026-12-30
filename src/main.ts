@@ -23,6 +23,7 @@ import { hasControl, isProtected } from './core/crash';
 import { relationOf } from './core/overtakes';
 import { vehicleRole } from './core/roles';
 import { isBetterResult, resultNow } from './core/days';
+import { dailyEarned, dailySeed, dateKey, nextDaily, sameDate, type DailyDate } from './core/daily';
 import { placeAt, placeNow } from './core/places';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
@@ -53,6 +54,7 @@ import {
   installDebugApi,
   type AchievementsSnapshot,
   type DebugControls,
+  type DailySnapshot,
   type DebugSnapshot,
   type FullScreenSnapshot,
   type OnlineSnapshot,
@@ -68,7 +70,9 @@ import { createTouch, mergeCommands } from './input/touch';
 import { createLoop, raceDrive, titleDriveOf, type Drive, type Loop } from './loop';
 import {
   clearShare,
+  endFade,
   ghostPlace,
+  inDrawnStretch,
   ghostsToShow,
   GHOST_OPACITY,
   STALE_OPACITY,
@@ -111,7 +115,7 @@ import { MAX_GHOSTS, type GhostDraw } from './render/ghosts';
 import { createOnlineDom, type Label, type Marker, type OnlineDom } from './ui/online-dom';
 import { frameBetween, frameFor, TITLE_CAMERA, titleAimSide } from './render/framing';
 import { hasWebGL2 } from './render/probe';
-import { createStage, type Stage } from './render/stage';
+import { createStage, type CarPose, type Stage } from './render/stage';
 import { registerFonts } from './ui/fonts';
 import { transitionAt, type TransitionFrame } from './ui/handover';
 import { createSpeedLinesDom, type SpeedLinesDom } from './ui/speed-lines-dom';
@@ -131,6 +135,23 @@ import {
 import { loadSettings, saveSettings, type SettingsStorage } from './save/settings-store';
 import { createAchievementsStore } from './save/achievements-store';
 import { loadBest, saveBest, type BestResult } from './save/best-store';
+import {
+  loadDaily,
+  loadDailyText,
+  parseDaily,
+  saveDaily,
+  serializeDaily,
+  type DailyRecord,
+} from './save/daily-store';
+import {
+  createRecorder,
+  finish,
+  record,
+  trackAt,
+  trackEnd,
+  type GhostRecorder,
+  type TrackPlace,
+} from './save/ghost-track';
 import { createAchievementsDom, type AchievementsDom } from './ui/achievements-dom';
 import { MIN_ITEM_PX, achievementsLayout } from './ui/achievements-layout';
 import {
@@ -192,6 +213,7 @@ import {
   playerRows,
   quickText,
   resultRows,
+  shareText,
   photoTexts,
   scoreboardTexts,
   standingsTexts,
@@ -277,11 +299,67 @@ let awards = NO_AWARDS;
 /** The tips are due on the race on top: no race had ended on the device when it started (FR-004). */
 let tipsDue = false;
 
+/** The race of the day on top (spec 043), beside the race and never in it, or null for any other. */
+interface DailyRun {
+  /** The device's local date when it was created: its road and the day's best it belongs to. */
+  readonly date: DailyDate;
+  readonly seed: number;
+  /** The day's best when it started, raced as its ghost (FR-004), or null on a date's first try. */
+  readonly ghost: DailyRecord | null;
+  /** This try's places (FR-003). */
+  readonly recorder: GhostRecorder;
+  readonly car: CarId;
+  /** Its end was counted (once, FR-005). */
+  ended: boolean;
+}
+let daily: DailyRun | null = null;
+/** The day's best as this page last read or saved it, so blocked storage keeps it for the visit. */
+let dailyBest: DailyRecord | null = parseDaily(loadDailyText(storage));
+/** What the race of the day that just ended left for its result: the day's best, and whether it beat it. */
+let dailyEnd: { readonly best: DailyRecord; readonly beat: boolean } | null = null;
+
+/** The device's local calendar date now, read here in the adapter only (FR-001). */
+function todayDate(): DailyDate {
+  const now = new Date();
+  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+}
+
+/** The day's best of `date`: the saved one, or this visit's where storage kept nothing newer. */
+function dailyOf(date: DailyDate): DailyRecord | null {
+  const saved = loadDaily(storage, date);
+  const kept = dailyBest !== null && sameDate(dailyBest.date, date) ? dailyBest : null;
+  if (kept === null) return saved;
+  return saved === null || kept.improvements >= saved.improvements ? kept : saved;
+}
+
+/**
+ * The race of the day (FR-001): the date read now, its seed, the day's best as its ghost and a
+ * recorder for this try. `?seed` and the debug start flags never change it.
+ */
+function newDailyRace(): { race: RaceState; path: RoadPath } {
+  const date = todayDate();
+  raceSeed = dailySeed(date);
+  racesCreated += 1;
+  tipsDue = best === null;
+  const racePath = createRoadPath(raceSeed);
+  const race = createRace(raceSeed, { path: racePath });
+  const recorder = createRecorder();
+  record(recorder, race.car, race.tick);
+  const ghost = dailyOf(date);
+  daily = { date, seed: raceSeed, ghost, recorder, car: chosenCar(), ended: false };
+  dailyEnd = null;
+  if (ghost) stage?.loadCars([ghost.car]);
+  return { race, path: racePath };
+}
+
 /**
  * A new race at sunrise on its own road: its seed, its tips; never decides a rule. With `?day`
  * (debug only, spec 011 FR-007) it starts at that day's sunrise.
  */
-function newRace(): { race: RaceState; path: RoadPath } {
+function newRace(dailyOn = false): { race: RaceState; path: RoadPath } {
+  if (dailyOn) return newDailyRace();
+  daily = null;
+  dailyEnd = null;
   raceSeed = racesCreated === 0 || flags.seed !== undefined ? seed : randomSeed();
   racesCreated += 1;
   tipsDue = best === null;
@@ -870,7 +948,7 @@ function titleFrame() {
 }
 
 /** Play's action: the title's last picture over the race at rest, then the camera glide (research R4). */
-function startHandover(): void {
+function startHandover(dailyOn = false): void {
   if (!stage || !loop) return;
   playAt = screen.now;
   handoverHidden = isHidden();
@@ -880,16 +958,16 @@ function startHandover(): void {
     handoverCanvas.style.opacity = '1';
     handoverCanvas.hidden = false;
   }
-  startRace();
+  startRace(dailyOn);
   loop.hold(true);
   handoverFrame = transitionAt(0, reducedMotion);
   stage.setFrame(reducedMotion ? 'race' : titleFrame());
 }
 
 /** A new race on a fresh road, at sunrise, drawn from the next frame (Play and Race again). */
-function startRace(): void {
+function startRace(dailyOn = false): void {
   if (!stage || !loop) return;
-  const { race: next, path: nextPath } = newRace();
+  const { race: next, path: nextPath } = newRace(dailyOn);
   racePath = nextPath;
   tracking = trackRace(next);
   lastFullPass = null;
@@ -911,6 +989,8 @@ function startRace(): void {
  */
 function raceTick(before: RaceState, after: RaceState): void {
   audio?.raceTick(before, after);
+  // The ghost's record of this try (spec 043 FR-003): places, never keys.
+  if (daily !== null && !daily.ended) record(daily.recorder, after.car, after.tick);
   if (fullPass(before, after)) lastFullPass = after.tick;
   if (tracking === null) return;
   const step = trackTick(tracking, before, after);
@@ -1470,6 +1550,7 @@ function giveUpRace(): void {
   if (state) {
     const { days, distance, overtakes } = resultNow(state);
     saveIfBest({ days, distance, overtakes });
+    endDaily({ days, distance, overtakes });
   }
   loop?.hold(false);
   openTitle();
@@ -1491,6 +1572,9 @@ function applyCar(): void {
 function openTitle(): void {
   if (!stage || !loop) return;
   tracking = null;
+  daily = null;
+  dailyEnd = null;
+  if (screen.daily) feed({ kind: 'daily', on: false });
   awards = NO_AWARDS;
   const drive = titleDriveOf(createTitleDrive(seed));
   stage.setPath(drive.path);
@@ -1517,8 +1601,9 @@ function showResult(): void {
   resultDom.set({
     // A race busted by the police says so (spec 026 FR-002).
     heading: ended.reason === 'busted' ? text.busted : text.raceOver,
-    rows: resultRows(ended, best, settings.language),
-    newBest: newBest ? text.newBest : '',
+    // The race of the day shows the day's best and its own mark (spec 043 FR-006).
+    rows: resultRows(ended, best, settings.language, dailyEnd?.best ?? null),
+    newBest: dailyEnd?.beat ? text.newBestOfDay : newBest ? text.newBest : '',
   });
   const { panel, textPx } = menuLayout(
     'result',
@@ -1545,6 +1630,37 @@ function saveIfBest(result: BestResult): void {
 }
 
 /**
+ * A try of the race of the day has ended, however it ended (spec 043 FR-005, FR-008): the day's best
+ * after it is kept and saved when it changed, and the two achievements are decided from the best
+ * before and after it. Once per try; a page closed in the middle of one saves nothing.
+ */
+function endDaily(result: BestResult): void {
+  const run = daily;
+  if (run === null || run.ended) return;
+  run.ended = true;
+  const track = finish(run.recorder);
+  if (track === null) return;
+  const before = dailyOf(run.date);
+  const tried: DailyRecord = {
+    date: run.date,
+    days: result.days,
+    distance: result.distance,
+    overtakes: result.overtakes,
+    end: trackEnd(track),
+    car: run.car,
+    improvements: 0,
+    track,
+  };
+  const after = nextDaily(before, tried);
+  if (after !== before) {
+    dailyBest = after;
+    saveDaily(storage, after);
+  }
+  dailyEnd = { best: after, beat: before !== null && after !== before };
+  earn(dailyEarned(before, after, run.date));
+}
+
+/**
  * The race on top has ended (spec 007 FR-005, FR-006): its result is compared with the best and
  * saved when better, and the result screen opens over the race's last picture. With `?race=1`
  * (no menu) the ended race just stays on screen. A room's race ends by its table (`onOwnEnd`).
@@ -1561,6 +1677,7 @@ function checkRaceEnd(): void {
     savedEnd = ended;
     newBest = false;
     saveIfBest({ days: ended.days, distance: ended.distance, overtakes: ended.overtakes });
+    endDaily({ days: ended.days, distance: ended.distance, overtakes: ended.overtakes });
   }
   if (!step.open) return;
   feed({ kind: 'raceEnded', tap: step.tap });
@@ -1677,9 +1794,13 @@ function act(action: MenuAction): void {
       openTitle();
       return;
     case 'raceAgain':
-      // Straight onto the race camera, which is already on screen: no handover (FR-005).
+      // Straight onto the race camera, which is already on screen: no handover (FR-005). The race of
+      // the day reads the date again: after midnight it is the new date's race (spec 043 FR-002).
       resultDom?.show(false);
-      startRace();
+      startRace(daily !== null);
+      return;
+    case 'share':
+      // The press already acted inside its gesture (`feed`).
       return;
     case 'menu':
       resultDom?.show(false);
@@ -1698,11 +1819,12 @@ function act(action: MenuAction): void {
       session.setOpen(!(session.room()?.open ?? false));
       return;
     case 'play':
+    case 'daily':
       // Asks again for the car's model when its request failed (spec 022 FR-008).
       stage?.setCar(chosenCar());
       audio?.fadeOutTheme();
       audio?.racePrepare();
-      startHandover();
+      startHandover(action === 'daily');
       return;
     case 'pause':
       pauseRace();
@@ -1813,6 +1935,8 @@ function feed(input: MenuInput): void {
     fullScreen?.press();
     updateFullScreen();
   }
+  // Also inside the gesture: a browser opens its share sheet or writes the clipboard only there.
+  if (step.cue === 'press' && screen.pressed?.button === 'share') shareDaily();
   if (step.action) act(step.action);
   // The first screen has no loop: draw the menu's change at once, also the title screen's first frame.
   if (fromFirst) menuDom?.update(screen, menuNow, reducedMotion);
@@ -2051,6 +2175,7 @@ function leaveOnline(): void {
   endOnlineRace();
   onlineDom?.hide();
   feed({ kind: 'online', on: false });
+  feed({ kind: 'daily', on: daily !== null });
   if (screen.screen === 'online') feed({ kind: 'leaveOnline' });
 }
 
@@ -2084,6 +2209,10 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   };
   const race = createRace(raceSeed, options);
   raceStart = race;
+  // A room's race is never a race of the day (spec 043 FR-002).
+  daily = null;
+  dailyEnd = null;
+  feed({ kind: 'daily', on: false });
   // A new race ends an arrest scene under way at once (spec 028 research R8).
   afterScene = null;
   tracking = null;
@@ -2804,9 +2933,9 @@ function updateOnline(): void {
   if (!onlineRaceOnTop() || state === null || start === null || room === null || !raceShown()) {
     hideWatch();
     ghostFrames = [];
+    // The day's ghost is placed again by the draw itself (`placeDailyGhost`); its label and marker here.
     stage?.setGhosts([]);
-    onlineDom?.setLabels([], { width: 0, height: 0 }, 0);
-    onlineDom?.setMarkers([]);
+    showDailyGhost();
     return;
   }
   // While watching, the moment the loop draws: between the clock's last two whole ticks.
@@ -2885,6 +3014,219 @@ function updateOnline(): void {
   });
   onlineDom?.setMarkers(markers);
   ghostFrames = frames;
+}
+
+/** The day's ghost as the last draw placed it (spec 043 FR-004), or null with none. */
+interface DailyGhostFrame {
+  /** The tick it was read at: the drawn tick, held at the race's own (the arrest scene runs on). */
+  readonly tick: number;
+  readonly place: TrackPlace;
+  readonly gap: number;
+  readonly end: number;
+  readonly car: CarId;
+  readonly share: number;
+  readonly fade: number;
+  /** Before its end and on the drawn stretch. */
+  readonly drawn: boolean;
+  /** Before its end: drawn, or told by its marker. */
+  readonly shown: boolean;
+}
+let dailyGhost: DailyGhostFrame | null = null;
+/** The day's ghost's label and marker as last written, for the snapshot. */
+let dailyGhostMarks: {
+  label: { text: string; x: number; y: number; opacity: number } | null;
+  marker: { text: string; side: 'ahead' | 'behind'; rect: Box | null; opacity: number } | null;
+} = { label: null, marker: null };
+const DAILY_GHOST_COLOR = PALETTE.swatches.player2;
+
+/**
+ * Places the day's ghost for the draw of `pose` (spec 043 FR-004), right before it, so it is read at
+ * the same tick as the drawn car: the moment drawn, held at the race's own tick, which stands still in
+ * every pause and in the arrest scene. Nothing is drawn after its try's end. Called on every draw.
+ */
+function placeDailyGhost(pose: CarPose): void {
+  dailyGhost = null;
+  const run = daily;
+  const state = loop?.state();
+  if (!stage || run?.ghost == null || !state || onlineRace || !raceShown()) return;
+  const { track, end, car } = run.ghost;
+  const tick = Math.min(pose.tick, state.tick);
+  const place = trackAt(track, tick);
+  const gap = place.distance - pose.distance;
+  const share = clearShare(gap, place.offset - pose.offset);
+  const fade = endFade(tick, end);
+  const shown = tick < end;
+  const drawn = shown && inDrawnStretch(gap);
+  dailyGhost = { tick, place, gap, end, car, share, fade, drawn, shown };
+  if (!drawn) return;
+  const { distance, offset, heading, speed } = place;
+  const opacity = GHOST_OPACITY * fade;
+  stage.setGhosts([
+    { distance, offset, heading, color: DAILY_GHOST_COLOR, car, opacity, speed, share },
+  ]);
+}
+
+/** The day's ghost's label over its car, or its marker at the screen's edge, as the last draw left it. */
+function showDailyGhost(): void {
+  const frame = dailyGhost !== null && raceShown() && !onlineRace ? dailyGhost : null;
+  dailyGhostMarks = { label: null, marker: null };
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const text = TEXT[settings.language].dailyGhost;
+  const color = hexOf(DAILY_GHOST_COLOR);
+  if (frame === null || !frame.shown) {
+    onlineDom?.setLabels([], viewport, 0);
+    onlineDom?.setMarkers([]);
+    return;
+  }
+  if (frame.drawn) {
+    onlineDom?.setMarkers([]);
+    const point = stage?.ghostLabels()[0] ?? null;
+    if (point === null) {
+      onlineDom?.setLabels([], viewport, 0);
+      return;
+    }
+    const opacity = frame.share * frame.fade;
+    dailyGhostMarks.label = { text, x: point.x, y: point.y, opacity };
+    onlineDom?.setLabels(
+      [{ number: 0, x: point.x, y: point.y, text, says: '', color, opacity }],
+      viewport,
+      touchArea.horizonY,
+    );
+    return;
+  }
+  onlineDom?.setLabels([], viewport, 0);
+  const side = frame.gap > 0 ? 'ahead' : 'behind';
+  const [box] = layoutMarkers([{ side, tall: false }], {
+    ...viewport,
+    horizonY: touchArea.horizonY,
+    margin: 12,
+    avoid: stripsAvoid(),
+  });
+  const marker = markerText(text, frame.gap);
+  dailyGhostMarks.marker = { text: marker, side, rect: box ?? null, opacity: frame.fade };
+  onlineDom?.setMarkers(
+    box ? [{ number: 0, box, text: marker, says: '', color, opacity: frame.fade }] : [],
+  );
+}
+
+/** How long Share's label reads "Copied" (spec 043 FR-007). */
+const COPIED_MS = 2000;
+/** The last Share press of this page, for its label and the snapshot. */
+let lastShare: {
+  readonly text: string;
+  readonly url: string;
+  path: 'sheet' | 'aborted' | 'copied' | 'failed' | 'pending';
+  copiedAt: number;
+} | null = null;
+
+/** The race of the day's own link: the page's address with `?daily=1`, nothing else (FR-007). */
+const dailyLink = (): string => `${location.origin}${location.pathname}?daily=1`;
+
+/**
+ * Shares the day's best (spec 043 FR-007), inside the press's gesture: the device's share sheet where
+ * there is one (closing it does nothing), else, or when it fails otherwise, the text, a space and the
+ * link on the clipboard, and "Copied" in the button for 2 s. Nothing leaves the device otherwise.
+ */
+function shareDaily(): void {
+  const best = dailyEnd?.best;
+  if (!best) return;
+  const share = {
+    text: shareText(settings.language, best.date, best),
+    url: dailyLink(),
+    path: 'pending' as 'sheet' | 'aborted' | 'copied' | 'failed' | 'pending',
+    copiedAt: -Infinity,
+  };
+  lastShare = share;
+  const copy = () => {
+    const clipboard = navigator.clipboard as Clipboard | undefined;
+    if (!clipboard) {
+      share.path = 'failed';
+      return;
+    }
+    clipboard.writeText(`${share.text} ${share.url}`).then(
+      () => {
+        share.path = 'copied';
+        share.copiedAt = performance.now();
+      },
+      () => {
+        share.path = 'failed';
+      },
+    );
+  };
+  if (typeof navigator.share !== 'function') {
+    copy();
+    return;
+  }
+  navigator.share({ text: share.text, url: share.url }).then(
+    () => {
+      share.path = 'sheet';
+    },
+    (error: unknown) => {
+      if (error instanceof Error && error.name === 'AbortError') share.path = 'aborted';
+      else copy();
+    },
+  );
+}
+
+/** Ms left of "Copied" in Share's label. */
+const copiedMsLeft = (): number =>
+  lastShare === null ? 0 : Math.max(0, COPIED_MS - (performance.now() - lastShare.copiedAt));
+
+/** Share's label on each frame: "Copied" for 2 s after a copy, else "Share". */
+function updateShareLabel(): void {
+  const text = TEXT[settings.language];
+  menuDom?.setShareLabel(copiedMsLeft() > 0 ? text.copied : text.share);
+}
+
+/** The snapshot's `daily` block (spec 043's debug contract). */
+function dailySnapshot(): DailySnapshot {
+  const today = todayDate();
+  const saved = dailyOf(today);
+  const frame = dailyGhost;
+  const text = TEXT[settings.language];
+  return {
+    today: { date: dateKey(today), seed: dailySeed(today) },
+    onTop: daily && { date: dateKey(daily.date), seed: daily.seed },
+    saved: saved && {
+      date: dateKey(saved.date),
+      days: saved.days,
+      distance: saved.distance,
+      overtakes: saved.overtakes,
+      end: saved.end,
+      car: saved.car,
+      improvements: saved.improvements,
+      kept: saved.track.t.length,
+      chars: serializeDaily(saved).length,
+    },
+    ghost: frame && {
+      tick: frame.tick,
+      place: {
+        distance: frame.place.distance,
+        offset: frame.place.offset,
+        heading: frame.place.heading,
+      },
+      gap: frame.gap,
+      end: frame.end,
+      car: frame.car,
+      drawnCar: frame.drawn ? (stage?.ghostCars()[0] ?? null) : null,
+      drawn: frame.drawn,
+      opacity: frame.drawn ? GHOST_OPACITY * frame.share * frame.fade : 0,
+      share: frame.share,
+      fade: frame.fade,
+      label: dailyGhostMarks.label && { ...dailyGhostMarks.label },
+      marker: dailyGhostMarks.marker && {
+        ...dailyGhostMarks.marker,
+        rect: dailyGhostMarks.marker.rect && { ...dailyGhostMarks.marker.rect },
+      },
+    },
+    share: lastShare && {
+      text: lastShare.text,
+      url: lastShare.url,
+      path: lastShare.path,
+      copiedMsLeft: copiedMsLeft(),
+      label: copiedMsLeft() > 0 ? text.copied : text.share,
+    },
+  };
 }
 
 /** The room's current or last race in the snapshot (spec 014's contract). */
@@ -3219,8 +3561,18 @@ if (hasWebGL2()) {
       });
       loop.start();
     } else {
+      const drawn = stage;
       loop = createLoop({
-        stage,
+        // The day's ghost is placed right before each draw, at the drawn car's tick (spec 043 FR-004).
+        stage: {
+          draw: (pose) => {
+            placeDailyGhost(pose);
+            drawn.draw(pose);
+          },
+          redraw: () => drawn.redraw(),
+          isReady: () => drawn.isReady(),
+          fitPursuer: (place, offset) => drawn.fitPursuer(place, offset),
+        },
         onFrame: (elapsedMs) => {
           const frameMs = elapsedMs - menuNow;
           menuNow = elapsedMs;
@@ -3230,6 +3582,7 @@ if (hasWebGL2()) {
           afterSceneCheck();
           checkRaceEnd();
           updateOnline();
+          updateShareLabel();
           updateRaceSound();
           audio?.previewFrame();
           updateFullScreen();
@@ -3328,6 +3681,10 @@ if (stage && !flags.race) {
   if (roomAtLoad !== undefined) {
     openTitle();
     openOnline(roomAtLoad);
+  } else if (flags.daily) {
+    // The race of the day's link (spec 043 FR-007): the title, Race of the day ready for one press.
+    openTitle();
+    feed({ kind: 'highlight', button: 'daily' });
   }
   createMenuInput(window, {
     onInput: feed,
@@ -3551,6 +3908,7 @@ if (flags.debug) {
       seed: raceSeed,
       language,
       online: onlineSnapshot(),
+      daily: dailySnapshot(),
       best: best && { ...best },
       achievements: achievementsSnapshot(),
       ready: stage.isReady(),
@@ -3629,6 +3987,7 @@ if (flags.debug) {
               newBest,
               newBestText: view.newBest,
               rect: view.rect,
+              daily: screen.daily,
             };
           })(),
         }),

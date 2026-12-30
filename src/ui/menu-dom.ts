@@ -99,6 +99,8 @@ export interface MenuDom {
    * the home-screen line, and the switch's state (null where it is no switch).
    */
   setFullScreen(label: string, line: boolean, checked: boolean | null): void;
+  /** Share's label on the race of the day's result: "Share", or "Copied" for 2 s (spec 043 FR-007). */
+  setShareLabel(label: string): void;
   /** The home-screen line's font size as laid out. */
   linePx(): number;
   rects(): MenuRects;
@@ -388,6 +390,13 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     }
   }
 
+  function setShareLabel(label: string): void {
+    for (const ofScreen of buttons.values()) {
+      const button = ofScreen.get('share');
+      if (button && button.element.textContent !== label) button.element.textContent = label;
+    }
+  }
+
   function setLabels(settings: Settings): void {
     const text = TEXT[settings.language];
     const labels: Readonly<Record<ButtonId, string>> = {
@@ -524,6 +533,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     setLabels,
     setSwitch,
     setFullScreen,
+    setShareLabel,
     linePx: () => linePx,
     rects,
     settled,

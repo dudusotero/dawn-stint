@@ -7,6 +7,7 @@ describe('url flags', () => {
       debug: false,
       seed: undefined,
       race: false,
+      daily: false,
       tod: undefined,
       target: undefined,
       day: undefined,
@@ -19,6 +20,7 @@ describe('url flags', () => {
       debug: true,
       seed: 42,
       race: false,
+      daily: false,
       tod: undefined,
       target: undefined,
       day: undefined,
@@ -31,6 +33,7 @@ describe('url flags', () => {
       debug: false,
       seed: 4294967295,
       race: false,
+      daily: false,
       tod: undefined,
       target: undefined,
       day: undefined,
@@ -101,5 +104,11 @@ describe('url flags', () => {
     for (const bad of ['5', '-1', '1.5', 'x', '', '03']) {
       expect(readUrlFlags(`?debug=1&close=${bad}`).close).toBeUndefined();
     }
+  });
+
+  it('read the race of the day link, which is not a debug flag (spec 043 FR-007)', () => {
+    expect(readUrlFlags('?daily=1').daily).toBe(true);
+    expect(readUrlFlags('?daily=0').daily).toBe(false);
+    expect(readUrlFlags('?daily=1&room=ABCD')).toMatchObject({ daily: true, room: 'ABCD' });
   });
 });

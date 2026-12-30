@@ -9,6 +9,7 @@ import {
   NO_CORRECTION,
   awayRace,
   clearShare,
+  endFade,
   corrected,
   gapOf,
   ghostPlace,
@@ -388,5 +389,24 @@ describe('the surplus in an away state (spec 041 FR-007, SC-006)', () => {
     expect(awayRace({ ...sent(state), day: { ...day, carried: 1e9 } }, params)).toBeNull();
     expect(awayRace({ ...sent(state), day: { ...day, left: 3, met: false } }, params)).toBeNull();
     expect(awayRace({ ...sent(state), day: { ...day, extra: 1 } }, params)).toBeNull();
+  });
+});
+
+describe('endFade (spec 043 FR-004)', () => {
+  it('is whole until 30 ticks before the end, falls evenly and is 0 at the end', () => {
+    expect(endFade(0, 600)).toBe(1);
+    expect(endFade(570, 600)).toBe(1);
+    expect(endFade(585, 600)).toBeCloseTo(0.5);
+    expect(endFade(600, 600)).toBe(0);
+    expect(endFade(700, 600)).toBe(0);
+  });
+
+  it('never rises as the tick goes on', () => {
+    let last = 1;
+    for (let tick = 0; tick <= 620; tick += 0.5) {
+      const fade = endFade(tick, 600);
+      expect(fade).toBeLessThanOrEqual(last);
+      last = fade;
+    }
   });
 });
