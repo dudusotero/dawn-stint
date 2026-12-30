@@ -5,7 +5,9 @@
  * on-screen box from barrier to barrier), so it keeps clear of the road behind the car where the
  * corners lie off it; on a portrait one under the sweep first, then the corners. Always 12 px from
  * the edges, never above the sweep's top and 6 px clear of the sweep; when none fits at the full
- * size, the text shrinks by steps down to the minimums. With the touch controls on, a place that
+ * size, the text shrinks by steps down to the minimums. In a window too short for that (a phone on
+ * its side with the browser's bar, about 280 px high) it stands in a bottom corner at the minimums,
+ * reaching a little above the sweep's top beside it. With the touch controls on, a place that
  * would overlap the brake button (`avoid`, plus the same margin) is skipped, so on a landscape
  * phone the board takes the other bottom corner (spec 006 FR-005, research R5); under the sweep it
  * moves sideways just clear of them first (spec 033). Pure, so the three
@@ -70,15 +72,15 @@ function grown(box: Box): Box {
   };
 }
 
-function fits(box: Box, safe: Box, sweep: Box, avoid: Box | undefined): boolean {
-  const clear = grown(sweep);
+/** Inside the safe area, clear of the sweep and of the touch buttons. */
+function clear(box: Box, safe: Box, sweep: Box, avoid: Box | undefined): boolean {
   if (avoid && overlaps(box, grown(avoid))) return false;
   return (
     box.left >= safe.left + EDGE &&
     box.right <= safe.right - EDGE &&
     box.bottom <= safe.bottom - EDGE &&
-    box.top >= sweep.top &&
-    !overlaps(box, clear)
+    box.top >= safe.top + EDGE &&
+    !overlaps(box, grown(sweep))
   );
 }
 
@@ -89,8 +91,12 @@ export function scoreboardLayout(
   avoid?: Box,
   safe: Box = { left: 0, top: 0, right: viewport.width, bottom: viewport.height },
 ): ScoreboardLayout {
+  // The smallest board so far in a corner that only reaches above the sweep's top, and the
+  // bottom-right corner whatever it covers.
+  let raised: ScoreboardLayout | undefined;
   let last: ScoreboardLayout | undefined;
   for (let step = 0; step <= STEPS; step++) {
+    let corner: ScoreboardLayout | undefined;
     const numberPx = NUMBER_PX - ((NUMBER_PX - MIN_NUMBER_PX) * step) / STEPS;
     const labelPx = LABEL_PX - ((LABEL_PX - MIN_LABEL_PX) * step) / STEPS;
     const { width, height } = measure(numberPx, labelPx);
@@ -129,10 +135,15 @@ export function scoreboardLayout(
         valuePx: valuePx(labelPx),
         place,
       };
-      if (fits(box, safe, sweep, avoid)) return layout;
-      last = layout;
+      if (clear(box, safe, sweep, avoid)) {
+        if (box.top >= sweep.top) return layout;
+        corner ??= layout;
+      }
+      if (place === 'right') last = layout;
     }
+    raised = corner ?? raised;
   }
-  // Nothing fits even at the minimums: the bottom-right corner at the minimum sizes.
-  return last as ScoreboardLayout;
+  // Nothing fits below the sweep's top even at the minimums: a corner beside it, else the
+  // bottom-right one, at the minimum sizes.
+  return (raised ?? last) as ScoreboardLayout;
 }

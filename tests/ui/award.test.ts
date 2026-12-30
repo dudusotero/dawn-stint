@@ -16,7 +16,7 @@ import {
   quickChoiceLayout,
   rowsLayout,
 } from '../../src/ui/online-layout';
-import { brakeRect, plainArea, ringOverhang } from '../../src/ui/touch-layout';
+import { brakeRect, nitroRect, plainArea, ringOverhang } from '../../src/ui/touch-layout';
 
 describe('the queue (FR-004)', () => {
   const two = addAwards(NO_AWARDS, ['day1', 'cleanDay']);
@@ -141,6 +141,27 @@ const SCREENS = [
   },
 ];
 /**
+ * Phones held sideways with the browser's bars on screen, as drawn: with the brake on the right the
+ * touch buttons reach up to the notice's line.
+ */
+const LOW_WINDOWS = [
+  { w: 800, h: 280, horizon: 49, sweep: rect(344, 143, 475, 209), boardW: 157, boardH: 131 },
+  { w: 740, h: 280, horizon: 49, sweep: rect(314, 143, 445, 209), boardW: 157, boardH: 131 },
+  { w: 667, h: 331, horizon: 57.93, sweep: rect(268, 169, 422, 247), boardW: 172, boardH: 147 },
+  { w: 640, h: 280, horizon: 49, sweep: rect(264, 143, 395, 209), boardW: 157, boardH: 131 },
+].flatMap(({ boardW, boardH, ...screen }) => [
+  {
+    ...screen,
+    side: LEFT,
+    board: rect(screen.w - 12 - boardW, screen.h - 12 - boardH, screen.w - 12, screen.h - 12),
+  },
+  {
+    ...screen,
+    side: RIGHT,
+    board: rect(12, screen.h - 12 - boardH, 12 + boardW, screen.h - 12),
+  },
+]);
+/**
  * The longest name at 18 px with the mark and the padding: in the typeface ("Comboio de emergência",
  * spec 027, measured 211 px), and in the fallback for spec 021's names, while the typeface loads.
  */
@@ -180,6 +201,31 @@ describe('the place beside the road (FR-005, SC-004)', () => {
           expect(overlap(place, panel)).toBe(false);
         }
       }
+  });
+
+  it.each(LOW_WINDOWS)('is clear of the touch buttons at $w × $h, brake $side', (screen) => {
+    const { w, h, horizon, side, sweep, board } = screen;
+    const area = plainArea(w, h, horizon, side);
+    const brake = brakeRect(area);
+    const nitro = nitroRect(area);
+    const buttons = [
+      // One box, as the race gives it.
+      rect(
+        Math.min(brake.x, nitro.x),
+        nitro.y,
+        Math.max(brake.x + brake.width, nitro.x + nitro.width),
+        brake.y + brake.height,
+      ),
+      quickButtonLayout(area, [ringOverhang(area), sweep, board]),
+    ];
+    const place = awardLayout(area, WIDTH, sweep, board, buttons);
+    expect(place).toMatchObject({ width: WIDTH, height: AWARD_HEIGHT_PX, where: 'landscape' });
+    expect(place.x).toBeGreaterThanOrEqual(12);
+    expect(place.x + place.width).toBeLessThanOrEqual(w - 12);
+    expect(place.y).toBeGreaterThan(horizon);
+    for (const other of [...buttons, sweep, board]) expect(overlap(place, other)).toBe(false);
+    // The right edge, as on every wide screen, where no button is in the way.
+    if (side === LEFT) expect(place.x + place.width).toBe(w - 12);
   });
 
   it('keeps right of the road at the two wide sizes, in the spec’s bounds', () => {

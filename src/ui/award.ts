@@ -110,7 +110,8 @@ export function skyAwardLayout(
 
 /**
  * The notice's place while the player drives, `width` wide as its text needs. On a screen at least
- * as wide as high: just under the horizon, against the right edge. On a higher one: just under the
+ * as wide as high: just under the horizon, against the right edge, or beside the touch buttons in
+ * `avoid` where the window is so low that they reach that high. On a higher one: just under the
  * scoreboard `board`, as near its middle as the touch buttons in `avoid` let it; with no room there,
  * between the car's `sweep` and the scoreboard; with none either, in the sky clear of the sun's and
  * moon's `discs` (spec 041), never over the board, keeping the sky's `keptSkyX` while it is clear.
@@ -136,11 +137,10 @@ export function awardLayout(
     where,
   });
   if (area.width >= area.height) {
-    return at(
-      right - wide,
-      Math.round(Math.max(area.horizonY, safe.top)) + UNDER_HORIZON_PX,
-      'landscape',
-    );
+    const y = Math.round(Math.max(area.horizonY, safe.top)) + UNDER_HORIZON_PX;
+    const edge = at(right - wide, y, 'landscape');
+    const inner = avoid.filter((r) => overlaps(edge, r)).map((r) => r.x - SWEEP_MARGIN - wide);
+    return { ...edge, x: Math.max(left, Math.min(edge.x, ...inner)) };
   }
   const under = sweep.y + sweep.height;
   const middle = Math.round(board.x + (board.width - wide) / 2);

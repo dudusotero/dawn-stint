@@ -24,8 +24,11 @@ export interface ResultView extends ResultContent {
 export interface ResultDom {
   /** Shows or hides the panel; `fade` fades it in over 300 ms (after an arrest scene, spec 028). */
   show(on: boolean, fade?: boolean): void;
-  /** Places the panel at `panel` with its rows at `textPx` (the heading 1.5 times that). */
-  layout(panel: Rect, textPx: number): void;
+  /**
+   * Places the panel at `panel` with its rows at `textPx` (the heading 1.5 times that) and `pad` px
+   * of padding above and below them (spec 044).
+   */
+  layout(panel: Rect, textPx: number, pad: number): void;
   set(content: ResultContent): void;
   /** The achievement's notice: its name, or '' for none. */
   setAward(text: string): void;
@@ -58,13 +61,15 @@ export function createResultDom(root: HTMLElement): ResultDom {
       element.classList.toggle('fade-in', on && fade);
       award.reset();
     },
-    layout(panel, textPx) {
+    layout(panel, textPx, pad) {
       const style = element.style;
       style.left = `${panel.x}px`;
       style.top = `${panel.y}px`;
       style.width = `${panel.width}px`;
       style.height = `${panel.height}px`;
       style.setProperty('--result-px', `${textPx}px`);
+      box.style.paddingTop = `${pad}px`;
+      box.style.paddingBottom = `${pad}px`;
     },
     set(next) {
       content = next;

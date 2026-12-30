@@ -879,6 +879,7 @@ body {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  min-height: var(--row-px, 38px);
   color: #b9bec4;
 }
 

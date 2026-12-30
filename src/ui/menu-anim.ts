@@ -41,6 +41,15 @@ const PRESS_DROP_PX = 2;
 const PRESS_BRIGHTNESS = 0.1;
 const LEAVE_DROP_PX = 24;
 
+/**
+ * The most a settled highlighted button of this size reaches above its settled rect (spec 044):
+ * the lift plus the tilt's rise of a top corner about the centre. UI code, so `Math.sin` is fine.
+ */
+export function highlightRise(width: number): number {
+  const tilt = (Math.abs(HIGHLIGHT_TILT_DEG) * Math.PI) / 180;
+  return HIGHLIGHT_LIFT_PX + (width / 2) * Math.sin(tilt);
+}
+
 const clamp01 = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x);
 const easeOut = (p: number): number => 1 - (1 - p) * (1 - p);
 /** Turns −0 into 0, so a pose at rest compares equal to the neutral one. */

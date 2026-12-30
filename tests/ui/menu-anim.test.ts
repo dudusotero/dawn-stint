@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buttonPose, type ButtonTimes } from '../../src/ui/menu-anim';
+import { buttonPose, highlightRise, type ButtonTimes } from '../../src/ui/menu-anim';
 import { buttonsOf } from '../../src/ui/screens';
 
 const base: ButtonTimes = {
@@ -62,6 +62,29 @@ describe('buttonPose', () => {
         expect(pose.tiltDeg).toBe(0);
         expect(pose.scale).toBe(1);
       }
+    }
+  });
+});
+
+describe('highlightRise', () => {
+  it('bounds how far a settled highlighted button reaches above its settled rect', () => {
+    const pose = buttonPose({ ...base, sinceHighlightMs: 1000 });
+    expect(pose.settled).toBe(true);
+    for (const width of [120, 300]) {
+      const height = 48;
+      const t = (pose.tiltDeg * Math.PI) / 180;
+      // The top corners turned about the centre, then lifted.
+      const rise = Math.max(
+        ...[-1, 1].map(
+          (side) =>
+            pose.liftPx +
+            side * (width / 2) * Math.sin(t) +
+            (height / 2) * Math.cos(t) -
+            height / 2,
+        ),
+      );
+      expect(highlightRise(width), `${width}`).toBeGreaterThanOrEqual(rise - 1e-9);
+      expect(highlightRise(width)).toBeLessThan(rise + 0.5);
     }
   });
 });
