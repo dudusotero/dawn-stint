@@ -58,7 +58,7 @@ Two slices. **Slice 1** (this branch): "Invite a friend" / "Chamar um amigo" on 
 
 ## Superseded requirements
 
-Slice 1 supersedes: spec 013 FR-001 (a room link with a saved nickname joined at once; now the join view, one press) and FR-002 (nicknames shown as typed; now the relay's shown name with its number); `docs/game-design.md` User Story 10 scenario 1 (the link opens the lobby straight away) and scenario 15 (two equal nicknames told apart by colour only), FR-083 and FR-084, which the slice-1 PR updates. Slice 2 supersedes spec 014 User Story 4 scenario 2 ("Waiting for the host") and `docs/game-design.md` FR-088 and FR-037's count, which the slice-2 PR updates.
+Slice 1 supersedes: spec 013 FR-001 (a room link with a saved nickname joined at once; now the join view, one press) and FR-002 (nicknames shown as typed; now the relay's shown name with its number); `docs/game-design.md` User Story 10 scenario 1 (the link opens the lobby straight away; equal nicknames told apart by colour only), the story's opening paragraph, FR-083 and FR-084, which the slice-1 PR updates. Slice 2 supersedes spec 014 User Story 4 scenario 2 ("Waiting for the host") and `docs/game-design.md` FR-088 and FR-037's count, which the slice-2 PR updates.
 
 ## Constitution Check
 
@@ -67,7 +67,7 @@ Slice 1 supersedes: spec 013 FR-001 (a room link with a saved nickname joined at
 - I. Simplicity: no new screen in the screen machine, no new dependency; one button on three screens and one view in the online overlay. The relay stays minimal: the shown name is a room rule on the nickname it already forwards, in memory for the seat's life; making a room again is the creation it already does under a code whose last seat left; it stores nothing. Pass.
 - II. Original content: original texts and nicknames, an inline SVG die drawn in code; no third-party asset. Pass.
 - III. Deterministic core: no file in `src/core/` changes; the new pure modules (`names.ts`, `funny.ts` with its random function passed in, `rejoin.ts`, `invite.ts`) live in `src/net/` and `src/ui/`, unit-tested; no rule reads them. Pass.
-- IV. Spec-driven factory: spec merged with a PASS (#226); the design document's FR-083, FR-084 and User Story 10 scenarios 1 and 15 gain the spec's decisions in the slice-1 PR, which the spec requires (FR-008); the wording fixes to the spec ride along (principle VI). Pass.
+- IV. Spec-driven factory: spec merged with a PASS (#226); the design document's FR-083, FR-084, User Story 10's paragraph and scenario 1 gain the spec's decisions in the slice-1 PR, which the spec requires (FR-008); the wording fixes to the spec ride along (principle VI). Pass.
 - V. Proof of done: unit tests for SC-001 to SC-004's slice-1 parts, Web QA for SC-005 and SC-006; label `ui`. Pass.
 - VI. Proportionate rigor: 8 FRs and 6 SCs; edge cases outside normal play are in Later; one test per acceptance scenario. Pass.
 - VII. Desktop and touch: the invite, the join view and the lobby work by keyboard (Enter presses the focused Join; Tab reaches the draw button) and by touch at the eleven sizes; buttons at least 48 px. Pass.

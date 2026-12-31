@@ -86,7 +86,7 @@ Decisions taken for the plan, from a study of `main` at 215db89 (`src/net/sessio
 
 ## R14. Settled elsewhere
 
-- Note 3 (superseded requirements): plan.md's "Superseded requirements" names spec 013 FR-001 and FR-002, spec 014 User Story 4 scenario 2 (slice 2), and `docs/game-design.md` User Story 10 scenarios 1 and 15, FR-083 and FR-084 (slice 1), FR-088 and FR-037 (slice 2).
+- Note 3 (superseded requirements): plan.md's "Superseded requirements" names spec 013 FR-001 and FR-002, spec 014 User Story 4 scenario 2 (slice 2), and `docs/game-design.md` User Story 10 scenario 1 and its paragraph, FR-083 and FR-084 (slice 1), FR-088 and FR-037 (slice 2).
 - Note 4 (the lobby with the count line, a guest's Rematch): slice 2's layout task (T040).
 - Note 6 ("at most 12"; the offensive check on the typed name): the spec's wording is corrected; R7.
 - PR #226 inline note on FR-005 (a frozen phone whose socket looks open): Later, with today's host Start having the same gap (slice 2).
