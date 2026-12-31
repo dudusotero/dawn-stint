@@ -806,6 +806,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     blending: NormalBlending,
     depthWrite: false,
     side: DoubleSide,
+    // Flat, so one pass draws the same picture as two (Three.js would draw each face apart).
+    forceSinglePass: true,
   });
   radarBeamMaterial.polygonOffset = true;
   radarBeamMaterial.polygonOffsetFactor = -6;
@@ -839,6 +841,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     opacity: 0,
     depthWrite: false,
     side: DoubleSide,
+    // Flat, so one pass draws the same picture as two (Three.js would draw each face apart).
+    forceSinglePass: true,
   });
   streakMaterial.polygonOffset = true;
   streakMaterial.polygonOffsetFactor = -8;

@@ -135,6 +135,8 @@ export function createDustTrail(uniforms: BendUniforms, puffTexture: Texture | n
     transparent: true,
     depthWrite: false,
     side: 2,
+    // Flat, so one pass draws the same picture as two (Three.js would draw each face apart).
+    forceSinglePass: true,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
