@@ -13,8 +13,10 @@ import {
   MAX_OVERTAKES,
   PROTOCOL_VERSION,
   isReachable,
+  type RaceParams,
   type Status,
 } from './protocol';
+import { shownName } from './names';
 import type { EndKind, Entry, Report } from './standings';
 
 export const MAX_PLAYERS = 8;
@@ -30,6 +32,13 @@ export const SHOWN_HOLD_MS = 30_000;
 export const AWAY_HOLD_MS = 40_000;
 export const LOBBY_HOLD_MS = 15_000;
 /**
+ * A racing seat whose page is connected and shown sends 10 statuses a second. One that says nothing
+ * for this long is a phone that froze before it could say it was hidden (the race began while it
+ * was in another app) or a connection that hangs: it goes out as a lost one does, so nobody waits
+ * for it. The 30 s a player may go without a command, after the race's 4 s count, and a second.
+ */
+export const SILENT_HOLD_MS = 35_000;
+/**
  * What a racing seat released after its connection was lost becomes (the owner's decision of
  * 2026-12-30): out "stopped driving" with its last status's mark. The one switch, should the owner
  * choose "Left" (`'released'`: no mark, below everyone) instead.
@@ -39,12 +48,34 @@ export const LOST_SEAT_END: EndKind = 'stopped';
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const CODE_LENGTH = 4;
 
+/**
+ * The rematch count (spec 051 FR-005): a guest's Rematch starts it, and the race starts when every
+ * connected player is ready or when it runs out, whichever comes first. The one constant.
+ */
+export const REMATCH_MS = 15_000;
+
+/**
+ * A rematch asked for by a guest (spec 051 FR-005, data-model.md Rematch request), in the relay's
+ * memory only: when the count began, the ready seats in the order of their presses and the race
+ * settings sent by the press that began it.
+ */
+export interface Rematch {
+  readonly startAt: number;
+  readonly ready: readonly number[];
+  readonly params: RaceParams;
+}
+
 /** A room's phase: the race starts at the host's press, its count being the race's own (spec 049). */
 export type Phase = 'lobby' | 'race';
 
 export interface Seat {
   readonly number: number;
   readonly nickname: string;
+  /**
+   * The name every page shows (spec 051 FR-007): decided when the seat is made, the nickname with a
+   * number when another present seat shows the same, and kept while the seat lasts.
+   */
+  readonly name: string;
   /** The page's seat key (research R8); never sent to the other pages. */
   readonly seat: string;
   /** Join order: the smallest present is the host. */
@@ -94,6 +125,8 @@ export interface Room {
   readonly races: number;
   /** On the list of open rooms while it can start a race (spec 015); private at first. */
   readonly open: boolean;
+  /** The rematch count under way, or null (spec 051 FR-005). */
+  readonly rematch: Rematch | null;
 }
 
 export function isRoomCode(code: string): boolean {
@@ -112,6 +145,7 @@ export function createRoom(code: string): Room {
     race: null,
     races: 0,
     open: false,
+    rematch: null,
   };
 }
 
@@ -167,7 +201,8 @@ export type JoinResult =
   | { readonly ok: false; readonly error: JoinError };
 
 /**
- * A page joins: a known seat key takes its seat back (`replaced` when that seat was connected);
+ * A page joins: a known seat key takes its seat back (`replaced` when that seat was connected),
+ * keeping its shown name;
  * the key of a player of the race, its seat released since, takes its number back when free, to
  * watch or see the standings (spec 014 R8); otherwise the lowest free number. `create` asks for a new room (refused when the room has seats);
  * without it a room with no seat does not exist.
@@ -200,6 +235,10 @@ export function join(
   const seat: Seat = {
     number,
     nickname: request.nickname,
+    name: shownName(
+      request.nickname,
+      room.seats.map((s) => s.name),
+    ),
     seat: request.seat,
     order: room.nextOrder,
     connected: true,
@@ -270,6 +309,23 @@ export function expire(room: Room, now: number): Room {
   return next;
 }
 
+/**
+ * Puts out, `LOST_SEAT_END`, every racing seat that is connected, not away and silent for
+ * `SILENT_HOLD_MS` at `now`; `heard` gives the ms of each player's last message (the race's start
+ * counts as one). They keep their seat: the page may wake. The same room when nobody is silent.
+ */
+export function expireSilent(room: Room, heard: ReadonlyMap<number, number>, now: number): Room {
+  const race = room.race;
+  if (race === null) return room;
+  let next = room;
+  for (const seat of room.seats) {
+    if (!seat.racing || !seat.connected || seat.away) continue;
+    if (now - Math.max(race.startAt, heard.get(seat.number) ?? 0) < SILENT_HOLD_MS) continue;
+    next = update(release(next, seat.number, now, LOST_SEAT_END), seat.number, { racing: false });
+  }
+  return next;
+}
+
 /** Whether the relay takes a page's `hello`: only from a page of this protocol version (spec 047 R11). */
 export function acceptsHello(hello: { readonly v: number }): boolean {
   return hello.v === PROTOCOL_VERSION;
@@ -290,8 +346,8 @@ export function anyoneRacing(room: Room): boolean {
 }
 
 /**
- * Start (and Rematch, the same message) is for the host only, in the lobby, with 2 or more players
- * connected and nobody racing.
+ * The host's Start (and their Rematch, the same message) starts the race at once, in the lobby,
+ * with 2 or more players connected and nobody racing; a guest's press is a rematch request (`ask`).
  */
 export function canStart(room: Room, number: number): boolean {
   const connected = room.seats.filter((seat) => seat.connected).length;
@@ -300,18 +356,18 @@ export function canStart(room: Room, number: number): boolean {
 
 /**
  * The host starts the race at `now`: every connected player races from tick 0 there, its count
- * being the race's own first ticks (spec 049 FR-006).
+ * being the race's own first ticks (spec 049 FR-006). It ends a rematch count under way.
  */
-export function start(
-  room: Room,
-  number: number,
-  params: { readonly seed: number; readonly target: number | null; readonly day: number | null },
-  now: number,
-): Room | null {
-  if (!canStart(room, number)) return null;
+export function start(room: Room, number: number, params: RaceParams, now: number): Room | null {
+  return canStart(room, number) ? begin(room, params, now) : null;
+}
+
+/** Every connected player races from `now`, with `params` (the host's press or a rematch count). */
+function begin(room: Room, params: RaceParams, now: number): Room {
   return {
     ...room,
     phase: 'race',
+    rematch: null,
     race: {
       id: room.races + 1,
       seed: params.seed,
@@ -320,7 +376,14 @@ export function start(
       startAt: now,
       entries: room.seats
         .filter((seat) => seat.connected)
-        .map((s) => ({ n: s.number, nick: s.nickname, seat: s.seat, end: null, last: null })),
+        .map((s) => ({
+          n: s.number,
+          nick: s.nickname,
+          name: s.name,
+          seat: s.seat,
+          end: null,
+          last: null,
+        })),
     },
     races: room.races + 1,
     seats: room.seats.map((seat) => ({
@@ -331,6 +394,66 @@ export function start(
       awayState: null,
     })),
   };
+}
+
+const connectedCount = (room: Room): number => room.seats.filter((s) => s.connected).length;
+
+/**
+ * Whether a guest's Rematch counts (spec 051 FR-005): a connected guest of a room whose race has
+ * ended, in the lobby with 2 or more connected and nobody racing, not yet ready.
+ */
+export function canAsk(room: Room, number: number): boolean {
+  const seat = room.seats.find((s) => s.number === number);
+  return (
+    seat !== undefined &&
+    seat.connected &&
+    room.host !== number &&
+    room.phase === 'lobby' &&
+    room.race !== null &&
+    connectedCount(room) >= 2 &&
+    !anyoneRacing(room) &&
+    !(room.rematch?.ready.includes(number) ?? false)
+  );
+}
+
+/**
+ * Player `number` presses Rematch (or Start) at `now` with their page's race settings (spec 051
+ * FR-005): the host starts the race at once, also during a count; a guest begins the count, or joins
+ * the one under way as ready without restarting it. Null when the press does nothing.
+ */
+export function ask(room: Room, number: number, params: RaceParams, now: number): Room | null {
+  if (canStart(room, number)) return begin(room, params, now);
+  if (!canAsk(room, number)) return null;
+  const rematch: Rematch =
+    room.rematch === null
+      ? { startAt: now, ready: [number], params }
+      : { ...room.rematch, ready: [...room.rematch.ready, number] };
+  return settleRematch({ ...room, rematch }, now);
+}
+
+/**
+ * The rematch count at `now` (spec 051 FR-005): a mark goes with its seat's connection; with no mark
+ * left, fewer than 2 connected or a race under way the count goes; once every connected player is
+ * ready, or the count has run out, the race starts with the settings of the press that began it.
+ * The same room when nothing changes.
+ */
+export function settleRematch(room: Room, now: number): Room {
+  const rematch = room.rematch;
+  if (rematch === null) return room;
+  if (room.phase !== 'lobby' || anyoneRacing(room)) return { ...room, rematch: null };
+  const ready = rematch.ready.filter((n) => room.seats.some((s) => s.number === n && s.connected));
+  const connected = room.seats.filter((s) => s.connected);
+  if (ready.length === 0 || connected.length < 2) return { ...room, rematch: null };
+  if (now >= rematch.startAt + REMATCH_MS || connected.every((s) => ready.includes(s.number)))
+    return begin(room, rematch.params, now);
+  return ready.length === rematch.ready.length ? room : { ...room, rematch: { ...rematch, ready } };
+}
+
+/** The ms left of the rematch count at `now`, or null with none. */
+export function rematchLeft(room: Room, now: number): number | null {
+  return room.rematch === null
+    ? null
+    : Math.min(REMATCH_MS, Math.max(0, room.rematch.startAt + REMATCH_MS - now));
 }
 
 /** A race with nobody racing goes back to the lobby, its table kept for the standings. */

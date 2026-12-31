@@ -139,9 +139,9 @@ describe('the standings (spec 014 FR-006, spec 047 FR-007)', () => {
   const out = (day: number, distance: number, overtakes = 0) =>
     ({ kind: 'out', tick: day * DAY_TICKS, day, distance, overtakes, own: true }) as const;
   const entries: Entry[] = [
-    { n: 1, nick: 'Ana', end: out(1, 720, 1) },
-    { n: 2, nick: 'Bia', end: { ...out(6, 14_400, 140), kind: 'won', day: 7 } },
-    { n: 3, nick: 'Caio', end: out(6, 7200) },
+    { n: 1, nick: 'Ana', name: 'Ana', end: out(1, 720, 1) },
+    { n: 2, nick: 'Bia', name: 'Bia', end: { ...out(6, 14_400, 140), kind: 'won', day: 7 } },
+    { n: 3, nick: 'Caio', name: 'Caio', end: out(6, 7200) },
   ];
   const best = { days: 6, distance: 14_400 };
 
@@ -157,7 +157,11 @@ describe('the standings (spec 014 FR-006, spec 047 FR-007)', () => {
       overtakes: 4,
       own: true,
     } as const;
-    const withBust: Entry[] = [entries[0]!, entries[1]!, { n: 3, nick: 'Caio', end: caught }];
+    const withBust: Entry[] = [
+      entries[0]!,
+      entries[1]!,
+      { n: 3, nick: 'Caio', name: 'Caio', end: caught },
+    ];
     const rows = standingsTexts(withBust, 1, null, false, 'en')?.rows;
     expect(
       rows?.map((r) => [r.place, r.nickname, r.days, r.distance, r.overtakes, r.reason, r.own]),
@@ -181,16 +185,19 @@ describe('the standings (spec 014 FR-006, spec 047 FR-007)', () => {
       {
         n: 1,
         nick: 'Ana',
+        name: 'Ana',
         end: { kind: 'busted', tick: 1155, day: 1, distance: 390, overtakes: 0, own: true },
       },
       {
         n: 2,
         nick: 'Bia',
+        name: 'Bia',
         end: { kind: 'stopped', tick: 1800, day: 1, distance: 0, overtakes: 0, own: true },
       },
       {
         n: 3,
         nick: 'Caio',
+        name: 'Caio',
         end: { kind: 'released', tick: 900, day: 1, distance: 500, overtakes: 2, own: false },
       },
     ];
@@ -207,8 +214,8 @@ describe('the standings (spec 014 FR-006, spec 047 FR-007)', () => {
       'Saiu',
     ]);
     const stoppedWinner: Entry[] = [
-      { n: 1, nick: 'Ana', end: { ...ended[1]!.end!, distance: 900 } },
-      { n: 2, nick: 'Bia', end: ended[0]!.end },
+      { n: 1, nick: 'Ana', name: 'Ana', end: { ...ended[1]!.end!, distance: 900 } },
+      { n: 2, nick: 'Bia', name: 'Bia', end: ended[0]!.end },
     ];
     expect(standingsTexts(stoppedWinner, 1, null, false, 'en')?.rows[0]).toMatchObject({
       reason: 'Winner · Stopped driving',
@@ -223,8 +230,8 @@ describe('the standings (spec 014 FR-006, spec 047 FR-007)', () => {
     const bust = (tick: number, distance: number) =>
       ({ kind: 'busted', tick, day: 1, distance, overtakes: 0, own: true }) as const;
     const tie: Entry[] = [
-      { n: 1, nick: 'Ana', end: bust(1004, 300) },
-      { n: 2, nick: 'Bia', end: bust(1004, 400) },
+      { n: 1, nick: 'Ana', name: 'Ana', end: bust(1004, 300) },
+      { n: 2, nick: 'Bia', name: 'Bia', end: bust(1004, 400) },
     ];
     const texts = standingsTexts(tie, 1, null, false, 'en');
     expect(texts?.heading).toBe('Bia wins!');
@@ -239,10 +246,10 @@ describe('the scoreboard of every player (spec 014 FR-004, spec 047 FR-006)', ()
   const out = (day: number, distance: number) =>
     ({ kind: 'out', tick: day * DAY_TICKS, day, distance, overtakes: 0, own: true }) as const;
   const entries: Entry[] = [
-    { n: 1, nick: 'Ana', end: null },
-    { n: 2, nick: 'Bia', end: out(1, 5000) },
-    { n: 3, nick: 'Caio', end: null },
-    { n: 4, nick: 'Davi', end: out(2, 400) },
+    { n: 1, nick: 'Ana', name: 'Ana', end: null },
+    { n: 2, nick: 'Bia', name: 'Bia', end: out(1, 5000) },
+    { n: 3, nick: 'Caio', name: 'Caio', end: null },
+    { n: 4, nick: 'Davi', name: 'Davi', end: out(2, 400) },
   ];
   const cars = new Map([
     [1, { distance: 9000, left: 7, mark: { day: 2, distance: 9000 } }],
@@ -274,14 +281,16 @@ describe('the scoreboard of every player (spec 014 FR-004, spec 047 FR-006)', ()
       {
         n: 1,
         nick: 'Ana',
+        name: 'Ana',
         end: { kind: 'released', tick: 900, day: 1, distance: 9000, overtakes: 0, own: false },
       },
       {
         n: 2,
         nick: 'Bia',
+        name: 'Bia',
         end: { kind: 'stopped', tick: 1800, day: 1, distance: 10, overtakes: 0, own: true },
       },
-      { n: 3, nick: 'Caio', end: null },
+      { n: 3, nick: 'Caio', name: 'Caio', end: null },
     ];
     const en = playerRows(ended, cars, start, 3, 'en').map((r) => r.text);
     expect(en).toEqual(['0 left', 'Stopped · day 1', 'Left · day 1']);
@@ -292,8 +301,8 @@ describe('the scoreboard of every player (spec 014 FR-004, spec 047 FR-006)', ()
   it('ranks a busted player ahead by mark above the one still racing (spec 047 FR-006, issue #208)', () => {
     const busted = { kind: 'busted', tick: 1004, day: 1, distance: 500, overtakes: 0, own: true };
     const table: Entry[] = [
-      { n: 1, nick: 'Bia', end: null },
-      { n: 2, nick: 'Ana', end: busted as End },
+      { n: 1, nick: 'Bia', name: 'Bia', end: null },
+      { n: 2, nick: 'Ana', name: 'Ana', end: busted as End },
     ];
     const bia = new Map([[1, { distance: 450, left: 60, mark: { day: 1, distance: 400 } }]]);
     expect(
@@ -336,14 +345,20 @@ describe('the scoreboard of every player (spec 014 FR-004, spec 047 FR-006)', ()
       own: true,
     } as const;
     const rows = playerRows(
-      [entries[0]!, { n: 2, nick: 'Bia', end: caught }],
+      [entries[0]!, { n: 2, nick: 'Bia', name: 'Bia', end: caught }],
       cars,
       start,
       1,
       'en',
     );
     expect(rows[1]).toMatchObject({ nickname: 'Bia', text: 'Busted · day 1', racing: false });
-    const pt = playerRows([entries[0]!, { n: 2, nick: 'Bia', end: caught }], cars, start, 1, 'pt');
+    const pt = playerRows(
+      [entries[0]!, { n: 2, nick: 'Bia', name: 'Bia', end: caught }],
+      cars,
+      start,
+      1,
+      'pt',
+    );
     expect(pt[1]?.text).toBe('Preso · dia 1');
     expect(noticeTexts(caught, false, 'en')).toEqual({
       text: 'Busted on day 1',

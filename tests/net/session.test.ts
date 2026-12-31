@@ -64,6 +64,7 @@ const FRAME = 100;
 const player = (n: number, away = false): RoomPlayer => ({
   n,
   nick: n === 1 ? 'Ana' : 'Bia',
+  name: n === 1 ? 'Ana' : 'Bia',
   car: 'earlyRiser',
   connected: true,
   away,
@@ -71,8 +72,8 @@ const player = (n: number, away = false): RoomPlayer => ({
   raced: true,
 });
 const RACING: Entry[] = [
-  { n: 1, nick: 'Ana', end: null },
-  { n: 2, nick: 'Bia', end: null },
+  { n: 1, nick: 'Ana', name: 'Ana', end: null },
+  { n: 2, nick: 'Bia', name: 'Bia', end: null },
 ];
 
 /** A page in seat 2 of a room of two, its race started; `frame` is one animation frame. */
@@ -111,6 +112,7 @@ function page() {
       })),
       race: { id, entries },
       open: false,
+      rematch: null,
     };
   };
   /** The relay sends the room with this table. */
@@ -151,6 +153,7 @@ function page() {
         players: [player(1, '1' in away), you],
         race: { id: 1, entries: RACING },
         open: false,
+        rematch: null,
       },
       elapsed: performance.now() - startedAt,
       race: RACE,
@@ -223,6 +226,7 @@ const RACING_ROOM: RoomView = {
   players: [player(1), player(2)],
   race: { id: 1, entries: RACING },
   open: false,
+  rematch: null,
 };
 
 describe('a connection back in the running race (spec 013 FR-006)', () => {
@@ -330,10 +334,10 @@ const out = (day: number, own: boolean, distance = 10): End => ({
   overtakes: 0,
   own,
 });
-const THIRD: Entry = { n: 3, nick: 'Caio', end: null };
+const THIRD: Entry = { n: 3, nick: 'Caio', name: 'Caio', end: null };
 const withEnds = (ana: End | null, bia: End | null, ...more: Entry[]): Entry[] => [
-  { n: 1, nick: 'Ana', end: ana },
-  { n: 2, nick: 'Bia', end: bia },
+  { n: 1, nick: 'Ana', name: 'Ana', end: ana },
+  { n: 2, nick: 'Bia', name: 'Bia', end: bia },
   ...more,
 ];
 const ends = () =>
@@ -481,7 +485,7 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     p.tell(RACING);
     FakeSocket.last.drop();
     p.wait(1000);
-    p.seatedWith([{ n: 1, nick: 'Ana', end: null }, THIRD], {}, 2);
+    p.seatedWith([{ n: 1, nick: 'Ana', name: 'Ana', end: null }, THIRD], {}, 2);
     expect(p.calls).toEqual(['started', 'dropped']);
   });
 

@@ -70,9 +70,10 @@ export interface Status {
  * The protocol's version (spec 047 research R11): a page sends it in `hello`, and the relay refuses
  * a page of another version (opened before a release), which a reload brings up to date. 48 since
  * spec 048: the car's rules changed, and a page steps the others' away cars with its own rules. 49
- * since spec 049: the race starts at the press (no countdown, no `in`), rolling under its own count.
+ * since spec 049: the race starts at the press (no countdown, no `in`), rolling under its own count. 50 since spec 051: the room view and the table carry each player's shown name (`name`). 51 since
+ * spec 051's second slice: anyone's rematch, the room view carrying the rematch count (`rematch`).
  */
-export const PROTOCOL_VERSION = 49;
+export const PROTOCOL_VERSION = 51;
 
 export interface RaceParams {
   readonly seed: number;
@@ -107,7 +108,10 @@ export type ClientMessage =
 
 export interface RoomPlayer {
   readonly n: number;
+  /** The nickname as typed. */
   readonly nick: string;
+  /** The name every page shows, "Ana 2" for a repeated nickname (spec 051 FR-007). */
+  readonly name: string;
   readonly connected: boolean;
   readonly away: boolean;
   readonly racing: boolean;
@@ -138,7 +142,21 @@ export interface RoomView {
   readonly race: RaceTable | null;
   /** Open to everyone (spec 015). */
   readonly open: boolean;
+  /** The rematch count under way, or null (spec 051 FR-005). */
+  readonly rematch: RematchView | null;
 }
+
+/**
+ * The rematch count as the pages see it (spec 051 FR-005): the ready players in the order of their
+ * presses (the first is who the line names) and the ms left when the relay sent it.
+ */
+export interface RematchView {
+  readonly ready: readonly number[];
+  readonly ms: number;
+}
+
+/** The rematch count's length, `room.ts`'s `REMATCH_MS` (kept here so the parse needs no room rule). */
+const MAX_REMATCH_MS = 15_000;
 
 export type ServerMessage =
   | {
@@ -653,9 +671,10 @@ function tableFrom(value: unknown): RaceTable | null {
   const entries: Entry[] = [];
   for (const entry of value.entries as unknown[]) {
     if (!isRecord(entry) || !isInt(entry.n, 1, MAX_PLAYERS)) return null;
-    const { n, nick } = entry;
+    const { n, nick, name } = entry;
     if (entries.some((other) => other.n === n)) return null;
     if (typeof nick !== 'string' || !isValidNickname(nick)) return null;
+    if (typeof name !== 'string' || !isValidNickname(name)) return null;
     let end: End | null = null;
     if (entry.end !== null) {
       if (!isRecord(entry.end)) return null;
@@ -665,7 +684,7 @@ function tableFrom(value: unknown): RaceTable | null {
       if (told === null || typeof own !== 'boolean') return null;
       end = { ...told, own };
     }
-    entries.push({ n, nick, end });
+    entries.push({ n, nick, name, end });
   }
   return { id: value.id, entries };
 }
@@ -693,14 +712,17 @@ function roomFrom(value: unknown): RoomView | null {
   for (const p of players) {
     if (!isRecord(p) || !isInt(p.n, 1, 8) || typeof p.nick !== 'string') return null;
     if (!isValidNickname(p.nick)) return null;
+    if (typeof p.name !== 'string' || !isValidNickname(p.name)) return null;
     if (typeof p.connected !== 'boolean' || typeof p.away !== 'boolean') return null;
     if (typeof p.racing !== 'boolean' || typeof p.raced !== 'boolean') return null;
-    const { n, nick, connected, away, racing, raced } = p;
-    list.push({ n, nick, connected, away, racing, raced, car: carOr(p.car) });
+    const { n, nick, name, connected, away, racing, raced } = p;
+    list.push({ n, nick, name, connected, away, racing, raced, car: carOr(p.car) });
   }
   const race = value.race === null ? null : tableFrom(value.race);
   if (race === null && value.race !== null) return null;
   if (typeof open !== 'boolean') return null;
+  const rematch = value.rematch === null ? null : rematchFrom(value.rematch);
+  if (rematch === null && value.rematch !== null) return null;
   return {
     code,
     phase,
@@ -709,7 +731,18 @@ function roomFrom(value: unknown): RoomView | null {
     players: list,
     race,
     open,
+    rematch,
   };
+}
+
+/** The rematch count, or null when anything in it is out of shape: its exact keys, distinct numbers. */
+function rematchFrom(value: unknown): RematchView | null {
+  if (!isRecord(value) || !keysAre(value, ['ready', 'ms'])) return null;
+  const { ready, ms } = value;
+  if (!Array.isArray(ready) || ready.length < 1 || ready.length > 8) return null;
+  if (!ready.every((n) => isInt(n, 1, 8)) || new Set(ready).size !== ready.length) return null;
+  if (!isInt(ms, 0, MAX_REMATCH_MS)) return null;
+  return { ready: ready as number[], ms };
 }
 
 /** A relay's message as the page reads it, or null. */

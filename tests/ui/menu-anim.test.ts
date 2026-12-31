@@ -4,6 +4,7 @@ import {
   HIGHLIGHT_CLEAR_PX,
   highlightRise,
   highlightShare,
+  menuLeaving,
   type ButtonTimes,
 } from '../../src/ui/menu-anim';
 import { buttonsOf } from '../../src/ui/screens';
@@ -136,5 +137,17 @@ describe('highlightShare', () => {
       expect(pose.liftPx).toBeLessThanOrEqual(6 * share);
       expect(pose.tiltDeg).toBeGreaterThanOrEqual(-3 * share);
     }
+  });
+});
+
+describe('a leaving menu (spec 051, issue #212 point 1)', () => {
+  it('leaves while the race or the online screen is on top and a menu screen is still drawn', () => {
+    expect(menuLeaving('online', 'result')).toBe(true);
+    expect(menuLeaving('race', 'title')).toBe(true);
+    // Gone: the next screen's state is taken at once.
+    expect(menuLeaving('online', null)).toBe(false);
+    // A menu screen on top never leaves.
+    expect(menuLeaving('result', 'result')).toBe(false);
+    expect(menuLeaving('title', 'result')).toBe(false);
   });
 });

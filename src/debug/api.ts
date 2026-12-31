@@ -923,6 +923,7 @@ export type ButtonIdSnapshot =
   | 'back'
   | 'raceAgain'
   | 'share'
+  | 'invite'
   | 'rematch'
   | 'open'
   | 'menu'
@@ -1008,8 +1009,66 @@ export interface CarChoiceSnapshot {
 /** Online rooms and ghosts (`specs/013-online-rooms-ghosts/contracts/debug-api.md`). */
 export interface OnlineSnapshot {
   readonly connection: 'idle' | 'connecting' | 'open' | 'closed' | 'replaced';
-  readonly view: 'nickname' | 'rooms' | 'lobby' | 'message' | null;
+  readonly view: 'nickname' | 'rooms' | 'lobby' | 'message' | 'join' | null;
   readonly message: string | null;
+  /** The join view a room's link opens on (`specs/051-invite-rematch/contracts/debug-api.md`). */
+  readonly join: null | {
+    readonly code: string;
+    readonly nickname: string;
+    readonly source: 'saved' | 'funny' | 'typed';
+    readonly focused: 'join' | 'draw' | 'field' | 'back' | null;
+    readonly valid: boolean;
+    readonly joinRect: RectSnapshot;
+    readonly drawRect: RectSnapshot;
+    readonly backRect: RectSnapshot;
+  };
+  /** This page made its room again `again` times since it entered it (spec 051 FR-003). */
+  readonly remade: null | { readonly code: string; readonly again: number };
+  /** The room's line in the lobby or on the standings (spec 051 FR-008). */
+  readonly line: null | {
+    readonly kind: 'alone' | 'waitPlayers' | 'waitHost' | 'joined' | 'count' | 'none';
+    readonly text: string;
+    readonly rect: RectSnapshot | null;
+    /** `joined`: the one player's name; `count`: who asked first. */
+    readonly names?: readonly string[];
+    /** `joined` with two or more. */
+    readonly n?: number;
+  };
+  /** The rematch count under way (spec 051 FR-005), or null. */
+  readonly rematch: null | {
+    /** Who asked first, as this page names them. */
+    readonly by: string;
+    readonly ready: readonly number[];
+    readonly secondsLeft: number;
+    readonly msLeft: number;
+    readonly text: string;
+    readonly rect: RectSnapshot | null;
+    readonly marks: readonly { readonly number: number; readonly rect: RectSnapshot }[];
+  };
+  /** The lobby's "Link copied" (or "Not shared") line while it shows. */
+  readonly copied: null | { readonly text: string; readonly msLeft: number };
+  /** The last check after the page was shown again (spec 051 research R6). */
+  readonly check: null | {
+    readonly hiddenMs: number;
+    readonly looked: 'open' | 'closed';
+    readonly renewed: boolean;
+    readonly msToRoom: number | null;
+  };
+  /** The last invite's share (spec 051 FR-002). */
+  readonly invite: null | {
+    readonly from: 'result' | 'daily' | 'standings' | 'lobby';
+    readonly code: string;
+    readonly text: string;
+    readonly path: 'pending' | 'sheet' | 'cancelled' | 'copied' | 'failed' | 'refused';
+    readonly copiedMsLeft: number;
+    readonly highlightShare: boolean;
+  };
+  /** An invite from a result making its room, or null. */
+  readonly inviting: null | {
+    readonly code: string;
+    readonly made: boolean;
+    readonly unreachable: boolean;
+  };
   readonly room: null | {
     readonly code: string;
     readonly link: string;
@@ -1022,7 +1081,11 @@ export interface OnlineSnapshot {
     readonly open: boolean;
     readonly players: readonly {
       readonly number: number;
+      /** As this page shows it: the shown name, or "Driver {n}". */
       readonly nickname: string;
+      /** The relay's shown name and the typed nickname (spec 051 FR-007). */
+      readonly name: string;
+      readonly typed: string;
       readonly color: string;
       readonly host: boolean;
       readonly connected: boolean;
@@ -1217,6 +1280,14 @@ export interface OnlineSnapshot {
 /** The achievements earned, their notices and their list (spec 021 FR-008). */
 export interface AchievementsSnapshot {
   readonly earned: readonly string[];
+  /** The races this page counted in its room for "Best of three" (spec 051 FR-008), or null. */
+  readonly roomRaces: null | {
+    readonly code: string;
+    readonly races: number;
+    readonly lastId: number;
+    /** That race's seed, so a room made again that reuses the race number is told apart. */
+    readonly lastSeed: number | null;
+  };
   /** The notice as drawn; null when none shows. */
   readonly notice: null | {
     readonly id: string;

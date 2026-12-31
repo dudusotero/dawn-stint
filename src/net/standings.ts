@@ -40,6 +40,8 @@ export interface Entry {
   readonly n: number;
   /** The nickname at the start. */
   readonly nick: string;
+  /** The shown name at the start (spec 051 FR-007). */
+  readonly name: string;
   readonly end: End | null;
 }
 
@@ -316,17 +318,4 @@ export function rowOrder(entries: readonly Entry[], marks: ReadonlyMap<number, M
   const raced = entries.filter((e) => e.end?.kind !== 'released').sort(byMark);
   const left = entries.filter((e) => e.end?.kind === 'released').sort(byMark);
   return [...raced, ...left].map((entry) => entry.n);
-}
-
-/** Who may start the room's next race: the host, with 2 or more players connected (FR-007). */
-export type RematchView = 'offered' | 'alone' | 'wait';
-
-/** What Start and Rematch show to player `you`: the button, or what they wait for. */
-export function rematchView(
-  players: readonly { readonly n: number; readonly connected: boolean }[],
-  host: number | null,
-  you: number | null,
-): RematchView {
-  if (host === null || host !== you) return 'wait';
-  return players.filter((player) => player.connected).length >= 2 ? 'offered' : 'alone';
 }
