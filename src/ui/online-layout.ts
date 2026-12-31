@@ -209,8 +209,11 @@ function besideLayout(
 export const ROW_PX = 18;
 /** Above the first row and below the last one. */
 export const ROWS_PAD_PX = 4;
-/** The widest the rows get, with the longest message on one (300 as drawn). */
-export const MAX_ROWS_PX = 302;
+/**
+ * The widest the rows get, with the longest message on one (318 as drawn with "Stopped · day 12",
+ * spec 047).
+ */
+export const MAX_ROWS_PX = 320;
 /** Room between the horizon and what lies under it. */
 const UNDER_HORIZON_PX = 8;
 
@@ -565,4 +568,169 @@ export function stripAvoidList(avoid: StripAvoid): Rect[] {
   for (const box of [avoid.photo, avoid.notice, avoid.board, avoid.brake, avoid.menu])
     if (box !== null) list.push(box);
   return list;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Still there warning and the missing-km line (spec 047 research R10).
+// ---------------------------------------------------------------------------------------------
+
+/** The grid the search steps over, and the room kept from every rectangle to avoid. */
+const SPOT_STEP_PX = 4;
+export const SPOT_CLEAR_PX = 4;
+
+/**
+ * The clear place for a box of `size` inside `region` nearest `prefer` (the box's centre), on a grid
+ * of 4 px steps, 4 px clear of every rectangle of `avoid`; null where there is none. Pure.
+ */
+export function clearSpot(
+  size: { readonly width: number; readonly height: number },
+  region: Box,
+  avoid: readonly Rect[],
+  prefer: { readonly x: number; readonly y: number },
+): Rect | null {
+  const { width, height } = size;
+  let best: Rect | null = null;
+  let bestDistance = Infinity;
+  const left = Math.ceil(region.left);
+  const top = Math.ceil(region.top);
+  for (let y = top; y + height <= region.bottom; y += SPOT_STEP_PX) {
+    for (let x = left; x + width <= region.right; x += SPOT_STEP_PX) {
+      const dx = x + width / 2 - prefer.x;
+      const dy = y + height / 2 - prefer.y;
+      const distance = dx * dx + dy * dy;
+      if (distance >= bestDistance) continue;
+      const place = { x, y, width, height };
+      if (avoid.every((other) => !overlaps(place, other, SPOT_CLEAR_PX))) {
+        best = place;
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
+/** A text box: its rectangle, its text size and its lines. */
+export interface LineLayout {
+  readonly rect: Rect;
+  readonly fontPx: number;
+  readonly lines: 1 | 2;
+}
+
+/** What the warning and the line are laid out among. */
+export interface LinesArea {
+  readonly viewport: Viewport;
+  readonly horizonY: number;
+  readonly safe?: Box;
+  /** Everything they keep 4 px clear of (research R10). */
+  readonly avoid: readonly Rect[];
+  /**
+   * What they keep clear of where they can (the car's sweep): a place clear of these at any size is
+   * taken before a place over them.
+   */
+  readonly soft?: readonly Rect[];
+}
+
+/** Inside a text box, beside and above its text; its lines are this share of the text size. */
+const LINE_PAD_X = 8;
+const LINE_PAD_Y = 3;
+const LINE_HEIGHT_SHARE = 1.2;
+
+/** The box a text `ems` wide takes at `fontPx` on `lines` lines. */
+const lineBox = (ems: number, fontPx: number, lines: 1 | 2 = 1) => ({
+  width: Math.ceil(ems * fontPx) + 2 * LINE_PAD_X,
+  height: Math.ceil(lines * fontPx * LINE_HEIGHT_SHARE) + 2 * LINE_PAD_Y,
+});
+
+/** The region under the horizon line plus 8 px, inside the safe area. */
+const underHorizon = ({ viewport, horizonY, safe = whole(viewport) }: LinesArea): Box => ({
+  left: safe.left,
+  top: Math.max(horizonY, safe.top) + UNDER_HORIZON_PX,
+  right: safe.right,
+  bottom: safe.bottom,
+});
+
+/** A text's widths in ems: on one line, and wrapped on two (null: never wrapped). */
+interface LineForms {
+  readonly one: number;
+  readonly two: number | null;
+}
+
+/**
+ * The largest text from `most` down to `least` px whose box has a clear place: on one line, else on
+ * two; clear of `soft` too where any size allows, before a place over it.
+ */
+function largestClear(
+  area: LinesArea,
+  forms: LineForms,
+  most: number,
+  least: number,
+  prefer: (size: { width: number; height: number }) => { x: number; y: number },
+): LineLayout | null {
+  const region = underHorizon(area);
+  const lists = area.soft?.length ? [[...area.avoid, ...area.soft], area.avoid] : [area.avoid];
+  const shapes: [number, 1 | 2][] = [[forms.one, 1]];
+  if (forms.two !== null) shapes.push([forms.two, 2]);
+  for (const avoid of lists) {
+    for (const [ems, lines] of shapes) {
+      for (let fontPx = most; fontPx >= least; fontPx--) {
+        const size = lineBox(ems, fontPx, lines);
+        const rect = clearSpot(size, region, avoid, prefer(size));
+        if (rect) return { rect, fontPx, lines };
+      }
+    }
+  }
+  return null;
+}
+
+/** The warning's text sizes (spec 047 FR-005). */
+export const STILL_THERE_MAX_PX = 32;
+export const STILL_THERE_MIN_PX = 24;
+/** The widest warning, "Ainda está aí? 30" (5.87 em measured with the real typeface). */
+export const STILL_THERE_EMS = 6;
+
+/**
+ * The Still there warning: under the horizon line, centred where it is clear, else the nearest clear
+ * place; 32 px down to 24 px. Null where there is no clear place even at 24 px.
+ */
+export function stillThereLayout(area: LinesArea, ems = STILL_THERE_EMS): LineLayout | null {
+  const region = underHorizon(area);
+  const middle = (region.left + region.right) / 2;
+  const forms = { one: ems, two: null };
+  return largestClear(area, forms, STILL_THERE_MAX_PX, STILL_THERE_MIN_PX, (size) => ({
+    x: middle,
+    y: region.top + size.height / 2,
+  }));
+}
+
+/** The line's text sizes (spec 047 FR-009). */
+export const MISSING_LINE_MAX_PX = 18;
+export const MISSING_LINE_MIN_PX = 14;
+/**
+ * The widest line of each form, measured with the real typeface: the last player's own "Passe de
+ * 10,5 km para vencer" (10.18 em for 0,5 km, a digit more for 10,5), and on the other pages
+ * "WWWWWWWWWWWW precisa de 10,5 km para vencer" (19.18 em) or "WWWWWWWWWWWW parou de dirigir: 30"
+ * (14.97 em).
+ */
+export const PASS_LINE_EMS = 10.8;
+export const MISSING_LINE_EMS = 19.3;
+/**
+ * The line wrapped on two lines where one has no clear place: as wide as a 12-character name and the
+ * word after it ("WWWWWWWWWWWW precisa de", 11.89 em measured), so the rest always fits on the second.
+ */
+export const MISSING_TWO_LINE_EMS = 12.2;
+
+/**
+ * The missing-km line: under the players' rows where that is clear, else the nearest clear place;
+ * 18 px down to 14 px on one line, else on two. Null where there is no clear place even then.
+ */
+export function missingLineLayout(
+  area: LinesArea,
+  rows: Rect,
+  ems = MISSING_LINE_EMS,
+): LineLayout | null {
+  const forms = { one: ems, two: Math.min(ems, MISSING_TWO_LINE_EMS) };
+  return largestClear(area, forms, MISSING_LINE_MAX_PX, MISSING_LINE_MIN_PX, (size) => ({
+    x: rows.x + size.width / 2,
+    y: rows.y + rows.height + SPOT_CLEAR_PX + size.height / 2,
+  }));
 }

@@ -210,8 +210,10 @@ import { CAMERA_FLASH_TICKS } from './render/police-look';
 import type { Box as CssBox } from './ui/scoreboard-layout';
 import {
   bestLine,
+  missingLineText,
   noticeTexts,
   playerRows,
+  stillThereText,
   quickText,
   resultRows,
   shareText,
@@ -223,7 +225,11 @@ import {
 import {
   MIN_ROW_PX,
   MAX_ROWS_PX,
+  MISSING_LINE_EMS,
+  PASS_LINE_EMS,
   menuButtonLayout,
+  missingLineLayout,
+  stillThereLayout,
   noticeLayout,
   quickButtonLayout,
   raceMenuLayout,
@@ -236,6 +242,8 @@ import {
   type WatchLayout,
 } from './ui/online-layout';
 import { createResultDom, type ResultDom } from './ui/result-dom';
+import { createOnlineLinesDom, type OnlineLinesDom } from './ui/online-lines-dom';
+import { missingLine, type CarIdle, type MissingLine } from './net/closing';
 import { createStandingsDom, type StandingsDom } from './ui/standings-dom';
 import { createRaceQuickDom, type RaceQuickDom } from './ui/quick-dom';
 import {
@@ -508,6 +516,37 @@ function placeSnapshot(state: RaceState): RacePlaceSnapshot {
   };
 }
 
+/** The Still there warning and the missing-km line as drawn (spec 047's contract). */
+function linesSnapshot(): Pick<DebugSnapshot, 'stillThere' | 'missingLine'> {
+  const drawn = onlineLinesDom?.view() ?? { warning: null, line: null };
+  const rectOf = (r: Box) => ({ x: r.x, y: r.y, width: r.width, height: r.height });
+  const warning = shownWarning;
+  const line = shownLine;
+  return {
+    stillThere: warning && {
+      shown: drawn.warning !== null,
+      n: warning.n,
+      text: warning.text,
+      rect: drawn.warning ? rectOf(drawn.warning.rect) : { x: 0, y: 0, width: 0, height: 0 },
+      px: drawn.warning?.px ?? 0,
+      opacity: drawn.warning?.opacity ?? 0,
+    },
+    missingLine: line && {
+      shown: drawn.line !== null,
+      kind: line.line.kind,
+      whose: line.line.whose,
+      own: line.line.kind === 'pass',
+      tenths: line.line.kind === 'stopped' ? null : line.line.tenths,
+      seconds: line.line.kind === 'stopped' ? line.line.seconds : null,
+      text: line.text,
+      best: { ...line.line.best },
+      rect: drawn.line ? rectOf(drawn.line.rect) : { x: 0, y: 0, width: 0, height: 0 },
+      px: drawn.line?.px ?? 0,
+      opacity: drawn.line?.opacity ?? 0,
+    },
+  };
+}
+
 /** The idle count and the mark of an online race (spec 047's contract), else null. */
 function idleSnapshot(state: RaceState): RaceSnapshot['idle'] {
   if (watch !== null) {
@@ -773,6 +812,11 @@ let tipOn = false;
 let awardDom: AwardDom | undefined;
 /** The police (spec 026): the fine's notice and the text of a speed trap's sign. */
 let fineDom: FineDom | undefined;
+/** The Still there warning and the missing-km line over an online race (spec 047). */
+let onlineLinesDom: OnlineLinesDom | undefined;
+/** What they show now, for the snapshot. */
+let shownWarning: { readonly n: number; readonly text: string } | null = null;
+let shownLine: { readonly line: MissingLine; readonly text: string } | null = null;
 let closeWordDom: CloseWordDom | undefined;
 /** The radar as seen (spec 037): the large warning in the sky and the photo of the fine. */
 let radarSignDom: RadarSignDom | undefined;
@@ -2967,6 +3011,101 @@ function hideWatch(): void {
   watchDom?.hide();
   raceQuick?.hide();
   quickStale = true;
+  hideLines();
+}
+
+/** No warning and no line. */
+function hideLines(): void {
+  shownWarning = null;
+  shownLine = null;
+  onlineLinesDom?.setWarning('', '', () => null, settings.reduceEffects);
+  onlineLinesDom?.setLine('', '', () => null, settings.reduceEffects);
+}
+
+/** A rectangle as a key's part. */
+const keyOf = (r: Box | null | undefined): string =>
+  r ? `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)},${Math.round(r.height)}` : '-';
+
+/**
+ * The Still there warning on the page's own race (FR-005) and the line of what the last one racing
+ * is missing (FR-006), each placed clear of the road ahead, the scoreboard, the rows, the touch
+ * buttons and the messages (research R10), and of the car's sweep where they can be.
+ */
+function updateLines(state: RaceState): void {
+  if (!onlineLinesDom || !stage) return;
+  const { language, reduceEffects } = settings;
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const { horizonY } = touchArea;
+  const board = scoreboard?.isShown() ? toRect(scoreboard.view().rect) : null;
+  const rows = widestRows(touchArea);
+  const brake = brakeBox();
+  const quick = raceQuick?.view();
+  const choice = quick?.choice?.rect ?? null;
+  const menu = touchOn && watch === null ? (touchArea.pause ?? null) : null;
+  const bar = shownWatch ? Object.values(shownWatch.layout) : [];
+  const common = [
+    viewport.width,
+    viewport.height,
+    horizonY,
+    keyOf(board),
+    keyOf(rows),
+    keyOf(brake && toRect(brake)),
+    keyOf(quick?.button),
+    keyOf(choice),
+    keyOf(menu),
+    bar.map(keyOf).join(';'),
+  ].join('|');
+  const avoidNow = (): Box[] => [
+    ...stage!
+      .roadAheadBands()
+      .map((b) => ({ x: b.left, y: b.top, width: b.right - b.left, height: b.height })),
+    ...(board ? [board] : []),
+    rows,
+    ...(brake ? [toRect(brake)] : []),
+    ...(quick?.button ? [quick.button] : []),
+    ...(choice ? [choice] : []),
+    ...(menu ? [menu] : []),
+    ...bar,
+  ];
+  const soft = [toRect(stage.view().carSweep)];
+
+  // The warning: the page's own car only (never while watching).
+  const count = watch === null && state.result === null ? (state.idle?.count ?? 0) : 0;
+  const warningText = stillThereText(count, language);
+  shownWarning =
+    warningText === '' ? null : { n: Math.ceil((IDLE_OUT_TICKS - count) / 60), text: warningText };
+  onlineLinesDom.setWarning(
+    warningText,
+    `${common}|${language}`,
+    () => stillThereLayout({ viewport, horizonY, avoid: avoidNow(), soft }),
+    reduceEffects,
+  );
+
+  // The line: from the race's table and every racing car's idle count and mark.
+  const entries = raceEntries();
+  const cars = new Map<number, CarIdle>();
+  for (const { n, end } of entries) {
+    if (end !== null) continue;
+    const car = session.carIdle(n);
+    if (car) cars.set(n, car);
+  }
+  const line = missingLine(entries, session.you(), cars);
+  const room = session.room();
+  const lineText = line && room ? missingLineText(line, nameOf(room, line.whose), language) : '';
+  shownLine = line && lineText !== '' ? { line, text: lineText } : null;
+  const warningRect = onlineLinesDom.warningRect();
+  const ems = line?.kind === 'pass' ? PASS_LINE_EMS : MISSING_LINE_EMS;
+  onlineLinesDom.setLine(
+    lineText,
+    `${common}|${keyOf(warningRect)}|${ems}`,
+    () =>
+      missingLineLayout(
+        { viewport, horizonY, avoid: [...avoidNow(), ...(warningRect ? [warningRect] : [])], soft },
+        shownRowsBox ?? rows,
+        ems,
+      ),
+    reduceEffects,
+  );
 }
 
 /** The online part of each frame: statuses, away cars, the countdown, the ghosts and markers. */
@@ -2993,6 +3132,7 @@ function updateOnline(): void {
   const tick = watch ? Math.max(clock - 1, start.tick) : Math.floor(clock);
   const cars = carsAt(tick, watch ? null : state);
   const avoid = [...stripsAvoid(), ...updateWatch(cars, tick, start), ...updateQuick()];
+  updateLines(state);
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const viewerDistance = watch ? watchedCar(tick, start).place.distance : state.car.distance;
   const frames: GhostFrame[] = [];
@@ -3599,6 +3739,7 @@ if (hasWebGL2()) {
     tipsDom = createTipsDom(document.body);
     trapSignDom = createTrapSignDom(document.body);
     fineDom = createFineDom(document.body);
+    onlineLinesDom = createOnlineLinesDom(document.body);
     closeWordDom = createCloseWordDom(document.body);
     radarSignDom = createRadarSignDom(document.body);
     photoDom = createPhotoDom(document.body);
@@ -3973,6 +4114,7 @@ if (flags.debug) {
       seed: raceSeed,
       language,
       online: onlineSnapshot(),
+      ...linesSnapshot(),
       daily: dailySnapshot(),
       best: best && { ...best },
       achievements: achievementsSnapshot(),
