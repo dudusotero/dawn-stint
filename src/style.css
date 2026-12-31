@@ -163,6 +163,15 @@ body {
     linear-gradient(162deg, #ffd4a3 0 46%, #ffb067 46% 100%);
 }
 
+/* Rematch pressed: this player is ready (spec 051 FR-005), sunk and dimmed, the bottom line full. */
+.menu-button.is-pressed,
+.online-button.is-pressed {
+  color: #b9bec4;
+  background:
+    linear-gradient(to top, #ffb067 0 100%) bottom / 100% 4px no-repeat,
+    #1d2550;
+}
+
 /* The volume's value between − and +: text on a pale road-grey sill, not a button. */
 .menu-value {
   font-size: var(--menu-font, 20px);
@@ -732,6 +741,70 @@ body {
 
 .standings .result-award {
   height: 1.7em;
+}
+
+/*
+ * The heading and the room's line (spec 051 FR-001, FR-005) on one row, the line at its right; on
+ * two-line rows the line goes under the heading, ROOM_LINE_LINES (1 em) high, kept while empty.
+ */
+.standings-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 0.8em;
+}
+
+.standings-top.is-two-line {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.standings-line {
+  flex: none;
+  height: 1em;
+  line-height: 1em;
+  overflow: hidden;
+  white-space: nowrap;
+  color: #ffc98f;
+}
+
+/* The rematch count (spec 051 FR-005): the number in a box laid out for "15", 8 mark slots. */
+.count-line [hidden] {
+  display: none;
+}
+
+.count-number {
+  display: inline-block;
+  width: 2ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.count-marks {
+  display: inline-flex;
+  gap: 0.2em;
+  margin-left: 0.4em;
+  vertical-align: -0.05em;
+}
+
+.count-mark {
+  width: 0.65em;
+  height: 0.65em;
+  opacity: 0;
+  transform: scale(0.4);
+  clip-path: polygon(0.15em 0, 100% 0, calc(100% - 0.15em) 100%, 0 100%);
+  transition:
+    opacity 200ms ease-out,
+    transform 200ms ease-out;
+}
+
+.count-mark.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+.count-line.is-still .count-mark {
+  transition: none;
 }
 
 .standings .result-award .trophy-mark {

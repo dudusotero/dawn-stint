@@ -62,6 +62,7 @@ const LOBBY: RoomView = {
   ],
   race: null,
   open: false,
+  rematch: null,
 };
 
 function seat(socket: FakeSocket): void {

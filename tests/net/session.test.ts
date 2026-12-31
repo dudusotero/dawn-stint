@@ -112,6 +112,7 @@ function page() {
       })),
       race: { id, entries },
       open: false,
+      rematch: null,
     };
   };
   /** The relay sends the room with this table. */
@@ -152,6 +153,7 @@ function page() {
         players: [player(1, '1' in away), you],
         race: { id: 1, entries: RACING },
         open: false,
+        rematch: null,
       },
       elapsed: performance.now() - startedAt,
       race: RACE,
@@ -224,6 +226,7 @@ const RACING_ROOM: RoomView = {
   players: [player(1), player(2)],
   race: { id: 1, entries: RACING },
   open: false,
+  rematch: null,
 };
 
 describe('a connection back in the running race (spec 013 FR-006)', () => {

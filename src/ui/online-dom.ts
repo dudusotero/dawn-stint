@@ -11,6 +11,8 @@ import type { QuickId } from '../net/quick';
 import { MAX_GHOSTS } from '../render/ghosts';
 import { clampLabel } from './online-layout';
 import { createQuickChoice, onPress, type QuickChoiceView } from './quick-dom';
+import { createCountLine, type CountLineView } from './count-line-dom';
+import { COUNT_MARKS, countLine, REMATCH_SECONDS } from './room-line';
 import type { Viewport } from './scoreboard-layout';
 import { lobbyLineShown, lobbyLineTexts, TEXT, type Language } from './text';
 
@@ -78,7 +80,15 @@ export interface LobbyModel {
   readonly link: string;
   readonly players: readonly LobbyPlayer[];
   readonly message: string;
+  /** The rematch count drawn in the line's place, or null (spec 051 FR-005). */
+  readonly count?: CountLineView | null;
+  /** Reduce effects: the count's marks enter at once. */
+  readonly reduced?: boolean;
   readonly startOffered: boolean;
+  /** The button's label: the host's Start, or a guest's Rematch while a count runs (spec 051). */
+  readonly startLabel?: 'start' | 'rematch';
+  /** A ready guest's Rematch: shown pressed, it does nothing more. */
+  readonly startPressed?: boolean;
   /** The room is open to everyone. */
   readonly open: boolean;
   /** This page is the host's: it has the switch. */
@@ -140,6 +150,8 @@ export interface OnlineDom {
   joinView(): JoinView | null;
   /** The lobby's line as drawn, or null when none shows. */
   lineRect(): Box | null;
+  /** The rematch count's marks as drawn in the lobby (spec 051 FR-008). */
+  countMarks(): { number: number; rect: Box }[];
   hide(): void;
   setLabels(labels: readonly (Label | null)[], viewport: Viewport, horizonY: number): void;
   setMarkers(markers: readonly (Marker | null)[]): void;
@@ -233,6 +245,11 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   /** `performance.now()` the lobby arrived from an invite, or the join view opened (spec 051 R4). */
   let enteredAt = Number.NEGATIVE_INFINITY;
   let joinOpenedAt = Number.NEGATIVE_INFINITY;
+  /**
+   * `performance.now()` the lobby's line got or lost its text: it takes no room while empty, so
+   * Start and Leave moved (the owner's point of 2026-12-31 on issue #212).
+   */
+  let lineMovedAt = Number.NEGATIVE_INFINITY;
   // Not the messages, so a quick pick counts, nor their button, so they close and open at once.
   guardPresses(
     root,
@@ -242,6 +259,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         button !== quickButton &&
         !quick.root.contains(button)) ||
       (startedAt - enteredAt < LOBBY_GUARD_MS && lobby.contains(button)) ||
+      (startedAt - lineMovedAt < LOBBY_GUARD_MS && (button === start || button === leave)) ||
       (startedAt - joinOpenedAt < LOBBY_GUARD_MS && button === joinButton),
   );
   const panel = element('div', 'online-panel', root);
@@ -319,7 +337,9 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   const lobbyMessage = element('p', 'online-message online-reserved', lobby);
   const lobbyReserve = element('span', 'online-reserve', lobbyMessage);
   lobbyReserve.setAttribute('aria-hidden', 'true');
-  const lobbyLine = element('span', 'online-reserved-text', lobbyMessage);
+  // The line's text, or the rematch count with its marks (spec 051 FR-005).
+  const lobbyCount = createCountLine('online-reserved-text');
+  lobbyMessage.append(lobbyCount.element);
   const start = element('button', 'online-button online-start', lobby);
   start.type = 'button';
   const leave = element('button', 'online-button online-secondary', lobby);
@@ -421,7 +441,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   messageBack.addEventListener('click', () => handlers.back());
   share.addEventListener('click', () => handlers.share());
   start.addEventListener('click', () => {
-    if (!start.disabled) handlers.start();
+    if (!start.disabled && !start.classList.contains('is-pressed')) handlers.start();
   });
   leave.addEventListener('click', () => handlers.leave());
   link.addEventListener('focus', () => link.select());
@@ -468,12 +488,23 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     setText(joinHint, text.nicknameHint);
     setText(joinButton, text.join);
     setText(joinBack, text.back);
+    // The count with the longest name, "15" and its 8 marks is one of the texts the line keeps room for.
+    const longest = createCountLine('');
+    longest.set(
+      {
+        text: '',
+        count: countLine(text, 'W'.repeat(12), REMATCH_SECONDS),
+        marks: Array.from({ length: COUNT_MARKS }, (_, i) => ({ number: i + 1, color: '' })),
+      },
+      true,
+    );
     lobbyReserve.replaceChildren(
       ...lobbyLineTexts(text).map((line) => {
         const span = document.createElement('span');
         span.textContent = line;
         return span;
       }),
+      longest.element,
     );
     drawButton.setAttribute('aria-label', text.drawNickname);
     drawButton.title = text.drawNickname;
@@ -563,15 +594,26 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         if (row.swatch.style.background !== player.color)
           row.swatch.style.background = player.color;
       });
-      setText(lobbyLine, model.message);
+      lobbyCount.set(
+        { text: model.message, count: model.count?.count ?? null, marks: model.count?.marks ?? [] },
+        model.reduced === true,
+      );
       // With nothing to say the line takes no room; with a text it keeps its longest one's height.
-      lobbyMessage.hidden = !lobbyLineShown(model.message);
+      const lineShown = lobbyLineShown(model.message);
+      if (lineShown === lobbyMessage.hidden && !first) lineMovedAt = performance.now();
+      lobbyMessage.hidden = !lineShown;
       message = model.message === '' ? null : model.message;
       setText(state, TEXT[language][model.open ? 'roomOpen' : 'roomPrivate']);
       openSwitch.setAttribute('aria-checked', String(model.open));
       openSwitch.hidden = !model.switchOffered;
       start.hidden = !model.startOffered;
       start.disabled = !model.startOffered;
+      setText(start, TEXT[language][model.startLabel === 'rematch' ? 'rematch' : 'startRace']);
+      const pressed = model.startPressed === true;
+      if (start.classList.contains('is-pressed') !== pressed) {
+        start.classList.toggle('is-pressed', pressed);
+        start.setAttribute('aria-pressed', String(pressed));
+      }
       offered = model.startOffered;
       const shareFirst = model.shareFirst === true;
       const lit = share.classList.contains('is-highlighted');
@@ -623,6 +665,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
       };
     },
     lineRect: () => (shown === 'lobby' && !lobbyMessage.hidden ? rectOf(lobbyMessage) : null),
+    countMarks: () => (shown === 'lobby' && !lobbyMessage.hidden ? lobbyCount.marks() : []),
     showMessage(text) {
       setText(messageText, text);
       message = text;

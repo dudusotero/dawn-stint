@@ -27,6 +27,7 @@ import {
 import {
   acceptsHello,
   advance,
+  ask,
   comeBack,
   createRoom,
   elapsedOf,
@@ -36,10 +37,11 @@ import {
   leave,
   lose,
   noteStatus,
+  rematchLeft,
   reportEnd,
   setAway,
   setOpen,
-  start,
+  settleRematch,
   type Room as RoomState,
 } from '../src/net/room';
 import { listStub } from './list-object';
@@ -69,6 +71,8 @@ export class Room {
   /** Ms of the last message of any seated page. */
   private heardAt = 0;
   private beat: ReturnType<typeof setInterval> | null = null;
+  /** Fires at the rematch count's end while one runs (spec 051 FR-005). */
+  private rematchTimer: ReturnType<typeof setTimeout> | null = null;
   /** Ms of the last quick message passed on for each player number, whatever their connection. */
   private readonly lastQuick = new Map<number, number>();
 
@@ -95,7 +99,7 @@ export class Room {
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
 
-  private view(room: RoomState): RoomView {
+  private view(room: RoomState, now = Date.now()): RoomView {
     return {
       code: room.code,
       phase: room.phase,
@@ -117,6 +121,7 @@ export class Room {
         entries: room.race.entries.map(({ n, nick, name, end }) => ({ n, nick, name, end })),
       },
       open: room.open,
+      rematch: room.rematch && { ready: room.rematch.ready, ms: rematchLeft(room, now) ?? 0 },
     };
   }
 
@@ -140,14 +145,33 @@ export class Room {
     }
   }
 
-  /** Applies a change to the room; tells every page when it changed. */
+  /**
+   * Applies a change to the room; tells every page when it changed. A race that starts here (the
+   * host's press, or a rematch count that everybody is ready for or that ran out, spec 051 FR-005)
+   * is announced with `start` before the room's new view.
+   */
   private set(next: RoomState): void {
     const now = Date.now();
-    const settled = advance(expire(next, now));
-    const changed = settled !== this.room;
+    const previous = this.room;
+    const settled = settleRematch(advance(expire(next, now)), now);
+    const changed = settled !== previous;
     this.room = settled;
+    const race = settled.race;
+    if (race !== null && settled.phase === 'race' && race.id !== previous?.race?.id) {
+      this.broadcast({
+        t: 'start',
+        id: race.id,
+        seed: race.seed,
+        target: race.target,
+        day: race.day,
+      });
+    }
     if (changed) {
-      this.broadcast({ t: 'room', room: this.view(settled), elapsed: elapsedOf(settled, now) });
+      this.broadcast({
+        t: 'room',
+        room: this.view(settled, now),
+        elapsed: elapsedOf(settled, now),
+      });
     }
     this.schedule();
     this.tellList();
@@ -170,7 +194,7 @@ export class Room {
 
   /**
    * A 1 s timer while something waits on time: a lost seat's hold (spec 049 removed the
-   * countdown); and the beat of an open room, which asks every page for a sign of life.
+   * countdown); a timeout at the end of a rematch count (spec 051); and the beat of an open room, which asks every page for a sign of life.
    */
   private schedule(): void {
     const room = this.room;
@@ -182,6 +206,16 @@ export class Room {
     } else if (!waiting && this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+    const left = room === null ? null : rematchLeft(room, Date.now());
+    if (left !== null && this.rematchTimer === null) {
+      this.rematchTimer = setTimeout(() => {
+        this.rematchTimer = null;
+        if (this.room) this.set(this.room);
+      }, left + 1);
+    } else if (left === null && this.rematchTimer !== null) {
+      clearTimeout(this.rematchTimer);
+      this.rematchTimer = null;
     }
     const beats = room !== null && room.open && room.seats.length > 0;
     if (beats && this.beat === null) {
@@ -236,10 +270,11 @@ export class Room {
       this.close(session, CLOSE_PROTOCOL);
       return;
     }
-    // A room whose last player left has ended: a new one starts fresh under the same code.
-    const room = this.room === null || this.room.seats.length === 0 ? null : this.room;
-    if (room === null && this.room !== null) this.room = createRoom(this.room.code);
     if (this.room === null) return;
+    // Holds that ran out go first, so a seat that has left takes no name (spec 051 FR-007).
+    const current = expire(this.room, Date.now());
+    // A room whose last player left has ended: a new one starts fresh under the same code.
+    const room = current.seats.length === 0 ? createRoom(current.code) : current;
     const nickname = normalizeNickname(hello.nick);
     if (!isValidNickname(nickname)) {
       this.send(session, { t: 'error', code: 'nickname' });
@@ -247,7 +282,7 @@ export class Room {
       return;
     }
     const { seat, car, create } = hello;
-    const joined = join(room ?? this.room, { seat, nickname, car, create });
+    const joined = join(room, { seat, nickname, car, create });
     if (!joined.ok) {
       this.send(session, { t: 'error', code: joined.error });
       this.close(session, CLOSE_PROTOCOL);
@@ -277,7 +312,7 @@ export class Room {
     this.send(session, {
       t: 'welcome',
       you: joined.number,
-      room: this.view(next),
+      room: this.view(next, now),
       elapsed: elapsedOf(next, now),
       race,
       away,
@@ -289,7 +324,10 @@ export class Room {
       if (entry.last === null || entry.n === joined.number || !seat?.racing || seat.away) continue;
       this.send(session, { t: 's', n: entry.n, status: entry.last });
     }
-    this.broadcast({ t: 'room', room: this.view(next), elapsed: elapsedOf(next, now) }, session);
+    this.broadcast(
+      { t: 'room', room: this.view(next, now), elapsed: elapsedOf(next, now) },
+      session,
+    );
     this.schedule();
     this.tellList();
   }
@@ -311,16 +349,9 @@ export class Room {
         this.broadcast({ t: 's', n: number, status: message.status }, session);
         return;
       case 'start': {
-        const started = start(room, number, message, now);
-        if (started === null || started.race === null) return;
-        this.broadcast({
-          t: 'start',
-          id: started.race.id,
-          seed: message.seed,
-          target: message.target,
-          day: message.day,
-        });
-        this.set(started);
+        // The host's press starts the race; a guest's asks for the rematch (spec 051 FR-005).
+        const next = ask(room, number, message, now);
+        if (next !== null) this.set(next);
         return;
       }
       case 'away': {

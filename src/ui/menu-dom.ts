@@ -95,6 +95,8 @@ export interface MenuDom {
   setLabels(settings: Settings): void;
   /** The state the standings' switch shows: the room is open to everyone (spec 015). */
   setSwitch(on: boolean): void;
+  /** The standings' Rematch shows as pressed: this player is ready for the rematch (spec 051 FR-005). */
+  setReady(on: boolean): void;
   /**
    * The full-screen button (spec 040): its label, whether it shows the share icon with the label as
    * the home-screen line, and the switch's state (null where it is no switch).
@@ -564,6 +566,15 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       ofScreen.get('open')?.element.setAttribute('aria-checked', String(on));
   }
 
+  function setReady(on: boolean): void {
+    for (const ofScreen of buttons.values()) {
+      const element = ofScreen.get('rematch')?.element;
+      if (!element || element.classList.contains('is-pressed') === on) continue;
+      element.classList.toggle('is-pressed', on);
+      element.setAttribute('aria-pressed', String(on));
+    }
+  }
+
   function setFullScreen(label: string, line: boolean, checked: boolean | null): void {
     const last = fullScreenShown;
     if (last.label === label && last.line === line && last.checked === checked) return;
@@ -589,6 +600,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     update,
     setLabels,
     setSwitch,
+    setReady,
     setFullScreen,
     setShareLabel,
     setInviteLabel,

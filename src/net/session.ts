@@ -180,6 +180,11 @@ export function savedRoom(): string | null {
 export interface Session {
   readonly connection: () => Connection;
   readonly room: () => RoomView | null;
+  /**
+   * The ms left at `now` (`performance.now()`) of the room's rematch count, from the view's `ms` and
+   * its arrival (spec 051 FR-005), or null with no count.
+   */
+  readonly rematchMsLeft: (now: number) => number | null;
   readonly you: () => number | null;
   readonly code: () => string | null;
   /** Failed tries since the last connect or welcome: above 0, the room cannot be reached yet. */
@@ -346,6 +351,9 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     ghosts.clear();
   }
 
+  /** `performance.now()` of the last room view's arrival (spec 051: the rematch count's ms). */
+  let roomAt = 0;
+
   /** A sample of the race's clock: it can only come late, so the earliest one holds (research R5). */
   function correctClock(now: number, elapsed: number | null): void {
     if (elapsed !== null && startAt !== null) startAt = Math.min(startAt, now - elapsed);
@@ -355,6 +363,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   function setRoom(next: RoomView): void {
     const before = table();
     room = next;
+    roomAt = performance.now();
     said = keepPresent(
       said,
       next.players.map((p) => p.n),
@@ -566,6 +575,9 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         } else {
           left = true;
           quiet = false;
+          // A renewal refused: the old socket goes too (PR #230's review).
+          stale?.close(CLOSE_LEFT);
+          stale = null;
           connection = 'closed';
           hooks.refused(message.code);
         }
@@ -652,6 +664,8 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   return {
     connection: () => connection,
     room: () => room,
+    rematchMsLeft: (now) =>
+      room?.rematch ? Math.max(0, room.rematch.ms - Math.max(0, now - roomAt)) : null,
     you: () => you,
     code: () => code,
     failures: () => attempt,

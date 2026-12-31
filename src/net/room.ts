@@ -334,12 +334,7 @@ export function canStart(room: Room, number: number): boolean {
  * The host starts the race at `now`: every connected player races from tick 0 there, its count
  * being the race's own first ticks (spec 049 FR-006). It ends a rematch count under way.
  */
-export function start(
-  room: Room,
-  number: number,
-  params: RaceParams,
-  now: number,
-): Room | null {
+export function start(room: Room, number: number, params: RaceParams, now: number): Room | null {
   return canStart(room, number) ? begin(room, params, now) : null;
 }
 

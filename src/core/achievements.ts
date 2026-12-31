@@ -54,6 +54,7 @@ export const ACHIEVEMENTS = [
   'cityLights',
   'ownRival',
   'thirdTimeLucky',
+  'bestOfThree',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENTS)[number];
 
