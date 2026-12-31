@@ -22,6 +22,7 @@ import {
   CLASS_SIZES,
   GOAL_EMS,
   NUMBER_EMS,
+  TOP_GAP_PX,
   displayBox,
   goalOnPath,
   sizeClass,
@@ -262,4 +263,66 @@ describe('the count, the goal and the tips placed together (spec 049 SC-005)', (
       expect(layout.goal!.y).toBeGreaterThan(area.horizonY);
     }
   });
+});
+
+/**
+ * Spec 050 research R14 (the Coordinator's extra task): at the nine sizes the steer tip alone stands
+ * 8 px or more under the safe area's top wherever a place there is clear (the same place or one at
+ * most 16 px lower, found here by a 1 px search of the screen), and the count, the goal and the tip
+ * together keep the same margin where they sit at the top; elsewhere they keep spec 049's place.
+ */
+describe('8 px under the safe area top (spec 050 R14)', () => {
+  const horizonOf = (area: StartArea) => ({
+    x: 0,
+    y: area.horizonY,
+    width: area.viewport.width,
+    height: 0,
+  });
+  /** A clear place for `r`'s size whose top is 8 px or more under the safe top, at most 16 px under `r`. */
+  function lowerPlace(r: Rect, area: StartArea, others: readonly Rect[]): Rect | null {
+    const bottom = Math.min(area.safe.bottom, area.upper ?? area.safe.bottom);
+    for (let y = area.safe.top + TOP_GAP_PX; y <= r.y + 2 * TOP_GAP_PX; y += 1) {
+      if (y + r.height > bottom) break;
+      for (let x = area.safe.left; x + r.width <= area.safe.right; x += 1) {
+        const at = { x, y, width: r.width, height: r.height };
+        if ([...area.avoid, ...others, horizonOf(area)].some((o) => near(at, o))) continue;
+        if (area.discs.some((d) => nearDisc(at, d))) continue;
+        return at;
+      }
+    }
+    return null;
+  }
+
+  it.each(CASES)(
+    'keeps the steer tip and the count 8 px down at $size, $mode',
+    ({ size, mode }) => {
+      const form: TipForm = mode === 'keys' ? 'keys' : 'touch';
+      const side = mode === 'touch-left' ? 'left' : 'right';
+      let gapped = 0;
+      for (const language of LANGUAGES) {
+        const tip = {
+          id: 'steer' as TipId,
+          form,
+          keys: tipContent('steer', form, language, side).keys,
+        };
+        for (const seconds of SECONDS) {
+          const area = areaAt(size, mode, seconds);
+          const t = startLayout(area, { count: false, tip }).tip!;
+          if (t.y >= area.safe.top + TOP_GAP_PX) gapped += 1;
+          else expect(lowerPlace(t, area, []), `${language} ${seconds} s`).toBeNull();
+        }
+        const area = areaAt(size, mode, COUNT_SECONDS);
+        const joint = startLayout(area, { count: true, tip });
+        const parts = [joint.count!, joint.goal!, joint.tip!];
+        for (const [i, part] of parts.entries()) {
+          if (part.y >= area.safe.top + TOP_GAP_PX) continue;
+          const others = parts.filter((_, j) => j !== i);
+          expect(lowerPlace(part, area, others), `${language} part ${i}`).toBeNull();
+        }
+      }
+      // Every upright and computer size has the room: the margin holds at every hour there.
+      if (!['800x280', '667x331', '844x390'].includes(size))
+        expect(gapped).toBe(LANGUAGES.length * SECONDS.length);
+    },
+  );
 });

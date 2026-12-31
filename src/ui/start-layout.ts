@@ -59,8 +59,8 @@ export const DISPLAY_LINE = 1.1;
 export const DISPLAY_PAD = 0.08;
 /**
  * The room preferred over the tip, the count and the goal at the top of the safe area (spec 050's
- * extra task): their search starts this far down, and finds the nearest clear place, higher too,
- * where it does not fit.
+ * extra task): their search starts this far down and keeps that margin wherever a clear place is
+ * at most 16 px under the one found without it (`underTop`), else keeps spec 049's place.
  */
 export const TOP_GAP_PX = 8;
 
@@ -138,6 +138,22 @@ const region = (area: StartArea): Box =>
     ? area.safe
     : { ...area.safe, bottom: Math.min(area.safe.bottom, area.upper) };
 
+/**
+ * Spec 050 R14: a place found in `area`'s region, or the place found with the region's top 8 px
+ * lower where that one is at most 16 px lower (the same place, a little down or aside), so what
+ * stands at the top keeps `TOP_GAP_PX` under the safe area's top wherever the room allows.
+ */
+function underTop<T extends { y: number }>(
+  area: StartArea,
+  find: (region: Box) => T | null,
+): T | null {
+  const whole = region(area);
+  const found = find(whole);
+  if (found === null || found.y >= whole.top + TOP_GAP_PX) return found;
+  const lower = find({ ...whole, top: whole.top + TOP_GAP_PX });
+  return lower !== null && lower.y - found.y <= 2 * TOP_GAP_PX ? lower : found;
+}
+
 const centreX = (area: StartArea): number => (area.safe.left + area.safe.right) / 2;
 
 /** A tip's box placed nearest `prefer`, or at `keep` while that place is still clear. */
@@ -158,7 +174,7 @@ function placeTip(
     );
     if (kept !== null) return kept;
   }
-  return clearSpot(size, region(area), avoid, prefer, area.discs);
+  return underTop(area, (r) => clearSpot(size, r, avoid, prefer, area.discs));
 }
 
 /**
@@ -218,7 +234,9 @@ function placeParts(
   avoid: readonly Rect[],
   prefer: { x: number; y: number },
 ): Rect[] | null {
-  const at = clearGroup(group.size, group.parts, region(area), avoid, prefer, area.discs);
+  const at = underTop(area, (r) =>
+    clearGroup(group.size, group.parts, r, avoid, prefer, area.discs),
+  );
   if (at === null) return null;
   return group.parts.map((part) => ({ ...part, x: at.x + part.x, y: at.y + part.y }));
 }
@@ -255,12 +273,8 @@ function placeGroup(
       const tip =
         tipSize === null
           ? null
-          : clearSpot(
-              tipSize,
-              region(area),
-              [...avoid, count, goal],
-              under(box)(tipSize),
-              area.discs,
+          : underTop(area, (r) =>
+              clearSpot(tipSize, r, [...avoid, count, goal], under(box)(tipSize), area.discs),
             );
       return withTip(count, goal, tip);
     }
@@ -279,26 +293,24 @@ function placeGroup(
       return { count: placed[0] as Rect, goal: placed[1] as Rect, tip: placed[2] ?? null };
     }
     case 'apart': {
-      const count = clearSpot(n, region(area), avoid, nearTop(n), area.discs);
+      const count = underTop(area, (r) => clearSpot(n, r, avoid, nearTop(n), area.discs));
       if (count === null) return null;
-      const goal = clearSpot(g, region(area), [...avoid, count], under(count)(g), area.discs);
+      const goal = underTop(area, (r) =>
+        clearSpot(g, r, [...avoid, count], under(count)(g), area.discs),
+      );
       if (goal === null) return null;
       const tip =
         tipSize === null
           ? null
-          : clearSpot(
-              tipSize,
-              region(area),
-              [...avoid, count, goal],
-              under(goal)(tipSize),
-              area.discs,
+          : underTop(area, (r) =>
+              clearSpot(tipSize, r, [...avoid, count, goal], under(goal)(tipSize), area.discs),
             );
       return withTip(count, goal, tip);
     }
     case 'goalFirst':
     case 'goalFirstLeft': {
       // The goal, then the number and the tip side by side under it.
-      const goal = clearSpot(g, region(area), avoid, nearTop(g), area.discs);
+      const goal = underTop(area, (r) => clearSpot(g, r, avoid, nearTop(g), area.discs));
       if (goal === null) return null;
       const left = arrangement === 'goalFirstLeft' && tipSize !== null;
       const row = rowOf(tipSize === null ? [n] : left ? [tipSize, n] : [n, tipSize]);
