@@ -35,6 +35,8 @@ export interface TipsState {
   readonly quickTicks: number;
   /** The lane the race started in. */
   readonly startLane: number;
+  /** A steering command (steer not 0, by key or joystick) was given in this race. */
+  readonly steered: boolean;
 }
 
 export interface TipInputs {
@@ -76,6 +78,7 @@ export function createTips(done: readonly TipId[], race: RaceState): TipsState {
     stepped: null,
     quickTicks: 0,
     startLane: laneOf(race.car.offset),
+    steered: false,
   };
 }
 
@@ -119,9 +122,12 @@ export function stepTips(
     if (!done.includes(id)) done = [...done, id];
   };
   const lane = laneOf(after.car.offset);
+  // The player steered in this race: the curve alone carries an untouched car into another lane.
+  const steered = tips.steered || command.steer !== 0;
 
   // 1. The actions, also before a tip is due (a tip whose action came first never shows).
-  if (lane !== tips.startLane) add('steer');
+  // Steering: a steering command given and the car nearest another lane, in either order.
+  if (steered && lane !== tips.startLane) add('steer');
   if (command.brake) add('brake');
   if (shown?.id === 'brake' && shown.checkFrom === null && lane !== shown.lane) add('brake');
   const started =
@@ -131,7 +137,7 @@ export function stepTips(
 
   // The race's end clears the screen.
   if (after.result !== null) {
-    return { ...tips, done, shown: null, stepped: null, quickTicks };
+    return { ...tips, done, shown: null, stepped: null, quickTicks, steered };
   }
 
   const control = hasControl(after.crash, tick);
@@ -153,8 +159,8 @@ export function stepTips(
   if (stepped !== null && done.includes(stepped)) stepped = null;
 
   // 3. With no control nothing new shows; the tip on screen is kept and shows again with control.
-  if (!control) return { ...tips, done, shown, stepped, quickTicks };
-  const state = { ...tips, done };
+  if (!control) return { ...tips, done, shown, stepped, quickTicks, steered };
+  const state = { ...tips, done, steered };
 
   // 4. The brake tip first: over a nitro or quick messages tip (or its check), never over steering.
   const brakeMay =
@@ -166,7 +172,7 @@ export function stepTips(
       stepped = shown.id as 'nitro' | 'quick';
     }
     shown = { id: 'brake', since: tick, checkFrom: null, lane };
-    return { ...tips, done, shown, stepped, quickTicks };
+    return { ...tips, done, shown, stepped, quickTicks, steered };
   }
 
   // 5. Else, on a free screen: steering, a tip stepped back, the nitro, the quick messages.
@@ -177,7 +183,7 @@ export function stepTips(
       shown = { id: next, since: tick, checkFrom: null, lane };
     }
   }
-  return { ...tips, done, shown, stepped, quickTicks };
+  return { ...tips, done, shown, stepped, quickTicks, steered };
 }
 
 function nextTip(

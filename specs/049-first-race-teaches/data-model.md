@@ -60,6 +60,7 @@ interface TipsState {
   readonly stepped: TipId | null;   // a nitro or quick tip stepped back for the brake tip
   readonly quickTicks: number;      // ticks the quick tip has been on screen
   readonly startLane: number;       // the lane the race started in
+  readonly steered: boolean;        // a steering command (steer not 0) given in this race
 }
 interface TipInputs {
   readonly due: boolean;            // no saved best when the race was created
@@ -73,7 +74,7 @@ interface TipInputs {
 
 State transitions per tick (own race, tips due, not watching, race not ended):
 
-1. A tip whose action happened (steer: lane changed; brake: brake pressed or lane changed; nitro: a nitro started; quick: a message sent) joins `done`; if it was on screen it goes to its check (`checkFrom = tick`); the quick tip also joins `done` at `QUICK_TIP_TICKS` on screen.
+1. A tip whose action happened (steer: a steering command given in this race and the car nearest another lane than its start lane, in either order, so the curve alone never does it; brake: brake pressed or lane changed; nitro: a nitro started; quick: a message sent) joins `done`; if it was on screen it goes to its check (`checkFrom = tick`); the quick tip also joins `done` at `QUICK_TIP_TICKS` on screen.
 2. A check ends after `CHECK_TICKS`; the screen is free.
 3. With no control (a crash) nothing is drawn; the state is kept and the tip shows again with control.
 4. Brake first: with the screen free or showing nitro or quick (tip or check), the closing test true and `brake` not done → brake shows; a nitro or quick tip not done goes to `stepped`.

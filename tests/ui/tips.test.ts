@@ -215,6 +215,78 @@ describe('the first race tips in order (spec 049 FR-003, SC-003)', () => {
   });
 });
 
+describe('the steer tip waits for the player to steer (FR-004)', () => {
+  const NONE: InputCommand = { steer: 0, brake: false };
+
+  /** A race of `ticks` with `commandAt(tick, race)` given on each tick, its tips stepped. */
+  function run(
+    seed: number,
+    ticks: number,
+    commandAt: (tick: number, race: RaceState) => InputCommand,
+  ): Frame[] {
+    const path = createRoadPath(seed);
+    let race = createRace(seed, { path });
+    let tips = createTips([], race);
+    const frames: Frame[] = [{ race, tips, command: NONE }];
+    for (let i = 1; i <= ticks && race.result === null; i++) {
+      const command = commandAt(i, race);
+      const next = stepRace(race, command, path);
+      tips = stepTips(tips, race, next, command, NO_INPUTS);
+      race = next;
+      frames.push({ race, tips, command });
+    }
+    return frames;
+  }
+
+  const startLaneOf = (frames: readonly Frame[]) => laneOf(frames[0]!.race.car.offset);
+  /** The first tick the car's centre is nearest another lane than its start lane. */
+  const firstLaneChange = (frames: readonly Frame[]) =>
+    frames.findIndex((f) => laneOf(f.race.car.offset) !== startLaneOf(frames));
+
+  it('with no command the curve carries the car into another lane, and the tip never gets its check (seeds 1 to 40, up to tick 600)', () => {
+    let carried = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const frames = run(seed, 600, () => NONE);
+      if (firstLaneChange(frames) > 0) carried += 1;
+      for (const { tips, race } of frames.slice(1)) {
+        expect(tips.done).not.toContain('steer');
+        if (race.result === null && hasControl(race.crash, race.tick)) {
+          expect(tips.shown).toMatchObject({ id: 'steer', checkFrom: null });
+        }
+      }
+    }
+    // The defect's case: the untouched car does change lanes on the way.
+    expect(carried).toBeGreaterThan(30);
+  });
+
+  it('a car carried into another lane gets its check on the tick of the first steering command (seeds 1 to 10)', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const carried = firstLaneChange(run(seed, 600, () => NONE));
+      expect(carried).toBeGreaterThan(0);
+      const at = carried + 5;
+      const frames = run(seed, at, (tick) => (tick === at ? { steer: 6, brake: false } : NONE));
+      expect(laneOf(frames[at]!.race.car.offset)).not.toBe(startLaneOf(frames));
+      expect(frames[at - 1]!.tips.done).not.toContain('steer');
+      expect(frames[at - 1]!.tips.shown).toMatchObject({ id: 'steer', checkFrom: null });
+      expect(frames[at]!.tips.done).toContain('steer');
+      expect(frames[at]!.tips.shown).toMatchObject({ id: 'steer', checkFrom: at });
+    }
+  });
+
+  it('one early steering tap, then the curve changes the lane: the check comes on the lane change (seeds 1 to 10)', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const frames = run(seed, 600, (tick) => (tick === 10 ? { steer: 6, brake: false } : NONE));
+      const change = firstLaneChange(frames);
+      expect(change).toBeGreaterThan(10);
+      expect(frames[10]!.tips.steered).toBe(true);
+      expect(frames[change - 1]!.tips.done).not.toContain('steer');
+      expect(frames[change - 1]!.tips.shown).toMatchObject({ id: 'steer', checkFrom: null });
+      expect(frames[change]!.tips.done).toContain('steer');
+      expect(frames[change]!.tips.shown).toMatchObject({ id: 'steer', checkFrom: change });
+    }
+  });
+});
+
 describe('the brake tip steps in over the nitro tip (FR-003)', () => {
   it('takes the screen from the nitro tip, which comes back after the brake check', () => {
     // A real race state where a slower vehicle closes in (seed 1 at tick 416), with the nitro tip
