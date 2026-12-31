@@ -16,7 +16,7 @@ import {
   stillThereText,
 } from '../../src/ui/format';
 import { DAY_TICKS } from '../../src/core/day-clock';
-import type { Entry } from '../../src/net/standings';
+import type { End, Entry } from '../../src/net/standings';
 
 describe('the numbers on screen (spec 007 FR-003)', () => {
   it('reads the speed as 5 × m/s, rounded: 200 km/h at top speed', () => {
@@ -242,10 +242,10 @@ describe('the scoreboard of every player (spec 014 FR-004, spec 047 FR-006)', ()
     { n: 4, nick: 'Davi', end: out(2, 400) },
   ];
   const cars = new Map([
-    [1, { distance: 9000, left: 7 }],
-    [3, { distance: 9100, left: 0 }],
+    [1, { distance: 9000, left: 7, mark: { day: 2, distance: 9000 } }],
+    [3, { distance: 9100, left: 0, mark: { day: 2, distance: 9100 } }],
   ]);
-  const start = { distance: 0, left: 60 };
+  const start = { distance: 0, left: 60, mark: { day: 1, distance: 0 } };
   const shown = (language: 'en' | 'pt') =>
     playerRows(entries, cars, start, 1, language).map((r) => [
       r.place,
@@ -255,7 +255,7 @@ describe('the scoreboard of every player (spec 014 FR-004, spec 047 FR-006)', ()
       r.own,
     ]);
 
-  it('has the racing players by distance with "{n} left", then the others with the day they went out (US3-4)', () => {
+  it('has everyone by mark, "{n} left" for the racing ones and the day the others went out (US3-4)', () => {
     expect(shown('en')).toEqual([
       [1, 'Caio', '0 left', true, false],
       [2, 'Ana', '7 left', true, true],
@@ -284,6 +284,21 @@ describe('the scoreboard of every player (spec 014 FR-004, spec 047 FR-006)', ()
     expect(en).toEqual(['0 left', 'Stopped · day 1', 'Left · day 1']);
     const pt = playerRows(ended, cars, start, 3, 'pt').map((r) => r.text);
     expect(pt).toEqual(['faltam 0', 'Parou · dia 1', 'Saiu · dia 1']);
+  });
+
+  it('ranks a busted player ahead by mark above the one still racing (spec 047 FR-006, issue #208)', () => {
+    const busted = { kind: 'busted', tick: 1004, day: 1, distance: 500, overtakes: 0, own: true };
+    const table: Entry[] = [
+      { n: 1, nick: 'Bia', end: null },
+      { n: 2, nick: 'Ana', end: busted as End },
+    ];
+    const bia = new Map([[1, { distance: 450, left: 60, mark: { day: 1, distance: 400 } }]]);
+    expect(
+      playerRows(table, bia, start, 3, 'en').map((r) => [r.place, r.nickname, r.text]),
+    ).toEqual([
+      [1, 'Ana', 'Busted · day 1'],
+      [2, 'Bia', '60 left'],
+    ]);
   });
 
   it('shows the day’s target for a player not heard from yet', () => {
@@ -383,11 +398,11 @@ describe('the warning and the missing line (spec 047 FR-005, FR-006, SC-003)', (
     const best = { n: 1, day: 1, distance: 390 };
     const line = (kind: 'pass' | 'needs' | 'stopped', tenths: number, seconds = 30) =>
       ({ whose: 2, kind, tenths, seconds, best }) as const;
-    expect(missingLineText(line('pass', 5), 'Bia', 'en')).toBe('Pass 0.5 km to win');
-    expect(missingLineText(line('pass', 5), 'Bia', 'pt')).toBe('Passe de 0,5 km para vencer');
-    expect(missingLineText(line('needs', 1), 'Bia', 'en')).toBe('Bia needs 0.1 km to win');
+    expect(missingLineText(line('pass', 5), 'Bia', 'en')).toBe('0.5 km more to win');
+    expect(missingLineText(line('pass', 5), 'Bia', 'pt')).toBe('Mais 0,5 km para vencer');
+    expect(missingLineText(line('needs', 1), 'Bia', 'en')).toBe('Bia needs 0.1 km more to win');
     expect(missingLineText(line('needs', 23), 'Bia', 'pt')).toBe(
-      'Bia precisa de 2,3 km para vencer',
+      'Bia precisa de mais 2,3 km para vencer',
     );
     expect(missingLineText(line('stopped', 5, 17), 'Bia', 'en')).toBe('Bia stopped driving: 17');
     expect(missingLineText(line('stopped', 5, 17), 'Bia', 'pt')).toBe('Bia parou de dirigir: 17');

@@ -56,7 +56,7 @@ Options has a Full screen button. Where the browser can go full screen (Android,
 
 ## Playing online
 
-Choose Play together, type a nickname and create a room, or join one with its 4-letter code or its link. Once two to eight players are in, the host starts the race, and everyone drives their own copy of the same road, traffic and weather. The rows under the horizon list every player: those still racing in order of distance, each with the overtakes left in their day, then those who are out, with the day they went out; your own row is marked.
+Choose Play together, type a nickname and create a room, or join one with its 4-letter code or its link. Once two to eight players are in, the host starts the race, and everyone drives their own copy of the same road, traffic and weather. The rows under the horizon list every player in the standings' order, the first being who would win now: those still racing with the overtakes left in their day, those who are out with the day they went out; your own row is marked.
 
 Miss the day's target at a sunrise and you are out. A notice shows how far you got, and then you watch the race from behind the player in front: the left and right arrow keys (or A and D), or the two arrow buttons on the screen, follow another player, and Menu, Escape or P opens the same menu, whose Leave race takes you out of the room. An online race does not pause: if you lock the phone or close the page, your car drives on without you, but only the distance you drive counts, and you can come back for up to 30 seconds after your last command. After 30 seconds with no steering, braking or nitro, here or away, you are out with the day and distance you had reached ("Stopped driving"); in the last 10 the game asks "Still there?".
 

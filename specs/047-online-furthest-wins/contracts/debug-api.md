@@ -42,7 +42,7 @@ missingLine: null | {
   own: boolean;           // drawn on that player's own page
   tenths: number | null;  // shown km × 10, for pass and needs
   seconds: number | null; // for stopped
-  text: string;           // "Pass 0.5 km to win", "Ana needs 0.5 km to win", "Ana stopped driving: 17"
+  text: string;           // "0.5 km more to win", "Ana needs 0.5 km more to win", "Ana stopped driving: 17"
   best: { n: number; day: number; distance: number };
   rect: Rect;
   px: number;             // ≥ 14

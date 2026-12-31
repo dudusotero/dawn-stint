@@ -295,19 +295,27 @@ export function ownMove(entries: readonly Entry[], n: number, kept: Kept, away: 
   return { do: 'reclaim' };
 }
 
+/** A player's mark as the race list reads it: the day and the metres (spec 047). */
+export interface Mark {
+  readonly day: number;
+  readonly distance: number;
+}
+
 /**
- * The scoreboard's order: the racing players by `distances`, then the ended ones in the final order
- * (spec 014 FR-004, spec 047: the players who raced by their marks, then those who left).
+ * The scoreboard's order (spec 014 FR-004, spec 047 FR-006): every player who raced by their mark,
+ * the standings' order (the day, the metres, the lower number), racing or not, then those who left
+ * by theirs; the first row is who would win now. `marks` holds the racing players' marks, 0 m on
+ * day 1 for one not heard from yet; an ended player's is their end's.
  */
-export function rowOrder(
-  entries: readonly Entry[],
-  distances: ReadonlyMap<number, number>,
-): number[] {
-  const distance = (entry: Entry): number => distances.get(entry.n) ?? 0;
-  const racing = entries.filter((e) => e.end === null);
-  const ended = entries.filter((e) => e.end !== null);
-  racing.sort((a, b) => distance(b) - distance(a) || a.n - b.n);
-  return [...racing, ...finishedOrder(ended)].map((entry) => entry.n);
+export function rowOrder(entries: readonly Entry[], marks: ReadonlyMap<number, Mark>): number[] {
+  const rank = (entry: Entry): RankedMark => {
+    const mark = entry.end ?? marks.get(entry.n) ?? { day: 1, distance: 0 };
+    return { n: entry.n, day: mark.day, distance: mark.distance };
+  };
+  const byMark = (a: Entry, b: Entry): number => compareMarks(rank(a), rank(b));
+  const raced = entries.filter((e) => e.end?.kind !== 'released').sort(byMark);
+  const left = entries.filter((e) => e.end?.kind === 'released').sort(byMark);
+  return [...raced, ...left].map((entry) => entry.n);
 }
 
 /** Who may start the room's next race: the host, with 2 or more players connected (FR-007). */

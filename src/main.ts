@@ -97,12 +97,14 @@ import {
 import {
   dayOut,
   daysOf,
+  markOf,
   onlineEarned,
   raceOutcome,
   rematchView,
   winnerOf,
   type End,
   type Entry,
+  type Mark,
 } from './net/standings';
 import {
   followNext,
@@ -2432,9 +2434,16 @@ function stopWatching(): void {
 }
 
 /** The speed and the overtakes left of a ghost's player: from their away car or their last status. */
-function carOfGhost({ kept, status }: GhostState): { speed: number; left: number } {
-  if (kept !== null) return { speed: kept.latest.car.speed, left: kept.latest.day?.left ?? 0 };
-  return { speed: status?.speed ?? 0, left: status?.left ?? 0 };
+function carOfGhost({ kept, status }: GhostState): { speed: number; left: number; mark: Mark } {
+  if (kept !== null) {
+    const { latest } = kept;
+    return { speed: latest.car.speed, left: latest.day?.left ?? 0, mark: markOf(latest) };
+  }
+  return {
+    speed: status?.speed ?? 0,
+    left: status?.left ?? 0,
+    mark: { day: status?.markDay ?? 1, distance: status?.markDistance ?? 0 },
+  };
 }
 
 /**
@@ -2916,7 +2925,7 @@ function raceEntries(): readonly Entry[] {
   );
 }
 
-type PlacedCar = WatchedCar & { readonly distance: number };
+type PlacedCar = WatchedCar & { readonly distance: number; readonly mark: Mark };
 
 /** Every player's car at `tick`: the others' as their ghosts, this page's own moved on to it. */
 function carsAt(tick: number, own: RaceState | null): Map<number, PlacedCar> {
@@ -2929,7 +2938,8 @@ function carsAt(tick: number, own: RaceState | null): Map<number, PlacedCar> {
   if (own !== null && you !== null) {
     const status = statusOf(own);
     const place = ghostPlace(status, tick);
-    cars.set(you, { place, distance: place.distance, speed: status.speed, left: status.left });
+    const { speed, left } = status;
+    cars.set(you, { place, distance: place.distance, speed, left, mark: markOf(own) });
   }
   return cars;
 }
@@ -2944,7 +2954,11 @@ function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: 
   const text = TEXT[language];
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const { horizonY } = touchArea;
-  const unheard = { distance: start.car.distance, left: start.day?.target ?? 0 };
+  const unheard = {
+    distance: start.car.distance,
+    left: start.day?.target ?? 0,
+    mark: markOf(start),
+  };
   const rows = playerRows(
     raceEntries(),
     cars,

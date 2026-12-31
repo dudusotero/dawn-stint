@@ -138,14 +138,31 @@ describe('days and order (spec 047 FR-001)', () => {
     expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [1, 2] });
   });
 
-  it('lists the racing players by distance, then the ended ones by marks, those who left last', () => {
+  it('lists everyone by marks, racing or not, those who left last (spec 047 FR-006)', () => {
     const entries = table(released(900, 9000), null, null, out(2, 5), null, out(1, 10));
-    const distances = new Map([
-      [2, 100],
-      [3, 300],
-      [5, 100],
+    const marks = new Map([
+      [2, { day: 2, distance: 100 }],
+      [3, { day: 2, distance: 300 }],
+      [5, { day: 2, distance: 100 }],
     ]);
-    expect(rowOrder(entries, distances)).toEqual([3, 2, 5, 4, 6, 1]);
+    expect(rowOrder(entries, marks)).toEqual([3, 2, 5, 4, 6, 1]);
+    // A racing player behind an ended one's mark stands under them; one not heard from has 0 m.
+    const behind = new Map([[2, { day: 2, distance: 3 }]]);
+    expect(rowOrder(entries, behind)).toEqual([4, 2, 6, 3, 5, 1]);
+  });
+
+  it('puts a busted player ahead by mark above the one still racing: who would win now (issue #208)', () => {
+    // Ana was busted on day 1 at 500 m; Bia still races on day 1 with 400 m driven.
+    const entries: Entry[] = [
+      { n: 1, nick: 'Bia', end: null },
+      { n: 2, nick: 'Ana', end: busted(1004, 500) },
+    ];
+    const marks = new Map([[1, { day: 1, distance: 400 }]]);
+    expect(rowOrder(entries, marks)).toEqual([2, 1]);
+    // The same table's closing phase: Bia has yet to pass Ana's mark.
+    expect(raceOutcome(entries)).toMatchObject({ phase: 'closing', last: 1 });
+    // Once Bia's mark passes Ana's, Bia is first.
+    expect(rowOrder(entries, new Map([[1, { day: 1, distance: 501 }]]))).toEqual([1, 2]);
   });
 
   it('reads a state’s mark from its idle state, else from its car', () => {

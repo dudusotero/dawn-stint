@@ -706,16 +706,16 @@ export function stillThereLayout(area: LinesArea, ems = STILL_THERE_EMS): LineLa
 export const MISSING_LINE_MAX_PX = 18;
 export const MISSING_LINE_MIN_PX = 14;
 /**
- * The widest line of each form, measured with the real typeface: the last player's own "Passe de
- * 10,5 km para vencer" (10.18 em for 0,5 km, a digit more for 10,5), and on the other pages
- * "WWWWWWWWWWWW precisa de 10,5 km para vencer" (19.18 em) or "WWWWWWWWWWWW parou de dirigir: 30"
- * (14.97 em).
+ * The widest line of each form, measured with the real typeface: the last player's own "Mais 10,5 km
+ * para vencer" (8.88 em; "10.5 km more to win" 7.05 em), and on the other pages "WWWWWWWWWWWW
+ * precisa de mais 10,5 km para vencer" (21.09 em) or "WWWWWWWWWWWW stopped driving: 30" (15.03 em).
  */
-export const PASS_LINE_EMS = 10.8;
-export const MISSING_LINE_EMS = 19.3;
+export const PASS_LINE_EMS = 9.2;
+export const MISSING_LINE_EMS = 21.4;
 /**
  * The line wrapped on two lines where one has no clear place: as wide as a 12-character name and the
- * word after it ("WWWWWWWWWWWW precisa de", 11.89 em measured), so the rest always fits on the second.
+ * word after it ("WWWWWWWWWWWW precisa de", 11.89 em measured; with "mais" 13.80 em, so it goes to the
+ * second line, "mais 10,5 km para vencer", 9.01 em), so the rest always fits on the second.
  */
 export const MISSING_TWO_LINE_EMS = 12.2;
 

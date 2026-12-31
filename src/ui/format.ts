@@ -27,6 +27,7 @@ import {
   daysOf,
   raceOutcome,
   rowOrder,
+  type Mark,
   winnerOf,
   type End,
   type Entry,
@@ -438,16 +439,24 @@ export interface PlayerRow {
   readonly distance: number;
 }
 
+/** A racing player's car for the rows: where it is, the overtakes left and the mark (spec 047). */
+export interface RowCar {
+  readonly distance: number;
+  readonly left: number;
+  readonly mark: Mark;
+}
+
 /**
- * The scoreboard's rows, seen by player `you`: the racing players by distance, then the eliminated
- * ones (`rowOrder`). `cars` holds where each racing player is and their overtakes left; `start` is
+ * The scoreboard's rows, seen by player `you`: everyone by their mark as the standings rank them,
+ * those who left last (`rowOrder`). `cars` holds where each racing player is, their overtakes left
+ * and their mark; `start` is
  * for one not heard from yet. `saidBy` gives what a number is saying: it goes on the row of a
  * player in the room (`players`) who took part only, since a newcomer may have the number of one who left.
  */
 export function playerRows(
   entries: readonly Entry[],
-  cars: ReadonlyMap<number, { readonly distance: number; readonly left: number }>,
-  start: { readonly distance: number; readonly left: number },
+  cars: ReadonlyMap<number, RowCar>,
+  start: RowCar,
   you: number | null,
   language: Language,
   saidBy: (number: number) => Said | null = () => null,
@@ -459,8 +468,8 @@ export function playerRows(
     return message ? quickText(message.id, language) : '';
   };
   const carOf = (n: number) => cars.get(n) ?? start;
-  const distances = new Map(entries.map(({ n }) => [n, carOf(n).distance]));
-  return rowOrder(entries, distances).flatMap((number, i) => {
+  const marks = new Map(entries.map(({ n }) => [n, carOf(n).mark]));
+  return rowOrder(entries, marks).flatMap((number, i) => {
     const entry = entries.find((e) => e.n === number);
     if (!entry) return [];
     const { end, nick } = entry;
@@ -529,14 +538,14 @@ export function tenthsText(tenths: number, language: Language): string {
 }
 
 /**
- * The line of what the last one racing is missing (spec 047 FR-006): "Pass 0.5 km to win" on their
- * page, "Ana needs 0.5 km to win" while they drive and "Ana stopped driving: 17" while nobody does
+ * The line of what the last one racing is missing (spec 047 FR-006): "0.5 km more to win" on their
+ * page, "Ana needs 0.5 km more to win" while they drive and "Ana stopped driving: 17" while nobody does
  * elsewhere; `nickname` as the rows show it.
  */
 export function missingLineText(line: MissingLine, nickname: string, language: Language): string {
   const text = TEXT[language];
   const km = tenthsText(line.tenths, language);
-  if (line.kind === 'pass') return text.passToWin.replace('{km}', km);
+  if (line.kind === 'pass') return text.moreToWin.replace('{km}', km);
   if (line.kind === 'needs')
     return text.needsToWin.replace('{nickname}', nickname).replace('{km}', km);
   return text.stoppedDriving.replace('{nickname}', nickname).replace('{s}', String(line.seconds));

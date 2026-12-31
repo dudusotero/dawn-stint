@@ -159,7 +159,7 @@ export interface Text {
    * left and ends, the out notice of a player who stopped driving, and the standings' reasons.
    */
   readonly stillThere: string;
-  readonly passToWin: string;
+  readonly moreToWin: string;
   readonly needsToWin: string;
   readonly stoppedDriving: string;
   readonly leftCount: string;
@@ -335,8 +335,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedRow: 'Busted · day {n}',
     bustedMark: 'Busted',
     stillThere: 'Still there? {n}',
-    passToWin: 'Pass {km} to win',
-    needsToWin: '{nickname} needs {km} to win',
+    moreToWin: '{km} more to win',
+    needsToWin: '{nickname} needs {km} more to win',
     stoppedDriving: '{nickname} stopped driving: {s}',
     leftCount: '{n} left',
     stoppedRow: 'Stopped · day {n}',
@@ -487,8 +487,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedRow: 'Preso · dia {n}',
     bustedMark: 'Preso',
     stillThere: 'Ainda está aí? {n}',
-    passToWin: 'Passe de {km} para vencer',
-    needsToWin: '{nickname} precisa de {km} para vencer',
+    moreToWin: 'Mais {km} para vencer',
+    needsToWin: '{nickname} precisa de mais {km} para vencer',
     stoppedDriving: '{nickname} parou de dirigir: {s}',
     leftCount: 'faltam {n}',
     stoppedRow: 'Parou · dia {n}',
