@@ -3,6 +3,7 @@ import { SOUNDS, type EngineKey } from '../../src/assets/manifest';
 import { createParamWriter } from '../../src/audio/engine-voice';
 import { createEngines } from '../../src/audio/engines';
 import { createRaceAudio, type RaceAudio } from '../../src/audio/race-audio';
+import { createRaceSamples } from '../../src/audio/race-samples';
 import { createRace, type RaceState } from '../../src/core/race';
 import { FakeContext, type FakeNode } from './fake-audio';
 
@@ -47,6 +48,7 @@ export function soundDesk(engine: EngineKey = 'engine.four') {
     sounds: SOUNDS,
     engine,
     engines: createEngines(real, (task) => task()),
+    samples: createRaceSamples(),
     params: createParamWriter(real),
     audible: () => true,
     decode: () => Promise.reject(new Error('no file')),
