@@ -96,8 +96,8 @@ describe('City lights (FR-007)', () => {
 
 describe('the list (SC-004)', () => {
   it('has spec 042’s two after onARoll, named in both languages', () => {
-    expect(ACHIEVEMENTS).toHaveLength(29);
-    expect(ACHIEVEMENTS.slice(-4, -2)).toEqual(['grandTour', 'cityLights']);
+    expect(ACHIEVEMENTS).toHaveLength(30);
+    expect(ACHIEVEMENTS.slice(-5, -3)).toEqual(['grandTour', 'cityLights']);
     for (const language of LANGUAGES) {
       expect(ACHIEVEMENT_TEXT[language].grandTour.name.length).toBeGreaterThan(0);
     }

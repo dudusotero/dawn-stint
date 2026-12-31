@@ -101,7 +101,6 @@ import {
   markOf,
   onlineEarned,
   raceOutcome,
-  rematchView,
   winnerOf,
   type End,
   type Entry,
@@ -267,6 +266,7 @@ import { createResultDom, type ResultDom } from './ui/result-dom';
 import { createOnlineLinesDom, type OnlineLinesDom } from './ui/online-lines-dom';
 import { missingLine, type CarIdle, type MissingLine } from './net/closing';
 import { createStandingsDom, type StandingsDom } from './ui/standings-dom';
+import type { CountLineView } from './ui/count-line-dom';
 import { createRaceQuickDom, type RaceQuickDom } from './ui/quick-dom';
 import {
   MENU_CLOSED,
@@ -295,6 +295,16 @@ import { createCountDom, type CountDom } from './ui/count-dom';
 import { sizeClass, startLayout, type StartLayout } from './ui/start-layout';
 import { stepVolume, type Settings } from './ui/settings';
 import { ACHIEVEMENT_TEXT, TEXT } from './ui/text';
+import {
+  countLine,
+  countSeconds,
+  joinedPlayers,
+  lobbyStart,
+  rematchButton,
+  standingsLine,
+  type RoomLine,
+} from './ui/room-line';
+import { countRoomRace, earnsBestOfThree, type RoomRaces } from './net/room-races';
 import { drawFunny } from './net/funny';
 import { drawAgain, openJoin, typedIn, type JoinState } from './ui/join-view';
 import { pendingView } from './ui/online-pending';
@@ -1202,8 +1212,15 @@ function earn(ids: readonly AchievementId[]): void {
 /** What the room's table gives this player once their own race is over (spec 021 FR-002). */
 function earnOnline(): void {
   const you = session.you();
-  if (ownRacing || !session.room()?.players.find((p) => p.n === you)?.raced) return;
-  earn(onlineEarned(session.entries() ?? [], you));
+  const room = session.room();
+  if (ownRacing || room === null || !room.players.find((p) => p.n === you)?.raced) return;
+  const entries = session.entries() ?? [];
+  earn(onlineEarned(entries, you));
+  // "Best of three" (spec 051 FR-008): the room's races this page raced to an end that counts.
+  const kind = entries.find((entry) => entry.n === you)?.end?.kind ?? null;
+  if (room.race !== null)
+    roomRaces = countRoomRace(roomRaces, room.code, room.race.id, kind, room.seed);
+  if (earnsBestOfThree(roomRaces)) earn(['bestOfThree']);
 }
 
 /** Where an achievement's notice can show now, or null while it has to wait (spec 021 FR-004). */
@@ -2662,8 +2679,9 @@ let lobbyShareFirst = false;
 /** `performance.now()` the page was hidden, or null while shown (spec 051 research R6). */
 let hiddenAt: number | null = null;
 /** The room's line as drawn last, for the snapshot (spec 051 FR-008). */
-let roomLine: { readonly kind: RoomLineKind; readonly text: string } | null = null;
-type RoomLineKind = 'alone' | 'waitPlayers' | 'waitHost' | 'none';
+let roomLine: RoomLine | null = null;
+/** The races counted in this room for "Best of three", in page memory only (spec 051 FR-008). */
+let roomRaces: RoomRaces | null = null;
 /** The crossfade's length: the result's own fade (spec 051 FR-003). */
 const INVITE_FADE_MS = 300;
 
@@ -2892,6 +2910,7 @@ function shareInvite(from: InviteFrom, code: string): void {
 /** Leaves the room and goes back to the title. */
 function leaveOnline(): void {
   session.leave();
+  roomRaces = null;
   joinView = null;
   lobbyShareFirst = false;
   showList(false);
@@ -3178,7 +3197,8 @@ function renderStandings(): void {
   const room = session.room();
   const entries = session.entries();
   if (room === null || entries === null) return;
-  const texts = standingsTexts(entries, session.you(), best, newBest, settings.language);
+  const you = session.you();
+  const texts = standingsTexts(entries, you, best, newBest, settings.language);
   if (texts === null) return;
   const text = TEXT[settings.language];
   const offered = startOffered(room);
@@ -3186,27 +3206,53 @@ function renderStandings(): void {
   feed({ kind: 'rematch', offered });
   feed({ kind: 'open', offered: withSwitch });
   menuDom?.setSwitch(room.open);
+  // Rematch for everybody with 2 or more connected, pressed once ready (spec 051 FR-005).
+  const button = rematchButton(room.players, you, room.rematch?.ready ?? [], room.host);
+  menuDom?.setReady(offered && button === 'ready');
   let message = '';
-  let kind: RoomLineKind = 'none';
   if (session.connection() !== 'open') message = text.unreachable;
-  else if (!offered) {
-    const alone = rematchView(room.players, room.host, session.you()) === 'alone';
-    message = alone ? text.waitAlone.replace('{code}', room.code) : text.waitRematch;
-    kind = alone ? 'waitPlayers' : 'waitHost';
-  }
-  roomLine = { kind, text: message };
+  else if (!offered && button === 'alone') message = text.waitAlone.replace('{code}', room.code);
+  // Who joined, or the count, in the panel (FR-001, FR-005); the waiting line in Rematch's place.
+  const line = roomLineNow(room, performance.now());
+  roomLine =
+    message === ''
+      ? line
+      : {
+          kind: button === 'alone' && message !== text.unreachable ? 'waitPlayers' : 'none',
+          text: message,
+        };
   standingsDom.set({
     ...texts,
     rows: texts.rows.map((row) => ({ ...row, color: hexOf(playerColor(row.number)) })),
     message,
+    line: lineView(room, line),
+    reduced: settings.reduceEffects,
   });
   standingsDom.layout(
     standingsLayout(window.innerWidth, window.innerHeight, withSwitch, touchArea.safe),
   );
 }
 
+/** The standings' room line on every frame: the count's seconds fall while nothing else changes. */
+function updateStandingsLine(now: number): void {
+  const room = session.room();
+  if (!standingsOn || !standingsDom || room === null || roomLine === null) return;
+  if (roomLine.kind !== 'count' && roomLine.kind !== 'joined' && roomLine.kind !== 'none') return;
+  if (roomLine.text !== '' && roomLine.kind === 'none') return;
+  const line = roomLineNow(room, now);
+  if (line.text === roomLine.text) return;
+  roomLine = line;
+  standingsDom.setLine(lineView(room, line), settings.reduceEffects);
+}
+
 /** The host starts the room's race (the lobby's Start, the standings' Rematch): its seed and flags. */
 function startRoomRace(): void {
+  const room = session.room();
+  const you = session.you();
+  // A ready guest's Rematch does nothing more; the host's always starts at once (spec 051 FR-005),
+  // also for a ready guest who has become the host.
+  if (you !== null && room !== null && room.host !== you && room.rematch?.ready.includes(you))
+    return;
   session.start({
     seed: flags.seed ?? randomSeed(),
     target: flags.target ?? null,
@@ -3243,14 +3289,52 @@ function nameOf(room: RoomView, number: number): string {
   return shownNickname(player?.nick ?? '', number, session.you(), driver, player?.name);
 }
 
-/** Whether Start, or Rematch on the standings, is offered to this page. */
+/**
+ * Whether Rematch on the standings is offered to this page: to everybody with 2 or more connected
+ * and nobody racing (spec 051 FR-005), shown as pressed once ready.
+ */
 function startOffered(room: RoomView | null): boolean {
   if (room === null || session.connection() !== 'open') return false;
   return (
     room.phase === 'lobby' &&
     !room.players.some((p) => p.racing) &&
-    rematchView(room.players, room.host, session.you()) === 'offered'
+    rematchButton(room.players, session.you(), []) === 'offered'
   );
+}
+
+/** The lobby's Start (the host's), or a guest's Rematch while a count runs (spec 051 FR-005). */
+function lobbyButton(room: RoomView): ReturnType<typeof lobbyStart> {
+  if (session.connection() !== 'open' || room.phase !== 'lobby') return null;
+  return lobbyStart(room, session.you());
+}
+
+/** The rematch count's line at `now`, else who joined since the last race (spec 051). */
+function roomLineNow(room: RoomView, now: number): RoomLine {
+  const text = TEXT[settings.language];
+  const ms = session.rematchMsLeft(now);
+  const first = room.rematch?.ready[0];
+  const count =
+    ms !== null && first !== undefined
+      ? countLine(text, nameOf(room, first), countSeconds(ms))
+      : null;
+  const joined = room.race === null ? [] : joinedPlayers(room.players);
+  return standingsLine(
+    text,
+    count,
+    joined.map((n) => nameOf(room, n)),
+  );
+}
+
+/** The line as the count's DOM draws it: its text, the count and the ready players' marks. */
+function lineView(room: RoomView, line: RoomLine): CountLineView {
+  return {
+    text: line.text,
+    count: line.count ?? null,
+    marks: (line.count ? (room.rematch?.ready ?? []) : []).map((number) => ({
+      number,
+      color: hexOf(playerColor(number)),
+    })),
+  };
 }
 
 /** Whether the switch "Open to everyone" is offered to this page: the host's only (spec 015). */
@@ -3293,6 +3377,8 @@ function renderOnline(now: number): void {
   if (!onlineDom) return;
   if (screen.screen !== 'online') {
     if (onlineDom.view().view !== null) onlineDom.hide();
+    // Neither the lobby nor the standings: no room line (the snapshot's).
+    if (!standingsOn) roomLine = null;
     return;
   }
   const text = TEXT[settings.language];
@@ -3339,27 +3425,38 @@ function renderOnline(now: number): void {
   if (connection === 'closed' || connection === 'connecting') message = text.unreachable;
   else if (room.phase !== 'lobby' && !mine?.racing)
     message = mine?.raced ? text.waitRacing : text.nextRace;
-  else if (room.players.length < 2 || rematchView(room.players, room.host, you) === 'alone')
+  else if (
+    room.players.length < 2 ||
+    (room.host === you && room.players.filter((p) => p.connected).length < 2)
+  )
     // Alone in a room this page made again, or once its invite went out (spec 051 FR-003).
     message =
       room.players.length === 1 && aloneAfter(session.again() > 0, invitedCode, room.code)
         ? text.aloneAgain
         : text.waitPlayers;
-  else if (room.host !== you) message = text.waitHost;
-  roomLine = {
-    kind:
-      message === text.aloneAgain
+  // The rematch count in place of "Waiting for the host to start", never beside it (FR-005).
+  const counting = message === '' && room.rematch !== null ? roomLineNow(room, now) : null;
+  if (counting?.kind === 'count') message = counting.text;
+  else if (message === '' && room.host !== you) message = text.waitHost;
+  const kind =
+    counting?.kind === 'count'
+      ? 'count'
+      : message === text.aloneAgain
         ? 'alone'
         : message === text.waitPlayers
           ? 'waitPlayers'
           : message === text.waitHost
             ? 'waitHost'
-            : 'none',
-    text: message,
-  };
-  // The invite's confirmation, from the lobby's Share or from a result (spec 051 FR-002).
-  if (fromHere(lastInvite, room.code) && labelMsLeft(lastInvite, now) > 0)
-    message = lastInvite?.path === 'copied' ? text.linkCopied : text.notShared;
+            : 'none';
+  // The invite's confirmation, from the lobby's Share or from a result (spec 051 FR-002); the
+  // count stays.
+  // count stays. The snapshot reads the line drawn (PR #230's review).
+  const copied =
+    kind !== 'count' && fromHere(lastInvite, room.code) && labelMsLeft(lastInvite, now) > 0;
+  if (copied) message = lastInvite?.path === 'copied' ? text.linkCopied : text.notShared;
+  roomLine =
+    kind === 'count' && counting ? counting : { kind: copied ? 'none' : kind, text: message };
+  const button = lobbyButton(room);
   onlineDom.showLobby({
     heading: text.roomHeading.replace('{code}', room.code),
     link: roomLink(room.code),
@@ -3379,7 +3476,11 @@ function renderOnline(now: number): void {
         .join(' · '),
     })),
     message,
-    startOffered: startOffered(room),
+    count: counting?.kind === 'count' ? lineView(room, counting) : null,
+    reduced: settings.reduceEffects,
+    startOffered: button !== null,
+    startLabel: button === 'start' ? 'start' : 'rematch',
+    startPressed: button === 'ready',
     open: room.open,
     switchOffered: switchOffered(room),
     shareFirst: lobbyShareFirst || (fromHere(lastInvite, room.code) && needsShare(lastInvite)),
@@ -3859,6 +3960,7 @@ function updateOnline(): void {
   // Read after the session, which may have ended this page's race.
   const state = onlineRace ? (loop?.state() ?? null) : null;
   renderOnline(now);
+  updateStandingsLine(now);
   const room = session.room();
   const start = raceStart;
   if (!onlineRaceOnTop() || state === null || start === null || room === null || !raceShown()) {
@@ -4129,7 +4231,7 @@ function updateShareLabel(): void {
     const label = pressedLabel(standings, now, settings.language, text.invite);
     menuDom?.setInviteLabel(label, label === text.invite ? text.inviteLines : label);
   }
-  const unreachable = inviting !== null && session.connection() === 'closed';
+  const unreachable = inviting !== null && session.failures() > 0;
   resultDom?.setStatus(unreachable ? text.unreachable : '');
 }
 
@@ -4330,9 +4432,14 @@ function onlineSnapshot(): DebugSnapshot['online'] {
   const view = onlineDom?.view() ?? { view: null, message: null, startOffered: false };
   const clock = session.raceClock(now);
   const join = onlineDom?.joinView() ?? null;
+  const standingsView = standingsOn ? (standingsDom?.view() ?? null) : null;
   const lineRect = standingsOn
-    ? (standingsDom?.view()?.messageRect ?? null)
+    ? roomLine?.kind === 'count' || roomLine?.kind === 'joined'
+      ? (standingsView?.lineRect ?? null)
+      : (standingsView?.messageRect ?? null)
     : onlineDom?.lineRect();
+  const rematchMs = session.rematchMsLeft(now);
+  const countMarks = standingsOn ? (standingsView?.marks ?? []) : (onlineDom?.countMarks() ?? []);
   const copiedLeft = lastInvite?.from === 'standings' ? 0 : labelMsLeft(lastInvite, now);
   const check = session.check();
   return {
@@ -4351,7 +4458,25 @@ function onlineSnapshot(): DebugSnapshot['online'] {
           }
         : null,
     remade: session.code() === null ? null : { code: session.code()!, again: session.again() },
-    line: roomLine && { ...roomLine, rect: lineRect ? { ...lineRect } : null },
+    line: roomLine && {
+      kind: roomLine.kind,
+      text: roomLine.text,
+      rect: lineRect ? { ...lineRect } : null,
+      ...(roomLine.names && { names: [...roomLine.names] }),
+      ...(roomLine.n !== undefined && { n: roomLine.n }),
+    },
+    rematch:
+      room?.rematch && rematchMs !== null
+        ? {
+            by: nameOf(room, room.rematch.ready[0] ?? 0),
+            ready: [...room.rematch.ready],
+            secondsLeft: countSeconds(rematchMs),
+            msLeft: rematchMs,
+            text: roomLine?.kind === 'count' ? roomLine.text : '',
+            rect: roomLine?.kind === 'count' && lineRect ? { ...lineRect } : null,
+            marks: countMarks.map((mark) => ({ number: mark.number, rect: { ...mark.rect } })),
+          }
+        : null,
     copied:
       copiedLeft > 0 && lastInvite
         ? {
@@ -4451,7 +4576,11 @@ document.addEventListener('visibilitychange', () => {
   else if (hiddenAt !== null) {
     const hiddenMs = now - hiddenAt;
     hiddenAt = null;
-    if (!ownRacing && watch === null && (screen.screen === 'online' || standingsOn))
+    if (
+      !ownRacing &&
+      watch === null &&
+      (screen.screen === 'online' || standingsOn || inviting !== null)
+    )
       session.renew(hiddenMs);
   }
   openRooms.setHidden(document.visibilityState === 'hidden');
@@ -4821,6 +4950,7 @@ function achievementsSnapshot(): AchievementsSnapshot {
   const shown = place !== null && id !== undefined && rect !== null;
   return {
     earned: achievements.earned(),
+    roomRaces: roomRaces && { ...roomRaces },
     notice: shown
       ? {
           id,

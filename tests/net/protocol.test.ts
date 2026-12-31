@@ -150,7 +150,16 @@ describe('a race’s ends (spec 014 research R11)', () => {
       parseServer(
         JSON.stringify({
           t: 'room',
-          room: { code: 'ABCD', phase: 'race', host: 1, seed: 1, players: [], race, open: false },
+          room: {
+            code: 'ABCD',
+            phase: 'race',
+            host: 1,
+            seed: 1,
+            players: [],
+            race,
+            open: false,
+            rematch: null,
+          },
           elapsed: 1,
         }),
       );
@@ -264,7 +273,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     });
     expect(acceptsHello({ v: 49 })).toBe(false);
     expect(acceptsHello({ v: PROTOCOL_VERSION })).toBe(true);
-    expect(PROTOCOL_VERSION).toBe(50);
+    expect(PROTOCOL_VERSION).toBe(51);
     expect(parseClient(JSON.stringify({ ...hello, car: 'heavyweight', color: 1 }))).toBeNull();
     expect(parseClient(JSON.stringify({ ...hello, color: 1 }))).toBeNull();
   });
@@ -281,7 +290,15 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     };
     const carOf = (extra: object) => {
       const players = [{ ...player, ...extra }];
-      const room = { code: 'ABCD', phase: 'lobby', host: 1, seed: null, race: null, open: false };
+      const room = {
+        code: 'ABCD',
+        phase: 'lobby',
+        host: 1,
+        seed: null,
+        race: null,
+        open: false,
+        rematch: null,
+      };
       const text = JSON.stringify({ t: 'room', room: { ...room, players }, elapsed: null });
       const message = parseServer(text);
       return message?.t === 'room' ? message.room.players[0]?.car : undefined;
@@ -504,6 +521,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       ],
       race: TABLE,
       open: true,
+      rematch: null,
     };
     expect(
       parseServer(JSON.stringify({ t: 'room', room: { ...room, open: 1 }, elapsed: null })),

@@ -62,6 +62,7 @@ const LOBBY: RoomView = {
   ],
   race: null,
   open: false,
+  rematch: null,
 };
 
 function seat(socket: FakeSocket): void {
@@ -154,6 +155,18 @@ describe('a page shown again is back in its room (spec 051 FR-003, research R6, 
     seat(FakeSocket.last);
     expect([session.again(), refused]).toEqual([1, []]);
   });
+
+  it('a renewal refused closes the old socket too (PR #230’s review)', () => {
+    const { session, refused } = page();
+    session.connect('NUSM', true, 'Bia', 'earlyRiser');
+    seat(FakeSocket.last);
+    const old = FakeSocket.last;
+    session.renew(6000);
+    expect(old.readyState).toBe(1);
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'error', code: 'full' });
+    expect([old.readyState, refused]).toEqual([3, ['full']]);
+  });
 });
 
 describe('the tries of a page (spec 051 research R5)', () => {
@@ -210,5 +223,74 @@ describe('the tries of a page (spec 051 research R5)', () => {
     FakeSocket.last.open();
     FakeSocket.last.receive({ t: 'error', code: 'no-room' });
     expect(old.refused).toEqual(['no-room']);
+  });
+});
+
+describe('a connection that hangs is given up after 5 s (issue #212, the owner’s point of 2026-12-31)', () => {
+  it('a create with no answer: the next try asks for the room again and seats the page', () => {
+    const { session } = page();
+    session.connect('NUSM', true, 'Bia', 'earlyRiser');
+    const first = FakeSocket.last;
+    first.open();
+    vi.advanceTimersByTime(4999);
+    expect([session.connection(), session.failures()]).toEqual(['connecting', 0]);
+    vi.advanceTimersByTime(1);
+    expect(first.readyState).toBe(3);
+    expect(session.connection()).toBe('closed');
+    // "Cannot reach the room, trying again…" reads the failures.
+    expect(session.failures()).toBeGreaterThan(0);
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.hello().create).toBe(true);
+    seat(FakeSocket.last);
+    expect([session.connection(), session.failures()]).toEqual(['open', 0]);
+  });
+
+  it('a join with no answer: tried again the same way', () => {
+    const { session } = page();
+    session.connect('NUSM', false, 'Caio', 'earlyRiser');
+    vi.advanceTimersByTime(5000);
+    expect(session.failures()).toBeGreaterThan(0);
+    vi.advanceTimersByTime(1000);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.hello().create).toBe(false);
+    seat(FakeSocket.last);
+    expect(session.connection()).toBe('open');
+  });
+
+  it('a quiet renewal with no answer says the room is lost, then the next try is back in it', () => {
+    const { session, seated } = page();
+    session.connect('NUSM', true, 'Bia', 'earlyRiser');
+    seat(FakeSocket.last);
+    session.renew(6000);
+    expect(FakeSocket.all).toHaveLength(2);
+    vi.advanceTimersByTime(5000);
+    expect(session.connection()).toBe('closed');
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(3);
+    seat(FakeSocket.last);
+    expect([session.connection(), seated()]).toEqual(['open', 2]);
+  });
+
+  it('a page shown again drops at once a connection still trying after 2 s', () => {
+    const { session } = page();
+    session.connect('NUSM', true, 'Bia', 'earlyRiser');
+    const first = FakeSocket.last;
+    vi.advanceTimersByTime(2500);
+    session.renew(6000);
+    expect(first.readyState).toBe(3);
+    expect(FakeSocket.all).toHaveLength(2);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.hello().create).toBe(true);
+  });
+
+  it('keeps a connection the relay answered within the limit', () => {
+    const { session } = page();
+    session.connect('NUSM', true, 'Bia', 'earlyRiser');
+    vi.advanceTimersByTime(4000);
+    seat(FakeSocket.last);
+    vi.advanceTimersByTime(60_000);
+    expect([session.connection(), FakeSocket.all.length]).toEqual(['open', 1]);
   });
 });

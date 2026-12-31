@@ -24,10 +24,16 @@ import { brakeRect, nitroRect, ringOverhang, type TouchArea } from './touch-layo
 
 /** The smallest text of the standings' rows. */
 export const MIN_ROW_PX = 14;
+/**
+ * The room's line in the panel (spec 051 FR-001, FR-005: who joined, or the rematch count): beside
+ * the heading on one-line rows, where the panel is at least `STANDINGS_EMS` wide, and on a line of
+ * its own under it on two-line rows.
+ */
+export const ROOM_LINE_LINES = 1;
 /** The standings' lines: the heading (1.5), 8 rows, the best line and the trophy line (1.2). */
 export const STANDINGS_LINES = 1.5 + 8 + 1 + 1.2;
-/** The same with every row on two lines (spec 047 research R9). */
-export const TWO_LINE_LINES = 1.5 + 16 + 1 + 1.2;
+/** The same with every row on two lines (spec 047 research R9), and the room's line. */
+export const TWO_LINE_LINES = 1.5 + 16 + 1 + 1.2 + ROOM_LINE_LINES;
 /**
  * The standings row's columns in ems of the text typeface (spec 047 FR-007), measured on Barlow
  * Condensed 600 with a little room: the place ("8." 0.65), the nickname (12 W 7.98), the days

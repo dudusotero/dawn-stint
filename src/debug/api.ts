@@ -1026,9 +1026,24 @@ export interface OnlineSnapshot {
   readonly remade: null | { readonly code: string; readonly again: number };
   /** The room's line in the lobby or on the standings (spec 051 FR-008). */
   readonly line: null | {
-    readonly kind: 'alone' | 'waitPlayers' | 'waitHost' | 'none';
+    readonly kind: 'alone' | 'waitPlayers' | 'waitHost' | 'joined' | 'count' | 'none';
     readonly text: string;
     readonly rect: RectSnapshot | null;
+    /** `joined`: the one player's name; `count`: who asked first. */
+    readonly names?: readonly string[];
+    /** `joined` with two or more. */
+    readonly n?: number;
+  };
+  /** The rematch count under way (spec 051 FR-005), or null. */
+  readonly rematch: null | {
+    /** Who asked first, as this page names them. */
+    readonly by: string;
+    readonly ready: readonly number[];
+    readonly secondsLeft: number;
+    readonly msLeft: number;
+    readonly text: string;
+    readonly rect: RectSnapshot | null;
+    readonly marks: readonly { readonly number: number; readonly rect: RectSnapshot }[];
   };
   /** The lobby's "Link copied" (or "Not shared") line while it shows. */
   readonly copied: null | { readonly text: string; readonly msLeft: number };
@@ -1265,6 +1280,14 @@ export interface OnlineSnapshot {
 /** The achievements earned, their notices and their list (spec 021 FR-008). */
 export interface AchievementsSnapshot {
   readonly earned: readonly string[];
+  /** The races this page counted in its room for "Best of three" (spec 051 FR-008), or null. */
+  readonly roomRaces: null | {
+    readonly code: string;
+    readonly races: number;
+    readonly lastId: number;
+    /** That race's seed, so a room made again that reuses the race number is told apart. */
+    readonly lastSeed: number | null;
+  };
   /** The notice as drawn; null when none shows. */
   readonly notice: null | {
     readonly id: string;

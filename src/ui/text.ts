@@ -158,6 +158,12 @@ export interface Text {
   /** In Rematch's place: to the other players, and to a host with nobody else connected. */
   readonly waitRematch: string;
   readonly waitAlone: string;
+  /** Spec 051 FR-005: the rematch count, "{name}" who asked first, "{s}" the whole seconds left. */
+  readonly rematchCount: string;
+  /** Spec 051 FR-001: one player who did not race the race joined the room ("{name}"). */
+  readonly joinedOne: string;
+  /** The same for two or more ("{n}"). */
+  readonly joinedMany: string;
   /** The notice of the player's own elimination (spec 014 FR-002). */
   readonly outNotice: string;
   /** An eliminated player's row on the scoreboard of every player (FR-004). */
@@ -365,6 +371,9 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     winner: 'Winner',
     rematch: 'Rematch',
     waitRematch: 'Waiting for the host',
+    rematchCount: '{name} wants a rematch: {s}',
+    joinedOne: '{name} joined the room',
+    joinedMany: '{n} players joined the room',
     waitAlone: 'Waiting for players · room {code}',
     outNotice: 'Out on day {n}',
     outRow: 'Out · day {n}',
@@ -538,6 +547,9 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     winner: 'Vencedor',
     rematch: 'Revanche',
     waitRematch: 'Aguardando o anfitrião',
+    rematchCount: '{name} quer revanche: {s}',
+    joinedOne: '{name} entrou na sala',
+    joinedMany: '{n} jogadores entraram na sala',
     waitAlone: 'Aguardando jogadores · sala {code}',
     outNotice: 'Eliminado no dia {n}',
     outRow: 'Fora · dia {n}',
@@ -702,6 +714,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
       name: 'Third time lucky',
       condition: "Improve the day's best 3 times on the same day",
     },
+    bestOfThree: { name: 'Best of three', condition: 'Race 3 times in the same room' },
   },
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
@@ -763,13 +776,10 @@ export const ACHIEVEMENT_TEXT: Readonly<
       name: 'Na terceira vai',
       condition: 'Melhore o recorde do dia 3 vezes no mesmo dia',
     },
+    bestOfThree: { name: 'Melhor de três', condition: 'Corra 3 vezes na mesma sala' },
   },
 };
 
-/**
- * The language of a first visit: Portuguese when the browser's first language is Portuguese,
- * English for every other one.
- */
 /**
  * Every text the lobby's line can show (`main.ts`'s `showOnline`), so the line keeps the height of
  * the longest one (spec 051, issue #212's point 2).
@@ -795,6 +805,10 @@ export function lobbyLineShown(message: string): boolean {
   return message !== '';
 }
 
+/**
+ * The language of a first visit: Portuguese when the browser's first language is Portuguese,
+ * English for every other one.
+ */
 export function pickLanguage(browserLanguages: readonly string[]): Language {
   const first = browserLanguages[0]?.toLowerCase() ?? '';
   return first === 'pt' || first.startsWith('pt-') ? 'pt' : 'en';
