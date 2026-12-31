@@ -310,17 +310,22 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
 
   // The lobby.
   const lobby = element('div', 'online-lobby', panel);
-  const lobbyHeading = element('h2', 'online-heading', lobby);
-  const linkRow = element('div', 'online-row', lobby);
+  // Two columns on a phone held sideways (issue #212): the room, its link, its switch and the
+  // messages at the left; the players, the line, Start and Leave at the right. Elsewhere both
+  // wrappers are `display: contents` and `order` keeps one column (`style.css`).
+  const roomSide = element('div', 'online-side online-side-room', lobby);
+  const playersSide = element('div', 'online-side online-side-players', lobby);
+  const lobbyHeading = element('h2', 'online-heading', roomSide);
+  const linkRow = element('div', 'online-row', roomSide);
   const link = element('input', 'online-input online-link', linkRow);
   link.readOnly = true;
   const share = element('button', 'online-button', linkRow);
   share.type = 'button';
-  const state = element('p', 'online-state', lobby);
-  const openSwitch = element('button', 'online-button online-secondary is-switch', lobby);
+  const state = element('p', 'online-state', roomSide);
+  const openSwitch = element('button', 'online-button online-secondary is-switch', roomSide);
   openSwitch.type = 'button';
   openSwitch.setAttribute('role', 'switch');
-  const list = element('ol', 'online-players', lobby);
+  const list = element('ol', 'online-players', playersSide);
   const rows = Array.from({ length: 8 }, () => {
     const li = element('li', 'online-player', list);
     const swatch = element('span', 'online-swatch', li);
@@ -328,21 +333,22 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     const marks = element('span', 'online-marks', li);
     return { li, swatch, name, marks, number: 0 };
   });
-  const quickButton = element('button', 'online-button online-secondary', lobby);
+  const quickButton = element('button', 'online-button online-secondary online-quick', roomSide);
   quickButton.type = 'button';
-  const quick = createQuickChoice(lobby, (id) => handlers.say(id));
+  const quick = createQuickChoice(roomSide, (id) => handlers.say(id));
   // The lobby's line keeps the height of its longest text while it shows one (issue #212's point 2):
   // every text it can show stands invisible in the same grid cell, so nothing moves when one gives
   // way to another; with no text it is hidden and takes no room.
-  const lobbyMessage = element('p', 'online-message online-reserved', lobby);
+  const lobbyMessage = element('p', 'online-message online-reserved', playersSide);
   const lobbyReserve = element('span', 'online-reserve', lobbyMessage);
   lobbyReserve.setAttribute('aria-hidden', 'true');
   // The line's text, or the rematch count with its marks (spec 051 FR-005).
   const lobbyCount = createCountLine('online-reserved-text');
   lobbyMessage.append(lobbyCount.element);
-  const start = element('button', 'online-button online-start', lobby);
+  const actions = element('div', 'online-actions', playersSide);
+  const start = element('button', 'online-button online-start', actions);
   start.type = 'button';
-  const leave = element('button', 'online-button online-secondary', lobby);
+  const leave = element('button', 'online-button online-secondary online-leave', actions);
   leave.type = 'button';
 
   // The join view (spec 051 FR-004): the room, a nickname drawn or saved, one large Join, Back.

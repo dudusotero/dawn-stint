@@ -759,8 +759,19 @@ body {
   align-items: stretch;
 }
 
+/* Beside the line, a long heading gives way with an ellipsis rather than a second line. */
+.standings-top:not(.is-two-line) > .result-heading {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .standings-line {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
   height: 1em;
   line-height: 1em;
   overflow: hidden;
@@ -768,8 +779,29 @@ body {
   color: #ffc98f;
 }
 
+/* Where the row is short, the name gives way first: the number and the marks keep their room. */
+.standings-count,
+.standings-count .count-count {
+  display: inline-flex;
+  min-width: 0;
+}
+
+.standings-count .count-text,
+.standings-count .count-plain {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.standings-count .count-number,
+.standings-count .count-marks {
+  flex: none;
+}
+
 /* The rematch count (spec 051 FR-005): the number in a box laid out for "15", 8 mark slots. */
-.count-line [hidden] {
+.count-line .count-count[hidden],
+.count-line .count-plain[hidden] {
   display: none;
 }
 
@@ -1282,6 +1314,113 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/*
+ * The lobby's two wrappers (issue #212, the phone held sideways) stand aside everywhere else, and
+ * the order keeps one column: the room, its link, state and switch, then the players, the messages,
+ * the line, Start and Leave.
+ */
+.online-side,
+.online-actions {
+  display: contents;
+}
+
+.online-lobby .online-players {
+  order: 1;
+}
+
+.online-lobby .online-quick {
+  order: 2;
+}
+
+.online-lobby .quick-choice {
+  order: 3;
+}
+
+.online-lobby .online-reserved {
+  order: 4;
+}
+
+.online-lobby .online-start {
+  order: 5;
+}
+
+.online-lobby .online-leave {
+  order: 6;
+}
+
+/*
+ * On a phone held sideways the lobby takes two columns (issue #212, the owner's point of 2026-12-31):
+ * the room, its link, state, switch and messages at the left; the players, the line, then Start and
+ * Leave side by side at the right, where only the list gives way (it scrolls with 5 to 8 players).
+ * `lobbySideHeights` in src/ui/lobby-layout.ts models these numbers.
+ */
+@media (max-height: 430px) and (min-width: 560px) {
+  .online-panel:has(> .online-lobby:not([hidden])) {
+    width: min(720px, 100%);
+    overflow: hidden;
+  }
+
+  .online-lobby {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    column-gap: 18px;
+    max-height: calc(100vh - 56px);
+  }
+
+  .online-side {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+
+  .online-lobby .online-players {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .online-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+  }
+
+  .online-actions > .online-start {
+    flex: 2 1 0;
+    min-width: 0;
+  }
+
+  .online-actions > .online-leave {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+}
+
+@media (max-height: 300px) and (min-width: 560px) {
+  .online-side {
+    gap: 4px;
+  }
+
+  .online-lobby .online-heading {
+    font-size: 1.3em;
+  }
+
+  .online-lobby .online-player {
+    min-height: 28px;
+  }
+
+  .online-lobby .online-start {
+    min-height: 48px;
+    font-size: 20px;
+  }
+
+  .online-lobby .online-reserved {
+    font-size: 16px;
+  }
 }
 
 /* The join view on a phone held sideways (spec 051 SC-004): smaller gaps and heading, no visible label. */
