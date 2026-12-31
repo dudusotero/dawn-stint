@@ -78,6 +78,12 @@ export interface StartArea {
    * so the space round the car stays clear where the screen allows; then the whole safe area.
    */
   readonly upper?: number;
+  /**
+   * The scoreboard's number, which the goal shrinks into after "Go!" (absent while no board shows).
+   * On a computer the number and the goal stand on its side, so the goal's way down to it crosses
+   * neither the road ahead nor the car's sweep, and the tip stands alone at the top centre.
+   */
+  readonly into?: Rect;
 }
 
 export interface TipShape {
@@ -294,8 +300,100 @@ function placeGroup(
   }
 }
 
+/** The ticks the goal's way into the scoreboard is checked at (spec 049's 30-tick shrink). */
+const PATH_STEPS = 30;
+
+const touches = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width + SPOT_CLEAR_PX &&
+  b.x < a.x + a.width + SPOT_CLEAR_PX &&
+  a.y < b.y + b.height + SPOT_CLEAR_PX &&
+  b.y < a.y + a.height + SPOT_CLEAR_PX;
+
 /**
- * The count, the goal and the tip for `show`. While the count shows, the number and the goal go as
+ * The goal's box at `share` of its shrink into `into` (`count-dom.ts`'s transform: its centre moved
+ * straight toward the number's, scaled about its centre down to the number's height).
+ */
+export function goalOnPath(goal: Rect, into: Rect, share: number): Rect {
+  const fromX = goal.x + goal.width / 2;
+  const fromY = goal.y + goal.height / 2;
+  const toX = into.x + into.width / 2;
+  const toY = into.y + into.height / 2;
+  const scale = Math.min(1, into.height / goal.height);
+  const s = 1 + (scale - 1) * share;
+  const width = goal.width * s;
+  const height = goal.height * s;
+  return {
+    x: fromX + (toX - fromX) * share - width / 2,
+    y: fromY + (toY - fromY) * share - height / 2,
+    width,
+    height,
+  };
+}
+
+/** Whether the goal's way into `into` keeps 4 px clear of everything but what holds the number. */
+function pathClear(goal: Rect, into: Rect, avoid: readonly Rect[]): boolean {
+  const others = avoid.filter((r) => r.height > 0 && !touches(r, into));
+  for (let i = 1; i <= PATH_STEPS; i++) {
+    const at = goalOnPath(goal, into, i / PATH_STEPS);
+    if (others.some((r) => touches(at, r))) return false;
+  }
+  return true;
+}
+
+/**
+ * On a computer with the scoreboard shown (the owner-side correction of 2026-12-31, issue #210): the
+ * tip alone nearest the top centre, where it stays after the count, and the number over the goal
+ * nearest the scoreboard, on its side of the screen, at the largest sizes whose goal goes straight
+ * into the board clear of the road ahead and the car's sweep; null where that finds no place.
+ */
+function besideBoard(
+  area: StartArea,
+  base: readonly Rect[],
+  show: StartShow,
+  keepTip: Rect | null,
+): StartLayout | null {
+  const into = area.into!;
+  const tipped =
+    show.tip === null ? null : layoutIn(area, { count: false, tip: show.tip }, keepTip);
+  if (tipped !== null && (tipped.tip === null || tipped.tipWaits)) return null;
+  const avoid = tipped?.tip ? [...base, tipped.tip] : base;
+  const sizes = CLASS_SIZES[sizeClass(area.viewport)];
+  const boardX = into.x + into.width / 2;
+  const left = boardX < area.viewport.width / 2;
+  for (let k = 0; k <= SIZE_STEPS; k++) {
+    const numberPx = step(sizes.number, k);
+    const goalPx = step(sizes.goal, k);
+    const pair = columnOf([displayBox(NUMBER_EMS, numberPx), displayBox(GOAL_EMS, goalPx)]);
+    const placed = placeParts(area, pair, avoid, {
+      x: boardX,
+      y: into.y - SPOT_CLEAR_PX - pair.size.height / 2,
+    });
+    if (placed === null) continue;
+    const [count, goal] = placed as [Rect, Rect];
+    const middle = goal.x + goal.width / 2;
+    if (left ? middle > area.viewport.width / 2 : middle < area.viewport.width / 2) continue;
+    if (!pathClear(goal, into, base)) continue;
+    const counted = {
+      sizeClass: 'computer' as const,
+      count,
+      goal,
+      numberPx,
+      goalPx,
+      tip: null,
+      tipPx: step(sizes.tip, 0),
+      capPx: 0,
+      tipShape: 'line' as const,
+      tipTextWidth: 0,
+      tipWaits: false,
+    };
+    return tipped === null ? counted : { ...tipped, count, goal, numberPx, goalPx };
+  }
+  return null;
+}
+
+/**
+ * The count, the goal and the tip for `show`. On a computer with the scoreboard shown, first as
+ * `besideBoard` says. While the count shows, the number and the goal go as
  * the first `ARRANGEMENTS` entry that leaves the tip a place too, at the largest sizes that do;
  * after it the tip alone goes nearest the top centre, or stays at `keepTip` (where it stood beside the count) while that is clear.
  */
@@ -349,6 +447,11 @@ function layoutIn(area: StartArea, show: StartShow, keepTip: Rect | null): Start
       }
     }
     return { ...none(SIZE_STEPS), tipWaits: true };
+  }
+
+  if (cls === 'computer' && area.into !== undefined) {
+    const beside = besideBoard(area, base, show, keepTip);
+    if (beside !== null) return beside;
   }
 
   let counted: StartLayout | null = null;

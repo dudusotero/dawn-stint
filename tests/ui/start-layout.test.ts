@@ -23,6 +23,7 @@ import {
   GOAL_EMS,
   NUMBER_EMS,
   displayBox,
+  goalOnPath,
   sizeClass,
   startLayout,
   type StartArea,
@@ -95,6 +96,7 @@ function areaAt(size: string, mode: Mode, seconds: number | readonly number[]): 
     discs,
     avoid,
     upper: sweep.y,
+    into: numberIn(board),
   };
 }
 
@@ -132,6 +134,17 @@ function expectPlaced(layout: StartLayout, area: StartArea, count: boolean, what
     for (const other of placed.slice(i + 1)) expect(near(rect, other)).toBe(false);
   }
 }
+
+/**
+ * The scoreboard's number as `scoreboard-dom.ts` draws it (36 px, centred in the board's number row
+ * under the day, the bar and the label): near enough for the goal's way into it.
+ */
+const numberIn = (board: Rect): Rect => ({
+  x: board.x + board.width / 2 - 20,
+  y: board.y + 48,
+  width: 40,
+  height: 44,
+});
 
 const CASES = SIZES.flatMap((size) => MODES.map((mode) => ({ size, mode })));
 
@@ -190,6 +203,51 @@ describe('the count, the goal and the tips placed together (spec 049 SC-005)', (
       }
     },
   );
+
+  it("puts the tip in the sky and the count and the goal on the board's side at 1280 × 720", () => {
+    const screen = screens['1280x720'];
+    const road = screen.road.map(([top, height, left, right]) => ({
+      x: left!,
+      y: top!,
+      width: right! - left!,
+      height: height!,
+    }));
+    const sweep = toRect(screen.sweep);
+    for (const mode of MODES) {
+      const form: TipForm = mode === 'keys' ? 'keys' : 'touch';
+      const side = mode === 'touch-left' ? 'left' : 'right';
+      const area = areaAt('1280x720', mode, COUNT_SECONDS);
+      const board = toRect((screen.boards as Record<string, Box>)[mode]!);
+      const left = board.x < 640;
+      for (const language of LANGUAGES) {
+        for (const id of COUNT_TIPS) {
+          const tip = { id, form, keys: tipContent(id, form, language, side).keys };
+          const layout = startLayout(area, { count: true, tip });
+          const what = `${mode} ${language} ${id}`;
+          // (a) The tip alone in the sky, centred at the top, where it stays after the count.
+          const t = layout.tip!;
+          expect(Math.abs(t.x + t.width / 2 - 640), what).toBeLessThanOrEqual(4);
+          expect(t.y + t.height, what).toBeLessThan(area.horizonY);
+          expect(startLayout(area, { count: false, tip }, t).tip, what).toEqual(t);
+          // The number over the goal, on the board's side.
+          const count = layout.count!;
+          const goal = layout.goal!;
+          expect(count.y + count.height, what).toBeLessThanOrEqual(goal.y);
+          expect(goal.x + goal.width / 2 < 640, what).toBe(left);
+          expect(count.x + count.width / 2 < 640, what).toBe(left);
+          expect(layout.goalPx, what).toBeGreaterThanOrEqual(CLASS_SIZES.computer.goal.min);
+          // (b) The goal's way into the board's number, ticks 180 to 209, clear of the road and the sweep.
+          const into = numberIn(board);
+          for (let tick = 180; tick < 210; tick++) {
+            const at = goalOnPath(goal, into, (tick - 180) / 30);
+            for (const other of [...road, sweep]) {
+              expect(near(at, other), `${what} tick ${tick} ${JSON.stringify(at)}`).toBe(false);
+            }
+          }
+        }
+      }
+    }
+  });
 
   it('puts the count and the goal beside the road at 800 × 280', () => {
     for (const mode of MODES) {

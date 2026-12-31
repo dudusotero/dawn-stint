@@ -2154,6 +2154,7 @@ function updateStart(): void {
   const content = shown ? tipContent(shown.id, form, language, settings.brakeSide) : null;
   const viewport = { width: window.innerWidth, height: window.innerHeight };
   const board = scoreboard?.isShown() ? toRect(scoreboard.view().rect) : null;
+  const into = board !== null ? toRect(scoreboard!.numberRect()) : null;
   const brake = brakeBox();
   const pause = touchOn && watch === null ? (touchArea.pause ?? null) : null;
   const quick = onlineRace ? raceQuick?.view().button : null;
@@ -2166,6 +2167,7 @@ function updateStart(): void {
     viewport.height,
     touchArea.horizonY,
     keyOf(board),
+    keyOf(into),
     keyOf(brake && toRect(brake)),
     keyOf(pause),
     keyOf(quick),
@@ -2202,6 +2204,7 @@ function updateStart(): void {
         discs: skyDiscs,
         avoid,
         upper: sweep.y,
+        ...(into ? { into } : {}),
       },
       { count: counting, tip: tipShape },
       keep,
