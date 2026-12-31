@@ -5,6 +5,9 @@ import {
   MIN_ROW_PX,
   STANDINGS_EMS,
   STANDINGS_LINES,
+  TWO_LINE_EMS,
+  TWO_LINE_LINES,
+  type StandingsForm,
   RACE_MENU_HEIGHT,
   RACE_MENU_WIDTH,
   clampLabel,
@@ -26,48 +29,89 @@ import {
   ringOverhang,
 } from '../../src/ui/touch-layout';
 
-const SIZES = [
-  [1280, 720],
-  [390, 844],
-  [844, 390],
-] as const;
-
 const overlap = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-describe('the standings (spec 014 FR-006, SC-001)', () => {
-  it.each(SIZES)('fit 8 rows and 12-character names at %d × %d', (width, height) => {
-    const { panel, message, buttons, textPx } = standingsLayout(width, height);
-    const { rematch, menu } = buttons;
-    for (const r of [panel, rematch, menu]) {
-      expect(r.x).toBeGreaterThanOrEqual(0);
-      expect(r.y).toBeGreaterThanOrEqual(0);
-      expect(r.x + r.width).toBeLessThanOrEqual(width);
-      expect(r.y + r.height).toBeLessThanOrEqual(height);
-    }
-    expect(overlap(panel, rematch) || overlap(panel, menu) || overlap(rematch, menu)).toBe(false);
-    for (const r of [rematch, menu]) expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(48);
-    expect(message).toEqual(rematch);
-    expect(textPx).toBeGreaterThanOrEqual(MIN_ROW_PX);
-    expect(STANDINGS_LINES * 1.4 * textPx).toBeLessThanOrEqual(panel.height - 24);
-    expect(STANDINGS_EMS * textPx).toBeLessThanOrEqual(panel.width - 24);
-    expect(buttons.open).toBeUndefined();
-  });
+/** Spec 047's nine sizes (and two more) with the standings' form at each (research R9). */
+const STANDINGS_SIZES: [number, number, StandingsForm][] = [
+  [1280, 720, 'below'],
+  [844, 390, 'below'],
+  [390, 844, 'two-line'],
+  [390, 664, 'two-line'],
+  [393, 659, 'two-line'],
+  [360, 640, 'two-line'],
+  [412, 732, 'two-line'],
+  [800, 280, 'beside'],
+  [740, 280, 'beside'],
+  [640, 280, 'beside'],
+  [667, 331, 'beside'],
+];
 
-  it.each(SIZES)('with the host’s switch too, at %d × %d (spec 015)', (width, height) => {
-    const { panel, message, buttons, textPx } = standingsLayout(width, height, true);
-    const rects = [panel, buttons.rematch, buttons.menu, buttons.open!];
-    rects.forEach((r, i) => {
-      expect(Math.min(r.x, r.y)).toBeGreaterThanOrEqual(0);
-      expect(r.x + r.width).toBeLessThanOrEqual(width);
-      expect(r.y + r.height).toBeLessThanOrEqual(height);
-      expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(48);
-      for (const other of rects.slice(i + 1)) expect(overlap(r, other)).toBe(false);
-    });
-    expect(message).toEqual(buttons.rematch);
-    expect(textPx).toBeGreaterThanOrEqual(MIN_ROW_PX);
-    expect(STANDINGS_LINES * 1.4 * textPx).toBeLessThanOrEqual(panel.height - 24);
-  });
+/** The lines and the ems a form's rows need. */
+const needs = (form: StandingsForm): [number, number] =>
+  form === 'two-line' ? [TWO_LINE_LINES, TWO_LINE_EMS] : [STANDINGS_LINES, STANDINGS_EMS];
+
+describe('the standings (spec 014 FR-006, SC-001; spec 047 FR-014)', () => {
+  it.each(STANDINGS_SIZES)(
+    'fit 8 rows and 12-character names at %d × %d, %s',
+    (width, height, form) => {
+      const layout = standingsLayout(width, height);
+      const { panel, message, buttons, textPx } = layout;
+      expect(layout.form).toBe(form);
+      const { rematch, menu } = buttons;
+      for (const r of [panel, rematch, menu]) {
+        expect(r.x).toBeGreaterThanOrEqual(0);
+        expect(r.y).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.width).toBeLessThanOrEqual(width);
+        expect(r.y + r.height).toBeLessThanOrEqual(height);
+      }
+      expect(overlap(panel, rematch) || overlap(panel, menu) || overlap(rematch, menu)).toBe(false);
+      for (const r of [rematch, menu])
+        expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(48);
+      expect(message).toEqual(rematch);
+      expect(textPx).toBeGreaterThanOrEqual(MIN_ROW_PX);
+      const [lines, ems] = needs(form);
+      expect(lines * 1.4 * textPx).toBeLessThanOrEqual(panel.height - 24);
+      expect(ems * textPx).toBeLessThanOrEqual(panel.width - 24);
+      expect(buttons.open).toBeUndefined();
+    },
+  );
+
+  it.each(STANDINGS_SIZES)(
+    'with the host’s switch too, at %d × %d, %s (spec 015)',
+    (width, height, form) => {
+      const layout = standingsLayout(width, height, true);
+      const { panel, message, buttons, textPx } = layout;
+      expect(layout.form).toBe(form);
+      const rects = [panel, buttons.rematch, buttons.menu, buttons.open!];
+      rects.forEach((r, i) => {
+        expect(Math.min(r.x, r.y)).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.width).toBeLessThanOrEqual(width);
+        expect(r.y + r.height).toBeLessThanOrEqual(height);
+        expect(Math.min(r.width, r.height)).toBeGreaterThanOrEqual(48);
+        for (const other of rects.slice(i + 1)) expect(overlap(r, other)).toBe(false);
+      });
+      expect(message).toEqual(buttons.rematch);
+      expect(textPx).toBeGreaterThanOrEqual(MIN_ROW_PX);
+      const [lines, ems] = needs(form);
+      expect(lines * 1.4 * textPx).toBeLessThanOrEqual(panel.height - 24);
+      expect(ems * textPx).toBeLessThanOrEqual(panel.width - 24);
+    },
+  );
+
+  it.each(STANDINGS_SIZES.filter(([, , form]) => form === 'beside'))(
+    'gives the switch’s label room in the beside column at %d × %d',
+    (width, height) => {
+      const { buttons, fontPx } = standingsLayout(width, height, true);
+      // "Open to everyone" with its mark: 8.8 em at most (measured: 6.22 em plus the mark).
+      expect(8.8 * fontPx + 8).toBeLessThanOrEqual(buttons.open!.width);
+      // Spec 047's own sizes give 14 px or more; 640 × 280 (spec 044's, not FR-007's) gives 11 px.
+      if (width !== 640) expect(fontPx).toBeGreaterThanOrEqual(14);
+      else expect(fontPx).toBeGreaterThanOrEqual(11);
+      expect(buttons.menu.y).toBeGreaterThan(buttons.rematch.y);
+      expect(buttons.rematch.y).toBeGreaterThan(buttons.open!.y);
+    },
+  );
 });
 
 // As drawn by the production build (research R14): the horizon, the car's sweep, spec 007's

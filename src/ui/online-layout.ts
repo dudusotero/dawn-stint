@@ -24,15 +24,48 @@ import { brakeRect, nitroRect, ringOverhang, type TouchArea } from './touch-layo
 export const MIN_ROW_PX = 14;
 /** The standings' lines: the heading (1.5), 8 rows, the best line and the trophy line (1.2). */
 export const STANDINGS_LINES = 1.5 + 8 + 1 + 1.2;
+/** The same with every row on two lines (spec 047 research R9). */
+export const TWO_LINE_LINES = 1.5 + 16 + 1 + 1.2;
 /**
- * The widest row in ems of the text typeface: "8. WWWWWWWWWWWW 12 dias 104,3 km Vencedor" with the
- * gaps between its columns (about 21.5 as drawn).
+ * The standings row's columns in ems of the text typeface (spec 047 FR-007), measured on Barlow
+ * Condensed 600 with a little room: the place ("8." 0.65), the nickname (12 W 7.98), the days
+ * ("12 dias" 2.39), the distance ("104,3 km" 3.11), the overtakes ("148 ultrapassagens" 6.81) and
+ * the reason ("Vencedor · Parou de dirigir" 9.41); `style.css` uses the same numbers.
  */
-export const STANDINGS_EMS = 23;
+export const ROW_COLUMNS_EMS = {
+  place: 1,
+  name: 8.1,
+  days: 2.6,
+  distance: 3.4,
+  overtakes: 7,
+  reason: 9.6,
+} as const;
+/** Between two columns, and the row's own padding on both sides. */
+export const ROW_GAP_EMS = 0.3;
+export const ROW_PAD_EMS = 0.4;
+/** The widest one-line row: every column, five gaps and the padding (33.6). */
+export const STANDINGS_EMS =
+  Object.values(ROW_COLUMNS_EMS).reduce((sum, ems) => sum + ems, 0) + 5 * ROW_GAP_EMS + ROW_PAD_EMS;
+/**
+ * The widest two-line row: its second line under the name, the overtakes and the reason with a gap
+ * of 0.8 em ("148 ultrapassagens" and "Vencedor · Parou de dirigir": 1.3 + 6.81 + 0.8 + 9.41 + 0.4).
+ */
+export const TWO_LINE_EMS = 19;
 /** The panel gets no wider than this. */
-export const MAX_STANDINGS_PX = 520;
+export const MAX_STANDINGS_PX = 760;
+/** The widest the beside form's buttons get, and the ems of the switch's label with its mark. */
+const MAX_BESIDE_BUTTON_PX = 200;
+const SWITCH_LABEL_EMS = 8.8;
+
+/**
+ * The three forms (spec 047 research R9): the buttons `below` the panel with one-line rows; on a
+ * landscape window too low for that, the buttons `beside` it in a column at its right; on an upright
+ * window too narrow for a one-line row, the overtakes and the reason under the name (`two-line`).
+ */
+export type StandingsForm = 'below' | 'beside' | 'two-line';
 
 export interface StandingsLayout {
+  readonly form: StandingsForm;
   readonly panel: Rect;
   /** The waiting text, in Rematch's place when Rematch is not offered. */
   readonly message: Rect;
@@ -54,9 +87,19 @@ const clamp = (value: number, low: number, high: number): number =>
 /** The widest each of the three buttons side by side gets. */
 const MAX_THIRD_PX = 240;
 
+/** The text size a panel gives `lines` lines of rows `ems` wide. */
+const textFor = (panel: { width: number; height: number }, lines: number, ems: number): number =>
+  Math.floor(
+    Math.min(
+      (panel.height - 2 * PANEL_PAD_PX) / (lines * LINE_SHARE),
+      (panel.width - 2 * PANEL_PAD_PX) / ems,
+    ),
+  );
+
 /**
  * With the switch (spec 015 research R6): a third button beside the two in landscape, where the panel
- * has no height to give, and a row of its own above them in portrait.
+ * has no height to give, and a row of its own above them in portrait; in the beside form a third
+ * button in the column.
  */
 export function standingsLayout(
   width: number,
@@ -82,24 +125,26 @@ export function standingsLayout(
     };
   }
   const margin = Math.round(clamp(Math.min(width, height) * 0.04, 12, 32));
-  const share = width >= height ? 0.1 : 0.07;
+  const landscape = width >= height;
+  const share = landscape ? 0.1 : 0.07;
   const buttonHeight = Math.round(clamp(height * share, MIN_BUTTON_PX, 72));
+  const buttonFont = Math.min(MAX_FONT_PX, Math.round(buttonHeight * FONT_SHARE));
   const panelWidth = Math.min(width - 2 * margin, MAX_STANDINGS_PX);
   const left = Math.round((width - panelWidth) / 2);
   const top = height - margin - buttonHeight;
-  const stacked = withSwitch && width < height;
+  const stacked = withSwitch && !landscape;
   const panelHeight = top - (stacked ? buttonHeight + GAP_PX : 0) - GAP_PX - margin;
+  const panel = { x: left, y: margin, width: panelWidth, height: panelHeight };
+  const oneLine = textFor(panel, STANDINGS_LINES, STANDINGS_EMS);
+  if (landscape && oneLine < MIN_ROW_PX) {
+    return besideLayout(width, height, margin, buttonHeight, buttonFont, withSwitch);
+  }
+  const form: StandingsForm = oneLine >= MIN_ROW_PX ? 'below' : 'two-line';
   const textPx = clamp(
-    Math.floor(
-      Math.min(
-        (panelHeight - 2 * PANEL_PAD_PX) / (STANDINGS_LINES * LINE_SHARE),
-        (panelWidth - 2 * PANEL_PAD_PX) / STANDINGS_EMS,
-      ),
-    ),
+    form === 'below' ? oneLine : textFor(panel, TWO_LINE_LINES, TWO_LINE_EMS),
     MIN_ROW_PX,
     MAX_TEXT_PX,
   );
-  const panel = { x: left, y: margin, width: panelWidth, height: panelHeight };
   const half = Math.min(MAX_BUTTON_WIDTH_PX, Math.floor((panelWidth - GAP_PX) / 2));
   const third = Math.min(MAX_THIRD_PX, Math.floor((width - 2 * margin - 2 * GAP_PX) / 3));
   const side = withSwitch && !stacked;
@@ -111,11 +156,52 @@ export function standingsLayout(
     ? at(second + third + GAP_PX)
     : { x: left, y: top - GAP_PX - buttonHeight, width: panelWidth, height: buttonHeight };
   return {
+    form,
     panel,
     message: at(first),
     buttons: { rematch: at(first), menu: at(second), ...(withSwitch && { open }) },
     textPx,
-    fontPx: Math.min(MAX_FONT_PX, Math.round(buttonHeight * FONT_SHARE)),
+    fontPx: buttonFont,
+  };
+}
+
+/**
+ * The beside form (spec 047 research R9): the panel the whole height at the left, as wide as a
+ * one-line row at 14 px needs and wider when there is room; the buttons in a column at its right,
+ * bottom up Menu, Rematch (or the waiting text) and the host's switch, each 48 px high or more, their
+ * labels sized so the switch's fits.
+ */
+function besideLayout(
+  width: number,
+  height: number,
+  margin: number,
+  buttonHeight: number,
+  buttonFont: number,
+  withSwitch: boolean,
+): StandingsLayout {
+  const needed = Math.ceil(STANDINGS_EMS * MIN_ROW_PX + 2 * PANEL_PAD_PX);
+  const column = clamp(width - 2 * margin - GAP_PX - needed, MIN_BUTTON_PX, MAX_BESIDE_BUTTON_PX);
+  const panel = {
+    x: margin,
+    y: margin,
+    width: width - 2 * margin - GAP_PX - column,
+    height: height - 2 * margin,
+  };
+  const x = panel.x + panel.width + GAP_PX;
+  const at = (fromBottom: number): Rect => ({
+    x,
+    y: height - margin - buttonHeight - fromBottom * (buttonHeight + GAP_PX),
+    width: column,
+    height: buttonHeight,
+  });
+  const fontPx = Math.min(buttonFont, Math.floor((column - 8) / SWITCH_LABEL_EMS));
+  return {
+    form: 'beside',
+    panel,
+    message: at(1),
+    buttons: { rematch: at(1), menu: at(0), ...(withSwitch && { open: at(2) }) },
+    textPx: clamp(textFor(panel, STANDINGS_LINES, STANDINGS_EMS), MIN_ROW_PX, MAX_TEXT_PX),
+    fontPx,
   };
 }
 

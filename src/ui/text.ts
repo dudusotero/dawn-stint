@@ -154,6 +154,23 @@ export interface Text {
   readonly bustedRow: string;
   readonly bustedMark: string;
   /**
+   * Whoever went furthest wins (spec 047): the warning after 20 s with no command, the line of what
+   * the last one racing is missing, on their page and on the watching pages, the rows' overtakes
+   * left and ends, the out notice of a player who stopped driving, and the standings' reasons.
+   */
+  readonly stillThere: string;
+  readonly passToWin: string;
+  readonly needsToWin: string;
+  readonly stoppedDriving: string;
+  readonly leftCount: string;
+  readonly stoppedRow: string;
+  readonly leftRow: string;
+  readonly stoppedNotice: string;
+  readonly targetMissed: string;
+  readonly stoppedReason: string;
+  readonly leftReason: string;
+  readonly winnerWith: string;
+  /**
    * The speed trap (spec 031): the fine's notice with the speed read and the overtakes added, the
    * notice of a pass within the limit, the scoreboard's warning, and the sign's limit and plate
    * (the same in both languages).
@@ -317,6 +334,18 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedNotice: 'Busted on day {n}',
     bustedRow: 'Busted · day {n}',
     bustedMark: 'Busted',
+    stillThere: 'Still there? {n}',
+    passToWin: 'Pass {km} to win',
+    needsToWin: '{nickname} needs {km} to win',
+    stoppedDriving: '{nickname} stopped driving: {s}',
+    leftCount: '{n} left',
+    stoppedRow: 'Stopped · day {n}',
+    leftRow: 'Left · day {n}',
+    stoppedNotice: 'Stopped driving on day {n}',
+    targetMissed: 'Target missed',
+    stoppedReason: 'Stopped driving',
+    leftReason: 'Left',
+    winnerWith: 'Winner · {reason}',
     photoSpeed: '{speed} km/h',
     photoAdded: '+{added}',
     photoRead: 'Fined: {speed} km/h, +{added}',
@@ -457,6 +486,18 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     bustedNotice: 'Preso no dia {n}',
     bustedRow: 'Preso · dia {n}',
     bustedMark: 'Preso',
+    stillThere: 'Ainda está aí? {n}',
+    passToWin: 'Passe de {km} para vencer',
+    needsToWin: '{nickname} precisa de {km} para vencer',
+    stoppedDriving: '{nickname} parou de dirigir: {s}',
+    leftCount: 'faltam {n}',
+    stoppedRow: 'Parou · dia {n}',
+    leftRow: 'Saiu · dia {n}',
+    stoppedNotice: 'Parou de dirigir no dia {n}',
+    targetMissed: 'Meta não cumprida',
+    stoppedReason: 'Parou de dirigir',
+    leftReason: 'Saiu',
+    winnerWith: 'Vencedor · {reason}',
     photoSpeed: '{speed} km/h',
     photoAdded: '+{added}',
     photoRead: 'Multado: {speed} km/h, +{added}',
@@ -550,7 +591,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
       condition: 'Meet the target in the last 10 s before sunrise',
     },
     onlineFinish: { name: 'In good company', condition: 'Finish an online race' },
-    onlineWin: { name: 'Last car rolling', condition: 'Win an online race' },
+    onlineWin: { name: 'Furthest of all', condition: 'Win an online race' },
     cleanGetaway: { name: 'Clean getaway', condition: 'Outlast a pursuit without a crash' },
     byTheBook: {
       name: 'By the book',
@@ -614,7 +655,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
       condition: 'Cumpra a meta nos últimos 10 s antes do amanhecer',
     },
     onlineFinish: { name: 'Em boa companhia', condition: 'Termine uma corrida online' },
-    onlineWin: { name: 'Último carro rodando', condition: 'Vença uma corrida online' },
+    onlineWin: { name: 'Mais longe de todos', condition: 'Vença uma corrida online' },
     cleanGetaway: { name: 'Fuga limpa', condition: 'Aguente uma perseguição inteira sem bater' },
     byTheBook: {
       name: 'Dentro da lei',

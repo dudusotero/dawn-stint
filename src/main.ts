@@ -23,6 +23,7 @@ import { hasControl, isProtected } from './core/crash';
 import { relationOf } from './core/overtakes';
 import { vehicleRole } from './core/roles';
 import { isBetterResult, resultNow } from './core/days';
+import { IDLE_OUT_TICKS, WARN_TICKS, isDriven } from './core/idle';
 import { dailyEarned, dailySeed, dateKey, nextDaily, sameDate, type DailyDate } from './core/daily';
 import { placeAt, placeNow } from './core/places';
 import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
@@ -507,6 +508,33 @@ function placeSnapshot(state: RaceState): RacePlaceSnapshot {
   };
 }
 
+/** The idle count and the mark of an online race (spec 047's contract), else null. */
+function idleSnapshot(state: RaceState): RaceSnapshot['idle'] {
+  if (watch !== null) {
+    // The followed player's, from their away car or their latest status.
+    const car = watch.number === null ? null : session.carIdle(watch.number);
+    if (car === null) return null;
+    return {
+      count: car.idle,
+      ever: car.driven || car.mark.distance !== 0,
+      driven: car.driven,
+      mark: { ...car.mark },
+      warnAt: WARN_TICKS,
+      outAt: IDLE_OUT_TICKS,
+    };
+  }
+  const { idle } = state;
+  if (!idle) return null;
+  return {
+    count: idle.count,
+    ever: idle.ever,
+    driven: isDriven(idle),
+    mark: { ...idle.mark },
+    warnAt: WARN_TICKS,
+    outAt: IDLE_OUT_TICKS,
+  };
+}
+
 /** The snapshot's `race` block, in metres, metres per second and degrees. */
 function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSnapshot {
   const { car, lastCommand, crash, overtakes } = state;
@@ -534,7 +562,9 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
       steerMax: STEER_MAX,
       brake: lastCommand.brake,
       nitro: lastCommand.nitro === true,
+      held: lastHeld,
     },
+    idle: idleSnapshot(state),
     road: {
       at: roadAt(road, car.distance),
       headingDeg: roadHeading * DEG,
@@ -893,10 +923,14 @@ const canPause = (): boolean =>
 const controls = {
   command: () => {
     const command = mergeCommands(keyboard.command(), touch.command());
+    // A control held, as the adapters gave it, for the snapshot (spec 047); never in the state.
+    lastHeld = command.held === true;
     // While the online race menu is open its buttons take the presses, never the nitro (spec 033).
     return raceMenu.view !== null && command.nitro ? { ...command, nitro: false } : command;
   },
 };
+/** The last tick's command held a steering, brake or nitro control (spec 047's `race.input.held`). */
+let lastHeld = false;
 
 /**
  * The brake button and the nitro button above it (spec 033), one box for the scoreboard, the
@@ -2220,6 +2254,8 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
     ...(params.target !== null && { target: params.target }),
     ...(params.day !== null && { startDay: params.day }),
     path: racePath,
+    // Only distance someone drove counts online (spec 047 FR-002).
+    idle: true,
   };
   const race = createRace(raceSeed, options);
   raceStart = race;
@@ -2366,7 +2402,7 @@ function watchedCar(tick: number, start: RaceState): WatchedCar {
   const place = ghost ? session.placeOf(ghost, tick, frameNow) : null;
   if (watch && ghost && place) {
     const { speed, left } = carOfGhost(ghost);
-    watch.seen = { tick, ...place, speed, left, crash: false };
+    watch.seen = { ...(watch.seen ?? statusOf(start)), tick, ...place, speed, left, crash: false };
     return { place, speed, left };
   }
   const seen = watch?.seen ?? statusOf(start);
@@ -2405,7 +2441,7 @@ function saveOwnEnd(end: End): void {
   saveIfBest({
     days: daysOf(end),
     distance: Math.max(0, end.distance),
-    overtakes: end.overtakes ?? 0,
+    overtakes: end.overtakes,
   });
 }
 
@@ -3275,14 +3311,19 @@ function raceTableSnapshot(room: RoomView | null): OnlineSnapshot['race'] {
             ? 'racing'
             : end.kind === 'busted'
               ? 'busted'
-              : 'eliminated',
+              : end.kind === 'stopped'
+                ? 'stopped'
+                : end.kind === 'released'
+                  ? 'left'
+                  : 'eliminated',
       endKind: end?.kind ?? null,
-      day: end === null || n === winner ? null : dayOut(end),
+      day: end === null ? null : dayOut(end),
       days: end && daysOf(end),
       distance: end && end.distance,
       overtakes: end && end.overtakes,
       own: end && end.own,
     })),
+    best: outcome.phase === 'closing' && outcome.best ? { ...outcome.best } : null,
   };
 }
 

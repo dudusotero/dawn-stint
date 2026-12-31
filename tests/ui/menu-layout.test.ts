@@ -599,25 +599,25 @@ describe('a landscape window as low as a phone on its side with the browser’s 
 });
 
 describe('a highlighted button (spec 046)', () => {
-  /** The window sizes of SC-001, with a digest of every screen's resting layout in v0.32.2. */
+  /** The window sizes of SC-001, with a digest of every screen's resting layout in v0.32.2 but the standings. */
   const WINDOWS: [number, number, string][] = [
-    [320, 568, '1bd80c2f'],
-    [360, 640, 'e362d22a'],
-    [390, 664, '4a77e1b8'],
-    [393, 659, 'c312bc3c'],
-    [390, 844, '0f09bc5d'],
-    [412, 732, '8849111d'],
-    [640, 280, 'd5df7c17'],
-    [667, 331, '2e1f9c1d'],
-    [740, 280, '9bc24004'],
-    [740, 360, '655357d7'],
-    [768, 1024, 'ea469f74'],
-    [800, 280, '33bd0e28'],
-    [844, 390, 'c85f8f92'],
-    [932, 430, '11fe4890'],
-    [1024, 768, '71ec1c04'],
-    [1280, 720, 'bfd28727'],
-    [1920, 1080, 'e8bc4e39'],
+    [320, 568, '5f4caedc'],
+    [360, 640, '9f8b7109'],
+    [390, 664, '7e273895'],
+    [393, 659, '87fda139'],
+    [390, 844, 'fae3d8ed'],
+    [412, 732, 'e3eedbbe'],
+    [640, 280, 'b457ffc0'],
+    [667, 331, 'cb7b443d'],
+    [740, 280, '9d6062ba'],
+    [740, 360, '647ca9b1'],
+    [768, 1024, '08c1466d'],
+    [800, 280, '7c578c60'],
+    [844, 390, '0d071d25'],
+    [932, 430, 'ed753a0e'],
+    [1024, 768, '55362825'],
+    [1280, 720, '9db24141'],
+    [1920, 1080, '2144cc3c'],
   ];
   /** Each menu screen, with `menuLayout`'s touch, online, open, area, fullScreen and daily. */
   const CASES: [string, MenuScreen, [boolean, boolean, boolean, undefined, boolean, boolean]][] = [
@@ -689,7 +689,10 @@ describe('a highlighted button (spec 046)', () => {
   it.each(WINDOWS)('changes nothing at rest at %d × %d (FR-004)', (w, h, digest) => {
     // The achievements' list is its own layout's; v0.32.2 did not repeat it as the menu's panel.
     const list = achievementsLayout(w, h, { left: 0, top: 0, right: w, bottom: h });
-    const rest = layouts(w, h).map((l) => (l.name === 'achievements' ? { ...l, panel: null } : l));
+    // Spec 047 lays the standings out anew (tests/ui/online-layout.test.ts), so they are left out.
+    const rest = layouts(w, h)
+      .filter((l) => !l.name.includes('standings'))
+      .map((l) => (l.name === 'achievements' ? { ...l, panel: null } : l));
     // FNV-1a over the layouts as text.
     let hash = 0x811c9dc5;
     for (const char of JSON.stringify([rest, list]))

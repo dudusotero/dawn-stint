@@ -622,13 +622,44 @@ body {
   padding: 8px 12px;
 }
 
+/*
+ * One line (spec 047 FR-007): the place, the nickname, the days, the distance, the overtakes and the
+ * reason, in the ems of ROW_COLUMNS_EMS (src/ui/online-layout.ts); on an upright phone the overtakes
+ * and the reason go under the name (.is-two-line).
+ */
 .standings-row {
   display: grid;
-  grid-template-columns: 1.3em minmax(0, 1fr) auto 3.2em 4.2em;
-  column-gap: 0.4em;
-  padding: 0 0.3em;
+  grid-template-columns: 1em 8.1em 2.6em 3.4em 7em minmax(0, 1fr);
+  grid-template-areas: 'place name days distance overtakes reason';
+  column-gap: 0.3em;
+  padding: 0 0.2em;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.standings-row.is-two-line {
+  grid-template-columns: 1em max-content minmax(0, 1fr) 2.6em 3.4em;
+  grid-template-areas:
+    'place name name days distance'
+    '. overtakes reason reason reason';
+}
+
+.standings-row.is-two-line .standings-reason {
+  padding-left: 0.5em;
+}
+
+.standings-place {
+  grid-area: place;
+}
+
+.standings-overtakes {
+  grid-area: overtakes;
+  overflow: hidden;
+}
+
+.standings-reason {
+  grid-area: reason;
+  overflow: hidden;
 }
 
 .standings-row.is-own {
@@ -637,14 +668,22 @@ body {
 }
 
 .standings-name {
+  grid-area: name;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.standings-winner {
-  font-weight: 800;
-  font-style: italic;
+/* The winner's reason in the accent colour, in the rows' own weight so it keeps its measured width. */
+.standings-reason.is-winner {
   color: #ffb067;
+}
+
+.standings-days {
+  grid-area: days;
+}
+
+.standings-distance {
+  grid-area: distance;
 }
 
 .standings-days,

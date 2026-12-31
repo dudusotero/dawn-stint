@@ -7,7 +7,7 @@
 import { createAwardLine } from './award-line';
 import type { StandingsRow, StandingsTexts } from './format';
 import type { Rect } from './menu-layout';
-import type { StandingsLayout } from './online-layout';
+import type { StandingsForm, StandingsLayout } from './online-layout';
 
 const MAX_ROWS = 8;
 
@@ -18,9 +18,16 @@ export interface StandingsContent extends Omit<StandingsTexts, 'rows'> {
 }
 
 export interface StandingsView extends Omit<StandingsContent, 'rows'> {
-  readonly rows: readonly (StandingsContent['rows'][number] & { readonly rect: Rect })[];
+  readonly rows: readonly (StandingsContent['rows'][number] & {
+    readonly rect: Rect;
+    /** The overtakes and the reason under the name (spec 047 research R9). */
+    readonly twoLine: boolean;
+    /** A cell's text is wider than its box. */
+    readonly cut: boolean;
+  })[];
   readonly rect: Rect;
   readonly textPx: number;
+  readonly form: StandingsForm;
 }
 
 export interface StandingsDom {
@@ -62,7 +69,7 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
   const rows = Array.from({ length: MAX_ROWS }, () => {
     const row = add(box, 'standings-row');
     row.hidden = true;
-    const cells = ['place', 'name', 'winner', 'days', 'distance'].map((name) =>
+    const cells = ['place', 'name', 'days', 'distance', 'overtakes', 'reason'].map((name) =>
       add(row, `standings-${name}`),
     );
     return { row, cells };
@@ -78,6 +85,7 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
   message.hidden = true;
   let content: StandingsContent | null = null;
   let textPx = 0;
+  let form: StandingsForm = 'below';
 
   return {
     show(on) {
@@ -87,6 +95,8 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
     },
     layout(layout) {
       textPx = layout.textPx;
+      form = layout.form;
+      for (const { row } of rows) row.classList.toggle('is-two-line', form === 'two-line');
       place(element, layout.panel);
       place(message, layout.message);
       for (const node of [element, message]) node.style.fontSize = `${textPx}px`;
@@ -99,8 +109,16 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
         row.hidden = data === undefined;
         if (!data) return;
         row.classList.toggle('is-own', data.own);
-        const texts = [`${data.place}.`, data.nickname, data.winner, data.days, data.distance];
+        const texts = [
+          `${data.place}.`,
+          data.nickname,
+          data.days,
+          data.distance,
+          data.overtakes,
+          data.reason,
+        ];
         cells.forEach((cell, c) => (cell.textContent = texts[c] ?? ''));
+        cells[5]?.classList.toggle('is-winner', data.mark === 'winner');
         if (cells[1]) cells[1].style.color = data.color;
       });
       best.textContent = next.best;
@@ -117,9 +135,12 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
         rows: content.rows.map((row, i) => ({
           ...row,
           rect: rectOf(rows[i]?.row ?? element),
+          twoLine: form === 'two-line',
+          cut: (rows[i]?.cells ?? []).some((cell) => cell.scrollWidth > cell.clientWidth + 0.5),
         })),
         rect: rectOf(box),
         textPx,
+        form,
       };
     },
   };
