@@ -1,6 +1,7 @@
 import type { CarId } from '../assets/cars';
 import type { EngineKey } from '../assets/manifest';
 import type { Language } from '../ui/text';
+import type { BandsView } from '../render/speed-bands';
 
 /** The road, the car and the scenery as the game rules hold them. */
 export interface CoreSnapshot {
@@ -1835,6 +1836,8 @@ export interface DebugSnapshot {
   /** On every screen that draws the scene (spec 008). */
   readonly night?: NightSnapshot;
   readonly effects?: EffectsSnapshot;
+  /** On every screen that draws the scene (spec 055): the light and dark speed bands. */
+  readonly bands?: BandsView;
   /** On every screen that draws the scene (spec 009); none without weather. */
   readonly snow?: SnowSnapshot;
   readonly fog?: FogSnapshot;

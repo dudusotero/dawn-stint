@@ -132,7 +132,7 @@ No line of a merged spec becomes false; these are extended:
 
 - Spec 002 FR-004 and spec 010 FR-001 (the shoulder, the barrier and the palette): every surface keeps its palette swatch as its base colour; the bands scale it, as the light already does (FR-001, FR-005).
 - Spec 042 FR-002 (the ground's colour per place, blended along a change): unchanged; the bands lie over it and keep their place across a change (FR-002).
-- Specs 009 and 018 (the snow's whitening, its ramp and look-ahead, the barrier's two tones) and spec 053 (the closed sky): unchanged; the ground's and the shoulders' bands follow the whiteness (FR-005).
+- Specs 009 and 018 (the snow's whitening, its ramp and look-ahead, the barrier's two tones) and spec 053 (the closed sky): unchanged; the ground's and the shoulders' bands follow spec 018's snow cover (FR-005).
 - Spec 008 FR-007 (Reduce effects) and FR-006: extended by one more reduction, the plain ground, shoulders and rails (FR-007); the night share, the beam and the lamps unchanged.
 - Specs 026, 031, 036 and 037 (the trap car, the officer, the radar's beam), specs 028, 030 and 054 (the arrest scene), specs 013 and 047 (watching) and specs 003 and 053 (the menu's drive, the first screen): unchanged; the bands are drawn under them (FR-006, FR-007).
 
