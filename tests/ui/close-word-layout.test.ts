@@ -1,4 +1,9 @@
 /**
+ * Spec 052 FR-004, FR-005, SC-004: at the nine sizes (800 × 280 and 667 × 331 recorded on the build
+ * for it), the word of a chain ("Close! ×12" / "Fino! ×12", from 28 px down to 20) and the total
+ * ("12 in a row" / "12 seguidos", 16 px) stand under the same rules as the single word, wherever it
+ * stands.
+ *
  * Spec 039 FR-003, FR-004, SC-003, plan D6, D9: at the seven sizes, in English and Portuguese, with
  * touch on and off and the brake on either side, the word of a close pass stands on the passed side,
  * at least 16 px, below the horizon line, clear of the road ahead, the scoreboard, the touch buttons
@@ -10,10 +15,12 @@ import { describe, expect, it } from 'vitest';
 import type { CloseSide } from '../../src/core/close-passes';
 import { VEHICLE_SIZE } from '../../src/core/traffic';
 import { frameFor, projectShare, RACE_CAMERA } from '../../src/render/framing';
+import { TOTAL_PX } from '../../src/render/close-look';
 import {
   WORD_PX,
   closeWordLayout,
   createCloseWordLayout,
+  sizesFrom,
   type CloseWordInput,
 } from '../../src/ui/close-word-layout';
 import type { Rect } from '../../src/ui/menu-layout';
@@ -24,9 +31,29 @@ import { brakeRect, nitroRect, plainArea, ringOverhang } from '../../src/ui/touc
 import screens from './fixtures/close-word-screens.json';
 
 type Screen = (typeof screens)['1280x720'];
-const SIZES = ['1280x720', '844x390', '390x664', '393x659', '360x640', '412x732', '390x844'];
+const SIZES = [
+  '1280x720',
+  '844x390',
+  '800x280',
+  '667x331',
+  '390x664',
+  '393x659',
+  '360x640',
+  '412x732',
+  '390x844',
+];
 /** The word's box, larger than "Close!" and "Fino!" at 20 px in the display face. */
 const WORD = { width: 64, height: 24 };
+/** At 20 px, larger than "Close! ×12" (72 × 22 on the build) and "Fino! ×12" (63 × 22). */
+const CHAIN_WORD = { width: 80, height: 24 };
+/** At 20 px, larger than "12 in a row" (76 × 22 on the build) and "12 seguidos" (84 × 22). */
+const TOTAL_WORD = { width: 92, height: 24 };
+/** The three texts: the single word, the chain's word at its sizes and the total at its own. */
+const TEXTS = [
+  { name: 'Close!', word: WORD, sizes: [WORD_PX] },
+  { name: 'Close! ×12', word: CHAIN_WORD, sizes: sizesFrom(28) },
+  { name: '12 in a row', word: TOTAL_WORD, sizes: [TOTAL_PX] },
+] as const;
 /** The box `stage.carRect` measures: a traffic car's footprint, 2 m high. */
 const CAR = { length: VEHICLE_SIZE.car.length, width: VEHICLE_SIZE.car.width, height: 2 };
 
@@ -121,49 +148,67 @@ describe('the word of a close pass (SC-003)', () => {
       const { w, h, area, road, avoid, horizon } = setup(c);
       const out = createCloseWordLayout();
       expect(WORD_PX).toBeGreaterThanOrEqual(16);
-      for (const side of ['left', 'right'] as const) {
-        for (const offset of offsetsFor(side)) {
-          const car = carBox(w, h, offset);
-          const input: CloseWordInput = {
-            width: w,
-            height: h,
-            safe: area.safe,
-            horizonY: horizon,
-            car,
-            side,
-            word: WORD,
-            road,
-            avoid,
-          };
-          closeWordLayout(input, out);
-          const where = `${side} at ${offset} m`;
-          expect(out.shown, where).toBe(true);
-          expect(out.side, where).toBe(side);
-          const box = {
-            left: out.left,
-            top: out.top,
-            right: out.left + out.width,
-            bottom: out.top + out.height,
-          };
-          expect(box.top, where).toBeGreaterThanOrEqual(horizon);
-          expect(box.left).toBeGreaterThanOrEqual(0);
-          expect(box.right).toBeLessThanOrEqual(w);
-          expect(box.bottom).toBeLessThanOrEqual(h);
-          // Beside the car, not over it.
-          expect(overlaps(box, car), where).toBe(false);
-          for (const other of avoid) expect(overlaps(box, other), where).toBe(false);
-          for (const band of road)
-            expect(
-              overlaps(box, {
-                left: band.left,
-                top: band.top,
-                right: band.right,
-                bottom: band.top + band.height,
-              }),
-              where,
-            ).toBe(false);
+      expect(sizesFrom(28)).toEqual([28, 26, 24, 22, 20]);
+      // Spec 039's seven sizes keep the single word on the passed side; at spec 052's two new
+      // sizes the texts show wherever the single word shows, on either side (SC-004).
+      const passedSide = !['800x280', '667x331'].includes(c.size);
+      const single = createCloseWordLayout();
+      let shown = 0;
+      for (const text of TEXTS)
+        for (const side of ['left', 'right'] as const) {
+          for (const offset of offsetsFor(side)) {
+            const car = carBox(w, h, offset);
+            const base = { width: w, height: h, safe: area.safe, horizonY: horizon, car, side };
+            closeWordLayout({ ...base, word: WORD, road, avoid }, single);
+            const input: CloseWordInput = {
+              width: w,
+              height: h,
+              safe: area.safe,
+              horizonY: horizon,
+              car,
+              side,
+              word: text.word,
+              sizes: text.sizes,
+              road,
+              avoid,
+            };
+            closeWordLayout(input, out);
+            const where = `${text.name}: ${side} at ${offset} m`;
+            expect(out.shown, where).toBe(passedSide || single.shown);
+            if (!out.shown) continue;
+            shown += 1;
+            // The single word and the total stand on the passed side at spec 039's sizes; the
+            // chain's word steps down there before it takes the other side.
+            if (passedSide && text.sizes.length === 1) expect(out.side, where).toBe(side);
+            expect(out.px, where).toBeGreaterThanOrEqual(text.sizes[text.sizes.length - 1]!);
+            expect(out.width, where).toBe(Math.ceil((text.word.width * out.px) / WORD_PX));
+            const box = {
+              left: out.left,
+              top: out.top,
+              right: out.left + out.width,
+              bottom: out.top + out.height,
+            };
+            expect(box.top, where).toBeGreaterThanOrEqual(horizon);
+            expect(box.left).toBeGreaterThanOrEqual(0);
+            expect(box.right).toBeLessThanOrEqual(w);
+            expect(box.bottom).toBeLessThanOrEqual(h);
+            // Beside the car, not over it.
+            expect(overlaps(box, car), where).toBe(false);
+            for (const other of avoid) expect(overlaps(box, other), where).toBe(false);
+            for (const band of road)
+              expect(
+                overlaps(box, {
+                  left: band.left,
+                  top: band.top,
+                  right: band.right,
+                  bottom: band.top + band.height,
+                }),
+                where,
+              ).toBe(false);
+          }
         }
-      }
+      // Every text shows in most places at every size.
+      expect(shown).toBeGreaterThan(TEXTS.length * 13);
     },
   );
 
