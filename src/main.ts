@@ -4984,6 +4984,7 @@ function progressSnapshot(): AchievementsSnapshot['progress'] {
     weave: [...tracking.weave],
     closeDay: tracking.closeDay,
     steady: tracking.steady,
+    chain: loop?.state()?.close?.chain.length ?? 0,
   };
   const places = [...tracking.placesEntered];
   return {

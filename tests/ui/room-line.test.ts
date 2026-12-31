@@ -66,8 +66,8 @@ describe('the room’s line (spec 051 FR-001, FR-005, SC-001)', () => {
   });
 
   it('"Best of three" is the 30th achievement, after "Third time lucky", in both languages', () => {
-    expect(ACHIEVEMENTS).toHaveLength(30);
-    expect(ACHIEVEMENTS.slice(-2)).toEqual(['thirdTimeLucky', 'bestOfThree']);
+    expect(ACHIEVEMENTS).toHaveLength(31);
+    expect(ACHIEVEMENTS.slice(-3, -1)).toEqual(['thirdTimeLucky', 'bestOfThree']);
     expect(ACHIEVEMENT_TEXT.en.bestOfThree).toEqual({
       name: 'Best of three',
       condition: 'Race 3 times in the same room',

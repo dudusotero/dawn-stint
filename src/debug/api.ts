@@ -1318,6 +1318,8 @@ export interface AchievementsSnapshot {
     /** Spec 039: `weavingThrough`'s last ticks, `nervesOfSteel`'s day count and whether it holds. */
     readonly close: {
       readonly weave: readonly number[];
+      /** The chain of close passes now, for "Thread the needle" (spec 052). */
+      readonly chain: number;
       readonly closeDay: number;
       readonly steady: boolean;
     };

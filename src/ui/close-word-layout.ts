@@ -2,8 +2,10 @@
  * Where the word of a close pass stands (spec 039 FR-004, plan D9): beside the rear half of the car
  * on the passed vehicle's side, clear of the road ahead, the scoreboard, the touch buttons and the
  * photo of a fine, under the horizon line and inside the safe area. A fixed handful of candidate
- * boxes per side, the first clear one wins; else the same on the other side; else none. Pure: it
- * writes into a view made once, so nothing is allocated per frame.
+ * boxes per side, the first clear one wins; else the same on the other side; else none. Spec 052
+ * (FR-004, plan D10): the word of a chain asks for a larger size, and each size, largest first, is
+ * tried on both sides before the next smaller one. Pure: it writes into a view made once, so nothing
+ * is allocated per frame.
  */
 import type { CloseSide } from '../core/close-passes';
 import type { RoadBand } from './photo-layout';
@@ -28,8 +30,10 @@ export interface CloseWordInput {
   /** The car's box on screen as drawn. */
   readonly car: Box;
   readonly side: CloseSide;
-  /** The word's measured size, px. */
+  /** The word's measured size at `WORD_PX`, px. */
   readonly word: { readonly width: number; readonly height: number };
+  /** The text sizes to try, px, largest first (spec 052); `[WORD_PX]` when absent. */
+  readonly sizes?: readonly number[];
   readonly road: readonly RoadBand[];
   /** The scoreboard, the touch buttons, the photo and the written notice: every box to keep clear. */
   readonly avoid: readonly (Box | null)[];
@@ -43,10 +47,32 @@ export interface CloseWordLayout {
   top: number;
   width: number;
   height: number;
+  /** The text size it stands at, px (0 when none had room). */
+  px: number;
 }
 
 export function createCloseWordLayout(): CloseWordLayout {
-  return { shown: false, side: null, left: 0, top: 0, width: 0, height: 0 };
+  return { shown: false, side: null, left: 0, top: 0, width: 0, height: 0, px: 0 };
+}
+
+const ONE_SIZE: readonly number[] = [WORD_PX];
+
+/**
+ * The text sizes from `px` down to `WORD_PX` in 2 px steps, largest first (one entry at or below
+ * `WORD_PX`), made once per size and kept, so a frame allocates nothing.
+ */
+const steps = new Map<number, readonly number[]>();
+export function sizesFrom(px: number): readonly number[] {
+  if (px <= WORD_PX) return px === WORD_PX ? ONE_SIZE : [px];
+  let out = steps.get(px);
+  if (out === undefined) {
+    const list: number[] = [];
+    for (let p = px; p > WORD_PX; p -= 2) list.push(p);
+    list.push(WORD_PX);
+    out = Object.freeze(list);
+    steps.set(px, out);
+  }
+  return out;
 }
 
 function overlaps(left: number, top: number, right: number, bottom: number, box: Box): boolean {
@@ -77,9 +103,18 @@ function onRoad(
   return false;
 }
 
-/** The first clear box on `side`, written into `out`; false when none. */
-function trySide(input: CloseWordInput, side: CloseSide, out: CloseWordLayout): boolean {
-  const { car, word, safe } = input;
+/** The first clear box on `side` with the word `scale` times its measured size; false when none. */
+function trySide(
+  input: CloseWordInput,
+  side: CloseSide,
+  scale: number,
+  out: CloseWordLayout,
+): boolean {
+  const { car, safe } = input;
+  const word = {
+    width: Math.ceil(input.word.width * scale),
+    height: Math.ceil(input.word.height * scale),
+  };
   const rearMiddle = car.top + ((car.bottom - car.top) * 3) / 4;
   const firstTop = rearMiddle - word.height / 2;
   for (let down = 0; down <= DOWN_MAX; down += STEP) {
@@ -115,11 +150,21 @@ function trySide(input: CloseWordInput, side: CloseSide, out: CloseWordLayout): 
   return false;
 }
 
-/** Places the word for `input` into `out` (plan D9): the passed side, else the other, else none. */
+/**
+ * Places the word for `input` into `out` (plan D9; spec 052 plan D10): at each size, largest first,
+ * the passed side, else the other; else the next smaller size; else none.
+ */
 export function closeWordLayout(input: CloseWordInput, out: CloseWordLayout): CloseWordLayout {
   const other: CloseSide = input.side === 'left' ? 'right' : 'left';
-  if (trySide(input, input.side, out) || trySide(input, other, out)) return out;
+  for (const px of input.sizes ?? ONE_SIZE) {
+    const scale = px / WORD_PX;
+    if (trySide(input, input.side, scale, out) || trySide(input, other, scale, out)) {
+      out.px = px;
+      return out;
+    }
+  }
   out.shown = false;
   out.side = null;
+  out.px = 0;
   return out;
 }

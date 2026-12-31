@@ -17,6 +17,12 @@ export const MIN_ITEM_PX = 38;
  * fit at 1280 × 720 (spec 021 FR-007).
  */
 export const TIGHT_ITEM_PX = 35.2;
+/**
+ * A snug row (16 × 1.1 + 14 × 1.1 = 33.0 px of text, the same text sizes on line heights of 1.1),
+ * used only where the tight row does not show them all at once: the 16 rows of spec 052's 31
+ * achievements at 1280 × 720 (528 px of the 533 there).
+ */
+export const SNUG_ITEM_PX = 33;
 const MAX_ITEM_PX = 64;
 /** Between the rows and Back, which leans into it while it is highlighted, as it always is. */
 const BACK_GAP_PX = 16;
@@ -30,6 +36,8 @@ export interface AchievementsLayout {
   readonly list: Rect;
   readonly columns: 1 | 2;
   readonly rowPx: number;
+  /** The rows are snug: both texts on line heights of 1.1 (spec 052 FR-007). */
+  readonly snug: boolean;
   readonly namePx: number;
   readonly conditionPx: number;
   readonly back: Rect;
@@ -51,13 +59,15 @@ export function achievementsLayout(width: number, height: number, safe: Box): Ac
   const listRoom = backTop - BACK_GAP_PX - listTop;
   const rows = Math.ceil(ACHIEVEMENTS.length / columns);
   const even = Math.floor((listRoom / rows) * 10) / 10;
-  const rowPx = even >= TIGHT_ITEM_PX ? Math.min(MAX_ITEM_PX, even) : MIN_ITEM_PX;
+  const snug = even < TIGHT_ITEM_PX && even >= SNUG_ITEM_PX;
+  const rowPx = even >= TIGHT_ITEM_PX || snug ? Math.min(MAX_ITEM_PX, even) : MIN_ITEM_PX;
   return {
     heading: { x, y: top, width: wide, height: headingHeight },
     headingPx,
     list: { x, y: listTop, width: wide, height: Math.min(listRoom, rows * rowPx) },
     columns,
     rowPx,
+    snug,
     namePx: rowPx >= 56 ? MIN_NAME_PX + 3 : MIN_NAME_PX,
     conditionPx: rowPx >= 56 ? MIN_CONDITION_PX + 1 : MIN_CONDITION_PX,
     back: {

@@ -1122,6 +1122,12 @@ body {
   line-height: 1.2;
 }
 
+/* Snug rows (spec 052 FR-007): the same text sizes on line heights of 1.1, so 31 fit at 1280 × 720. */
+.achievements-list.is-snug .achievement-name,
+.achievements-list.is-snug .achievement-condition {
+  line-height: 1.1;
+}
+
 /* The trophy beside the title's best line (spec 011 FR-006). */
 .menu-best .trophy-mark {
   flex: none;

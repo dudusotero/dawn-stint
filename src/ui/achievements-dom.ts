@@ -108,6 +108,7 @@ export function createAchievementsDom(root: HTMLElement): AchievementsDom {
       const lines = Math.ceil(rows.length / columns);
       list.style.gridTemplateRows = `repeat(${lines}, max-content)`;
       list.style.setProperty('--row-px', `${rowPx}px`);
+      list.classList.toggle('is-snug', layout.snug);
       list.style.setProperty('--name-px', `${namePx}px`);
       list.style.setProperty('--condition-px', `${conditionPx}px`);
     },

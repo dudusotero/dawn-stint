@@ -219,6 +219,10 @@ export interface Text {
   readonly closeAria: string;
   /** The word at the car on a close pass (spec 039 FR-004). */
   readonly closeWord: string;
+  /** The word for a chain of 2 or more close passes in a row (spec 052 FR-004). */
+  readonly closeChain: string;
+  /** The total shown once when a chain of 3 or more ends by time (spec 052 FR-005). */
+  readonly closeTotal: string;
   readonly limit: string;
   readonly radarPlate: string;
   /** The notice of a clean end of a pursuit, in the fine notice's place (spec 028 FR-004). */
@@ -407,6 +411,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     nitroAriaFullLeft: 'Nitro 2 of 2, full, {s} s left',
     closeAria: ', {m} of 5 close passes',
     closeWord: 'Close!',
+    closeChain: 'Close! ×{n}',
+    closeTotal: '{n} in a row',
     limit: '120',
     radarPlate: 'Radar',
     gotAway: 'You got away!',
@@ -583,6 +589,8 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     nitroAriaFullLeft: 'Nitro 2 de 2, cheio, faltam {s} s',
     closeAria: ', {m} de 5 finos',
     closeWord: 'Fino!',
+    closeChain: 'Fino! ×{n}',
+    closeTotal: '{n} seguidos',
     limit: '120',
     radarPlate: 'Radar',
     gotAway: 'Escapou!',
@@ -715,6 +723,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
       condition: "Improve the day's best 3 times on the same day",
     },
     bestOfThree: { name: 'Best of three', condition: 'Race 3 times in the same room' },
+    threadTheNeedle: { name: 'Thread the needle', condition: 'Make 6 close passes in a row' },
   },
   pt: {
     day1: { name: 'Primeiro amanhecer', condition: 'Complete 1 dia' },
@@ -777,6 +786,7 @@ export const ACHIEVEMENT_TEXT: Readonly<
       condition: 'Melhore o recorde do dia 3 vezes no mesmo dia',
     },
     bestOfThree: { name: 'Melhor de três', condition: 'Corra 3 vezes na mesma sala' },
+    threadTheNeedle: { name: 'Buraco da agulha', condition: 'Tire 6 finos seguidos' },
   },
 };
 
