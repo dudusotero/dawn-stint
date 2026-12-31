@@ -626,7 +626,7 @@ describe('a highlighted button (spec 046)', () => {
    * standings; the landscape windows whose result spec 050 lays out anew (one row of buttons, or the
    * reason's column beside the rows) have the digest of that; spec 051 added "Invite a friend" to the
    * three result screens, so those windows have the digest of that too; spec 052 added the 31st
-   * achievement and the list's `snug` flag, so every digest is that of the list with them.
+   * achievement and its third column on wide screens, so every digest is that of the list with them.
    */
   const WINDOWS: [number, number, string][] = [
     [320, 568, 'd6fe0fc0'],

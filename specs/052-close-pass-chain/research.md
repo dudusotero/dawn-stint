@@ -40,9 +40,9 @@ Read on `main` at `eb8c39f` (specs 048 to 051 built; the relay's `PROTOCOL_VERSI
 
 ## R7. The list of 31 achievements at 1280 × 720
 
-- **Decision**: a snug row of 33.0 px (line heights 1.1 for both texts) used only where the 35.2 px row does not fit; 16 rows × 33.0 = 528 px within the 533 px measured (`achievementsLayout(1280, 720)` on `main`: list top 70, Back top 619, gap 16).
-- **Rationale**: FR-007 forbids smaller text and scrolling and asks the plan to name the way; this is the smallest change.
-- **Alternatives**: a third column (Portuguese conditions do not fit 300 px), shrinking the heading or Back (shared menu sizes).
+- **Decision**: A third column where the room inside the margins is 1070 px or wider (`THREE_COLUMNS_PX`; the list may grow to 1180 px wide); at 1280 × 720 the 31 entries take 11 rows of 48 px, all in view, also at 1280 × 580, 1366 × 650 and 1180 × 820; phones and narrower screens as on `main`.
+- **Rationale**: FR-007 forbids smaller text and scrolling and asks the plan to name the way; the longest condition takes 282 px at 14 px (302 px at 15 px), so a column of 338 px with its trophy keeps every condition on one line, and the rows stand apart.
+- **Alternatives**: two columns of 16 rows, dropped after the owner's agent played it: every entry showed, but the list read as one block; shrinking the heading or Back (shared menu sizes).
 
 ## R8. Protocol version
 

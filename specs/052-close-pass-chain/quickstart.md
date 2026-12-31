@@ -13,7 +13,7 @@ pnpm typecheck && pnpm lint
 
 - SC-001: `tests/core/close-chain.test.ts`.
 - SC-002: `tests/audio/close-sound.test.ts` (loudness against the collect cue, the guard at 700 offsets per step and engine, the 9-tick collect delay, the siren, volume, mute, watching).
-- SC-003: `tests/core/achievements-needle.test.ts`, `tests/ui/menu-layout.test.ts` (31 entries at 1280 × 720, rows of 33.0 px or more, names 16 px, conditions 14 px).
+- SC-003: `tests/core/achievements-needle.test.ts`, `tests/ui/menu-layout.test.ts` (31 entries at 1280 × 720 in a third column, from 1070 px of room, the list up to 1180 px wide: 11 rows of 48 px, names 16 px, conditions 14 px).
 - SC-004: `tests/ui/close-word-layout.test.ts` at the nine sizes (fixture `tests/ui/fixtures/close-word-screens.json` with 800 × 280 and 667 × 331 added).
 - SC-006: `CLOSE_BALANCE=1 pnpm test -- close-balance` prints the chain table for the build PR.
 

@@ -70,10 +70,10 @@ description: "Tasks for spec 052, close passes in a row"
 **Independent test**: SC-003 (tests/core/achievements-needle.test.ts, tests/ui/menu-layout.test.ts).
 
 - [x] T024 [P] [US2] Write tests/core/achievements-needle.test.ts: a chain of 6 earns `threadTheNeedle` on that tick, 5 to 7 on one tick earns it, a chain of 5 that ends earns nothing, the title drive and a watched race earn nothing (SC-003)
-- [x] T025 [P] [US2] Extend tests/ui/menu-layout.test.ts: `ACHIEVEMENTS.length` is one more than before (31); at 1280 × 720 `achievementsLayout` shows every row with no scrolling (rows × rowPx ≤ list height), rows ≥ 33.0 px, names 16 px and conditions 14 px (SC-003)
+- [x] T025 [P] [US2] Extend tests/ui/menu-layout.test.ts: `ACHIEVEMENTS.length` is one more than before (31); at 1280 × 720 `achievementsLayout` shows every row with no scrolling (rows × rowPx ≤ list height), in three columns, each wide enough for the longest condition on one line, names 16 px and conditions 14 px (SC-003)
 - [x] T026 [US2] Append `threadTheNeedle` after `bestOfThree` in src/core/achievements.ts and earn it in `trackTick` when `before.close.chain.length < NEEDLE_NEEDED ≤ after.close.chain.length` (plan D4; data-model.md `ChainNow.length`); report `progress.close.chain`; update tests that pin 30 achievements
 - [x] T027 [P] [US2] Add the name "Thread the needle" / "Buraco da agulha" and the condition "Make 6 close passes in a row" / "Tire 6 finos seguidos" in src/ui/text.ts (FR-007)
-- [x] T028 [US2] Add `SNUG_ITEM_PX` 33.0 and a `snug` flag to `achievementsLayout` in src/ui/achievements-layout.ts, and the snug class with line heights 1.1 for both texts in src/ui/achievements-dom.ts and src/style.css (plan D13, research R7)
+- [x] T028 [US2] Add `THREE_COLUMNS_PX` (1070) to `achievementsLayout` in src/ui/achievements-layout.ts: a third column where the room is that wide or wider, the list up to 1180 px wide (plan D13, research R7)
 
 **Checkpoint**: the achievement is earned in a seeded race and the list fits at 1280 × 720.
 
