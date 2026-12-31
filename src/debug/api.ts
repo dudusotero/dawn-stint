@@ -1180,6 +1180,13 @@ export interface OnlineSnapshot {
     readonly days: string;
     readonly distance: string;
     readonly newBest: string;
+    /** Why the player is out and the tip as drawn (spec 050 FR-006); '' for none. */
+    readonly reason: string;
+    readonly tip: string;
+    /** A tip applies but had no room (the four lowest sizes). */
+    readonly tipLeftOut: boolean;
+    /** 8 000 with a tip, else 4 000; `msLeft` counts down from it. */
+    readonly lengthMs: number;
     readonly msLeft: number;
     readonly rect: RectSnapshot;
   };
@@ -1518,6 +1525,9 @@ export interface DebugSnapshot {
     readonly rect: RectSnapshot;
     readonly px: number;
     readonly opacity: number;
+    /** Spec 050 FR-007: its lines, and true while the arrest scene holds it back on this page. */
+    readonly lines: 1 | 2;
+    readonly waitsForScene: boolean;
   };
   /**
    * Seed of the race on top or of the last race (`?seed=<n>`, else picked at load for the first
@@ -1575,6 +1585,22 @@ export interface DebugSnapshot {
     readonly rows: readonly { readonly label: string; readonly value: string }[];
     readonly newBest: boolean;
     readonly newBestText: string;
+    /** Why the race ended (spec 050 FR-003), or null (a race stopped). */
+    readonly reason: null | {
+      readonly kind: 'pursuit' | 'officer' | 'target';
+      readonly text: string;
+      readonly rect: RectSnapshot;
+    };
+    /** The tip: its id, text and rect as drawn, null where none or left out for room. */
+    readonly tip: {
+      readonly id: 'pursuit' | 'trap' | 'crashes' | 'nitro' | 'close' | null;
+      readonly text: string;
+      readonly rect: RectSnapshot | null;
+      readonly leftOut: boolean;
+    };
+    /** The reason and the tip in the panel, or beside the rows on the lowest screens. */
+    readonly form: 'stacked' | 'side';
+    readonly crashesLastDay: number;
     readonly rect: CssRect;
     /** The result of a race of the day (spec 043 FR-006). */
     readonly daily: boolean;
@@ -1671,6 +1697,23 @@ export interface DebugSnapshot {
     readonly rect: PoliceRect;
     readonly ticksLeft: number;
     readonly px: number;
+  };
+  /** The pursuit notice and its getaway (spec 050 contracts/debug-api.md); null when none shows. */
+  readonly pursuitNotice?: null | {
+    readonly kind: 'pursuit' | 'getaway';
+    readonly text: string;
+    readonly seconds: number | null;
+    readonly ticksLeft: number;
+    readonly rect: PoliceRect;
+    readonly px: number;
+    readonly opacity: number;
+    readonly entering: boolean;
+    readonly second: null | {
+      readonly kind: 'fine' | 'ok';
+      readonly text: string;
+      readonly rect: PoliceRect;
+    };
+    readonly secondWaits: boolean;
   };
   /** "You got away!" in the fine notice's place, for 180 race ticks from a clean end (spec 028). */
   readonly getaway?: null | {

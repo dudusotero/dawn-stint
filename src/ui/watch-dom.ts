@@ -34,7 +34,9 @@ export interface WatchDom {
    * again only when a text changed or with `stale`. Returns the box, or null when hidden.
    */
   setRows(rows: readonly ShownRow[], place: (width: number) => Rect, stale: boolean): Rect | null;
-  setNotice(notice: { readonly texts: NoticeTexts; readonly rect: Rect } | null): void;
+  setNotice(
+    notice: { readonly texts: NoticeTexts; readonly rect: Rect; readonly tipShown: boolean } | null,
+  ): void;
   setBar(bar: WatchBar | null): void;
   /** Hides everything. */
   hide(): void;
@@ -102,6 +104,9 @@ export function createWatchDom(root: HTMLElement, handlers: WatchHandlers): Watc
   const noticeDays = element('span', '', noticeLine);
   const noticeDistance = element('span', '', noticeLine);
   const noticeBest = element('div', 'result-new-best', notice);
+  // Why the player is out and one tip (spec 050 FR-006), wrapped inside the notice.
+  const noticeReason = element('div', 'out-notice-reason', notice);
+  const noticeTip = element('div', 'out-notice-tip', notice);
 
   const label = element('div', 'watch-label', root);
   const button = (press: () => void): HTMLButtonElement => {
@@ -160,6 +165,10 @@ export function createWatchDom(root: HTMLElement, handlers: WatchHandlers): Watc
       write(noticeDays, shown.texts.days);
       write(noticeDistance, shown.texts.distance);
       write(noticeBest, shown.texts.newBest);
+      write(noticeReason, shown.texts.reason);
+      write(noticeTip, shown.tipShown ? shown.texts.tip : '');
+      noticeReason.hidden = shown.texts.reason === '';
+      noticeTip.hidden = !shown.tipShown || shown.texts.tip === '';
       place(notice, shown.rect);
     },
     setBar(shown) {
