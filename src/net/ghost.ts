@@ -155,15 +155,18 @@ export function ghostsToShow<G extends { readonly number: number; readonly kept:
 
 /**
  * The away state `value` of the room's race `params` as this page may step it, or null when it is
- * refused. Only the car, the crash, the overtakes, the day's progress (with spec 041's surplus) and the police (spec 026) come
- * from the message; the traffic, the weather and the day's number and target follow from the room's race, so a crafted
+ * refused. Only the car, the crash, the overtakes, the day's progress (with spec 041's surplus), the police (spec 026) and
+ * the idle count with the mark (spec 047) come from the message; the traffic, the weather and the day's number and target follow from the room's race, so a crafted
  * plan never reaches the rules (FR-007).
  */
 export function awayRace(value: unknown, params: RaceParams): RaceState | null {
   if (!isAwayState(value, params.seed) || value.day === null) return null;
+  // Only an online race's state has the idle count and the mark (spec 047 FR-004).
+  if (value.idle === undefined) return null;
   const room = createRace(params.seed, {
     ...(params.target !== null && { target: params.target }),
     ...(params.day !== null && { startDay: params.day }),
+    idle: true,
   });
   if (room.day === null || value.tick < room.tick) return null;
   const { firstTarget } = room.day;
@@ -188,6 +191,7 @@ export function awayRace(value: unknown, params: RaceParams): RaceState | null {
     police: value.police,
     nitro: value.nitro,
     close: value.close,
+    idle: { count: value.idle.count, ever: value.idle.ever, mark: { ...value.idle.mark } },
   };
 }
 

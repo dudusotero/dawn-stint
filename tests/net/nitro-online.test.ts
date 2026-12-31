@@ -18,7 +18,7 @@ const lane0 = laneCentre(ROAD_LAYOUT, 0);
 
 function driveTo(seed: number, tick: number, press: (t: number) => boolean): RaceState {
   const path = createRoadPath(seed);
-  let race = createRace(seed);
+  let race = createRace(seed, { idle: true });
   while (race.tick < tick) {
     const command: InputCommand = holdOffset(race.car, path, lane0, {
       nitro: press(race.tick + 1),
@@ -44,10 +44,29 @@ describe('US3: online with nitro', () => {
     const tick = 600;
     const distance = (40 * tick) / 60 + 150;
     expect(distance).toBeLessThan(reachAt(tick));
-    const status = { tick, distance, offset: 0, speed: 56, heading: 0, left: 10, crash: false };
+    const status = {
+      tick,
+      distance,
+      offset: 0,
+      speed: 56,
+      heading: 0,
+      left: 10,
+      crash: false,
+      overtakes: 0,
+      idle: 0,
+      driven: true,
+      markDay: 1,
+      markDistance: distance,
+    };
     expect(parseClient(encodeClient({ t: 's', status }))).toEqual({ t: 's', status });
     // An end with a distance a nitro gave: every page reads the same number.
-    const end = { kind: 'won' as const, tick: DAY_TICKS, distance: 7300 + 400, overtakes: 70 };
+    const end = {
+      kind: 'won' as const,
+      tick: DAY_TICKS,
+      day: 2,
+      distance: 7300 + 400,
+      overtakes: 70,
+    };
     expect(parseClient(encodeClient({ t: 'e', n: 1, end }))).toEqual({ t: 'e', n: 1, end });
     // A hidden page's race with a nitro under way: accepted and stepped like its own.
     const own = driveTo(29, 900, (t) => t === 880);

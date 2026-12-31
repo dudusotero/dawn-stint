@@ -6,12 +6,12 @@ import { stepAwayCar } from '../../src/net/ghost';
 import { encodeClient, parseClient } from '../../src/net/protocol';
 import { NEUTRAL } from '../../src/net/session';
 import {
-  compareEnds,
   dayOut,
   daysOf,
   endFor,
   keep,
-  lastRacing,
+  compareMarks,
+  markOf,
   onlineEarned,
   ownMove,
   raceOutcome,
@@ -25,20 +25,46 @@ import {
   KEPT_RECENT,
 } from '../../src/net/standings';
 
+const dayAt = (tick: number): number => Math.floor(tick / DAY_TICKS) + 1;
 const out = (day: number, distance = 0, own = true): End => ({
   kind: 'out',
   tick: day * DAY_TICKS,
+  day,
   distance,
   overtakes: 0,
   own,
 });
-const won = (tick: number): End => ({ kind: 'won', tick, distance: 5, overtakes: 3, own: true });
+const won = (tick: number, distance = 5): End => ({
+  kind: 'won',
+  tick,
+  day: dayAt(tick),
+  distance,
+  overtakes: 3,
+  own: true,
+});
 const released = (tick: number, distance = 0): End => ({
   kind: 'released',
   tick,
+  day: dayAt(tick),
   distance,
-  overtakes: null,
+  overtakes: 0,
   own: false,
+});
+const busted = (tick: number, distance = 0, own = true): End => ({
+  kind: 'busted',
+  tick,
+  day: dayAt(tick),
+  distance,
+  overtakes: 0,
+  own,
+});
+const stopped = (tick: number, distance = 0, day = dayAt(tick)): End => ({
+  kind: 'stopped',
+  tick,
+  day,
+  distance,
+  overtakes: 0,
+  own: true,
 });
 const table = (...ends: (End | null)[]): Entry[] =>
   ends.map((end, i) => ({ n: i + 1, nick: `P${i + 1}`, end }));
@@ -54,129 +80,274 @@ const missed = (day: number, distance = 100.004): RaceState => ({
   ...state(day * DAY_TICKS, distance),
   result: { days: day - 1, distance, overtakes: 2, endTick: day * DAY_TICKS, reason: 'sunrise' },
 });
+/** An online car's state at `tick` whose mark is `day` and `distance` (spec 047). */
+const marked = (tick: number, distance: number, day = 1): RaceState => ({
+  ...state(tick, distance + 50),
+  idle: { count: 0, ever: true, mark: { day, distance } },
+});
 const keptOf = (...states: RaceState[]): Kept =>
   states.reduce<Kept | null>((kept, s) => keep(kept, s), null) as Kept;
 
-describe('days and order (spec 014 FR-005)', () => {
-  it('counts the days completed and the day out, also from day 6', () => {
+describe('days and order (spec 047 FR-001)', () => {
+  it('counts the days completed and the day out from the mark’s day', () => {
     expect(daysOf(out(1))).toBe(0);
     expect(daysOf(out(6))).toBe(5);
     expect(dayOut(out(6))).toBe(6);
     expect(daysOf(won(6 * DAY_TICKS))).toBe(6);
     expect(dayOut(released(DAY_TICKS + 5))).toBe(2);
+    expect(daysOf(busted(3 * DAY_TICKS - 1))).toBe(2);
+    expect(daysOf(stopped(5000, 0, 1))).toBe(0);
   });
 
-  it('is open with two racing, closing with one, at the latest of the others’ ends', () => {
+  it('compares marks by day, then distance, then the lower number', () => {
+    expect(
+      compareMarks({ n: 2, day: 2, distance: 0 }, { n: 1, day: 1, distance: 9000 }),
+    ).toBeLessThan(0);
+    expect(
+      compareMarks({ n: 2, day: 1, distance: 501 }, { n: 1, day: 1, distance: 500 }),
+    ).toBeLessThan(0);
+    expect(
+      compareMarks({ n: 2, day: 1, distance: 500 }, { n: 1, day: 1, distance: 500 }),
+    ).toBeGreaterThan(0);
+  });
+
+  it('is open with two racing, closing with one, at the latest of the others’ ends with the best mark', () => {
     expect(raceOutcome(table(null, null, out(1)))).toEqual({ phase: 'open' });
-    expect(raceOutcome(table(out(1), null, out(2)))).toEqual({
+    expect(raceOutcome(table(out(1, 30), null, out(2, 10)))).toEqual({
       phase: 'closing',
       last: 2,
       tick: 2 * DAY_TICKS,
+      best: { n: 3, day: 2, distance: 10 },
     });
   });
 
-  it('orders the winner first, then the later day, the distance and the lower number (US3-3)', () => {
+  it('orders a won end first (its mark passed every other), then the marks (US1-7)', () => {
     const entries = table(out(1, 10), out(2, 50), won(DAY_TICKS * 2), out(2, 70), out(1, 10));
     expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [3, 4, 2, 1, 5] });
   });
 
-  it('gives the greatest distance the win when everyone goes out at one sunrise (US3-2)', () => {
+  it('gives the greatest distance the win when everyone goes out at one sunrise', () => {
     expect(raceOutcome(table(out(1, 10), out(1, 30), out(1, 20)))).toEqual({
       phase: 'finished',
       order: [2, 3, 1],
     });
   });
 
-  it('puts a last player whose seat was released first: they went out on the latest day', () => {
+  it('puts a player who left below everyone who raced, whatever their mark (US1-6)', () => {
     const entries = table(out(1, 900), released(DAY_TICKS + 400, 5));
-    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [2, 1] });
-    expect(compareEnds(entries[0]!, entries[1]!)).toBeGreaterThan(0);
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [1, 2] });
   });
 
-  it('lists the racing players by distance, then the ended ones', () => {
-    const entries = table(out(1, 10), null, null, out(2, 5), null);
-    const distances = new Map([
-      [2, 100],
-      [3, 300],
-      [5, 100],
+  it('lists everyone by marks, racing or not, those who left last (spec 047 FR-006)', () => {
+    const entries = table(released(900, 9000), null, null, out(2, 5), null, out(1, 10));
+    const marks = new Map([
+      [2, { day: 2, distance: 100 }],
+      [3, { day: 2, distance: 300 }],
+      [5, { day: 2, distance: 100 }],
     ]);
-    expect(rowOrder(entries, distances)).toEqual([3, 2, 5, 4, 1]);
+    expect(rowOrder(entries, marks)).toEqual([3, 2, 5, 4, 6, 1]);
+    // A racing player behind an ended one's mark stands under them; one not heard from has 0 m.
+    const behind = new Map([[2, { day: 2, distance: 3 }]]);
+    expect(rowOrder(entries, behind)).toEqual([4, 2, 6, 3, 5, 1]);
+  });
+
+  it('puts a busted player ahead by mark above the one still racing: who would win now (issue #208)', () => {
+    // Ana was busted on day 1 at 500 m; Bia still races on day 1 with 400 m driven.
+    const entries: Entry[] = [
+      { n: 1, nick: 'Bia', end: null },
+      { n: 2, nick: 'Ana', end: busted(1004, 500) },
+    ];
+    const marks = new Map([[1, { day: 1, distance: 400 }]]);
+    expect(rowOrder(entries, marks)).toEqual([2, 1]);
+    // The same table's closing phase: Bia has yet to pass Ana's mark.
+    expect(raceOutcome(entries)).toMatchObject({ phase: 'closing', last: 1 });
+    // Once Bia's mark passes Ana's, Bia is first.
+    expect(rowOrder(entries, new Map([[1, { day: 1, distance: 501 }]]))).toEqual([1, 2]);
+  });
+
+  it('reads a state’s mark from its idle state, else from its car', () => {
+    expect(markOf(marked(500, 120, 1))).toEqual({ day: 1, distance: 120 });
+    expect(markOf(state(500, 250))).toEqual({ day: 1, distance: 250 });
   });
 });
 
-describe('busted by the police (spec 026 FR-004, SC-006)', () => {
-  const busted = (tick: number, distance = 0, own = true): End => ({
-    kind: 'busted',
-    tick,
-    distance,
-    overtakes: 0,
-    own,
-  });
+describe('whoever went furthest wins (spec 047 SC-001)', () => {
+  /** Every viewer reads the same outcome and winner from the same table. */
+  const sameForAll = (entries: Entry[]): void => {
+    const outcome = raceOutcome(entries);
+    for (const { n } of entries) {
+      expect(raceOutcome(entries.map((e) => ({ ...e, own: e.n === n })))).toEqual(outcome);
+    }
+  };
+  const run = (from: number, to: number, mark: (tick: number) => number): RaceState[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => marked(from + i, mark(from + i)));
 
-  it('counts the days before the day under way, also on a sunrise tick, and the day out', () => {
-    expect(daysOf(busted(1004))).toBe(0);
-    expect(dayOut(busted(1004))).toBe(1);
-    expect(daysOf(busted(2 * DAY_TICKS + 500))).toBe(2);
-    expect(dayOut(busted(2 * DAY_TICKS + 500))).toBe(3);
-    // A bust on the sunrise tick comes before the turn: that day is not completed.
-    expect(daysOf(busted(3 * DAY_TICKS))).toBe(2);
-    expect(dayOut(busted(3 * DAY_TICKS))).toBe(3);
-    expect(daysOf(out(3))).toBe(2);
-  });
-
-  it('orders a bust by its day out, then the distance, like the other ends', () => {
-    const entries = table(
-      out(2, 90),
-      busted(2 * DAY_TICKS + 500, 10),
-      out(3, 5),
-      busted(500, 99),
-      won(3 * DAY_TICKS),
-    );
-    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [5, 2, 3, 1, 4] });
-  });
-
-  it('lets the one still racing at the first of two busts win, though its own bust came first', () => {
-    // Bia is busted at 1004; Ana, still racing, is busted at 1030 before she learns of it, and her
-    // own end reaches the table before her win could: Ana raced alone from 1004, so she wins.
-    const entries = table(busted(1030, 300), busted(1004, 400));
-    expect(lastRacing(entries)).toBe(1);
-    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [1, 2] });
-    expect(winnerOf(entries)).toBe(1);
-    // In the other order of numbers, and with a third seat released earlier, the same.
-    const three = table(busted(1004, 400), released(500, 0), busted(1030, 300));
-    expect(raceOutcome(three)).toEqual({ phase: 'finished', order: [3, 1, 2] });
-    expect(winnerOf(three)).toBe(3);
-    // Ana's page has nothing more to report: her own end stands.
-    const kept = keptOf(state(0), state(1004), state(1030, 300));
-    expect(ownMove(entries, 1, kept, false)).toMatchObject({ do: 'stop', end: { kind: 'busted' } });
-  });
-
-  it('marks no busted player the winner when two are busted on one tick', () => {
-    const entries = table(busted(1004, 300), busted(1004, 400));
-    expect(lastRacing(entries)).toBeNull();
-    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [2, 1] });
-    expect(winnerOf(entries)).toBeNull();
-  });
-
-  it('keeps the winner of a won end, and of a sunrise everyone missed', () => {
-    expect(winnerOf(table(won(1004), busted(1004)))).toBe(1);
-    expect(winnerOf(table(out(1, 10), out(1, 30)))).toBe(2);
-    expect(winnerOf(table(null, busted(1004)))).toBeNull();
-  });
-
-  it('lets the last one racing win on the bust’s tick, with no achievement for the busted player', () => {
-    expect(raceOutcome(table(null, busted(1004)))).toEqual({
-      phase: 'closing',
-      last: 1,
-      tick: 1004,
+  it('the last one behind the best mark wins on the first tick it passes it', () => {
+    const entries = table(busted(1000, 500), null);
+    expect(raceOutcome(entries)).toMatchObject({ best: { n: 1, day: 1, distance: 500 } });
+    const behind = keptOf(state(0), ...run(1000, 1100, (t) => 400 + (t - 1000)));
+    expect(endFor(entries, 2, behind)).toBeNull();
+    const passing = keptOf(state(0), ...run(1000, 1150, (t) => 400 + (t - 1000)));
+    expect(endFor(entries, 2, passing)).toEqual({
+      kind: 'won',
+      tick: 1101,
+      day: 1,
+      distance: 501,
+      overtakes: 0,
     });
-    const kept = keptOf(state(0), state(1004, 400), state(1100));
-    expect(endFor(table(null, busted(1004)), 1, kept)).toMatchObject({ kind: 'won', tick: 1004 });
-    const entries = table(won(1004), busted(1004));
-    expect(onlineEarned(entries, 1)).toEqual(['onlineFinish', 'onlineWin']);
-    expect(onlineEarned(entries, 2)).toEqual([]);
+    const finished = table(busted(1000, 500), won(1101, 501));
+    sameForAll(finished);
+    expect(raceOutcome(finished)).toEqual({ phase: 'finished', order: [2, 1] });
   });
 
+  it('level with the best mark: the lower number first, so a higher one must go strictly beyond', () => {
+    const level = keptOf(state(0), ...run(1000, 1010, () => 500.004));
+    expect(endFor(table(busted(1000, 500), null), 2, level)).toBeNull();
+    expect(endFor(table(null, busted(1000, 500)), 1, level)).toMatchObject({
+      kind: 'won',
+      tick: 1000,
+      distance: 500,
+    });
+    const beyond = keptOf(state(0), ...run(1000, 1010, () => 500.01));
+    expect(endFor(table(busted(1000, 500), null), 2, beyond)).toMatchObject({ tick: 1000 });
+  });
+
+  it('ahead of the best mark when the race comes down to them: wins at once (US1-4)', () => {
+    const ahead = keptOf(state(0), ...run(990, 1010, () => 800));
+    expect(endFor(table(busted(1000, 500), null), 2, ahead)).toMatchObject({
+      kind: 'won',
+      tick: 1000,
+      distance: 800,
+    });
+  });
+
+  it('passes a mark of day d at a met sunrise, on day d + 1 (US1-5)', () => {
+    const entries = table(out(1, 7000), null);
+    const kept = keptOf(state(0), marked(DAY_TICKS - 1, 6950, 1), {
+      ...marked(DAY_TICKS, 6951, 2),
+    });
+    expect(endFor(entries, 2, kept)).toMatchObject({ kind: 'won', tick: DAY_TICKS, day: 2 });
+  });
+
+  it('a last one whose race ends first is out, and the best mark wins (US1-3)', () => {
+    const ending = (reason: 'busted' | 'stopped' | 'sunrise', tick: number): RaceState => ({
+      ...marked(tick, 450),
+      result: { days: 0, distance: 450, overtakes: 1, endTick: tick, reason },
+    });
+    const entries = table(busted(1000, 500), null);
+    for (const [reason, kind] of [
+      ['busted', 'busted'],
+      ['stopped', 'stopped'],
+    ] as const) {
+      const kept = keptOf(state(0), ...run(1000, 1100, () => 450), ending(reason, 1101));
+      const told = endFor(entries, 2, kept);
+      expect(told).toMatchObject({ kind, tick: 1101, distance: 450 });
+      const finished = table(busted(1000, 500), { ...told!, own: true });
+      sameForAll(finished);
+      expect(winnerOf(finished)).toBe(1);
+    }
+    const sunrise = keptOf(
+      state(0),
+      ...run(DAY_TICKS - 5, DAY_TICKS - 1, () => 450),
+      ending('sunrise', DAY_TICKS),
+    );
+    expect(endFor(entries, 2, sunrise)).toMatchObject({ kind: 'out', tick: DAY_TICKS });
+    expect(winnerOf(table(busted(1000, 500), released(1100, 450)))).toBe(1);
+  });
+
+  it('two busts on one tick: the first by marks is the winner, busted', () => {
+    const entries = table(busted(1004, 300), busted(1004, 400));
+    sameForAll(entries);
+    expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [2, 1] });
+    expect(winnerOf(entries)).toBe(2);
+    expect(onlineEarned(entries, 2)).toEqual(['onlineFinish', 'onlineWin']);
+    expect(onlineEarned(entries, 1)).toEqual([]);
+  });
+
+  it('three players out in all 6 orders give the same order by marks', () => {
+    const marks = [
+      { day: 2, distance: 8000 },
+      { day: 1, distance: 6000 },
+      { day: 1, distance: 3000 },
+    ];
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    for (const order of orders) {
+      const ends = marks.map((mark, i): End => {
+        const tick = 12000 + 100 * order.indexOf(i);
+        const kind = i === 0 ? 'busted' : i === 1 ? 'stopped' : 'busted';
+        return { kind, tick, ...mark, overtakes: 0, own: true };
+      });
+      const entries = table(...ends);
+      sameForAll(entries);
+      expect(raceOutcome(entries)).toEqual({ phase: 'finished', order: [1, 2, 3] });
+      expect(winnerOf(entries)).toBe(1);
+    }
+  });
+
+  it('a player who leaves while ahead goes below everyone who raced; the others race on', () => {
+    expect(raceOutcome(table(released(500, 9000), null, null))).toEqual({ phase: 'open' });
+    expect(raceOutcome(table(released(500, 9000), busted(1000, 100), null))).toMatchObject({
+      phase: 'closing',
+      best: { n: 2, distance: 100 },
+    });
+    expect(raceOutcome(table(released(500, 9000), busted(1000, 100), stopped(2000, 50)))).toEqual({
+      phase: 'finished',
+      order: [2, 3, 1],
+    });
+  });
+
+  it('every other player left: the one who stays wins at once', () => {
+    const entries = table(null, released(300, 900));
+    expect(raceOutcome(entries)).toMatchObject({ phase: 'closing', best: null });
+    expect(endFor(entries, 1, keptOf(marked(0, 0), marked(300, 2)))).toMatchObject({
+      kind: 'won',
+      tick: 300,
+    });
+  });
+
+  it('a car with no command since the start never wins against a player who drove (seed 26)', () => {
+    const seed = 26;
+    const path = createRoadPath(seed);
+    // A: no key until its police hit at 928, then the brake held: busted at 1 155 with 390 m.
+    let a = createRace(seed, { idle: true, path });
+    while (a.result === null)
+      a = stepRace(a, a.tick >= 928 ? { steer: 0, brake: true } : NEUTRAL, path);
+    expect(a.result).toMatchObject({ reason: 'busted', endTick: 1155 });
+    expect(markOf(a).distance).toBeCloseTo(390, 0);
+    const aEnd = ownMove(table(null, null), 1, keptOf(createRace(seed, { idle: true }), a), false);
+    expect(aEnd).toMatchObject({ do: 'report', end: { kind: 'busted', tick: 1155, day: 1 } });
+    const entries = table(aEnd.do === 'report' ? { ...aEnd.end, own: true } : null, null);
+    // B: untouched, still racing at 1 800, goes out there with no mark.
+    let b: Kept = keep(null, createRace(seed, { idle: true, path: createRoadPath(seed) }));
+    const bPath = createRoadPath(seed);
+    let told = null;
+    while (b.latest.result === null) {
+      b = keep(b, stepRace(b.latest, NEUTRAL, bPath));
+      if (b.latest.tick >= 1155) told ??= endFor(entries, 2, b);
+    }
+    expect(told).toEqual({
+      kind: 'stopped',
+      tick: 1800,
+      day: 1,
+      distance: 0,
+      overtakes: b.latest.overtakes.count,
+    });
+    const finished = table(entries[0]!.end, { ...told!, own: true });
+    sameForAll(finished);
+    expect(winnerOf(finished)).toBe(1);
+    expect(onlineEarned(finished, 1)).toEqual(['onlineFinish', 'onlineWin']);
+    expect(onlineEarned(finished, 2)).toEqual([]);
+  });
+});
+
+describe('busted by the police (spec 026)', () => {
   it('reports a page’s own bust, and its own word over a proxy’s bust while the race is open', () => {
     const path = createRoadPath(121);
     let race = createRace(121, { path });
@@ -186,7 +357,7 @@ describe('busted by the police (spec 026 FR-004, SC-006)', () => {
     const report = ownMove(table(null, null), 1, caught, false);
     expect(report).toMatchObject({
       do: 'report',
-      end: { kind: 'busted', tick: 1438, overtakes: race.overtakes.count },
+      end: { kind: 'busted', tick: 1438, day: 1, overtakes: race.overtakes.count },
     });
     const end = report.do === 'report' ? report.end : null;
     expect(parseClient(encodeClient({ t: 'e', n: 1, end: end! }))).toEqual({ t: 'e', n: 1, end });
@@ -194,6 +365,15 @@ describe('busted by the police (spec 026 FR-004, SC-006)', () => {
     const racing = keptOf(state(0), state(1004), state(1010));
     expect(ownMove(table(proxys, null, null), 1, racing, false)).toEqual({ do: 'reclaim' });
     expect(ownMove(table(proxys, null), 1, racing, false)).toEqual({ do: 'stop', end: proxys });
+  });
+
+  it('never takes back a proxy’s stopped end (spec 047 research R5)', () => {
+    const proxys: End = { ...stopped(1800, 0), own: false };
+    const racing = keptOf(state(0), state(1800), state(1810));
+    expect(ownMove(table(proxys, null, null), 1, racing, false)).toEqual({
+      do: 'stop',
+      end: proxys,
+    });
   });
 
   it('reports a bust by a trap’s officer as busted, and the others race on (spec 031 FR-008, US2-5)', () => {
@@ -226,7 +406,7 @@ describe('busted by the police (spec 026 FR-004, SC-006)', () => {
   });
 });
 
-describe('the online achievements (spec 021 FR-001, SC-001)', () => {
+describe('the online achievements (spec 021 FR-001, spec 047 FR-008)', () => {
   const both = ['onlineFinish', 'onlineWin'];
 
   it('one for going out at a sunrise, at once, also told by another page', () => {
@@ -235,22 +415,27 @@ describe('the online achievements (spec 021 FR-001, SC-001)', () => {
     expect(onlineEarned(table(out(1), null, null), 2)).toEqual([]);
   });
 
-  it('both for the winner, alone or first of those out at one sunrise', () => {
+  it('both for the winner, alone or first of those out at one sunrise, busted too', () => {
     expect(onlineEarned(table(out(1), won(DAY_TICKS)), 2)).toEqual(both);
     expect(onlineEarned(table(out(1), won(DAY_TICKS)), 1)).toEqual(['onlineFinish']);
     // The same sunrise: the greater distance, then the lower number.
     expect(onlineEarned(table(out(1, 5), out(1, 9)), 2)).toEqual(both);
     expect(onlineEarned(table(out(1, 5), out(1, 9)), 1)).toEqual(['onlineFinish']);
     expect(onlineEarned(table(out(1, 9), out(1, 9)), 1)).toEqual(both);
+    expect(onlineEarned(table(busted(1155, 390), stopped(1800, 0)), 1)).toEqual(both);
   });
 
-  it('neither for a released seat, first or not, nor for who is not in the table', () => {
+  it('none for a player who stopped driving or left, also as winner, nor a busted one who did not win', () => {
     const entries = table(released(3 * DAY_TICKS, 50), out(1));
-    expect(raceOutcome(entries)).toMatchObject({ phase: 'finished', order: [1, 2] });
+    expect(raceOutcome(entries)).toMatchObject({ phase: 'finished', order: [2, 1] });
     expect(onlineEarned(entries, 1)).toEqual([]);
-    expect(onlineEarned(entries, 2)).toEqual(['onlineFinish']);
+    expect(onlineEarned(entries, 2)).toEqual(both);
     expect(onlineEarned(entries, 3)).toEqual([]);
     expect(onlineEarned([], null)).toEqual([]);
+    const stoppedWinner = table(stopped(5000, 900), busted(4000, 300));
+    expect(winnerOf(stoppedWinner)).toBe(1);
+    expect(onlineEarned(stoppedWinner, 1)).toEqual([]);
+    expect(onlineEarned(stoppedWinner, 2)).toEqual([]);
   });
 });
 
@@ -285,11 +470,12 @@ describe('kept states (research R4)', () => {
 });
 
 describe('what a page reports (research R2)', () => {
-  it('the last one racing wins at the tick the others went out (US3-1)', () => {
+  it('the last one racing ahead wins at the tick the others went out', () => {
     const kept = keptOf(state(0), state(DAY_TICKS, 6000.126), state(DAY_TICKS + 30));
     expect(endFor(table(null, out(1)), 1, kept)).toEqual({
       kind: 'won',
       tick: DAY_TICKS,
+      day: 1,
       distance: 6000.13,
       overtakes: 0,
     });
@@ -302,6 +488,7 @@ describe('what a page reports (research R2)', () => {
     expect(endFor(table(null, out(1)), 1, keptOf(state(0), missed(1)))).toEqual({
       kind: 'out',
       tick: DAY_TICKS,
+      day: 1,
       distance: 100,
       overtakes: 2,
     });
@@ -316,6 +503,7 @@ describe('what a page reports (research R2)', () => {
     expect(endFor(table(null, released(0)), 1, keptOf(state(0, 0)))).toEqual({
       kind: 'won',
       tick: 0,
+      day: 1,
       distance: 0,
       overtakes: 0,
     });

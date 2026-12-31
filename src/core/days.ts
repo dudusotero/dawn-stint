@@ -87,12 +87,13 @@ export interface RaceResult {
   readonly endTick: number;
   /**
    * How it ended (spec 026): `busted` by a crash during a police pursuit, else `sunrise` (a missed
-   * target, and a race given up, spec 017). The saved best ignores it.
+   * target, and a race given up, spec 017), or `stopped` by 30 s with no command in an online race
+   * (spec 047 FR-002). The saved best ignores it.
    */
   readonly reason: EndReason;
 }
 
-export type EndReason = 'sunrise' | 'busted';
+export type EndReason = 'sunrise' | 'busted' | 'stopped';
 
 /** The result of `race` as if it ended at its current tick: the day under way does not count. */
 export function resultNow(

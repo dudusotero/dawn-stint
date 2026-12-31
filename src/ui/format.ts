@@ -18,6 +18,8 @@ import {
   type TanksView,
 } from './nitro-tanks';
 import { SPEEDOMETER_FACTOR, speedShown, type PoliceState } from '../core/police';
+import { warningSeconds } from '../core/idle';
+import type { MissingLine } from '../net/closing';
 import { shownNickname } from '../net/nickname';
 import type { QuickId, Said } from '../net/quick';
 import {
@@ -25,6 +27,7 @@ import {
   daysOf,
   raceOutcome,
   rowOrder,
+  type Mark,
   winnerOf,
   type End,
   type Entry,
@@ -302,12 +305,62 @@ export interface StandingsRow {
   readonly nickname: string;
   readonly days: string;
   readonly distance: string;
-  /** "Winner" on the first row, "Busted" on a row busted by the police (spec 026), else ''. */
+  /** "1 overtake", "12 overtakes": the race's total (spec 047 FR-007). */
+  readonly overtakes: string;
+  /**
+   * Why the race ended: "Winner" (with "· Busted" or "· Stopped driving" for a winner whose race
+   * ended so), else "Busted", "Target missed", "Stopped driving" or "Left" (spec 047 FR-007).
+   */
+  readonly reason: string;
+  /** What `reason` says, in order. */
+  readonly kinds: readonly StandingsKind[];
+  /** "Winner" on the winner's row, "Busted" on a row busted by the police (spec 026), else ''. */
   readonly winner: string;
-  /** What `winner` marks. */
-  readonly mark: 'winner' | 'busted' | '';
+  /** The row's mark: the winner, else busted, stopped or left, else ''. */
+  readonly mark: 'winner' | 'busted' | 'stopped' | 'left' | '';
   /** The viewer's own row. */
   readonly own: boolean;
+}
+
+export type StandingsKind = 'winner' | 'busted' | 'missed' | 'stopped' | 'left';
+
+/** "1 overtake", "{n} overtakes" / "1 ultrapassagem", "{n} ultrapassagens". */
+export function overtakesText(count: number, language: Language): string {
+  const text = TEXT[language];
+  return count === 1 ? text.oneOvertake : text.manyOvertakes.replace('{n}', String(count));
+}
+
+/** The kinds a standings row's reason says (spec 047 FR-007). */
+export function standingsKinds(kind: End['kind'], winner: boolean): StandingsKind[] {
+  const own: StandingsKind | null =
+    kind === 'busted'
+      ? 'busted'
+      : kind === 'stopped'
+        ? 'stopped'
+        : kind === 'released'
+          ? 'left'
+          : kind === 'out'
+            ? 'missed'
+            : null;
+  if (!winner) return own ? [own] : [];
+  return own === 'busted' || own === 'stopped' ? ['winner', own] : ['winner'];
+}
+
+/** A standings row's reason in the reader's language. */
+export function reasonText(kinds: readonly StandingsKind[], language: Language): string {
+  const text = TEXT[language];
+  const word = (kind: StandingsKind): string =>
+    kind === 'winner'
+      ? text.winner
+      : kind === 'busted'
+        ? text.bustedMark
+        : kind === 'stopped'
+          ? text.stoppedReason
+          : kind === 'left'
+            ? text.leftReason
+            : text.targetMissed;
+  if (kinds[0] === 'winner' && kinds[1]) return text.winnerWith.replace('{reason}', word(kinds[1]));
+  return kinds[0] ? word(kinds[0]) : '';
 }
 
 export interface StandingsTexts {
@@ -338,14 +391,18 @@ export function standingsTexts(
   const rows = outcome.order.flatMap((number, i) => {
     const entry = entries.find((e) => e.n === number);
     if (!entry?.end) return [];
-    const mark: StandingsRow['mark'] =
-      number === winner ? 'winner' : entry.end.kind === 'busted' ? 'busted' : '';
+    const kinds = standingsKinds(entry.end.kind, number === winner);
+    const first = kinds[0];
+    const mark: StandingsRow['mark'] = first === 'missed' || first === undefined ? '' : first;
     return {
       place: i + 1,
       number,
       nickname: shownNickname(entry.nick, number, you, text.driver),
       days: daysText(daysOf(entry.end), language),
       distance: distanceText(entry.end.distance, language),
+      overtakes: overtakesText(entry.end.overtakes, language),
+      reason: reasonText(kinds, language),
+      kinds,
       winner: mark === 'winner' ? text.winner : mark === 'busted' ? text.bustedMark : '',
       mark,
       own: number === you,
@@ -369,7 +426,10 @@ export interface PlayerRow {
   readonly place: number;
   readonly number: number;
   readonly nickname: string;
-  /** The overtakes left in their day, or "Out · day 2", or "Busted · day 2" (spec 026). */
+  /**
+   * "48 left" (spec 047), or "Out · day 2", "Busted · day 2" (spec 026), "Stopped · day 2" or
+   * "Left · day 2".
+   */
   readonly text: string;
   readonly racing: boolean;
   /** The quick message the player is saying, or '' (spec 015). */
@@ -379,16 +439,24 @@ export interface PlayerRow {
   readonly distance: number;
 }
 
+/** A racing player's car for the rows: where it is, the overtakes left and the mark (spec 047). */
+export interface RowCar {
+  readonly distance: number;
+  readonly left: number;
+  readonly mark: Mark;
+}
+
 /**
- * The scoreboard's rows, seen by player `you`: the racing players by distance, then the eliminated
- * ones (`rowOrder`). `cars` holds where each racing player is and their overtakes left; `start` is
+ * The scoreboard's rows, seen by player `you`: everyone by their mark as the standings rank them,
+ * those who left last (`rowOrder`). `cars` holds where each racing player is, their overtakes left
+ * and their mark; `start` is
  * for one not heard from yet. `saidBy` gives what a number is saying: it goes on the row of a
  * player in the room (`players`) who took part only, since a newcomer may have the number of one who left.
  */
 export function playerRows(
   entries: readonly Entry[],
-  cars: ReadonlyMap<number, { readonly distance: number; readonly left: number }>,
-  start: { readonly distance: number; readonly left: number },
+  cars: ReadonlyMap<number, RowCar>,
+  start: RowCar,
   you: number | null,
   language: Language,
   saidBy: (number: number) => Said | null = () => null,
@@ -400,8 +468,8 @@ export function playerRows(
     return message ? quickText(message.id, language) : '';
   };
   const carOf = (n: number) => cars.get(n) ?? start;
-  const distances = new Map(entries.map(({ n }) => [n, carOf(n).distance]));
-  return rowOrder(entries, distances).flatMap((number, i) => {
+  const marks = new Map(entries.map(({ n }) => [n, carOf(n).mark]));
+  return rowOrder(entries, marks).flatMap((number, i) => {
     const entry = entries.find((e) => e.n === number);
     if (!entry) return [];
     const { end, nick } = entry;
@@ -410,8 +478,8 @@ export function playerRows(
       number,
       nickname: shownNickname(nick, number, you, text.driver),
       text: end
-        ? (end.kind === 'busted' ? text.bustedRow : text.outRow).replace('{n}', String(dayOut(end)))
-        : String(carOf(number).left),
+        ? endRow(end.kind, language).replace('{n}', String(dayOut(end)))
+        : text.leftCount.replace('{n}', String(carOf(number).left)),
       racing: end === null,
       says: saysOf(number),
       own: number === you,
@@ -420,9 +488,18 @@ export function playerRows(
   });
 }
 
+/** An ended player's row template: out, busted, stopped driving or left (spec 047 FR-006). */
+function endRow(kind: End['kind'], language: Language): string {
+  const text = TEXT[language];
+  if (kind === 'busted') return text.bustedRow;
+  if (kind === 'stopped') return text.stoppedRow;
+  if (kind === 'released') return text.leftRow;
+  return text.outRow;
+}
+
 /** The out notice's texts (spec 014 FR-002). */
 export interface NoticeTexts {
-  /** "Out on day 2", or "Busted on day 2" (spec 026). */
+  /** "Out on day 2", "Busted on day 2" (spec 026) or "Stopped driving on day 2" (spec 047). */
   readonly text: string;
   /** "Days completed: 1". */
   readonly days: string;
@@ -435,14 +512,43 @@ export interface NoticeTexts {
 export function noticeTexts(end: End, newBest: boolean, language: Language): NoticeTexts {
   const text = TEXT[language];
   return {
-    text: (end.kind === 'busted' ? text.bustedNotice : text.outNotice).replace(
-      '{n}',
-      String(dayOut(end)),
-    ),
+    text: (end.kind === 'busted'
+      ? text.bustedNotice
+      : end.kind === 'stopped'
+        ? text.stoppedNotice
+        : text.outNotice
+    ).replace('{n}', String(dayOut(end))),
     days: `${text.daysCompleted}: ${daysOf(end)}`,
     distance: `${text.distance}: ${distanceText(end.distance, language)}`,
     newBest: newBest ? text.newBest : '',
   };
+}
+
+/** The warning after 20 s with no command (spec 047 FR-005), or '' before it. */
+export function stillThereText(count: number, language: Language): string {
+  const n = warningSeconds(count);
+  return n === null ? '' : TEXT[language].stillThere.replace('{n}', String(n));
+}
+
+/** Shown km × 10 in the reader's decimal form with "km": 5 → "0.5 km" / "0,5 km". */
+export function tenthsText(tenths: number, language: Language): string {
+  const mark = language === 'pt' ? ',' : '.';
+  const value = `${Math.floor(tenths / 10)}${mark}${tenths % 10}`;
+  return TEXT[language].km.replace('{value}', value);
+}
+
+/**
+ * The line of what the last one racing is missing (spec 047 FR-006): "0.5 km more to win" on their
+ * page, "Ana needs 0.5 km more to win" while they drive and "Ana stopped driving: 17" while nobody does
+ * elsewhere; `nickname` as the rows show it.
+ */
+export function missingLineText(line: MissingLine, nickname: string, language: Language): string {
+  const text = TEXT[language];
+  const km = tenthsText(line.tenths, language);
+  if (line.kind === 'pass') return text.moreToWin.replace('{km}', km);
+  if (line.kind === 'needs')
+    return text.needsToWin.replace('{nickname}', nickname).replace('{km}', km);
+  return text.stoppedDriving.replace('{nickname}', nickname).replace('{s}', String(line.seconds));
 }
 
 /**

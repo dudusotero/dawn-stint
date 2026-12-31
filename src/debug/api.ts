@@ -70,6 +70,20 @@ export interface RaceSnapshot {
     readonly brake: boolean;
     /** A nitro press on the last tick (spec 033). */
     readonly nitro: boolean;
+    /** A steering, brake or nitro control held on the last tick, as the adapters gave it (spec 047). */
+    readonly held: boolean;
+  };
+  /**
+   * The idle count and the mark of an online race (spec 047's contract): the race the page drives,
+   * or the followed player's while watching; null in every other race.
+   */
+  readonly idle: null | {
+    readonly count: number;
+    readonly ever: boolean;
+    readonly driven: boolean;
+    readonly mark: { readonly day: number; readonly distance: number };
+    readonly warnAt: number;
+    readonly outAt: number;
   };
   readonly road: {
     /** The road at the car. */
@@ -205,7 +219,7 @@ export interface RaceSnapshot {
     readonly overtakes: number;
     readonly endTick: number;
     /** How the race ended (spec 026): at a sunrise, or busted by the police. */
-    readonly reason: 'sunrise' | 'busted';
+    readonly reason: 'sunrise' | 'busted' | 'stopped';
   };
 }
 
@@ -1080,11 +1094,11 @@ export interface OnlineSnapshot {
       readonly number: number;
       readonly nickname: string;
       readonly color: string;
-      /** `busted` for a player busted by the police (spec 026). */
-      readonly status: 'racing' | 'eliminated' | 'busted' | 'winner';
-      /** How their race ended, or null while racing (spec 026). */
-      readonly endKind: 'out' | 'busted' | 'won' | 'released' | null;
-      /** The day they went out; null while racing and for the winner. */
+      /** `busted` for a player busted by the police (spec 026); `stopped` and `left` (spec 047). */
+      readonly status: 'racing' | 'eliminated' | 'busted' | 'stopped' | 'left' | 'winner';
+      /** How their race ended, or null while racing (spec 026, spec 047). */
+      readonly endKind: 'out' | 'busted' | 'stopped' | 'won' | 'released' | null;
+      /** The mark's day (spec 047), the winner's too; null while racing. */
       readonly day: number | null;
       readonly days: number | null;
       readonly distance: number | null;
@@ -1092,6 +1106,8 @@ export interface OnlineSnapshot {
       /** Told by that player's own page. */
       readonly own: boolean | null;
     }[];
+    /** While one player races: the best mark of the players out, or null when all others left. */
+    readonly best: null | { readonly n: number; readonly day: number; readonly distance: number };
   };
   /** The standings as drawn; null when not shown. */
   readonly standings: null | {
@@ -1103,12 +1119,23 @@ export interface OnlineSnapshot {
       readonly color: string;
       readonly days: string;
       readonly distance: string;
+      /** "1 overtake", "12 ultrapassagens" (spec 047). */
+      readonly overtakes: string;
+      /** The drawn reason: "Winner", "Winner · Busted", "Target missed", "Stopped driving", "Left". */
+      readonly reason: string;
+      readonly kinds: readonly ('winner' | 'busted' | 'missed' | 'stopped' | 'left')[];
+      /** The overtakes and the reason under the name. */
+      readonly twoLine: boolean;
+      /** A cell's text is wider than its box. */
+      readonly cut: boolean;
       readonly winner: string;
-      /** What `winner` marks (spec 026). */
-      readonly mark: 'winner' | 'busted' | '';
+      /** The row's mark (spec 026, spec 047). */
+      readonly mark: 'winner' | 'busted' | 'stopped' | 'left' | '';
       readonly own: boolean;
       readonly rect: RectSnapshot;
     }[];
+    /** `below`, `beside` or `two-line` (spec 047 research R9). */
+    readonly form: 'below' | 'beside' | 'two-line';
     readonly best: string;
     readonly newBest: string;
     readonly message: string;
@@ -1469,6 +1496,29 @@ export interface DebugSnapshot {
   readonly achievements?: AchievementsSnapshot;
   /** Null until Play together is opened (spec 013). */
   readonly online?: OnlineSnapshot | null;
+  /** "Still there? {n}" on the player's own page in an online race (spec 047's contract). */
+  readonly stillThere?: null | {
+    readonly shown: boolean;
+    readonly n: number;
+    readonly text: string;
+    readonly rect: RectSnapshot;
+    readonly px: number;
+    readonly opacity: number;
+  };
+  /** What the last one racing is missing, as drawn (spec 047's contract). */
+  readonly missingLine?: null | {
+    readonly shown: boolean;
+    readonly kind: 'pass' | 'needs' | 'stopped';
+    readonly whose: number;
+    readonly own: boolean;
+    readonly tenths: number | null;
+    readonly seconds: number | null;
+    readonly text: string;
+    readonly best: { readonly n: number; readonly day: number; readonly distance: number };
+    readonly rect: RectSnapshot;
+    readonly px: number;
+    readonly opacity: number;
+  };
   /**
    * Seed of the race on top or of the last race (`?seed=<n>`, else picked at load for the first
    * race and anew for every later one).

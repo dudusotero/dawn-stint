@@ -14,6 +14,7 @@ import {
   originAllowed,
   parseClient,
   parseServer,
+  type ServerMessage,
   type Status,
 } from '../../src/net/protocol';
 
@@ -25,31 +26,44 @@ const STATUS: Status = {
   heading: -0.123456,
   left: 150,
   crash: true,
+  overtakes: 312,
+  idle: 0,
+  driven: true,
+  markDay: 12,
+  markDistance: 80_700.1234,
 };
+/** A status's 13 fields after `"s"` with every new one valid (spec 047). */
+const TAIL = ',0,0,1,1,0]';
 
 const TABLE = {
   id: 1,
   entries: [
     { n: 1, nick: 'Ana', end: null },
-    { n: 2, nick: 'Bia', end: { kind: 'out', tick: 10800, distance: 1, overtakes: 0, own: true } },
+    {
+      n: 2,
+      nick: 'Bia',
+      end: { kind: 'out', tick: 10800, day: 1, distance: 1, overtakes: 0, own: true },
+    },
     {
       n: 3,
       nick: 'Caio',
-      end: { kind: 'released', tick: 0, distance: 0, overtakes: null, own: false },
+      end: { kind: 'released', tick: 0, day: 1, distance: 0, overtakes: 0, own: false },
     },
   ],
 };
 
 describe('a race’s ends (spec 014 research R11)', () => {
   it('an end round-trips within 100 bytes, also a win at tick 0', () => {
-    const won = { kind: 'won', tick: 0, distance: 0, overtakes: 0 } as const;
+    const won = { kind: 'won', tick: 0, day: 1, distance: 0, overtakes: 0 } as const;
     const longest = {
       kind: 'out',
       tick: MAX_AWAY_TICK,
+      day: 100,
       distance: 719_999.99,
       overtakes: 100_000,
     } as const;
-    for (const end of [won, longest]) {
+    const stopped = { kind: 'stopped', tick: 1800, day: 1, distance: 0, overtakes: 0 } as const;
+    for (const end of [won, longest, stopped]) {
       const text = encodeClient({ t: 'e', n: 8, end });
       expect(byteLength(text)).toBeLessThanOrEqual(STATUS_LIMIT);
       expect(parseClient(text)).toEqual({ t: 'e', n: 8, end });
@@ -57,42 +71,48 @@ describe('a race’s ends (spec 014 research R11)', () => {
   });
 
   it('carries a bust by the police as kind 2, on any tick of a race but the first (spec 026 FR-004)', () => {
-    const busted = { kind: 'busted', tick: 1004, distance: 396.93, overtakes: 0 } as const;
+    const busted = { kind: 'busted', tick: 1004, day: 1, distance: 396.93, overtakes: 0 } as const;
     const text = encodeClient({ t: 'e', n: 3, end: busted });
-    expect(text).toBe('["e",3,2,1004,396.93,0]');
+    expect(text).toBe('["e",3,2,1004,1,396.93,0]');
     expect(byteLength(text)).toBeLessThanOrEqual(STATUS_LIMIT);
     expect(parseClient(text)).toEqual({ t: 'e', n: 3, end: busted });
     // A bust on a sunrise tick, before the day turns, is a bust too.
-    expect(parseClient('["e",3,2,10800,7000,5]')).toMatchObject({ end: { kind: 'busted' } });
-    expect(parseClient('["e",3,0,10800,7000,5]')).toMatchObject({ end: { kind: 'out' } });
-    expect(parseClient('["e",3,1,10800,7000,5]')).toMatchObject({ end: { kind: 'won' } });
+    expect(parseClient('["e",3,2,10800,1,7000,5]')).toMatchObject({ end: { kind: 'busted' } });
+    expect(parseClient('["e",3,0,10800,1,7000,5]')).toMatchObject({ end: { kind: 'out' } });
+    expect(parseClient('["e",3,1,10800,2,7000,5]')).toMatchObject({ end: { kind: 'won', day: 2 } });
+    // Stopped driving (spec 047) is kind 3, with the mark's day and distance.
+    expect(parseClient('["e",3,3,1800,1,0,0]')).toMatchObject({ end: { kind: 'stopped', day: 1 } });
   });
 
   it('sends any other end kind as 0, never -1, as before spec 026', () => {
-    const released = { kind: 'released', tick: 10800, distance: 12, overtakes: null } as const;
+    const released = { kind: 'released', tick: 10800, day: 1, distance: 12, overtakes: 0 } as const;
     const text = encodeClient({ t: 'e', n: 2, end: released });
-    expect(text).toBe('["e",2,0,10800,12,0]');
+    expect(text).toBe('["e",2,0,10800,1,12,0]');
     expect(parseClient(text)).toMatchObject({ end: { kind: 'out' } });
   });
 
   it('refuses an end out of its bounds', () => {
     for (const bad of [
-      '["e",1,0,10800,100]',
-      '["e",1,0,10800,100,0,0]',
-      '["e",9,0,10800,100,0]',
-      '["e",1,3,10800,100,0]',
-      '["e",1,2,0,0,0]',
-      '["e",1,0,10801,100,0]',
-      '["e",1,0,0,0,0]',
-      '["e",1,1,-1,0,0]',
-      '["e",1,1,1.5,0,0]',
-      '["e",1,1,1080001,0,0]',
-      '["e",1,0,10800,10181,0]',
-      '["e",1,0,10800,-101,0]',
-      '["e",1,0,10800,null,0]',
-      '["e",1,0,10800,100,-1]',
-      '["e",1,0,10800,100,100001]',
-      '["e",1,0,10800,100,null]',
+      '["e",1,0,10800,100,0]',
+      '["e",1,0,10800,1,100,0,0]',
+      '["e",9,0,10800,1,100,0]',
+      '["e",1,4,10800,1,100,0]',
+      '["e",1,2,0,1,0,0]',
+      '["e",1,3,0,1,0,0]',
+      '["e",1,0,10801,1,100,0]',
+      '["e",1,0,0,1,0,0]',
+      '["e",1,1,-1,1,0,0]',
+      '["e",1,1,1.5,1,0,0]',
+      '["e",1,1,1080001,1,0,0]',
+      '["e",1,0,10800,1,10181,0]',
+      '["e",1,0,10800,1,-101,0]',
+      '["e",1,0,10800,1,null,0]',
+      '["e",1,0,10800,1,100,-1]',
+      '["e",1,0,10800,1,100,100001]',
+      '["e",1,0,10800,1,100,null]',
+      '["e",1,0,10800,0,100,0]',
+      '["e",1,0,10800,3,100,0]',
+      '["e",1,2,500,2,100,0]',
     ]) {
       expect(parseClient(bad), bad).toBeNull();
     }
@@ -100,12 +120,21 @@ describe('a race’s ends (spec 014 research R11)', () => {
 
   it('refuses a status no car can have', () => {
     for (const bad of [
-      '["s",1080001,0,0,0,0,0,0]',
-      '["s",60,157,0,0,0,0,0]',
-      '["s",60,0,21,0,0,0,0]',
-      '["s",60,0,0,61,0,0,0]',
-      '["s",60,0,0,-1,0,0,0]',
-      '["s",60,0,0,0,2,0,0]',
+      `["s",1080001,0,0,0,0,0,0${TAIL}`,
+      `["s",60,157,0,0,0,0,0${TAIL}`,
+      `["s",60,0,21,0,0,0,0${TAIL}`,
+      `["s",60,0,0,61,0,0,0${TAIL}`,
+      `["s",60,0,0,-1,0,0,0${TAIL}`,
+      `["s",60,0,0,0,2,0,0${TAIL}`,
+      // Spec 047: 12 or 14 fields, an idle count past 1 800, driven 2, a mark beyond the tick's day.
+      '["s",60,0,0,0,0,0,0,0,0,1,1]',
+      '["s",60,0,0,0,0,0,0,0,0,1,1,0,0]',
+      '["s",60,0,0,0,0,0,0,0,1801,1,1,0]',
+      '["s",60,0,0,0,0,0,0,0,0,2,1,0]',
+      '["s",60,0,0,0,0,0,0,0,0,1,2,0]',
+      '["s",60,0,0,0,0,0,0,0,0,1,0,0]',
+      '["s",60,0,0,0,0,0,0,-1,0,1,1,0]',
+      '["s",60,0,0,0,0,0,0,0,0,1,1,157]',
     ]) {
       expect(parseClient(bad), bad).toBeNull();
     }
@@ -128,6 +157,12 @@ describe('a race’s ends (spec 014 research R11)', () => {
       entries: [ana, { ...bia, end: { ...bia?.end, kind: 'busted', tick: 1004 } }],
     };
     expect(parse(busted)).toMatchObject({ room: { race: busted } });
+    // Stopped driving (spec 047), with its mark's day.
+    const stopped = {
+      ...TABLE,
+      entries: [ana, { ...bia, end: { ...bia?.end, kind: 'stopped', tick: 1800, day: 1 } }],
+    };
+    expect(parse(stopped)).toMatchObject({ room: { race: stopped } });
     for (const bad of [
       undefined,
       {},
@@ -142,7 +177,11 @@ describe('a race’s ends (spec 014 research R11)', () => {
       { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, distance: 1e9 } }] },
       { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, overtakes: null } }] },
       { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, own: 1 } }] },
-      { ...TABLE, entries: [{ ...caio, end: { ...caio?.end, overtakes: 0 } }] },
+      { ...TABLE, entries: [{ ...caio, end: { ...caio?.end, overtakes: null } }] },
+      // Spec 047: the mark's day is required and bounded by the tick.
+      { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, day: undefined } }] },
+      { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, day: 3 } }] },
+      { ...TABLE, entries: [{ ...bia, end: { ...bia?.end, kind: 'stopped', tick: 0 } }] },
     ]) {
       expect(parse(bad), JSON.stringify(bad)).toBeNull();
     }
@@ -156,14 +195,50 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     const parsed = parseClient(text);
     expect(parsed).toEqual({
       t: 's',
-      status: { ...STATUS, distance: 80_765.43, offset: -3.46, speed: 40, heading: -0.1235 },
+      status: {
+        ...STATUS,
+        distance: 80_765.43,
+        offset: -3.46,
+        speed: 40,
+        heading: -0.1235,
+        markDistance: 80_700.12,
+      },
     });
     const forwarded = encodeServer({ t: 's', n: 3, status: STATUS });
     expect(parseServer(forwarded)).toMatchObject({ t: 's', n: 3 });
   });
 
+  it('a worst-case status (spec 047) fits in 100 bytes and goes page → relay → page', () => {
+    const worst: Status = {
+      tick: MAX_AWAY_TICK,
+      distance: 1_008_099.99,
+      offset: -19.99,
+      speed: 59.99,
+      heading: -1.4999,
+      left: 150,
+      crash: true,
+      overtakes: 100_000,
+      idle: 1800,
+      driven: false,
+      markDay: 101,
+      markDistance: 1_008_099.99,
+    };
+    const text = encodeClient({ t: 's', status: worst });
+    expect(byteLength(text)).toBeLessThanOrEqual(STATUS_LIMIT);
+    const parsed = parseClient(text);
+    expect(parsed).toEqual({ t: 's', status: worst });
+    const forwarded = encodeServer({ t: 's', n: 8, status: worst });
+    expect(parseServer(forwarded)).toEqual({ t: 's', n: 8, status: worst });
+  });
+
   it('a hello says the car: each one, none or an unknown one as the first (spec 022 US3-4)', () => {
-    const hello = { t: 'hello', create: false, nick: 'Ana', seat: 'abcdefghijklmnop' } as const;
+    const hello = {
+      t: 'hello',
+      create: false,
+      nick: 'Ana',
+      seat: 'abcdefghijklmnop',
+      v: 47,
+    } as const;
     for (const car of CAR_IDS)
       expect(parseClient(encodeClient({ ...hello, car }))).toEqual({ ...hello, car });
     for (const car of [null, 'spaceship', 7, { id: 'heavyweight' }])
@@ -171,6 +246,14 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
         ...hello,
         car: 'earlyRiser',
       });
+    // A page from before spec 047 says no version: it reads as 0 (spec 047 research R11).
+    const old = Object.fromEntries(Object.entries(hello).filter(([key]) => key !== 'v'));
+    expect(parseClient(JSON.stringify({ ...old, car: 'heavyweight' }))).toEqual({
+      ...old,
+      car: 'heavyweight',
+      v: 0,
+    });
+    expect(parseClient(JSON.stringify({ ...hello, v: '47' }))).toBeNull();
     expect(parseClient(JSON.stringify({ ...hello, car: 'heavyweight', color: 1 }))).toBeNull();
     expect(parseClient(JSON.stringify({ ...hello, color: 1 }))).toBeNull();
   });
@@ -188,9 +271,9 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect([carOf({}), carOf({ car: 'spaceship' })]).toEqual(['earlyRiser', 'earlyRiser']);
   });
 
-  it('a status is the text it was before the cars', () => {
+  it('a status is the text it was before the cars, with spec 047’s five fields after', () => {
     expect(encodeClient({ t: 's', status: STATUS })).toBe(
-      '["s",123456,80765.43,-3.46,40,-0.1235,150,1]',
+      '["s",123456,80765.43,-3.46,40,-0.1235,150,1,312,0,1,12,80700.12]',
     );
   });
 
@@ -202,6 +285,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       nick: 'Ana',
       seat,
       car: 'earlyRiser',
+      v: 0,
     });
     expect(parseClient('{"t":"start","seed":7,"target":null,"day":2}')).toEqual({
       t: 'start',
@@ -218,6 +302,25 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
   it('refuses an away state the rules cannot step, or of another race', () => {
     const good = JSON.parse(JSON.stringify(createRace(7))) as Record<string, unknown>;
     expect(isAwayState(good, 7)).toBe(true);
+    // Spec 047: an online race's idle count and mark, exactly; a race alone's state has none.
+    const online = JSON.parse(JSON.stringify(createRace(7, { idle: true }))) as Record<
+      string,
+      unknown
+    >;
+    expect(isAwayState(online, 7)).toBe(true);
+    const idle = { count: 1799, ever: true, mark: { day: 1, distance: 0 } };
+    expect(isAwayState({ ...online, idle }, 7)).toBe(true);
+    for (const bad of [
+      { ...idle, count: 1800 },
+      { ...idle, extra: 1 },
+      { ...idle, ever: 1 },
+      { ...idle, mark: { day: 2, distance: 0 } },
+      { ...idle, mark: { day: 1, distance: 0, x: 1 } },
+      { ...idle, ever: false, mark: { day: 1, distance: 5 } },
+      null,
+    ]) {
+      expect(isAwayState({ ...online, idle: bad }, 7), JSON.stringify(bad)).toBe(false);
+    }
     const car = good.car as Record<string, unknown>;
     const pursuit = { vehicleId: -5, start: 1546, end: 2446 };
     const fine = { tick: 12_000, roadDay: 2, added: 10, shown: 168 };
@@ -344,9 +447,9 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       'not json',
       '[]',
       '["s",1,2,3,4,5,6]',
-      '["s",-1,0,0,0,0,0,0]',
-      '["s",1,0,0,0,0,151,0]',
-      '["s",1,0,0,0,0,0,2]',
+      `["s",-1,0,0,0,0,0,0${TAIL}`,
+      `["s",1,0,0,0,0,151,0${TAIL}`,
+      `["s",1,0,0,0,0,0,2${TAIL}`,
       '{"t":"hello","create":true,"nick":"Ana","seat":"short"}',
       '{"t":"hello","create":true,"nick":"Ana","seat":"abcdefghijklmnop","x":1}',
       '{"t":"start","seed":-1,"target":null,"day":null}',
@@ -394,12 +497,40 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     }
     expect(
       parseServer(
-        JSON.stringify({ t: 'welcome', you: 1, room, elapsed: null, race: null, away: {} }),
+        JSON.stringify({
+          t: 'welcome',
+          you: 1,
+          room,
+          elapsed: null,
+          race: null,
+          away: {},
+          last: null,
+        }),
       ),
     ).toMatchObject({ t: 'welcome', you: 1 });
     const race = { id: 1, seed: 5, target: null, day: null };
-    const welcome = { t: 'welcome', you: 1, room, elapsed: null, race, away: {} };
+    const welcome = { t: 'welcome', you: 1, room, elapsed: null, race, away: {}, last: null };
     expect(parseServer(JSON.stringify(welcome))).toEqual(welcome);
+    // The seat's own last status (spec 047 FR-004) travels as a status's fields; nothing else does.
+    const last = {
+      tick: 2099,
+      distance: 912.4,
+      offset: 1.25,
+      speed: 39.5,
+      heading: 0.0125,
+      left: 41,
+      crash: false,
+      overtakes: 19,
+      idle: 23,
+      driven: true,
+      markDay: 1,
+      markDistance: 907.57,
+    };
+    const withLast = { ...welcome, last } as ServerMessage;
+    expect(parseServer(encodeServer(withLast))).toEqual(withLast);
+    expect(parseServer(JSON.stringify({ ...welcome, last: undefined }))).toBeNull();
+    expect(parseServer(JSON.stringify({ ...welcome, last }))).toBeNull();
+    expect(parseServer(JSON.stringify({ ...welcome, last: [2099, 912.4] }))).toBeNull();
     expect(
       parseServer(JSON.stringify({ ...welcome, race: { ...race, id: undefined } })),
     ).toBeNull();
@@ -482,10 +613,10 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
   });
 
   it('keeps an end behind a burst of statuses, as after a network stall', () => {
-    const status = { tick: 10_790, distance: 6000, offset: 0, speed: 40, heading: 0, left: 3 };
+    const status = { ...STATUS, tick: 10_790, distance: 6000, markDay: 1, markDistance: 6000 };
     const { admitted, rate } = burst(encodeClient({ t: 's', status: { ...status, crash: false } }));
     expect(admitted).toBe(RATE_LIMIT);
-    const end = { kind: 'out', tick: 10_800, distance: 6000, overtakes: 5 } as const;
+    const end = { kind: 'out', tick: 10_800, day: 1, distance: 6000, overtakes: 5 } as const;
     expect(admit(rate, encodeClient({ t: 'e', n: 2, end }), 400).ok).toBe(true);
   });
 

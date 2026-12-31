@@ -54,6 +54,7 @@ import {
   pressNitro,
   type NitroState,
 } from './nitro';
+import { IDLE_OUT_TICKS, createIdle, isCommand, stepIdle, type IdleState } from './idle';
 import { headingAt, type RoadPath } from './road-path';
 import { trafficBetween, trafficPlan, type TrafficPlan } from './traffic';
 import { snowCover, weatherPlan, type WeatherPlan } from './weather';
@@ -67,6 +68,12 @@ export interface InputCommand {
   brake: boolean;
   /** A fresh press of the nitro's control on this tick (spec 033 FR-002); absent means none. */
   nitro?: boolean;
+  /**
+   * A steering, brake or nitro control held on this tick (spec 047 FR-002), also when it gives
+   * steer 0. Read for an online race's idle count only; `normalizeCommand` drops it, so it never
+   * reaches `lastCommand` or any state.
+   */
+  held?: boolean;
 }
 
 export interface RaceState {
@@ -91,6 +98,11 @@ export interface RaceState {
   nitro: NitroState | null;
   /** The close passes' marks and open stretches (spec 039); null where the nitro is null. */
   close: CloseState | null;
+  /**
+   * The idle count and the mark of an online race (spec 047 FR-002); the key is absent in every
+   * other race (a race alone, the race of the day, the title drive), so their states stay as before.
+   */
+  idle?: IdleState;
 }
 
 /** Metres around the car searched for contact: the longest half-lengths plus a tick's travel. */
@@ -127,6 +139,8 @@ export interface RaceOptions {
   path?: RoadPath;
   /** Debug only (`?close`, spec 039): the marks lit at the start, 0 to 4. */
   closeMarks?: number;
+  /** True for an online race only: the idle count, the mark and the idle end (spec 047). */
+  idle?: boolean;
 }
 
 /**
@@ -166,6 +180,7 @@ export function createRace(seed: number, options: RaceOptions = {}): RaceState {
     police: createPoliceState(),
     nitro: options.target === false ? null : createNitro(),
     close: options.target === false ? null : createClose(options.closeMarks ?? 0),
+    ...(options.idle === true && { idle: createIdle(first) }),
   };
 }
 
@@ -176,6 +191,30 @@ export function createRace(seed: number, options: RaceOptions = {}): RaceState {
 export function stepRace(state: RaceState, command: InputCommand, path: RoadPath): RaceState {
   // An ended race no longer advances (spec 007 FR-002).
   if (state.result !== null) return state;
+  const after = stepBody(state, command, path);
+  const idle = state.idle;
+  if (idle === undefined) return after;
+  // The idle count and the mark (spec 047 FR-002), from the command as given (a key held through a
+  // crash counts) and the day after the tick's sunrise turn.
+  const nextIdle = stepIdle(
+    idle,
+    isCommand(command),
+    after.day?.number ?? idle.mark.day,
+    after.car.distance,
+  );
+  if (nextIdle.count >= IDLE_OUT_TICKS && after.result === null) {
+    return {
+      ...after,
+      idle: nextIdle,
+      result: resultNow(after, 'stopped'),
+      nitro: after.nitro && endNitro(after.nitro, after.tick),
+    };
+  }
+  return { ...after, idle: nextIdle };
+}
+
+/** One tick of the race's rules, without the online idle count. */
+function stepBody(state: RaceState, command: InputCommand, path: RoadPath): RaceState {
   const next = normalizeCommand(command);
   const tick = state.tick + 1;
   // While a crash takes control away the car gets the neutral command; the steering handed on as

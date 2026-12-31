@@ -50,6 +50,11 @@ export interface TouchCommand {
   readonly brake: boolean;
   /** A finger landed on the nitro button since the last tick (spec 033 FR-004). */
   readonly nitro?: boolean;
+  /**
+   * A finger is on the joystick (also inside its dead zone), the brake or the nitro button (spec 047
+   * FR-002); absent when none is. The pause button's finger never counts.
+   */
+  readonly held?: boolean;
 }
 
 export const NO_TOUCH: TouchState = Object.freeze({ joystick: null, brake: null, pause: null });
@@ -129,7 +134,12 @@ export function knobAt(joystick: Joystick): { x: number; y: number } {
 }
 
 export function touchCommand(state: TouchState): TouchCommand {
-  return { steer: joystickSteer(state.joystick), brake: state.brake !== null };
+  const held = state.joystick !== null || state.brake !== null || (state.nitro ?? null) !== null;
+  return {
+    steer: joystickSteer(state.joystick),
+    brake: state.brake !== null,
+    ...(held && { held: true }),
+  };
 }
 
 /**
@@ -138,10 +148,12 @@ export function touchCommand(state: TouchState): TouchCommand {
  */
 export function mergeCommands(keys: InputCommand, touch: TouchCommand): InputCommand {
   const nitro = keys.nitro === true || touch.nitro === true;
+  const held = keys.held === true || touch.held === true;
   return {
     steer: touch.steer ?? keys.steer,
     brake: keys.brake || touch.brake,
     ...(nitro && { nitro: true }),
+    ...(held && { held: true }),
   };
 }
 
