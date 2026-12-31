@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { QUICK_COUNT } from '../../src/net/quick';
-import { LANGUAGES, QUICK_TEXT, TEXT, lobbyLineTexts, pickLanguage } from '../../src/ui/text';
+import {
+  LANGUAGES,
+  QUICK_TEXT,
+  TEXT,
+  lobbyLineShown,
+  lobbyLineTexts,
+  pickLanguage,
+} from '../../src/ui/text';
 
 describe('pickLanguage', () => {
   it('picks Portuguese when the first browser language is Portuguese', () => {
@@ -124,5 +131,11 @@ describe('the lobby line’s texts (spec 051, issue #212 point 2)', () => {
         ]),
       );
     }
+  });
+
+  it('take room only while the line has a text: with nothing to say, none', () => {
+    expect(lobbyLineShown('')).toBe(false);
+    for (const language of LANGUAGES)
+      for (const line of lobbyLineTexts(TEXT[language])) expect(lobbyLineShown(line)).toBe(true);
   });
 });

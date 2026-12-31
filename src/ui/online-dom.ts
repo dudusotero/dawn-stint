@@ -12,7 +12,7 @@ import { MAX_GHOSTS } from '../render/ghosts';
 import { clampLabel } from './online-layout';
 import { createQuickChoice, onPress, type QuickChoiceView } from './quick-dom';
 import type { Viewport } from './scoreboard-layout';
-import { lobbyLineTexts, TEXT, type Language } from './text';
+import { lobbyLineShown, lobbyLineTexts, TEXT, type Language } from './text';
 
 export type OnlineView = 'nickname' | 'rooms' | 'lobby' | 'message' | 'join';
 
@@ -313,8 +313,9 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   const quickButton = element('button', 'online-button online-secondary', lobby);
   quickButton.type = 'button';
   const quick = createQuickChoice(lobby, (id) => handlers.say(id));
-  // The lobby's line keeps the height of its longest text (issue #212's point 2): every text it can
-  // show stands invisible in the same grid cell, so nothing moves when one gives way to another.
+  // The lobby's line keeps the height of its longest text while it shows one (issue #212's point 2):
+  // every text it can show stands invisible in the same grid cell, so nothing moves when one gives
+  // way to another; with no text it is hidden and takes no room.
   const lobbyMessage = element('p', 'online-message online-reserved', lobby);
   const lobbyReserve = element('span', 'online-reserve', lobbyMessage);
   lobbyReserve.setAttribute('aria-hidden', 'true');
@@ -563,6 +564,8 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
           row.swatch.style.background = player.color;
       });
       setText(lobbyLine, model.message);
+      // With nothing to say the line takes no room; with a text it keeps its longest one's height.
+      lobbyMessage.hidden = !lobbyLineShown(model.message);
       message = model.message === '' ? null : model.message;
       setText(state, TEXT[language][model.open ? 'roomOpen' : 'roomPrivate']);
       openSwitch.setAttribute('aria-checked', String(model.open));
@@ -619,7 +622,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         backRect: rectOf(joinBack),
       };
     },
-    lineRect: () => (shown === 'lobby' && message !== null ? rectOf(lobbyMessage) : null),
+    lineRect: () => (shown === 'lobby' && !lobbyMessage.hidden ? rectOf(lobbyMessage) : null),
     showMessage(text) {
       setText(messageText, text);
       message = text;

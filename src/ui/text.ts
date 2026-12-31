@@ -787,6 +787,14 @@ export function lobbyLineTexts(text: Text): readonly string[] {
   ];
 }
 
+/**
+ * Whether the lobby's line takes room: only while it has a text, then the height of the longest of
+ * `lobbyLineTexts`; with nothing to say it takes none (the owner's point of 2026-12-31 on issue 212).
+ */
+export function lobbyLineShown(message: string): boolean {
+  return message !== '';
+}
+
 export function pickLanguage(browserLanguages: readonly string[]): Language {
   const first = browserLanguages[0]?.toLowerCase() ?? '';
   return first === 'pt' || first.startsWith('pt-') ? 'pt' : 'en';
