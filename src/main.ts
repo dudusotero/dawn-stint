@@ -1921,7 +1921,7 @@ function act(action: MenuAction): void {
       openOnline(null);
       return;
     case 'rematch':
-      // The countdown that follows takes every page off the standings (spec 014 FR-007).
+      // The race that starts takes every page off the standings (spec 014 FR-007; spec 049: at once).
       startRoomRace();
       return;
     case 'open':
@@ -2802,7 +2802,7 @@ function onlineDrive(state: RaceState, road: RoadPath, resume: Resume | null = n
   };
 }
 
-/** An online race is on top (its countdown included): no pause, no step (FR-006). */
+/** An online race is on top (its count included): no pause, no step (FR-006). */
 const onlineRaceOnTop = (): boolean => onlineRace && screen.screen === 'race';
 
 function hexOf(color: number): string {
@@ -3346,7 +3346,7 @@ function updateLines(state: RaceState): void {
   );
 }
 
-/** The online part of each frame: statuses, away cars, the countdown, the ghosts and markers. */
+/** The online part of each frame: statuses, away cars, the ghosts and markers. */
 function updateOnline(): void {
   const now = performance.now();
   frameNow = now;
@@ -3354,7 +3354,6 @@ function updateOnline(): void {
   // Read after the session, which may have ended this page's race.
   const state = onlineRace ? (loop?.state() ?? null) : null;
   renderOnline(now);
-  onlineDom?.setCountdown(onlineRaceOnTop() ? session.countdown(now) : null);
   const room = session.room();
   const start = raceStart;
   if (!onlineRaceOnTop() || state === null || start === null || room === null || !raceShown()) {
@@ -3835,7 +3834,6 @@ function onlineSnapshot(): DebugSnapshot['online'] {
     },
     ...openRoomsSnapshot(),
     startOffered: view.view === 'lobby' && view.startOffered,
-    countdown: onlineRaceOnTop() ? session.countdown(now) : null,
     raceTick: clock === null ? null : Math.floor(clock),
     pageTick: onlineRace ? (loop?.state()?.tick ?? null) : null,
     away: session.isAway(),

@@ -25,7 +25,6 @@ import {
   type ServerMessage,
 } from '../src/net/protocol';
 import {
-  COUNTDOWN_MS,
   acceptsHello,
   advance,
   comeBack,
@@ -143,7 +142,7 @@ export class Room {
   /** Applies a change to the room; tells every page when it changed. */
   private set(next: RoomState): void {
     const now = Date.now();
-    const settled = advance(expire(next, now), now);
+    const settled = advance(expire(next, now));
     const changed = settled !== this.room;
     this.room = settled;
     if (changed) {
@@ -169,14 +168,12 @@ export class Room {
   }
 
   /**
-   * A 1 s timer while something waits on time: a countdown, or a lost seat's hold; and the beat of
-   * an open room, which asks every page for a sign of life.
+   * A 1 s timer while something waits on time: a lost seat's hold (spec 049 removed the
+   * countdown); and the beat of an open room, which asks every page for a sign of life.
    */
   private schedule(): void {
     const room = this.room;
-    const waiting =
-      room !== null &&
-      (room.phase === 'countdown' || room.seats.some((seat) => seat.lostAt !== null));
+    const waiting = room !== null && room.seats.some((seat) => seat.lostAt !== null);
     if (waiting && this.timer === null) {
       this.timer = setInterval(() => {
         if (this.room) this.set(this.room);
@@ -264,7 +261,7 @@ export class Room {
     this.clearHello(session);
     const now = Date.now();
     this.heardAt = now;
-    const next = advance(expire(joined.room, now), now);
+    const next = advance(expire(joined.room, now));
     this.room = next;
     const away: Record<string, unknown> = {};
     for (const seat of next.seats) {
@@ -317,7 +314,6 @@ export class Room {
         if (started === null || started.race === null) return;
         this.broadcast({
           t: 'start',
-          in: COUNTDOWN_MS,
           id: started.race.id,
           seed: message.seed,
           target: message.target,

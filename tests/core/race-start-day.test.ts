@@ -1,5 +1,6 @@
 /** Spec 011 FR-007: the debug start on a later day. */
 import { describe, expect, it } from 'vitest';
+import { dayTarget } from '../../src/core/days';
 import { TOP_SPEED } from '../../src/core/car';
 import { DAY_TICKS } from '../../src/core/day-clock';
 import { createRace, stepRace } from '../../src/core/race';
@@ -32,7 +33,14 @@ describe('a race started on a later day', () => {
     expect(curved).toBeGreaterThan(0);
   });
 
-  it('makes `target` the start day’s target, the days after adding 15 up to 150', () => {
+  it('makes `target` the start day’s target and shifts the table after it (spec 049 US3 scenario 3)', () => {
+    const path = createRoadPath(3);
+    const race = createRace(3, { startDay: 6, path, target: 100 });
+    expect(race.day).toMatchObject({ number: 6, target: 100 });
+    expect(dayTarget(7, race.day!.firstTarget)).toBe(115);
+  });
+
+  it('makes `target` the start day’s target, the days after following the table up to 150', () => {
     const path = createRoadPath(3);
     expect(createRace(3, { startDay: 6, path, target: 10 }).day).toMatchObject({
       number: 6,

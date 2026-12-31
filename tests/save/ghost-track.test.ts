@@ -110,3 +110,32 @@ describe('the ghost track (FR-003, SC-002)', () => {
     expect(savedAndRead(run.track).chars).toBeLessThan(200_000);
   });
 });
+
+describe('the race of the day from the rolling start (spec 049 US4 scenarios 1 and 2)', () => {
+  test('a try recorded from tick 0 replays within 10 cm on every tick of the count', () => {
+    const run = drive(1532402603, weave, 600);
+    const { track } = savedAndRead(run.track);
+    for (let tick = 0; tick <= 180; tick += 1) {
+      const place = trackAt(track, tick);
+      const car = run.cars[tick]!;
+      expect(Math.abs(place.distance - car.distance)).toBeLessThanOrEqual(0.1);
+      expect(Math.abs(place.offset - car.offset)).toBeLessThanOrEqual(0.1);
+    }
+    // The same commands give the same places: the ghost and the new try roll side by side.
+    const again = drive(1532402603, weave, 600);
+    expect(again.cars.slice(0, 181)).toEqual(run.cars.slice(0, 181));
+  });
+
+  test("Race again's race starts at 30 m/s with the count, as the first", () => {
+    const path = createRoadPath(77);
+    const first = createRace(77, { path });
+    const second = createRace(77, { path });
+    for (const race of [first, second]) {
+      expect(race.tick).toBe(0);
+      expect(race.car.speed).toBe(30);
+    }
+    const stepped = stepRace(second, { steer: 0, brake: false, nitro: true }, path);
+    expect(stepped.nitro!.start).toBeNull();
+    expect(stepped.car.speed).toBe(30);
+  });
+});

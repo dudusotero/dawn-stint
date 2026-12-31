@@ -504,7 +504,7 @@ describe('what a page reports (research R2)', () => {
     expect(endFor(table(null, out(1)), 1, kept)).toMatchObject({ kind: 'won', tick: DAY_TICKS });
   });
 
-  it('a race decided in the countdown is won at its first tick', () => {
+  it('a race decided at its press is won at its first tick', () => {
     expect(endFor(table(null, released(0)), 1, keptOf(state(0, 0)))).toEqual({
       kind: 'won',
       tick: 0,

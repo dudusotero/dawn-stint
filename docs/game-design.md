@@ -38,7 +38,7 @@ Nothing from the original game enters the project: not the name, nor images, sou
 
 ### User Story 1 - Drive, dodge and overtake (priority P1)
 
-The player opens the game, starts a race and the car already accelerates by itself along the 3-lane road. The player moves the car sideways to follow the curves and pass between the slower vehicles. Each vehicle left behind counts as one overtake.
+The player opens the game, starts a race and the car is already rolling along the 3-lane road under a 3-second count, then accelerates by itself. The player moves the car sideways to follow the curves and pass between the slower vehicles. Each vehicle left behind counts as one overtake.
 
 **Why this priority**: it is the game itself.
 
@@ -46,7 +46,7 @@ The player opens the game, starts a race and the car already accelerates by itse
 
 **Acceptance scenarios**:
 
-1. **Given** the car standing still at the start, **When** the race begins, **Then** it accelerates by itself to top speed in a few seconds.
+1. **Given** the start of a race, **When** it begins, **Then** the car is already rolling at 150 km/h under the count "3", "2", "1", "Go!" with the day's goal ("Day 1: overtake 40") in large letters, and at "Go!" it accelerates by itself to top speed in about a second (owner's decision of 2026-12-30, issue #210, `specs/049-first-race-teaches/spec.md`).
 2. **Given** the car moving, **When** the player holds left or right, **Then** the car moves to that side of the screen smoothly and in proportion to the input.
 3. **Given** a traffic vehicle ahead, **When** the player passes it without hitting it, **Then** the counter of overtakes left goes down by 1.
 4. **Given** the player touching a traffic vehicle, **When** the crash happens, **Then** the car loses a large part of its speed, is out of control for an instant, and the race goes on; the one exception is a crash during a police pursuit, which ends the race as Busted (FR-004); hitting the officer standing on the shoulder at a speed trap also ends it as Busted.
@@ -103,11 +103,11 @@ Each race day lasts about 3 minutes and has an overtake target. The screen shows
 
 1. **Given** the start of a day, **When** the race goes on, **Then** the screen shows the day number, the overtakes left, the total distance, the speed and how much of the day has passed.
 2. **Given** the target met before the end of the day, **When** that happens, **Then** the screen says so clearly ("Target met" over "+N for tomorrow"), and the player keeps driving until the sun rises; each further overtake adds 1 for tomorrow and each vehicle that overtakes the player takes 1 back, never below 0.
-3. **Given** the end of a day with the target met, **When** the sun rises, **Then** the next day begins with the new target minus the overtakes carried over (at least 1 left), the number running down from the target as the discount beside it ("75 − 22") drains into it, without interrupting the race.
+3. **Given** the end of a day with the target met, **When** the sun rises, **Then** the next day begins with the new target minus the overtakes carried over (at least 1 left), the number running down from the target as the discount beside it ("60 − 22") drains into it, without interrupting the race.
 4. **Given** the end of a day without the target met, **When** the sun rises, **Then** the race ends and the result appears: completed days, distance and total overtakes.
 5. **Given** the result screen, **When** the result is the best ever made on that device (more days; on a tie, more distance), **Then** it is saved and shown as the record.
 6. **Given** the result screen, **When** the player chooses to race again, **Then** a new race starts within a few seconds, with another road.
-7. **Given** the first race made on a device, **When** it starts, **Then** two short tips appear for a few seconds (how to dodge and how many vehicles are left), and they do not appear again in later races.
+7. **Given** a device with no saved best yet, **When** a race starts, **Then** tips show one at a time and each waits for its action (steer; brake when a slower vehicle closes in; the nitro once 5 vehicles are overtaken; online, the quick messages), with the keys or the touch controls drawn as the player has them and a short check when done; they never stop the car or need dismissing, and they stop once the device has a saved best (owner's decision of 2026-12-30, issue #210, `specs/049-first-race-teaches/spec.md`).
 
 ### User Story 5 - Playing on a phone: joystick and brake button (priority P2)
 
@@ -189,7 +189,7 @@ During the race there is no music. The player hears the engine, which revs up, c
 
 ### User Story 10 - Online: whoever went furthest wins, with ghosts (priority P4, with its own spec when its turn comes)
 
-A player types a nickname, creates a room and gives the code or the link to friends, or opens the room so that it appears in the list of open rooms. With two or more players in the room, the host starts; there is a 3-second countdown and everyone starts together. Each player races on their own copy of the road, and the copies are identical: the same road, the same traffic, the same weather, the same day clock; the one difference is the police car that chases a player, which leaves that player's traffic while every other player keeps it in its lane. Nobody hits anybody. Each player sees the others as ghosts, translucent cars with a soft glow, each with its nickname and color, at the position where they are on their own road. A player who does not meet the day's target is out and starts watching. Only distance driven counts: whoever went furthest wins, by the day reached and then the distance; the last one still racing wins only by passing the best of the others, and a player who gives no command for 30 seconds is taken out with the place they had reached.
+A player types a nickname, creates a room and gives the code or the link to friends, or opens the room so that it appears in the list of open rooms. With two or more players in the room, the host starts and everyone starts together, every car already rolling under the race's own 3-second count (`specs/049-first-race-teaches/spec.md`). Each player races on their own copy of the road, and the copies are identical: the same road, the same traffic, the same weather, the same day clock; the one difference is the police car that chases a player, which leaves that player's traffic while every other player keeps it in its lane. Nobody hits anybody. Each player sees the others as ghosts, translucent cars with a soft glow, each with its nickname and color, at the position where they are on their own road. A player who does not meet the day's target is out and starts watching. Only distance driven counts: whoever went furthest wins, by the day reached and then the distance; the last one still racing wins only by passing the best of the others, and a player who gives no command for 30 seconds is taken out with the place they had reached.
 
 **Why this priority**: it depends on the single-player game being solid; it is the last stage of the delivery.
 
@@ -199,7 +199,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 2. **Given** a nickname with an offensive word from a small list in Portuguese and English, **When** the others see it, **Then** "Driver N" appears in English and "Piloto N" in Portuguese, with the player's number in the room.
 3. **Given** a new room, **When** it is created, **Then** it is private; the host has an "Open" switch that puts it on the list.
 4. **Given** the list of open rooms, **When** a player sees it, **Then** it shows only rooms that have not started yet, with the code and the number of players, without nicknames.
-5. **Given** a room with 2 to 8 players, **When** the host starts, **Then** there is a 3-second countdown and everyone starts together; nobody joins after the start, and whoever arrives late waits for the next race in the room.
+5. **Given** a room with 2 to 8 players, **When** the host starts, **Then** everyone starts together at once, every car rolling at 150 km/h under the race's own count "3", "2", "1", "Go!", with no separate countdown before it (spec 049); nobody joins after the start, and whoever arrives late waits for the next race in the room.
 6. **Given** the host leaving before the start, **When** they leave, **Then** the player who has been in the room longest becomes the host.
 7. **Given** an online race, **When** another player is near, **Then** that player's ghost appears on the road, translucent, with the nickname, and passes through the player's car and the traffic without a crash; it stays visible at night and in fog.
 8. **Given** a ghost off screen, **When** it is ahead or behind, **Then** a marker on the edge of the screen shows the nickname and the distance (for example, "Ana +120 m").
@@ -267,7 +267,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-033**: The result of a race MUST be the number of completed days and, as the tie-breaker, the distance; there is no separate score. The result screen also shows the total overtakes, the device's record and the options to race again and to go back to the start. In a race of the day (`specs/043-race-of-the-day/spec.md`) the record's row shows the day's best instead ("Best of the day" / "Recorde do dia", with "New best of the day!" / "Novo recorde do dia!" when the try beat it) and the screen adds Share beside the option to go back; the device's record is still compared and saved and shows on the title screen.
 - **FR-034**: The game MUST save on the device the best result, the language, the nickname, the chosen car, the preferences for sound, effects, full screen and the side of the controls, the achievements earned, and the best try of the race of the day with its ghost until the next day's race (`specs/043-race-of-the-day/spec.md`), and nothing else.
 - **FR-035**: The player MUST be able to pause and resume a single-player race, and to give it up from the pause.
-- **FR-036**: The game MUST NOT have a tutorial; in the first race on a device, two short tips appear for a few seconds.
+- **FR-036**: The game MUST NOT have a tutorial: no tutorial stage, no text to dismiss, nothing that stops the car. Until the device has a saved best, a race (alone or online) shows tips that wait for the player, one at a time, each until its action is done and then a short check: steer, brake when a slower vehicle closes in, the nitro after 5 overtakes, and online the quick messages; a tip done is not shown again in that visit, and the tips are never saved (owner's decision of 2026-12-30, issue #210, `specs/049-first-race-teaches/spec.md`; the first version had two short tips for a few seconds).
 - **FR-037**: The difficulty MUST grow each day only through the target, the traffic density and the curves, up to a cap; completing 5 days gives the achievement "Dawn trophy", one of the twenty-nine kept on the device (`specs/021-achievements/spec.md`, `specs/027-more-achievements/spec.md`, `specs/033-nitro/spec.md`, `specs/036-radar-stretch/spec.md`, `specs/039-close-passes/spec.md`, `specs/041-overtake-carryover/spec.md`, `specs/042-four-places/spec.md`: "Grand tour" for crossing the four places in one race and "City lights" for entering a city at night; `specs/043-race-of-the-day/spec.md`: "Own rival" for beating one's own ghost in the race of the day and "Third time lucky" for improving the day's best 3 times on the same day).
 
 ### Horizon, day cycle and weather
@@ -313,7 +313,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-082**: A player's state (position on the road, speed, overtakes left, distance) MUST fit in a small message, sent to the others several times a second and drawn as a ghost.
 - **FR-083**: Rooms MUST have 2 to 8 players, start private (code or link) and be openable by the host; the list of open rooms shows only those that have not started, with code and number of players.
 - **FR-084**: The nickname MUST have up to 12 characters (letters, digits and space), with no account; nicknames with words from a list of offensive words are replaced for the others by "Driver N" in English and "Piloto N" in Portuguese; the color is given by the order of joining.
-- **FR-085**: The start MUST have a 3-second countdown, with everyone together; nobody joins after it. If the host leaves before it, the player who has been in the room longest takes over.
+- **FR-085**: The start MUST be the race's own 3-second rolling count, with everyone together: every race starts with the car rolling at 150 km/h, capped there for the count "3", "2", "1", "Go!" while the day's goal ("Day 1: overtake 40") shows and shrinks into the scoreboard, a nitro press doing nothing during it; online there is no separate countdown before it (`specs/049-first-race-teaches/spec.md`); nobody joins after the start. If the host leaves before it, the player who has been in the room longest takes over.
 - **FR-086**: Ghosts MUST NOT collide with anything and MUST stay visible at night and in fog; off screen, a marker on the edge shows nickname and distance.
 - **FR-087**: Online there is NO pause; the car of a player who drops or leaves the tab carries on without input, and only distance driven counts: 30 seconds without a command (also hidden or dropped) take the player out with the day and distance they had reached, warned in the last 10. A menu over the race that goes on (Esc, P or the Menu button) changes the sound and the language and has Leave race; leaving releases the seat at once and puts the player below everyone who raced.
 - **FR-088**: A player who does not meet the day's target, or is busted by the police (FR-004), is eliminated and starts watching, choosing whom to follow; players are ordered by the day reached and then the distance driven, whatever ended their race, and the first wins (a busted player can win); the last one racing wins on passing the best of the others; the host can start another race in the same room.
@@ -362,8 +362,9 @@ A player types a nickname, creates a room and gives the code or the link to frie
 |---|---|
 | Length of a day | 3 minutes |
 | Phases of a day | sunrise 10%, full daylight 40%, dusk 15%, night 35% |
-| Day 1 target | 60 overtakes |
-| Target of the following days | +15 per day, up to 150 |
+| Day 1 target | 40 overtakes |
+| Target of the following days | 60, 80, 100, 120, 135 and 150 on days 2 to 7, then 150 (owner's decision of 2026-12-30, issue #210, spec 049; was 60 on day 1 and +15 per day up to 150) |
+| Start | the car rolling at 150 km/h, capped there for a 3 s count ("3", "2", "1", "Go!") with the day's goal on screen; nitro presses do nothing during it (spec 049) |
 | Overtakes beyond the target | carried over to the next day, which starts with target − surplus left (at least 1), no cap on the surplus |
 | Lanes | 3 |
 | Player's top speed | 200 km/h on the speedometer, 280 with a nitro |
@@ -379,7 +380,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Trophy (the achievement "Dawn trophy") | 5 completed days |
 | Police pursuit | 15 s after hitting a police car, the hit car giving chase; a crash during it ends the race as Busted and plays an arrest scene of 3 to 5 s, which ends with the police car stopped behind the player's car, before the result |
 | Speed trap | one per road day from day 2, 120 km/h over a controlled stretch of the last 100 m before it (marked on the road): above 120 at any moment of it means +10 overtakes left at the trap, once (never above the day's target, never on a met day); a stretch wholly at 120 or less gives 1 nitro on every day (at most 2 kept); a speed limit sign 300 m before; from the sign to the trap a large round "120" warning with "RADAR" and the metres left in the sky above the horizon line (in place of the scoreboard's line), and a flat beam across the road from the officer's radar gun, both red with "!" while over and green with "✓" while within (issue #153, spec 037); an officer with a radar gun on the shoulder (hitting the officer ends the race as Busted); on a fine a flash, a camera sound and a photo of the player's car for 2 s with the speed and the overtakes added |
-| Online room | 2 to 8 players; 3 s countdown |
+| Online room | 2 to 8 players; everyone starts together on the race's own 3 s count (spec 049) |
 | Nickname | up to 12 characters |
 
 ## 9. Decisions (owner, 2026-12-16)
@@ -405,7 +406,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - No items, fuel or damage; the nitro is the only boost (issue #144).
 - Days of about 3 minutes, a race of 5 to 15 minutes, longer for a player who carries overtakes over from day to day (issue #167); the race ends on the day the target is not met.
 - Result: completed days and, as the tie-breaker, distance.
-- Three cars to choose from since the owner's decision in issue #85, each with its own engine and all driving the same; the first version had a single one. No tutorial, with two tips in the first race.
+- Three cars to choose from since the owner's decision in issue #85, each with its own engine and all driving the same; the first version had a single one. No tutorial; until the device has a saved best, tips that wait for the action, one at a time (issue #210; the first version had two short tips in the first race).
 
 **Horizon and weather**
 
@@ -424,7 +425,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - Each player races on their own road, with each player's ghost, always visible; a ghost seen from the player's own car fades where it overlaps that car, so the player's car stays readable (`specs/043-race-of-the-day/spec.md` FR-004).
 - Rooms of 2 to 8, private by code or link, or open on the list (code and number of players only).
 - Nickname of up to 12 characters, with a list of offensive words; color by order of joining.
-- 3-second countdown; nobody joins after the start; the player who has been in the room longest takes over if the host leaves.
+- Everyone starts together on the race's own 3-second rolling count (issue #210; the first version had a separate 3-second countdown); nobody joins after the start; the player who has been in the room longest takes over if the host leaves.
 - No pause; a menu over the race that goes on, with Leave race (below everyone). Only distance driven counts; 30 seconds without a command, also hidden or dropped, take a player out with the place they had reached.
 - An eliminated player watches; whoever went furthest wins, the last one racing by passing the best of the others; rematch in the same room.
 - No protection against cheating as long as there is no ranking or prize.

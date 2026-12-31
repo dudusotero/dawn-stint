@@ -1013,7 +1013,8 @@ export interface OnlineSnapshot {
   readonly room: null | {
     readonly code: string;
     readonly link: string;
-    readonly phase: 'lobby' | 'countdown' | 'race';
+    /** Spec 049: no `countdown` phase any more. */
+    readonly phase: 'lobby' | 'race';
     readonly host: number | null;
     readonly you: number | null;
     readonly seed: number | null;
@@ -1046,7 +1047,6 @@ export interface OnlineSnapshot {
     readonly message: string | null;
   };
   readonly startOffered: boolean;
-  readonly countdown: number | null;
   readonly raceTick: number | null;
   readonly pageTick: number | null;
   readonly away: boolean;

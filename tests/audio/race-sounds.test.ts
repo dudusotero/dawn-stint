@@ -69,7 +69,7 @@ function openPage({ muted = false } = {}) {
     watch() {
       watching = true;
     },
-    /** A frame with no race on it: the lobby, the countdown or the standings. */
+    /** A frame with no race on it: the lobby or the standings. */
     noRace: () => audio.raceStop(),
     /** A frame on the pause screen (spec 017). */
     hold: () => audio.raceHold(false),

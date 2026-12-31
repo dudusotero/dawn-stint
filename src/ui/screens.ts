@@ -70,7 +70,7 @@ export type MenuInput =
   /** Spec 013: a room link at load or a join opens the online screen; Leave goes to the title. */
   | { kind: 'openOnline' }
   | { kind: 'leaveOnline' }
-  /** The room's countdown starts: the race comes on top (from the online or the result screen). */
+  /** The room's race starts (spec 049: at the press): the race comes on top (from the online or the result screen). */
   | { kind: 'onlineRace' }
   /** The race on top belongs to a room: its result has the standings' buttons. */
   | { kind: 'online'; on: boolean }
@@ -250,7 +250,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
 const actionOf = (screen: ScreenId, button: ButtonId): MenuAction =>
   screen === 'pause' && button === 'giveUp' ? 'askGiveUp' : ACTION_OF[button];
 
-/** The screen each screen-changing action opens (Rematch opens none: the countdown does). */
+/** The screen each screen-changing action opens (Rematch opens none: the race's start does). */
 const OPENS: Partial<Record<MenuAction, ScreenId>> = {
   openTitle: 'title',
   play: 'race',

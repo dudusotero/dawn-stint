@@ -2,7 +2,7 @@
  * Play together's screen (spec 013 FR-001 to FR-003, FR-005; research R13): one DOM overlay with
  * real inputs and buttons (so the keyboard, screen readers and phones' keyboards work as anywhere),
  * showing the nickname form, the list of open rooms (spec 015), the lobby or a message; plus the
- * countdown over the race and the ghosts' labels and markers. Every element is created once at
+ * ghosts' labels and markers over the race (spec 049 removed the countdown). Every element is created once at
  * load, except a button per open room, made for its code and dropped with it, so that a press never
  * joins another room; nothing is created while a race runs. It holds no rule: `main.ts` gives it what to show and hears its buttons.
  */
@@ -107,7 +107,6 @@ export interface OnlineDom {
   showLobby(model: LobbyModel): void;
   showMessage(text: string): void;
   hide(): void;
-  setCountdown(value: number | null): void;
   setLabels(labels: readonly (Label | null)[], viewport: Viewport, horizonY: number): void;
   setMarkers(markers: readonly (Marker | null)[]): void;
   /** The view shown, and its message or hint. */
@@ -279,9 +278,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   const messageBack = element('button', 'online-button online-secondary', messageBox);
   messageBack.type = 'button';
 
-  // Over the race: the countdown, the labels and the markers.
-  const countdown = element('div', 'online-countdown', parent);
-  countdown.hidden = true;
+  // Over the race: the labels and the markers.
   const labels = Array.from({ length: MAX_GHOSTS }, () => {
     const node = element('div', 'ghost-label', parent);
     node.hidden = true;
@@ -483,10 +480,6 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
       show(null);
       message = null;
       offered = false;
-    },
-    setCountdown(value) {
-      countdown.hidden = value === null;
-      if (value !== null) setText(countdown, String(value));
     },
     setLabels(items, viewport, horizonY) {
       labels.forEach((label, i) => {

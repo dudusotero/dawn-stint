@@ -40,8 +40,8 @@ export const STATUS_PER_SECOND = 10;
 
 /** The most overtakes an end may tell: far past any race within `MAX_AWAY_TICK`. */
 export const MAX_OVERTAKES = 100_000;
-/** The earliest a race's `elapsed` can be: its countdown, with room to spare. */
-const MIN_ELAPSED_MS = -10_000;
+/** The earliest a race's `elapsed` can be: its tick 0, the host's press (spec 049 removed the countdown). */
+const MIN_ELAPSED_MS = 0;
 const MAX_ELAPSED_MS = (MAX_AWAY_TICK / 60) * 1000;
 
 /** A racing player's status (data-model.md Player status). */
@@ -69,9 +69,10 @@ export interface Status {
 /**
  * The protocol's version (spec 047 research R11): a page sends it in `hello`, and the relay refuses
  * a page of another version (opened before a release), which a reload brings up to date. 48 since
- * spec 048: the car's rules changed, and a page steps the others' away cars with its own rules.
+ * spec 048: the car's rules changed, and a page steps the others' away cars with its own rules. 49
+ * since spec 049: the race starts at the press (no countdown, no `in`), rolling under its own count.
  */
-export const PROTOCOL_VERSION = 48;
+export const PROTOCOL_VERSION = 49;
 
 export interface RaceParams {
   readonly seed: number;
@@ -155,7 +156,8 @@ export type ServerMessage =
     }
   /** `elapsed`: ms since the race's tick 0 by the relay's clock, null in the lobby. */
   | { readonly t: 'room'; readonly room: RoomView; readonly elapsed: number | null }
-  | ({ readonly t: 'start'; readonly in: number } & RaceStart)
+  /** The race starts: its tick 0 is the message's arrival (spec 049). */
+  | ({ readonly t: 'start' } & RaceStart)
   | { readonly t: 's'; readonly n: number; readonly status: Status }
   | { readonly t: 'away'; readonly n: number; readonly state: unknown }
   | { readonly t: 'back'; readonly n: number }
@@ -683,7 +685,7 @@ function roomFrom(value: unknown): RoomView | null {
   if (!isRecord(value)) return null;
   const { code, phase, host, seed, players, open } = value;
   if (typeof code !== 'string' || !isRoomCode(code)) return null;
-  if (phase !== 'lobby' && phase !== 'countdown' && phase !== 'race') return null;
+  if (phase !== 'lobby' && phase !== 'race') return null;
   if (host !== null && !isInt(host, 1, 8)) return null;
   if (seed !== null && !isInt(seed, 0, 0xffffffff)) return null;
   if (!Array.isArray(players) || players.length > 8) return null;
@@ -745,9 +747,10 @@ export function parseServer(text: string): ServerMessage | null {
       return room && elapsed !== undefined ? { t: 'room', room, elapsed } : null;
     }
     case 'start': {
+      // Exactly these keys: a `start` with the countdown's `in` is of an older relay (spec 049).
+      if (!keysAre(data, ['t', 'id', 'seed', 'target', 'day'])) return null;
       const params = raceStart(data);
-      if (!params || !isInt(data.in, 0, 10_000)) return null;
-      return { t: 'start', in: data.in, ...params };
+      return params && { t: 'start', ...params };
     }
     case 'away':
       if (!isInt(data.n, 1, 8) || !isAwayState(data.state)) return null;

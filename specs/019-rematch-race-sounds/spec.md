@@ -38,7 +38,7 @@ A player is out of an online race and watching it. They switch to another tab or
 
 ### Edge Cases
 
-- The player comes back on the standings or during the countdown: the race's sounds start at the rematch's first tick, as today (spec 014).
+- The player comes back on the standings or during the countdown: the race's sounds start at the rematch's first tick, as today (spec 014). *Replaced by spec 049 FR-006: there is no countdown; the race's sounds start at race tick 0.*
 - The player is out of the rematch too when they come back: they watch it, and their press brings the ambience alone, as for any watcher (spec 014, FR-002).
 
 ## Requirements *(mandatory)*

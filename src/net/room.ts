@@ -5,6 +5,7 @@
  * the room keeps the race's table of ends (spec 014 research R1, R3).
  */
 import type { CarId } from '../assets/cars';
+import { COUNT_TICKS } from '../core/count';
 import { DAY_TICKS } from '../core/day-clock';
 import { IDLE_OUT_TICKS } from '../core/idle';
 import {
@@ -34,12 +35,12 @@ export const LOBBY_HOLD_MS = 15_000;
  * choose "Left" (`'released'`: no mark, below everyone) instead.
  */
 export const LOST_SEAT_END: EndKind = 'stopped';
-export const COUNTDOWN_MS = 3000;
 /** Room codes: 4 letters without I and O. */
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 export const CODE_LENGTH = 4;
 
-export type Phase = 'lobby' | 'countdown' | 'race';
+/** A room's phase: the race starts at the host's press, its count being the race's own (spec 049). */
+export type Phase = 'lobby' | 'race';
 
 export interface Seat {
   readonly number: number;
@@ -75,7 +76,7 @@ export interface RoomRace {
   readonly seed: number;
   readonly target: number | null;
   readonly day: number | null;
-  /** Ms of the race's tick 0 (the countdown's end). */
+  /** Ms of the race's tick 0: the host's press (spec 049). */
   readonly startAt: number;
   /** Who races, fixed at the start but for their ends. */
   readonly entries: readonly RaceEntry[];
@@ -297,7 +298,10 @@ export function canStart(room: Room, number: number): boolean {
   return room.phase === 'lobby' && room.host === number && connected >= 2 && !anyoneRacing(room);
 }
 
-/** The host starts the countdown at `now`: every connected player races; tick 0 is 3 s later. */
+/**
+ * The host starts the race at `now`: every connected player races from tick 0 there, its count
+ * being the race's own first ticks (spec 049 FR-006).
+ */
 export function start(
   room: Room,
   number: number,
@@ -307,13 +311,13 @@ export function start(
   if (!canStart(room, number)) return null;
   return {
     ...room,
-    phase: 'countdown',
+    phase: 'race',
     race: {
       id: room.races + 1,
       seed: params.seed,
       target: params.target,
       day: params.day,
-      startAt: now + COUNTDOWN_MS,
+      startAt: now,
       entries: room.seats
         .filter((seat) => seat.connected)
         .map((s) => ({ n: s.number, nick: s.nickname, seat: s.seat, end: null, last: null })),
@@ -329,15 +333,9 @@ export function start(
   };
 }
 
-/**
- * The countdown becomes the race at tick 0; a race with nobody racing goes back to the lobby, its
- * table kept for the standings.
- */
-export function advance(room: Room, now: number): Room {
+/** A race with nobody racing goes back to the lobby, its table kept for the standings. */
+export function advance(room: Room): Room {
   if (room.phase !== 'lobby' && !anyoneRacing(room)) return { ...room, phase: 'lobby' };
-  if (room.phase === 'countdown' && room.race !== null && now >= room.race.startAt) {
-    return { ...room, phase: 'race' };
-  }
   return room;
 }
 
@@ -386,9 +384,25 @@ export function reportEnd(room: Room, from: number, n: number, end: Report, now:
   return update(ended, n, { racing: false, away: false, awayState: null });
 }
 
-/** The first tick a car can end `stopped` after its last status (its race's start with none). */
-const earliestStop = (race: RoomRace, last: Status | null): number =>
-  last === null ? startTickOf(race) + IDLE_OUT_TICKS : last.tick + IDLE_OUT_TICKS - last.idle;
+/**
+ * The tick the race's count ends (spec 049 FR-001): `COUNT_TICKS` for a race that starts at tick 0,
+ * its start tick for a host `?day` room, which has no count. No idle tick is counted before it.
+ */
+export function countEnd(race: Pick<RoomRace, 'day'>): number {
+  const first = startTickOf(race);
+  return first === 0 ? COUNT_TICKS : first;
+}
+
+/**
+ * The first tick a car can end `stopped` after its last status (the count's end with none); a
+ * status sent during the count holds idle 0, so the count's end bounds it too (spec 049 R5).
+ */
+export function earliestStop(race: RoomRace, last: Status | null): number {
+  const end = countEnd(race);
+  return last === null
+    ? end + IDLE_OUT_TICKS
+    : Math.max(last.tick, end) + IDLE_OUT_TICKS - last.idle;
+}
 
 /** An end the rules give a car: out at a sunrise, busted (spec 026) or stopped driving (spec 047). */
 const isCarEnd = (kind: string): boolean => isOutKind(kind) || kind === 'stopped';
@@ -411,7 +425,7 @@ export function comeBack(room: Room, number: number): Room | null {
   return update(updateEntry(room, number, { end: null }), number, { racing: true });
 }
 
-/** Ms since the race's tick 0 at `now` (negative in the countdown), or null when no race runs. */
+/** Ms since the race's tick 0 at `now` (never negative, spec 049), or null when no race runs. */
 export function elapsedOf(room: Room, now: number): number | null {
   return room.race === null || room.phase === 'lobby' ? null : now - room.race.startAt;
 }

@@ -169,7 +169,7 @@ function page() {
     away: {},
     last: null,
   });
-  FakeSocket.last.receive({ t: 'start', in: 0, ...RACE });
+  FakeSocket.last.receive({ t: 'start', ...RACE });
   session.setPath(path);
   session.noteOwn(own);
   return {
@@ -435,7 +435,7 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
   it('sends `away` after a start received while hidden, also in a second race', () => {
     const p = page();
     for (const id of [1, 2]) {
-      FakeSocket.last.receive({ t: 'start', in: 0, ...RACE, id });
+      FakeSocket.last.receive({ t: 'start', ...RACE, id });
       expect(p.session.isAway()).toBe(false);
       p.session.setHidden(true, createRace(SEED, { idle: true }));
       expect(p.session.isAway()).toBe(true);
@@ -447,10 +447,20 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     const p = page();
     p.tell(withEnds(out(2, true), out(1, true)));
     expect(p.calls.slice(1)).toEqual([`ended out ${DAY_TICKS}`, 'finished']);
-    FakeSocket.last.receive({ t: 'start', in: 3000, ...RACE, id: 2 });
+    FakeSocket.last.receive({ t: 'start', ...RACE, id: 2 });
     expect(p.session.entries()).toBeNull();
     p.frame();
     expect(p.calls.slice(3)).toEqual(['started']);
+  });
+
+  it('starts the race’s clock when `start` arrives: tick 0 there, no countdown (spec 049)', () => {
+    const p = page();
+    p.tell(withEnds(out(2, true), out(1, true)));
+    const at = performance.now();
+    FakeSocket.last.receive({ t: 'start', ...RACE, id: 2 });
+    expect(p.session.raceClock(at)).toBe(0);
+    expect(p.session.raceClock(at + 1000)).toBeCloseTo(60);
+    expect('countdown' in p.session).toBe(false);
   });
 
   it('corrects the race’s clock by the earliest sample only', () => {

@@ -50,6 +50,29 @@ function edited(r: DailyRecord, edit: (data: Record<string, unknown>) => void): 
   return JSON.stringify(data);
 }
 
+describe('the record of format 2 (spec 049 FR-007, US4 scenario 3)', () => {
+  it('writes v 2 and reads it back', () => {
+    const good = record(9000);
+    expect(JSON.parse(serializeDaily(good)).v).toBe(2);
+    expect(parseDaily(serializeDaily(good))).toEqual(good);
+  });
+
+  it('reads a stored record of format 1 (a ghost from rest) as none, once, and the next try replaces it', () => {
+    const old = edited(record(9000, DEC_31), (d) => (d.v = 1));
+    expect(parseDaily(old)).toBeNull();
+    const storage = memoryStorage({ [DAILY_KEY]: old });
+    expect(loadDaily(storage, DEC_31)).toBeNull();
+    const first = nextDaily(loadDaily(storage, DEC_31), record(4000, DEC_31));
+    saveDaily(storage, first);
+    expect(loadDaily(storage, DEC_31)).toEqual(record(4000, DEC_31));
+  });
+
+  it('a format 2 record of another date still reads as none', () => {
+    const storage = memoryStorage({ [DAILY_KEY]: serializeDaily(record(9000, DEC_30)) });
+    expect(loadDaily(storage, DEC_31)).toBeNull();
+  });
+});
+
 describe('the day’s best kept on the device (FR-005, SC-003)', () => {
   it('keeps a date’s best under its own key and reads it back', () => {
     const storage = memoryStorage();
@@ -87,7 +110,7 @@ describe('the day’s best kept on the device (FR-005, SC-003)', () => {
       '[]',
       edited(good, (d) => delete d.track),
       edited(good, (d) => delete d.days),
-      edited(good, (d) => (d.v = 2)),
+      edited(good, (d) => (d.v = 3)),
       edited(good, (d) => (d.days = '1')),
       edited(good, (d) => (d.distance = -1)),
       edited(good, (d) => (d.end = 0)),

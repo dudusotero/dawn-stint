@@ -95,8 +95,8 @@ export interface GhostState {
 export interface SessionHooks {
   /** The room, the connection or the view changed. */
   changed(): void;
-  /** The host started: the countdown runs from now for `inMs`. */
-  started(params: RaceParams, inMs: number): void;
+  /** The host started: the race's tick 0 is now, its count its own first ticks (spec 049). */
+  started(params: RaceParams): void;
   /**
    * Seated in a room whose race this player is still racing (a reload or a new connection):
    * `elapsedMs` since tick 0, the player's own away state if the relay kept one, and the seat's
@@ -184,8 +184,6 @@ export interface Session {
   noteAwake(now: number): void;
   /** The room's race tick now (fractional), or null before tick 0 or with no race. */
   raceClock(now: number): number | null;
-  /** Seconds left in the countdown (3, 2, 1), or null. */
-  countdown(now: number): number | null;
   /**
    * Called on every frame: statuses, the away cars, coming back, the ends. `own` is this page's own
    * race while it runs, null once it has ended.
@@ -452,10 +450,11 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         return;
       case 'start': {
         const { id, seed, target, day } = message;
-        setRace({ id, seed, target, day }, now + message.in);
-        nextStatus = now + message.in;
+        // Tick 0 at the message's arrival (spec 049: no countdown).
+        setRace({ id, seed, target, day }, now);
+        nextStatus = now;
         tookPart = true;
-        hooks.started({ seed, target, day }, message.in);
+        hooks.started({ seed, target, day });
         hooks.changed();
         return;
       }
@@ -649,10 +648,6 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       awake = noteFrame(awake, now);
     },
     raceClock,
-    countdown(now) {
-      if (race === null || startAt === null || now >= startAt) return null;
-      return Math.ceil((startAt - now) / 1000);
-    },
     frame(now, own) {
       if (own !== null) noteOwn(own);
       const clock = raceClock(now);
