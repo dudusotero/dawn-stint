@@ -5318,6 +5318,7 @@ if (flags.debug) {
       sky: stage.sky(),
       night: stage.night(),
       effects: stage.effects(),
+      bands: stage.bands(),
       snow: stage.snow(),
       fog: stage.fog(),
       palette: {

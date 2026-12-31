@@ -23,6 +23,7 @@ vi.mock('three', () => ({
 }));
 
 const { applyBend, createBendUniforms } = await import('../../src/render/bend');
+const { GROUND_BANDS, RAIL_BANDS, SHOULDER_BANDS } = await import('../../src/render/speed-bands');
 
 interface FakeShader {
   uniforms: Record<string, unknown>;
@@ -103,5 +104,67 @@ describe('applyBend', () => {
     expect(g.uniforms.uFogAmount).toBe(uniforms.uFogAmount);
     expect(sh.uniforms.uWeatherCar).toBe(uniforms.uWeatherCar);
     expect(shadow.customProgramCacheKey()).toBe('shadow|dawn-bend|fog-fade');
+  });
+
+  it('draws the speed bands over the snow, on the materials that ask for them', () => {
+    const uniforms = createBendUniforms();
+    const plain = fakeMaterial('plain');
+    applyBend(plain as never, uniforms);
+    const shoulder = fakeMaterial('shoulder');
+    applyBend(shoulder as never, uniforms, { bands: SHOULDER_BANDS });
+    const rail = fakeMaterial('shoulder');
+    applyBend(rail as never, uniforms, { bands: RAIL_BANDS });
+    const [p, s, r] = [plain, shoulder, rail].map((material) => {
+      const shader: FakeShader = {
+        uniforms: {},
+        vertexShader: '#include <common>\nvoid main() {\n#include <project_vertex>\n}',
+        fragmentShader: FRAGMENT,
+      };
+      material.onBeforeCompile(shader, null);
+      return shader;
+    }) as [FakeShader, FakeShader, FakeShader];
+    expect(p.fragmentShader).not.toContain('uBand');
+    const body = s.fragmentShader;
+    expect(body.indexOf('uSnowTint, min(')).toBeLessThan(body.indexOf('diffuseColor.rgb *= 1.0'));
+    expect(body).toContain('( vWeatherXZ.y + uBandShift ) / uBand.x');
+    expect(s.uniforms.uBand).toMatchObject({ value: { x: 6, y: 0.12, z: 0.25 } });
+    expect(r.uniforms.uBand).toMatchObject({ value: { x: 8, y: 0.22, z: 1 } });
+    // One program for the shoulders and the rails: only their own uniforms differ.
+    expect(r.fragmentShader).toBe(s.fragmentShader);
+    expect(shoulder.customProgramCacheKey()).toBe('shoulder|dawn-bend|fog-mix|bands');
+    expect(s.uniforms.uBandShift).toBe(uniforms.uBandShift);
+    expect(s.uniforms.uBandShare).toBe(uniforms.uBandShare);
+  });
+
+  it('spec 055: the bands come after the snow and the place, before the lights and the fog; Reduce effects is a uniform only', () => {
+    const uniforms = createBendUniforms();
+    const place = {
+      uPlaceFrom: { value: { x: 0, y: 0, z: 0 } },
+      uPlaceTo: { value: { x: 0, y: 0, z: 0 } },
+      uPlaceStart: { value: 0 },
+      uPlaceEnd: { value: 0 },
+    };
+    const ground = fakeMaterial('ground');
+    applyBend(ground as never, uniforms, { place: place as never, bands: GROUND_BANDS });
+    const shader: FakeShader = {
+      uniforms: {},
+      vertexShader: '#include <common>\nvoid main() {\n#include <project_vertex>\n}',
+      fragmentShader: FRAGMENT,
+    };
+    ground.onBeforeCompile(shader, null);
+    const body = shader.fragmentShader;
+    const bands = body.indexOf('diffuseColor.rgb *= 1.0');
+    expect(body.indexOf('mix( uPlaceFrom, uPlaceTo')).toBeLessThan(bands);
+    expect(body.indexOf('uSnowTint, min(')).toBeLessThan(bands);
+    expect(bands).toBeLessThan(body.indexOf('#include <fog_fragment>'));
+    // The snow's quarter follows spec 018's cover at the fragment, not the whiteness.
+    expect(body).toContain('mix( 1.0, uBand.z, snowCover )');
+    expect(ground.customProgramCacheKey()).toBe('ground|dawn-bend|fog-mix|place|bands');
+    expect(shader.uniforms.uBand).toMatchObject({ value: { x: 16, y: 0.12, z: 0.25 } });
+    // Reduce effects writes 0 here; nothing in the program depends on it.
+    expect(uniforms.uBandShare.value).toBe(1);
+    uniforms.uBandShare.value = 0;
+    expect(shader.uniforms.uBandShare).toBe(uniforms.uBandShare);
+    expect(ground.customProgramCacheKey()).toBe('ground|dawn-bend|fog-mix|place|bands');
   });
 });
