@@ -28,7 +28,7 @@ import { applyBend, type BendUniforms } from './bend';
 import { pointAt, type RoadPoint } from './props';
 import { repaintModel } from './repaint';
 import type { Vec3 } from './framing';
-import { TRAFFIC_DRAW_WINDOW, VEHICLE_POOL_PER_MODEL } from './traffic-window';
+import { VEHICLE_POOL_PER_MODEL, inDrawWindow, readWindow } from './traffic-window';
 import { shadowOpacity, vehicleShadow, type ShadowShape } from './vehicle-shadow';
 import { footprintScale, modelIndex } from './vehicle-fit';
 import { trafficLean, wheelRevs } from './lively';
@@ -243,17 +243,6 @@ function materialsOf(mesh: Mesh): readonly Material[] {
   return Array.isArray(mesh.material) ? mesh.material : [mesh.material];
 }
 
-/**
- * The traffic as drawn: every model of the manifest's `vehicle.*` keys loaded once, fitted to its
- * kind's rule footprint (`footprintScale`) and cloned `VEHICLE_POOL_PER_MODEL` times, the clones
- * sharing the model's geometries and materials. Every clone is added at load and drawn once in the
- * first frame after it (parked under the ground), so every geometry and texture is uploaded then;
- * afterwards unused clones are hidden, which uploads nothing (lesson from #36). A model that fails
- * to load warns once and its vehicles are not drawn. Each clone has its shadow, a soft parallelogram
- * on the ground (`vehicle-shadow.ts`) created and parked with it, sharing one geometry, material and
- * texture: the key light's shadow map covers only the player's car, so the vehicles cast none there
- * and have their shadow wherever they are drawn. Presentation only: it reads the core's traffic.
- */
 /** The arrest scene's move of vehicle `id`, or null. */
 function movedOf(moved: readonly MovedDraw[], id: number): MovedDraw | null {
   for (const m of moved) if (m.id === id) return m;
@@ -265,6 +254,17 @@ function shifted(vehicle: Vehicle, move: MovedDraw): Vehicle {
   return { ...vehicle, place: vehicle.place + move.along, offset: vehicle.offset + move.across };
 }
 
+/**
+ * The traffic as drawn: every model of the manifest's `vehicle.*` keys loaded once, fitted to its
+ * kind's rule footprint (`footprintScale`) and cloned `VEHICLE_POOL_PER_MODEL` times, the clones
+ * sharing the model's geometries and materials. Every clone is added at load and drawn once in the
+ * first frame after it (parked under the ground), so every geometry and texture is uploaded then;
+ * afterwards unused clones are hidden, which uploads nothing (lesson from #36). A model that fails
+ * to load warns once and its vehicles are not drawn. Each clone has its shadow, a soft parallelogram
+ * on the ground (`vehicle-shadow.ts`) created and parked with it, sharing one geometry, material and
+ * texture: the key light's shadow map covers only the player's car, so the vehicles cast none there
+ * and have their shadow wherever they are drawn. Presentation only: it reads the core's traffic.
+ */
 export function createVehicles(uniforms: BendUniforms): Vehicles {
   const group = new Group();
   const models: Record<VehicleKind, (Model | null)[]> = {
@@ -469,22 +469,17 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     drawn.length = 0;
     placedCount = 0;
     for (const list of Object.values(models)) for (const model of list) if (model) model.used = 0;
-    const vehicles =
-      plan === null
-        ? []
-        : trafficBetween(
-            plan,
-            tick,
-            distance - TRAFFIC_DRAW_WINDOW.behind,
-            distance + TRAFFIC_DRAW_WINDOW.ahead,
-          );
     const out = police?.outOfRace ?? [];
     const moved = police?.moved ?? [];
+    const { behind, ahead } = readWindow(moved);
+    const vehicles =
+      plan === null ? [] : trafficBetween(plan, tick, distance - behind, distance + ahead);
     for (const ruled of vehicles) {
       if (out.length > 0 && out.includes(ruled.id)) continue;
       // A vehicle the arrest scene moved is drawn off its rule place (spec 054 plan D8).
       const shift = moved.length > 0 ? movedOf(moved, ruled.id) : null;
       const vehicle = shift === null ? ruled : shifted(ruled, shift);
+      if (moved.length > 0 && !inDrawWindow(vehicle.place - distance)) continue;
       const braking = shift?.braking ?? false;
       const list = models[vehicle.kind];
       const model = list[modelIndex(vehicle.id, list.length)];

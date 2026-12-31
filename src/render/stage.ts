@@ -134,7 +134,7 @@ import { wheelRevs } from './lively';
 import { projectShare } from './framing';
 import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
-import { TRAFFIC_DRAW_WINDOW } from './traffic-window';
+import { TRAFFIC_DRAW_WINDOW, readWindow } from './traffic-window';
 import { shakeAt } from './shake';
 import type { LivelyState } from './lively';
 import {
@@ -1489,7 +1489,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     // The pursuer is the hit car itself (spec 028), stepped beside the race by the loop.
     const pursuer = carShown ? pose.pursuer : null;
     pursuerShownGap = pursuer ? pose.distance - pursuer.place : 0;
-    const { behind, ahead } = TRAFFIC_DRAW_WINDOW;
+    // The arrest scene may have pushed the parked trap car on, past its rule place (spec 054).
+    const moved = (carShown ? pose.arrest?.moved : null) ?? [];
+    const { behind, ahead } = readWindow(moved);
     const trap = trapsBetween(path.seed, pose.distance - behind, pose.distance + ahead)[0];
     return {
       flashingId: null,
@@ -1505,7 +1507,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       },
       trap: trap ? trapVehicle(trap) : null,
       outOfRace: carShown ? pose.outOfRace : [],
-      moved: (carShown ? pose.arrest?.moved : null) ?? [],
+      moved,
     };
   }
 
