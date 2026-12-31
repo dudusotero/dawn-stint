@@ -19,7 +19,7 @@ pnpm typecheck && pnpm lint
 
 ## In the browser (SC-005)
 
-Quick addresses are pinned by the build (plan D17) and written here and in `CLAUDE.md`; until then, spec 039's addresses show a chain of 1: `?debug=1&seed=406` (a van at tick 423), `?debug=1&seed=159` (a truck at 383).
+Quick addresses, pinned by `tests/core/close-chain.test.ts` (no key held after Play): `?debug=1&seed=2`, a chain of 2 at tick 1615 (links 1534, 1615); `?debug=1&seed=104`, a chain of 3 at 2145 (links 1892, 2118, 2145) and "3 in a row" from 2386; `?debug=1&day=2&seed=11`, a chain of 3 at 13 105 (links 13 010, 13 056, 13 105); `?debug=1&day=3&seed=547`, a chain of 3 at 23 898 (links 23 672, 23 833, 23 898). No seed of 1 to 1 000 makes a chain of 4 with no key on days 1 to 3.
 
 1. Open an address with a chain of 3, press Play, drive the key script in real time (not only `step()`).
 2. Read `snapshot().closeWord` (`chain` 2 then 3, `px` 22 then 24) and `audio.race.closeSound.last.step` (0, 2, 4).

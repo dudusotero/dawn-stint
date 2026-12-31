@@ -94,9 +94,9 @@ description: "Tasks for spec 052, close passes in a row"
 ## Phase 6: Polish and the build PR's duties
 
 - [x] T032 Find quick addresses for a chain of 3 (no key or a short key script; offline and `?day=2`) with the core alone, pin them in tests/core/close-chain.test.ts and write them into specs/052-close-pass-chain/quickstart.md (plan D17)
-- [ ] T033 Extend tests/balance/close-balance.test.ts (`CLOSE_BALANCE=1`) with close passes per day, the longest chain per day and the days with chains of 3, 6 and 10, for spec 039's late and seeking drivers on at least 6 roads, days 1 and 2; put the table in the PR, and if the careful driver reaches 6 on more than half of its days or on none, send the PR to the owner with the constants unchanged (SC-006)
-- [ ] T034 [P] Update docs/game-design.md FR-007 (the chain and its total), FR-074 (the close pass's own sound) and FR-037 (thirty-one achievements, "Thread the needle"), citing specs/052-close-pass-chain/spec.md (FR-008)
-- [ ] T035 [P] Update README.md and CLAUDE.md (the chain in `close-passes.ts`/`close-chain.ts`, the sound, the word and total, the achievement, protocol 52, the debug names and the quick addresses) (FR-008)
+- [x] T033 Extend tests/balance/close-balance.test.ts (`CLOSE_BALANCE=1`) with close passes per day, the longest chain per day and the days with chains of 3, 6 and 10, for spec 039's late and seeking drivers on at least 6 roads, days 1 and 2; put the table in the PR, and if the careful driver reaches 6 on more than half of its days or on none, send the PR to the owner with the constants unchanged (SC-006)
+- [x] T034 [P] Update docs/game-design.md FR-007 (the chain and its total), FR-074 (the close pass's own sound) and FR-037 (thirty-one achievements, "Thread the needle"), citing specs/052-close-pass-chain/spec.md (FR-008)
+- [x] T035 [P] Update README.md and CLAUDE.md (the chain in `close-passes.ts`/`close-chain.ts`, the sound, the word and total, the achievement, protocol 52, the debug names and the quick addresses) (FR-008)
 - [ ] T036 Run `pnpm lint`, `pnpm typecheck`, `pnpm test` and `pnpm build`; write the PR description with the release-notes line about the relay (`PROTOCOL_VERSION` 52: pages left open across the release reload) and SC-006's table
 - [ ] T037 Web QA (SC-005, label `ui`): quickstart.md's browser steps at 1280 × 720 (keyboard), 390 × 664 and 360 × 640 (touch), day, night and fog, real time with the sound recorded, pause, Reduce effects, and the two-page online race
 
