@@ -172,6 +172,20 @@ describe('the one who asked leaves (spec 051 FR-005, T035)', () => {
     expect(lobbyStart(view(asked), 3)).toBe('rematch');
     expect(lobbyStart(view(asked), 2)).toBe('ready');
   });
+
+  it('a ready guest who becomes the host gets a live Rematch that starts at once', () => {
+    const asked = ask(standings(3), 2, GUEST, T0)!;
+    const left = settleRematch(leave(asked, 1, T0 + 1000), T0 + 1000);
+    expect(left.host).toBe(2);
+    expect(left.rematch?.ready).toContain(2);
+    const players = left.seats.map((s) => ({ n: s.number, connected: s.connected }));
+    expect(rematchButton(players, 2, left.rematch!.ready, left.host)).toBe('offered');
+    expect(rematchButton(players, 3, left.rematch!.ready, left.host)).toBe('offered');
+    expect(rematchButton(players, 3, [3], left.host)).toBe('ready');
+    const started = ask(left, 2, HOST, T0 + 2000);
+    expect(started?.phase).toBe('race');
+    expect(started?.rematch).toBeNull();
+  });
 });
 
 describe('the rematch in the room view and the protocol (spec 051 R12, T036)', () => {

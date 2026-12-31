@@ -1414,11 +1414,22 @@ body {
     flex: 1 1 0;
     min-width: 0;
   }
+
+  /* With the messages open, the room's column holds only their button and the list, which this
+     layout does not scroll (issue 212, the owner's assistant): nothing of it is cut. */
+  .online-side:has(> .quick-choice:not([hidden])) > :not(.online-quick, .quick-choice) {
+    display: none;
+  }
 }
 
 @media (max-height: 300px) and (min-width: 560px) {
   .online-side {
     gap: 4px;
+  }
+
+  /* Three columns of messages, so the list's three rows fit under its button. */
+  .online-lobby .quick-choice {
+    grid-template-columns: repeat(3, 1fr);
   }
 
   .online-lobby .online-heading {

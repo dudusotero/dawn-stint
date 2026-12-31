@@ -84,3 +84,60 @@ export function lobbySideHeights(input: LobbySideInput): {
   ]);
   return { available: input.height - PADDING_PX, room, players };
 }
+
+/** The eight quick messages; an item of the list is a 48 px button, 8 px apart. */
+const QUICK_ITEMS = 8;
+const QUICK_ITEM_PX = 48;
+const QUICK_GAP_PX = 8;
+/** The quick items' text: 15 px of Barlow Condensed 600, about 0.45 em a letter. */
+const QUICK_TEXT_PX = 15;
+const QUICK_EM_PER_CHAR = 0.45;
+/** An item's padding (8 px each side), its number (one digit) and the 6 px gap after it. */
+const QUICK_ITEM_FIXED_PX = 2 * 8 + 9 + 6;
+/** Two lines of the item's 15 px text at a line height of 1.1. */
+const QUICK_TWO_LINES_PX = 2 * QUICK_TEXT_PX * 1.1;
+
+/**
+ * A press on the list of messages that starts sooner than this after it opened does nothing in this
+ * layout: the list opens where the room's column was, under the finger of a double tap.
+ */
+export const QUICK_OPEN_GUARD_MS = 300;
+
+/** The list's columns: three under `SIDE_COMPACT_MAX_HEIGHT`, as `style.css` draws them. */
+export function quickColumns(height: number): number {
+  return height <= SIDE_COMPACT_MAX_HEIGHT ? 3 : 2;
+}
+
+/**
+ * The room's column with the messages open (it holds only their button and the list): the room
+ * available, what the button and the list need, and whether every message fits its item on at most
+ * two lines with no word cut.
+ */
+export function lobbyQuickHeights(
+  width: number,
+  height: number,
+  messages: readonly string[],
+): { available: number; needed: number; fits: boolean } {
+  const sizes = height <= SIDE_COMPACT_MAX_HEIGHT ? SIZES.compact : SIZES.full;
+  const columns = quickColumns(height);
+  const rows = Math.ceil(QUICK_ITEMS / columns);
+  const needed = BUTTON_PX + sizes.gap + rows * QUICK_ITEM_PX + (rows - 1) * QUICK_GAP_PX;
+  const item = (lobbyColumnWidth(width) - (columns - 1) * QUICK_GAP_PX) / columns;
+  const textPx = item - QUICK_ITEM_FIXED_PX;
+  const wordPx = (word: string) => [...word].length * QUICK_EM_PER_CHAR * QUICK_TEXT_PX;
+  const fits = messages.every((message) => {
+    const words = message.split(' ');
+    if (words.some((word) => wordPx(word) > textPx)) return false;
+    let lines = 1;
+    let line = 0;
+    for (const word of words) {
+      const next = line === 0 ? wordPx(word) : line + wordPx(` ${word}`);
+      if (next > textPx) {
+        lines++;
+        line = wordPx(word);
+      } else line = next;
+    }
+    return lines * QUICK_TEXT_PX * 1.1 <= QUICK_TWO_LINES_PX;
+  });
+  return { available: height - PADDING_PX, needed, fits };
+}

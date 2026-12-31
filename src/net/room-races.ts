@@ -13,6 +13,8 @@ export interface RoomRaces {
   readonly code: string;
   /** The last race of the room seen ended, so it is counted once. */
   readonly lastId: number;
+  /** That race's seed, so a room made again that reuses the race number is told apart. */
+  readonly lastSeed: number | null;
   readonly races: number;
 }
 
@@ -22,20 +24,23 @@ export function counts(kind: EndKind): boolean {
 }
 
 /**
- * The count after race `id` of room `code` ended for the player with `kind` (null while it has not):
- * the same object when nothing changes.
+ * The count after race `id` (on `seed`) of room `code` ended for the player with `kind` (null while it
+ * has not): the same object when nothing changes. The same number on another seed is a room made
+ * again under the code, whose race counts as its first.
  */
 export function countRoomRace(
   before: RoomRaces | null,
   code: string,
   id: number,
   kind: EndKind | null,
+  seed: number | null = null,
 ): RoomRaces | null {
   if (kind === null) return before;
-  if (before !== null && before.code === code && before.lastId === id) return before;
-  const same = before !== null && before.code === code && id > before.lastId;
+  const sameRoom = before !== null && before.code === code;
+  if (sameRoom && before.lastId === id && before.lastSeed === seed) return before;
+  const same = sameRoom && id > before.lastId;
   const races = (same ? before.races : 0) + (counts(kind) ? 1 : 0);
-  return { code, lastId: id, races };
+  return { code, lastId: id, lastSeed: seed, races };
 }
 
 /** Whether the count earns "Best of three". */

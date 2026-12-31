@@ -1218,7 +1218,8 @@ function earnOnline(): void {
   earn(onlineEarned(entries, you));
   // "Best of three" (spec 051 FR-008): the room's races this page raced to an end that counts.
   const kind = entries.find((entry) => entry.n === you)?.end?.kind ?? null;
-  if (room.race !== null) roomRaces = countRoomRace(roomRaces, room.code, room.race.id, kind);
+  if (room.race !== null)
+    roomRaces = countRoomRace(roomRaces, room.code, room.race.id, kind, room.seed);
   if (earnsBestOfThree(roomRaces)) earn(['bestOfThree']);
 }
 
@@ -3206,7 +3207,7 @@ function renderStandings(): void {
   feed({ kind: 'open', offered: withSwitch });
   menuDom?.setSwitch(room.open);
   // Rematch for everybody with 2 or more connected, pressed once ready (spec 051 FR-005).
-  const button = rematchButton(room.players, you, room.rematch?.ready ?? []);
+  const button = rematchButton(room.players, you, room.rematch?.ready ?? [], room.host);
   menuDom?.setReady(offered && button === 'ready');
   let message = '';
   if (session.connection() !== 'open') message = text.unreachable;
@@ -3248,8 +3249,10 @@ function updateStandingsLine(now: number): void {
 function startRoomRace(): void {
   const room = session.room();
   const you = session.you();
-  // A ready player's Rematch does nothing more (spec 051 FR-005).
-  if (you !== null && room?.rematch?.ready.includes(you)) return;
+  // A ready guest's Rematch does nothing more; the host's always starts at once (spec 051 FR-005),
+  // also for a ready guest who has become the host.
+  if (you !== null && room !== null && room.host !== you && room.rematch?.ready.includes(you))
+    return;
   session.start({
     seed: flags.seed ?? randomSeed(),
     target: flags.target ?? null,

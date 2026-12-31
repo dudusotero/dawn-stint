@@ -4,10 +4,12 @@ import {
   buttonWidth,
   lobbyColumnWidth,
   lobbySideBySide,
+  lobbyQuickHeights,
   lobbySideHeights,
+  quickColumns,
 } from '../../src/ui/lobby-layout';
 import { standingsLayout } from '../../src/ui/online-layout';
-import { LANGUAGES, TEXT } from '../../src/ui/text';
+import { LANGUAGES, QUICK_TEXT, TEXT } from '../../src/ui/text';
 
 /** Spec 051 FR-001's eleven sizes. */
 const STANDINGS_SIZES: [number, number][] = [
@@ -70,6 +72,26 @@ describe('the lobby on a phone held sideways (issue #212, the owner’s point of
     const sizes = lobbySideHeights({ height: 340, players: 8, host: true, lineLines: 2 });
     expect(sizes.players).toBeGreaterThan(sizes.available);
     expect(sizes.room).toBeLessThanOrEqual(sizes.available);
+  });
+});
+
+describe('the open list of messages in the sideways lobby (issue 212, the owner’s assistant)', () => {
+  it.each(SIDEWAYS)(
+    'at %i × %i the button and all eight messages fit the room’s column in both languages',
+    (width, height) => {
+      for (const language of LANGUAGES) {
+        const sizes = lobbyQuickHeights(width, height, QUICK_TEXT[language]);
+        expect(sizes.needed, language).toBeLessThanOrEqual(sizes.available);
+        expect(sizes.fits, language).toBe(true);
+      }
+    },
+  );
+
+  it('takes three columns under 300 px of height, two above', () => {
+    expect(quickColumns(280)).toBe(3);
+    expect(quickColumns(300)).toBe(3);
+    expect(quickColumns(331)).toBe(2);
+    expect(quickColumns(390)).toBe(2);
   });
 });
 

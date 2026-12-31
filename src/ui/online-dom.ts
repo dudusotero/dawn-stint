@@ -11,6 +11,7 @@ import type { QuickId } from '../net/quick';
 import { MAX_GHOSTS } from '../render/ghosts';
 import { clampLabel } from './online-layout';
 import { createQuickChoice, onPress, type QuickChoiceView } from './quick-dom';
+import { QUICK_OPEN_GUARD_MS, lobbySideBySide } from './lobby-layout';
 import { createCountLine, type CountLineView } from './count-line-dom';
 import { COUNT_MARKS, countLine, REMATCH_SECONDS } from './room-line';
 import type { Viewport } from './scoreboard-layout';
@@ -242,6 +243,9 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   root.hidden = true;
   /** `performance.now()` of the last time the lobby's choice opened or closed. */
   let quickMovedAt = Number.NEGATIVE_INFINITY;
+  /** `performance.now()` the lobby's choice last opened, and whether the press under way is ignored. */
+  let quickOpenedAt = Number.NEGATIVE_INFINITY;
+  let quickPressIgnored = false;
   /** `performance.now()` the lobby arrived from an invite, or the join view opened (spec 051 R4). */
   let enteredAt = Number.NEGATIVE_INFINITY;
   let joinOpenedAt = Number.NEGATIVE_INFINITY;
@@ -335,7 +339,10 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   });
   const quickButton = element('button', 'online-button online-secondary online-quick', roomSide);
   quickButton.type = 'button';
-  const quick = createQuickChoice(roomSide, (id) => handlers.say(id));
+  const quick = createQuickChoice(roomSide, (id) => {
+    if (quickPressIgnored) quickPressIgnored = false;
+    else handlers.say(id);
+  });
   // The lobby's line keeps the height of its longest text while it shows one (issue #212's point 2):
   // every text it can show stands invisible in the same grid cell, so nothing moves when one gives
   // way to another; with no text it is hidden and takes no room.
@@ -452,10 +459,25 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   leave.addEventListener('click', () => handlers.leave());
   link.addEventListener('focus', () => link.select());
   onPress(quickButton, () => openQuick(quick.root.hidden !== false));
+  // A press on the list starting in its first moments does nothing in the two columns (issue #212):
+  // the list opens where the column's other rows were, under the second tap of a double tap.
+  quick.root.addEventListener(
+    'pointerdown',
+    (event) => {
+      const at = event.timeStamp;
+      quickPressIgnored =
+        lobbySideBySide(window.innerWidth, window.innerHeight) &&
+        at >= quickOpenedAt &&
+        at - quickOpenedAt < QUICK_OPEN_GUARD_MS;
+    },
+    true,
+  );
+  quick.root.addEventListener('keydown', () => (quickPressIgnored = false), true);
 
   function openQuick(open: boolean): void {
     // A pick by keyboard leaves the focus on the button, not on a message gone.
     if (!open && quick.root.contains(document.activeElement)) quickButton.focus();
+    if (open && quick.root.hidden) quickOpenedAt = performance.now();
     if (quick.root.hidden === open) quickMovedAt = performance.now();
     quick.root.hidden = !open;
     quickButton.setAttribute('aria-expanded', String(open));

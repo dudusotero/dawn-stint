@@ -86,7 +86,9 @@ export function standingsLine(
 
 /**
  * What Rematch shows to a player on the standings (FR-005): the button for everybody with 2 or more
- * connected (`offered`), pressed once they are ready (`ready`); alone, today's waiting line.
+ * connected (`offered`), pressed once they are ready (`ready`); alone, today's waiting line. The
+ * host's press starts the race at once, so the host's button is never shown pressed, also when the
+ * host was a ready guest before the seat became the host's.
  */
 export type RematchButton = 'offered' | 'ready' | 'alone';
 
@@ -94,8 +96,10 @@ export function rematchButton(
   players: readonly { readonly n: number; readonly connected: boolean }[],
   you: number | null,
   ready: readonly number[],
+  host: number | null = null,
 ): RematchButton {
   if (players.filter((p) => p.connected).length < 2) return 'alone';
+  if (you !== null && you === host) return 'offered';
   return you !== null && ready.includes(you) ? 'ready' : 'offered';
 }
 
