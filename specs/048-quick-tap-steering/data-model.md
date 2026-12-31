@@ -19,6 +19,7 @@ No new state. `CarState`, `InputCommand`, `RaceState`, the online status and the
 | `BARRIER_SPEED_SHARE` | `src/core/car.ts` | 0.2 | 0.2 |
 | `OFFROAD_SECONDS` | `src/core/car.ts` | 3 | (literal 3) |
 | `OFFROAD_DECELERATION` | derived | 6.67 m/s² | 8.67 m/s² |
+| `NITRO_EASE_DECELERATION` | `src/core/car.ts` | 8.67 m/s² (26/3): above the cap on the road, a nitro's end | `OFFROAD_DECELERATION` (8.67 m/s²) |
 
 ## Derived functions (`src/core/car.ts`)
 

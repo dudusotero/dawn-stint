@@ -140,7 +140,7 @@ Besides the light, each condition changes the challenge. At night the player see
 2. **Given** night, **When** a curve approaches, **Then** the road edges appear inside the headlight beam with time to react, less than by day.
 3. **Given** any race day, **When** it passes in full, **Then** the player crosses a stretch of snow, full while there is daylight, and a stretch of fog, full while it is night.
 4. **Given** a stretch of snow, **When** it approaches, **Then** the player sees it coming: a few flakes fall, then more, and the horizon's outline, the road and the landscape whiten little by little, farther places a little ahead of nearer ones, with no line across the road; it melts away just as gradually.
-5. **Given** a stretch of snow, **When** the player steers, **Then** the car takes longer to respond and keeps sliding a little after the input is released, the more the whiter the road, never changing in one step.
+5. **Given** a stretch of snow, **When** the player steers, **Then** the car responds more slowly and, after the input is released, turns back to the road's direction more slowly than on a dry road, sliding further, the more the whiter the road, never changing in one step.
 6. **Given** a stretch of fog, **When** it comes, **Then** a haze thickens little by little and the horizon fades with it until the viewing distance is a fixed, short value, and everything comes back just as gradually.
 7. **Given** the same seed, **When** the race is repeated, **Then** the stretches of snow and fog fall at the same moments.
 
@@ -233,7 +233,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 ### Driving and car
 
 - **FR-001**: The car MUST accelerate by itself to top speed; the player does not need to hold anything to accelerate.
-- **FR-002**: The player MUST be able to move the car left and right with a strength proportional to the input (on a keyboard, the strength grows while the key is held).
+- **FR-002**: The player MUST be able to move the car left and right with a strength proportional to the input (on a keyboard, a key answers at once and its strength grows over the first few ticks it is held); on release the car turns back smoothly to the road's direction (spec 048).
 - **FR-003**: The player MUST be able to brake and steer at the same time; when the brake is released, the car accelerates again.
 - **FR-004**: Hitting a vehicle MUST reduce the speed to a fixed fraction and take control away for a short instant; the race does NOT end because of crashes, and there is no damage. The only exception is the police pursuit (spec 026): running into a police car starts a 15 s pursuit, and a crash with any vehicle during it ends the race at once as Busted, counted as a race that ended at that moment. Hitting the officer who stands on the right shoulder at each speed trap (spec 031) also ends the race at once as Busted, with or without a pursuit, outside the protection after a crash; the officer leaps clear and is never shown hurt.
 - **FR-005**: On the shoulder, the speed MUST drop little by little to a low floor and recover on returning to the road.
@@ -369,7 +369,8 @@ A player types a nickname, creates a room and gives the code or the link to frie
 | Player's top speed | 200 km/h on the speedometer, 280 with a nitro |
 | Traffic speed | cars and vans 50% to 75% of the player's top speed; trucks 40% to 55% |
 | Crash | speed drops to 30% and 0.5 s without control |
-| Shoulder | speed drops down to 35% |
+| Steering | a key starts at 6 of 15 steps and adds 3 a tick (full on the 4th tick); the car turns at 45° per second at full steering and top speed, never less than 60% of that while it moves, up to 8° to the road; on release it turns back to the road's direction at 45° per second (in snow at most 16° per second ÷ the cover) (owner's decision, issue #209, spec 048) |
+| Shoulder | speed drops down to 50% over 3 s (owner's decision, issue #209; was 35%); the barrier keeps its floor of 20% |
 | Snow | one stretch of 15 to 25 s per day, during full daylight; it builds up over about 10 s around the stretch's start and melts over about 10 s around its end |
 | Fog | one stretch of 15 to 25 s per day, during the night; it thickens over the about 8 s before the stretch and lifts over its last 8 s or so |
 | Camera | Tilt 58° (90° would be straight down) and rotation 12° about the vertical axis, the same at every screen size, as in the camera sketch the owner approved. Distance 52 m from the camera to its aim point, a spot on the road 6 m ahead of the car, from square to wide landscape screens; in portrait it grows to about 71 m (52 m × (height / width)^0.4) so that the road's full width fits. Vertical field of view about 36° to 42° (35.8° at 390 × 844, 42.2° at square and wider), solved per aspect so that the horizon line sits at 17.5% of the screen height from the top. The ground bends with a radius of 50 m along the camera's heading, which puts the horizon 48 to 52 m ahead of the car. The sketch's "distance 52" and "curvature 11" had no units: the distance became metres unchanged, while the curvature had no unit to keep, so the build states the bend as a radius and chose 50 m because, with the sketch's tilt and rotation, it puts the horizon in the 15% to 20% band at every aspect between a portrait and a landscape phone while keeping the car, the road's full width and the sun on screen (first feature, `specs/001-base-scene`). |

@@ -12,7 +12,7 @@
 
 ## Phase 2: Foundational (blocking)
 
-- [ ] T002 Add the constants of data-model.md (`YAW_RATE_MAX` 45°/s, `LOW_SPEED_STEER`, `RELEASE_RATE`, `SHOULDER_SPEED_SHARE` 0.5, `OFFROAD_SECONDS`, derived `OFFROAD_DECELERATION`) and the functions `speedSteerShare`, `turnRate`, `releaseRate` in src/core/car.ts; `stepCar` turns at `turnRate(speed) × steerShare(cover)` and releases through `slideTo` at `releaseRate(cover)` (FR-002, FR-003, FR-004, FR-005, FR-006)
+- [ ] T002 Add the constants of data-model.md (`YAW_RATE_MAX` 45°/s, `LOW_SPEED_STEER`, `RELEASE_RATE`, `SHOULDER_SPEED_SHARE` 0.5, `OFFROAD_SECONDS`, derived `OFFROAD_DECELERATION`, `NITRO_EASE_DECELERATION` for a nitro's end on the road) and the functions `speedSteerShare`, `turnRate`, `releaseRate` in src/core/car.ts; `stepCar` turns at `turnRate(speed) × steerShare(cover)` and releases through `slideTo` at `releaseRate(cover)` (FR-002, FR-003, FR-004, FR-005, FR-006)
 - [ ] T003 [P] Divide by `turnRate(car.speed)` in the title drive's driver src/core/autopilot.ts (FR-007, research R1)
 - [ ] T004 [P] Divide by `turnRate(car.speed)` in the test drivers tests/core/nitro-helpers.ts (`steerTo`), tests/core/trap-seeds.ts (`keepOffset`) and tests/core/places-race.test.ts (research R1, R6)
 

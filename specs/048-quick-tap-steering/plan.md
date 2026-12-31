@@ -40,6 +40,7 @@ Four tuning changes to the car's rules and the keyboard adapter, all as named co
 | Analyst (a): US2 AS1, US3 AS2, SC-002, SC-003 only on a straight road | R2: all row tests use a straight road built in the test (as `tests/core/car.test.ts` does), dry unless the row is a snow row. |
 | Analyst (b): spec 002 FR-002/FR-004/SC-001 and specs 009/018 dry release | R5: `tests/core/car.test.ts` ("keeps the offset on release" under 0.05 m; the 35% shoulder) and `tests/core/snow-handling.test.ts` (the dry release at once) are rewritten to spec 048: the release moves the car by the bounded turn (8° at 45°/s: at most 0.45 m at top speed) and then keeps its offset; the shoulder's floor is 50%. |
 | Analyst (c): `places-race-main.json` | Re-recorded from this build with its driver using `turnRate` (R6); the test still checks that places change nothing, now against this build's own race. |
+| Build finding: a nitro's end shared the off-road rate | R4: on `main` the road's ease from 280 back to 200 km/h used `OFFROAD_DECELERATION` too; at 6.67 m/s² it would take 143 ticks, against spec 033 SC-002's 115. It keeps 8.67 m/s² as `NITRO_EASE_DECELERATION`, so spec 033 is unchanged (Complexity Tracking). |
 | Analyst (d): the barrier slows at the shared rate | R4: the barrier's floor (20%), its limit and its parallel turn are unchanged; its slowing rate is the shared off-road rate, 8.67 → 6.67 m/s², so top speed to the barrier's floor takes 4.8 s instead of 3.7 s. Stated here and in the build's release notes. |
 
 ## Constitution Check
@@ -93,4 +94,6 @@ High tier (dawn-stint: `src/core` determinism, collisions and the overtake count
 
 ## Complexity Tracking
 
-None.
+| Addition | Why | Simpler alternative rejected |
+|---|---|---|
+| `NITRO_EASE_DECELERATION` (one constant, one branch in `stepCar`) | keeps a nitro's end as spec 033 measured it, since spec 048 changes only the shoulder | sharing the new off-road rate would slow the ease to 2.4 s and break spec 033 SC-002 |

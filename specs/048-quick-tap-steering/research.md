@@ -20,6 +20,7 @@
 ## R4. One off-road rate for the shoulder and the barrier
 
 - **Decision**: keep one rate, `OFFROAD_DECELERATION` = (1 − `SHOULDER_SPEED_SHARE`) × `TOP_SPEED` ÷ `OFFROAD_SECONDS` = 6.67 m/s² (was 8.67). The barrier keeps its floor (20%), its hard limit and its parallel turn; reaching its floor from top speed now takes 32 m/s ÷ 6.67 = 4.8 s instead of 3.7 s. This is a visible change for players and goes in the release notes.
+- **A nitro's end stays as it was**: on `main` the same constant also eased the car on the road from 56 m/s back to 40 m/s after a nitro; at 6.67 m/s² that takes 143 ticks, past spec 033 SC-002's 115. Spec 048 changes only the shoulder, so the road's ease keeps 8.67 m/s² as its own named constant, `NITRO_EASE_DECELERATION` (26/3, back at 200 within 111 ticks as before); above the cap on the shoulder or the barrier the off-road rate applies.
 - **Alternatives**: a barrier rate of its own kept at 8.67 m/s² (one more constant, and the spec's clarification and the prototype's barrier row use the shared rate); rejected.
 
 ## R5. Tests of older specs that the build replaces
