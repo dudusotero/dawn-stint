@@ -38,7 +38,7 @@ Nothing from the original game enters the project: not the name, nor images, sou
 
 ### User Story 1 - Drive, dodge and overtake (priority P1)
 
-The player opens the game, starts a race and the car is already rolling along the 3-lane road under a 3-second count, then accelerates by itself. The player moves the car sideways to follow the curves and pass between the slower vehicles. Each vehicle left behind counts as one overtake.
+The player opens the game at dawn: behind the menus the light rises from the sunrise to an early-morning look in 12 seconds and stays there however long the menus stay open, while the car keeps driving (issue #214, `specs/053-dawn-menu-cloudy-snow/spec.md`). The player starts a race and the car is already rolling along the 3-lane road under a 3-second count, then accelerates by itself. The player moves the car sideways to follow the curves and pass between the slower vehicles. Each vehicle left behind counts as one overtake.
 
 **Why this priority**: it is the game itself.
 
@@ -89,7 +89,7 @@ At the top of the screen there is always a horizon: sky, sun or moon, and in the
 5. **Given** any time of day, **When** the light changes, **Then** the road, the vehicles and the landscape change color together with the sky.
 6. **Given** the day progress bar, **When** the player compares it with the sky, **Then** the two agree: the race day turns over when the sun rises.
 7. **Given** the distant landscape, **When** the car moves forward, **Then** vehicles, trees and terrain come up from behind the curved horizon, without appearing out of nowhere.
-8. **Given** the Reduce effects option, **When** it is on, **Then** the horizon and the light cycle continue, with less detail (no cast shadows, fewer stars and clouds).
+8. **Given** the Reduce effects option, **When** it is on, **Then** the horizon and the light cycle continue, with less detail: no cast shadows and fewer stars, and the same three layers of cloud before the snow with no sideways drift (issue #214, `specs/053-dawn-menu-cloudy-snow/spec.md`).
 
 ### User Story 4 - The day's target and the end of the race (priority P1)
 
@@ -139,7 +139,7 @@ Besides the light, each condition changes the challenge. At night the player see
 1. **Given** night, **When** there are vehicles ahead, **Then** outside the headlight beam only their tail lights are visible.
 2. **Given** night, **When** a curve approaches, **Then** the road edges appear inside the headlight beam with time to react, less than by day.
 3. **Given** any race day, **When** it passes in full, **Then** the player crosses a stretch of snow, full while there is daylight, and a stretch of fog, full while it is night.
-4. **Given** a stretch of snow, **When** it approaches, **Then** the player sees it coming: a few flakes fall, then more, and the horizon's outline, the road and the landscape whiten little by little, farther places a little ahead of nearer ones, with no line across the road; it melts away just as gradually.
+4. **Given** a stretch of snow, **When** it approaches, **Then** the player sees it coming: a few flakes fall, then more, and the horizon's outline, the road and the landscape whiten little by little, farther places a little ahead of nearer ones, with no line across the road; it melts away just as gradually. With Reduce effects on no flake falls; everything else whitens the same way (issue #214, `specs/053-dawn-menu-cloudy-snow/spec.md`).
 5. **Given** a stretch of snow, **When** the player steers, **Then** the car responds more slowly and, after the input is released, turns back to the road's direction more slowly than on a dry road, sliding further, the more the whiter the road, never changing in one step.
 6. **Given** a stretch of fog, **When** it comes, **Then** a haze thickens little by little and the horizon fades with it until the viewing distance is a fixed, short value, and everything comes back just as gradually.
 7. **Given** the same seed, **When** the race is repeated, **Then** the stretches of snow and fog fall at the same moments.
@@ -239,7 +239,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-005**: On the shoulder, the speed MUST drop little by little to a low floor and recover on returning to the road.
 - **FR-006**: Beyond the shoulder there MUST be a barrier on both sides that the car does not go through; scraping it takes speed away.
 - **FR-007**: The game MUST NOT have items, fuel or anything to collect other than the nitro: canisters on the road, one nitro for a speed trap's stretch passed wholly at 120 km/h or less (`specs/036-radar-stretch/spec.md`, issue #153), and one nitro for every five close passes, overtakes that leave 0.5 m or less between the two sides without a touch, counted by five marks beside the tanks (`specs/039-close-passes/spec.md`, issue #166; close passes at most 4 s apart form a chain whose word reads "Close! ×2", "Close! ×3" and grows a little up to the fifth, and a chain of 3 or more that ends by time shows "{n} in a row" once for 1 s, while a crash ends it with nothing; the chain gives no extra nitro, `specs/052-close-pass-chain/spec.md`, issue #213), at most 2 kept, each giving one 3 s boost to 280 km/h (`specs/033-nitro/spec.md`, issue #144); no other boost.
-- **FR-008**: The player MUST be able to choose one of three cars on the title screen, all free from the start, by seeing each one and hearing its engine. The choice changes only the look and the engine's sound, never the speed, the handling or the size in a crash; a future choice of color changes only the look.
+- **FR-008**: The player MUST be able to choose one of three cars on the title screen, all free from the start, by seeing each one and hearing its engine. The choice changes only the look and the engine's sound, never the speed, the handling or the size in a crash, and the car screen says so in one line under the car's name (issue #214, `specs/053-dawn-menu-cloudy-snow/spec.md`); a future choice of color changes only the look.
 
 ### Road
 
@@ -276,7 +276,7 @@ A player types a nickname, creates a room and gives the code or the link to frie
 - **FR-041**: Every race MUST start at sunrise; each race day goes from one sunrise to the next, passing continuously through full daylight, dusk and night; the sun MUST move across the sky, and set and rise on the horizon.
 - **FR-042**: The color of the sky, the light and the shadows of the whole scene MUST follow the position of the sun, with gradual transitions.
 - **FR-043**: At night, the view of the road MUST be limited to the headlight beam, and vehicles outside it MUST show only by their tail lights; the night sky MUST have stars.
-- **FR-044**: Every race day, from the first, MUST have a stretch of snow, full during daylight, and a stretch of fog, full during the night, with the moment and the length drawn from the seed within limits.
+- **FR-044**: Every race day, from the first, MUST have a stretch of snow, full during daylight, and a stretch of fog, full during the night, with the moment and the length drawn from the seed within limits. Before the snow the sky closes under a front of clouds that rises from behind the horizon (never in a day's first 8 seconds, wholly closed before the ground at the car whitens), the sun pales and the shadows soften; once the ground is clear the clouds go on up and away, so the clear sky or the sunset shows first at the horizon, open again before the fog (issue #214, `specs/053-dawn-menu-cloudy-snow/spec.md`).
 - **FR-045**: Snow MUST whiten the road and the landscape, make the car's response slower and slippery, and be visible ahead before it reaches the car. It MUST build up and melt gradually, with no edge on the road, and the car's response MUST follow the snow on the road, never changing in one step.
 - **FR-046**: Fog MUST hide the horizon and reduce the viewing distance to a fixed value, thickening and lifting gradually.
 - **FR-047**: Weather and light affect only the view and the control of the car; the rules for the target, crashes and the shoulder do not change. What the player sees of the sky and the light is presentation only: the rules depend on the time of day and on the weather stretch, never on what was drawn.

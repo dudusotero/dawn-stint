@@ -37,7 +37,8 @@ Validation (SC-002): share 1 wherever `snowCover > 0`; share 0 wherever the fog'
 | `LIGHT_DIM` | 0.25 (key and sky strengths and the level × `1 − 0.25 × share`) |
 | `KEY_TINT` | 0.5 (the key's colour toward the closed `light` by `0.5 × share`) |
 | `SHADOW_DIM` | 0.7 (visibility × `1 − 0.7 × (1 − (1 − share)^1.5)`) |
-| `CLOSED_RIDGE_SHARE` | 0.7 (the ridge's snow target under the closed sky: `mix(SNOW_RIDGE, 0.7 × closedTop, share)`) |
+| `RIDGE_LAYER_TONE` | 0.38 (the near layer's tone, kept equal to it by a test) |
+| `CLOSED_RIDGE_SHARE` | 0.92 (the ridge's snow target under the closed sky: `mix(SNOW_RIDGE, 0.92 × mix(closedTop, closedHorizon, RIDGE_LAYER_TONE), share)`, 0.92 × the near layer's colour of the hour) |
 | `closeSky(sky, seconds, share)` | `SkyState → SkyState`; `share = 0` returns the same object |
 
 ## Cloud front (`src/render/cloud-front.ts`)
@@ -46,7 +47,7 @@ Validation (SC-002): share 1 wherever `snowCover > 0`; share 0 wherever the fog'
 |---|---|---|---|
 | `rest` (top at rest, band units) | 1.35 | 0.72 | 0.40 |
 | `radius` (round tops) | 0.30 | 0.24 | 0.18 |
-| `tone` (closed top 0 → horizon 1) | 0.92 | 0.72 | 0.55 |
+| `tone` (closed top 0 → horizon 1) | 0.92 | 0.62 | 0.38 |
 | `opacity` | 1 | 0.62 | 0.50 |
 | `drift` (band heights per second, to the left) | 0.010 | 0.018 | 0.028 |
 | `done` (share at which it has arrived or gone) | 1 | 0.95 | 0.90 |
@@ -54,13 +55,15 @@ Validation (SC-002): share 1 wherever `snowCover > 0`; share 0 wherever the fog'
 
 | Name | Rule |
 |---|---|
-| `LOW` | −0.05 (the tops' start, under the horizon line) |
+| `LOW` | −0.05 (where each layer's highest top starts, under the horizon line) |
+| `startTop(layer)` | `LOW − outlineOf(layer).peak`: the outline's mean where it starts, so no top shows above the horizon on the first frame of a close |
 | `TALL` | 1.9 (outline mean to underside) |
 | `GONE` | `1 + TALL + 0.2` |
-| `rise(u)` / `leave(u)` | `1 − (1 − u)²` / `u²` |
-| `layerTop(layer, phase, share)` | closing `LOW + (rest − LOW) × rise(min(1, share/done))`; closed `rest`; opening `rest + (GONE − rest) × leave(min(1, (1 − share)/done))`; none: hidden |
+| `RISE_POWER` | 1.6 |
+| `rise(u)` / `leave(u)` | `1 − (1 − u)^RISE_POWER` / `u²` (with a power of 2 the far layer moved 0.011 band per 1/60 s on a 5 s close, over FR-005's 0.01; 1.6 gives 0.0088, and at a quarter of the close the far layer's highest top is at 0.56 band) |
+| `layerTop(layer, phase, share)` | closing `startTop + (rest − startTop) × rise(min(1, share/done))`; closed `rest`; opening `rest + (GONE − rest) × leave(min(1, (1 − share)/done))`; none: hidden |
 | `layerOffset(layer, closeSeconds, reduced)` | `reduced ? 0 : −drift × closeSeconds` (never positive) |
-| `outlineOf(layer)` | built once: max of a row of circles, sampled every `radius/4`; `STRIP_LENGTH` long from `START_LEFT` (−0.5) |
+| `outlineOf(layer)` | built once: max of a row of circles, sampled every `radius/4`; `STRIP_LENGTH` (24 band heights) long from `START_LEFT` (−0.5) |
 | `coverAt(layer, x, height, phase, share, offset)` | whether the layer's body covers a point (band units) |
 | `sunCover(disc, phase, share, offset)` | 0 to 1, the share of the disc under the far layer (its top outline across the disc while closing or closed, its underside while opening) |
 | `SUN_COVERED` | 0.4 (disc strength at full cover) |
