@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.39.1
+
+The arrest scene no longer draws any vehicle through your car or the police car (#240; PR #245, spec 054).
+
+### What you can see
+
+- **No vehicle is drawn through the cars in the arrest scene.** A vehicle ahead that your car or the police car runs into is pushed on, then goes on at its own speed; a vehicle coming from behind brakes (its brake lamps on) and goes round; a vehicle beside a car keeps to its own side; and the parked trap car is pushed the same way, then slows to a stop and stays. Every scene still ends with the police car 6 to 8 m behind. Measured on 252 day-1 arrests and 47 day-2 officer busts, the cars and every moved vehicle stay within the per-tick limits and no moved vehicle is drawn into another.
+- **The scene picks its way with the traffic in view.** The car may wait up to 2 s in its lane or take the other shoulder, so it never crosses into a vehicle. A car hit from behind on the busting tick rolls on at its faster speed.
+- **A tap or key mid-scene still fades the result in**, and online the busted page still goes on to watch with the real traffic.
+- **Online relay:** nothing changed in the relay or the online protocol (it stays at 52), so rooms under way are not affected and no reload is needed to play online. Nothing new is saved.
+
+### Under the hood
+
+- Nothing under `src/core`, `src/net` or `worker/` changed: the rules, every race fixture and the relay with its protocol are untouched. The arrest scene is presentation only.
+- `src/render/arrest-traffic.ts` is new and pure (the drawn traffic read once at the bust and stepped after both cars each tick); `arrest.ts` plans the shoulder and the wait, and `stage.ts`, `vehicles.ts` and `traffic-window.ts` draw the moved vehicles at their moved place; the debug snapshot adds `police.scene.plan`, `police.scene.moved` and each drawn vehicle's `place` and `brakeLamps`.
+- `docs/game-design.md`, the README and `CLAUDE.md` are updated for spec 054; the plan and the debug contract are in `specs/054-arrest-no-overlap`.
+
 ## v0.39.0
 
 The menu stays at dawn, the sky closes before the snow and opens after it, and the flat transparent materials are drawn in one pass for smoother frames (#214; PRs #238 and #239, spec 053).
