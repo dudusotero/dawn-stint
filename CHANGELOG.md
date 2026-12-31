@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.40.1
+
+The speed on the scoreboard falls to zero in the arrest scene, and the first race's tips stay off the screen's sides (#249; PR #251, spec 056).
+
+### What you can see
+
+- **The speed falls with the car in the arrest scene.** While the police stop you, the scoreboard's speed is the scene car's, so it falls from the speed at the bust down to "0 km/h" instead of staying on the number at the bust or dropping to a fixed 60. On seed 55 it reads 174 on the last tick of the race, then 175, 173, 172 and so on down to 0: from the bust it never rises, and it falls by at most 2 km/h a tick. Everything else on the board stays as at the bust, and so do the result, the best and the achievements.
+- **A tip shown alone keeps off the sides.** In the first race a tip with no count or goal beside it stays at least 8 px from both sides of the screen. Measured on the production build at 390 × 664 and 412 × 732, the closest it came to a side went from 0 px and 1 px to 8 px, and it never stood under 8 px (before: 127 of 240 and 178 of 240 samples). It keeps its place while that place is clear and moves only when something else (the sun, a notice) takes it.
+- **Online relay:** nothing changed in the relay or the online protocol (it stays at 52), so rooms under way are not affected and no reload is needed to play online. Nothing new is saved.
+
+### Under the hood
+
+- Nothing under `src/core`, `src/net`, `src/save` or `worker/` changed: presentation only.
+- `src/ui/arrest-board.ts` is new and pure (`boardRace`, used by `updateScoreboard`); `src/ui/start-layout.ts` places a lone tip 8 px in from both sides, keeping its rectangle and size while its place is clear; `src/main.ts` runs `updateStart` again after `updateAward`, so a notice moves the tip on its own frame.
+- `docs/game-design.md`, the README and `CLAUDE.md` are updated for spec 056, and the plan and tasks are in `specs/056-arrest-speed-tips`.
+
 ## v0.40.0
 
 Soft light and dark bands across the ground, the shoulders and the barrier make the speed show (#242; PR #247, spec 055).
