@@ -4,6 +4,7 @@ import {
   countDay,
   dayTarget,
   isBetterResult,
+  nextDay,
   resultNow,
   startDay,
   type DayState,
@@ -16,25 +17,36 @@ import { trafficBetween } from '../../src/core/traffic';
 import { NONE, placedRace, planOf } from './race-helpers';
 
 describe('the day target (FR-001, SC-001)', () => {
-  it('is 60, 75, 90, 105, 120, 135, 150 and 150 on days 1 to 8', () => {
+  it('is 40, 60, 80, 100, 120, 135, 150 and 150 on days 1 to 8 (spec 049 SC-002)', () => {
     expect([1, 2, 3, 4, 5, 6, 7, 8].map((day) => dayTarget(day))).toEqual([
-      60, 75, 90, 105, 120, 135, 150, 150,
+      40, 60, 80, 100, 120, 135, 150, 150,
     ]);
   });
 
-  it('follows a debug day-1 target: day 2 is 15 more, never above 150', () => {
-    expect(dayTarget(1, 1)).toBe(1);
-    expect(dayTarget(2, 1)).toBe(16);
+  it('follows a debug day-1 target: every day shifted by it less 40, never above 150 (spec 049 SC-002)', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((day) => dayTarget(day, 1))).toEqual([
+      1, 21, 41, 61, 81, 96, 111, 111,
+    ]);
     expect(dayTarget(2, 145)).toBe(150);
     expect(startDay(2, 1)).toEqual({
       number: 2,
-      target: 16,
-      left: 16,
+      target: 21,
+      left: 21,
       met: false,
       firstTarget: 1,
       surplus: 0,
       carried: 0,
     });
+  });
+
+  it('leaves 59, 79, 99, 119, 134, 149 and 149 on days 2 to 8 with 1 carried at each sunrise (spec 049 SC-002)', () => {
+    const lefts: number[] = [];
+    let day = startDay(1, 40);
+    for (let number = 2; number <= 8; number++) {
+      day = nextDay({ ...day, left: 0, met: true, surplus: 1 });
+      lefts.push(day.left);
+    }
+    expect(lefts).toEqual([59, 79, 99, 119, 134, 149, 149]);
   });
 });
 
@@ -100,21 +112,22 @@ function raceBefore(
 }
 
 describe('the turn of the day and the end (FR-002, SC-001)', () => {
-  it('starts on day 1 with 60 left; ?target sets day 1', () => {
-    expect(createRace(SEED).day).toEqual(startDay(1, 60));
+  it('starts on day 1 with 40 left; ?target sets day 1', () => {
+    expect(createRace(SEED).day).toEqual(startDay(1, 40));
+    expect(createRace(SEED).day?.left).toBe(40);
     expect(createRace(SEED, { target: 1 }).day).toEqual(startDay(1, 1));
     expect(createRace(SEED).result).toBeNull();
   });
 
-  it('carries a race that met its target into day 2 at sunrise, with 75 left and the same car', () => {
-    const met = { ...startDay(1, 60), left: 0, met: true };
+  it('carries a race that met its target into day 2 at sunrise, with 60 left and the same car', () => {
+    const met = { ...startDay(1, 40), left: 0, met: true };
     const { race, path } = raceBefore(DAY_TICKS, met);
     const next = stepRace(race, NONE, path);
     const plain = stepRace({ ...race, day: null }, NONE, path);
     expect(next.tick).toBe(DAY_TICKS);
     expect(next.result).toBeNull();
-    expect(next.day).toEqual(startDay(2, 60));
-    expect(next.day?.left).toBe(75);
+    expect(next.day).toEqual(startDay(2, 40));
+    expect(next.day?.left).toBe(60);
     expect(next.car).toEqual(plain.car);
     expect(stepRace(next, NONE, path).tick).toBe(DAY_TICKS + 1);
   });
@@ -155,8 +168,8 @@ describe('the turn of the day and the end (FR-002, SC-001)', () => {
     const next = stepRace(race, NONE, path);
     expect(next.day).toEqual({
       number: 2,
-      target: 16,
-      left: 11,
+      target: 21,
+      left: 16,
       met: false,
       firstTarget: 1,
       surplus: 0,

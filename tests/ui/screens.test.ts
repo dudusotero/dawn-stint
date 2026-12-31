@@ -520,7 +520,7 @@ describe('Play together (spec 013)', () => {
     expect(reduceScreen(opened.state, { kind: 'leaveOnline' }).state.screen).toBe('title');
   });
 
-  it('a room link opens the online screen straight; the countdown puts the race on top', () => {
+  it('a room link opens the online screen straight; the race’s start puts it on top', () => {
     const online = reduceScreen(createScreenState(), { kind: 'openOnline' }).state;
     expect(online.screen).toBe('online');
     expect(online.online).toBe(true);
@@ -537,7 +537,7 @@ describe('Play together (spec 013)', () => {
   };
   const shown = (s: ScreenState) => buttonsOf(s.screen, s.touch, s.online, s.rematch, s.open);
 
-  it('the standings offer Rematch, which waits for the countdown to open the race (spec 014)', () => {
+  it('the standings offer Rematch, which waits for the race’s start to open it (spec 014)', () => {
     const opened = onlineResult(true);
     const state = run(opened, [time(opened.now + ONLINE_RESULT_GUARD_MS)]).state;
     expect(shown(state)).toEqual(['rematch', 'menu']);

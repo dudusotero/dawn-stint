@@ -106,7 +106,7 @@ describe('the lively details (spec 010 FR-002, FR-003, SC-001)', () => {
       race = stepRace(race, NONE, road);
       stepLively(state, race.car, race.tick, false);
     }
-    // Spec 048 moved seed 3's first crash from 921.
-    expect(race.crash.last?.tick).toBe(1739);
+    // Spec 049 moved seed 3's first crash from 1739 (spec 048 from 921).
+    expect(race.crash.last?.tick).toBe(1304);
   });
 });

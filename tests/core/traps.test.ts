@@ -147,14 +147,15 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
   it('never raises the overtakes left above the target, and never fines a met day', () => {
     const near = fineTraps(
       createPoliceState(),
-      { ...day, left: 72 },
+      { ...day, left: 77 },
       SEED,
       TRAP.place - 1,
       TRAP.place,
       30,
       7,
     );
-    expect(near.day?.left).toBe(75);
+    // Day 2's target with day 1's at 60: 80 (spec 049's table shifted by 20; 75 before it).
+    expect(near.day?.left).toBe(80);
     expect(near.police.lastFine?.added).toBe(3);
     const met = { ...day, left: 0, met: true };
     const none = fineTraps(createPoliceState(), met, SEED, TRAP.place - 1, TRAP.place, 40, 7);

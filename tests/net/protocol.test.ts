@@ -6,6 +6,7 @@ import {
   RATE_LIMIT,
   STATUS_LIMIT,
   NO_MESSAGES,
+  PROTOCOL_VERSION,
   admit,
   byteLength,
   encodeClient,
@@ -17,6 +18,7 @@ import {
   type ServerMessage,
   type Status,
 } from '../../src/net/protocol';
+import { acceptsHello } from '../../src/net/room';
 
 const STATUS: Status = {
   tick: 123_456,
@@ -237,7 +239,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       create: false,
       nick: 'Ana',
       seat: 'abcdefghijklmnop',
-      v: 48,
+      v: 49,
     } as const;
     for (const car of CAR_IDS)
       expect(parseClient(encodeClient({ ...hello, car }))).toEqual({ ...hello, car });
@@ -253,7 +255,14 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       car: 'heavyweight',
       v: 0,
     });
-    expect(parseClient(JSON.stringify({ ...hello, v: '48' }))).toBeNull();
+    expect(parseClient(JSON.stringify({ ...hello, v: '49' }))).toBeNull();
+    // The relay refuses another version (spec 049: 49), the parse only reads it.
+    expect(parseClient(JSON.stringify({ ...hello, car: 'earlyRiser', v: 48 }))).toMatchObject({
+      v: 48,
+    });
+    expect(acceptsHello({ v: 48 })).toBe(false);
+    expect(acceptsHello({ v: PROTOCOL_VERSION })).toBe(true);
+    expect(PROTOCOL_VERSION).toBe(49);
     expect(parseClient(JSON.stringify({ ...hello, car: 'heavyweight', color: 1 }))).toBeNull();
     expect(parseClient(JSON.stringify({ ...hello, color: 1 }))).toBeNull();
   });
@@ -488,11 +497,12 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect(
       parseServer(JSON.stringify({ t: 'room', room: { ...room, open: 1 }, elapsed: null })),
     ).toBeNull();
-    for (const elapsed of [null, -3000, 5000]) {
+    for (const elapsed of [null, 0, 5000]) {
       const message = { t: 'room', room, elapsed };
       expect(parseServer(JSON.stringify(message))).toEqual(message);
     }
-    for (const elapsed of [-10_001, 18_000_001, '5', undefined]) {
+    // Spec 049: no countdown, so no negative elapsed and no `countdown` phase.
+    for (const elapsed of [-1, -3000, 18_000_001, '5', undefined]) {
       expect(parseServer(JSON.stringify({ t: 'room', room, elapsed }))).toBeNull();
     }
     expect(
@@ -534,10 +544,19 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect(
       parseServer(JSON.stringify({ ...welcome, race: { ...race, id: undefined } })),
     ).toBeNull();
-    expect(parseServer('{"t":"start","in":3000,"seed":5,"target":1,"day":null}')).toBeNull();
-    expect(parseServer('{"t":"start","in":3000,"id":2,"seed":5,"target":1,"day":null}')).toEqual({
+    for (const phase of ['countdown', 'other']) {
+      const message = { t: 'room', room: { ...room, phase }, elapsed: 0 };
+      expect(parseServer(JSON.stringify(message))).toBeNull();
+    }
+    expect(
+      parseServer(JSON.stringify({ t: 'room', room: { ...room, phase: 'race' }, elapsed: 0 })),
+    ).not.toBeNull();
+    expect(parseServer('{"t":"start","seed":5,"target":1,"day":null}')).toBeNull();
+    // Spec 049: the start has no `in`; one with it (an older relay's) is refused.
+    expect(parseServer('{"t":"start","in":3000,"id":2,"seed":5,"target":1,"day":null}')).toBeNull();
+    expect(parseServer('{"t":"start","in":0,"id":2,"seed":5,"target":1,"day":null}')).toBeNull();
+    expect(parseServer('{"t":"start","id":2,"seed":5,"target":1,"day":null}')).toEqual({
       t: 'start',
-      in: 3000,
       id: 2,
       seed: 5,
       target: 1,

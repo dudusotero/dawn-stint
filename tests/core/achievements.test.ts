@@ -156,9 +156,9 @@ describe('a clean day', () => {
   const day = (edit?: (state: RaceState) => RaceState) =>
     drive(createRace(2, { target: 1 }), path, DAY_TICKS, keys([420, 0], [10380, 1]), edit).earned;
 
-  it('is earned at the sunrise, with the target met at tick 493 (SC-003)', () => {
+  it('is earned at the sunrise, with the target met at tick 320 (SC-003; spec 049 moved it from 493)', () => {
     expect(day()).toEqual([
-      [493, 'beforeSunset'],
+      [320, 'beforeSunset'],
       [DAY_TICKS, 'day1'],
       [DAY_TICKS, 'cleanDay'],
     ]);
@@ -305,10 +305,10 @@ describe('the target before the sunset and in the last seconds', () => {
     expect(meetAt(DAY_TICKS)).toEqual(['day1', 'lastSeconds']);
   });
 
-  it('the keys of SC-003 on seed 3 meet it at tick 10 453 (spec 048: 30 ticks of left, was 60; it met at 10 604)', () => {
+  it('the keys of SC-003 on seed 2 meet it at tick 10 427 (spec 049 moved it from seed 3 at 10 453; spec 048: 30 ticks of left, was 60)', () => {
     const driver = keys([10100, 1], [30, -1], [670, 0]);
-    const { earned } = drive(createRace(3, { target: 1 }), createRoadPath(3), DAY_TICKS, driver);
-    expect(earned[0]).toEqual([10453, 'lastSeconds']);
+    const { earned } = drive(createRace(2, { target: 1 }), createRoadPath(2), DAY_TICKS, driver);
+    expect(earned[0]).toEqual([10427, 'lastSeconds']);
     expect(idsAt(earned, DAY_TICKS)).toEqual(['day1', 'cleanDay']);
     expect(earned).toHaveLength(3);
   });

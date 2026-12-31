@@ -26,19 +26,18 @@ describe('transitionAt', () => {
     }
   });
 
-  it('lets the race tick only at none', () => {
+  it('ends at 1 250 ms and no longer says when the race may tick: it ticks from the press (spec 049 R7)', () => {
     for (let ms = 0; ms <= 2000; ms += 10) {
       const frame = transitionAt(ms, false);
-      expect(frame.raceMayTick).toBe(frame.phase === 'none');
+      expect(frame).not.toHaveProperty('raceMayTick');
       expect(frame.phase === 'none').toBe(ms >= 1250);
     }
   });
 
-  it('with reduced motion puts the camera at the race from 0 and lets the race tick from 250 ms', () => {
+  it('with reduced motion puts the camera at the race from 0 and ends at 250 ms', () => {
     for (let ms = 0; ms <= 1000; ms += 10) {
       const frame = transitionAt(ms, true);
       expect(frame.cameraT).toBe(1);
-      expect(frame.raceMayTick).toBe(ms >= 250);
       expect(frame.phase).toBe(ms >= 250 ? 'none' : 'crossfade');
     }
     expect(transitionAt(0, true).overlayOpacity).toBe(1);

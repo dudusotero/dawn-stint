@@ -135,11 +135,11 @@ describe('snow handling (spec 009 FR-002, SC-001)', () => {
     expect(turnSnow).toBeCloseTo(turnDry * 0.75, 12);
   });
 
-  it('keeps seed 3 with no key held crashing first at tick 1739 (spec 005; spec 048 moved it from 921)', () => {
+  it('keeps seed 3 with no key held crashing first at tick 1304 (spec 005; spec 049 moved it from 1739, spec 048 from 921)', () => {
     const road = createRoadPath(3);
     let race = createRace(3);
     while (race.crash.last === null && race.tick < 2000) race = stepRace(race, NONE, road);
-    expect(race.crash.last?.tick).toBe(1739);
+    expect(race.crash.last?.tick).toBe(1304);
   });
 });
 

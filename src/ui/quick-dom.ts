@@ -109,9 +109,9 @@ export interface RaceQuickDom {
   view(): { readonly button: Rect | null; readonly choice: QuickChoiceView | null };
 }
 
-const SVG = 'http://www.w3.org/2000/svg';
+export const SVG = 'http://www.w3.org/2000/svg';
 /** A speech bubble with three dots cut out, on a 24 × 24 grid. */
-const BUBBLE = 'M2 4h20v13H11l-5 5v-5H2zm5 5v3h2.4V9zm3.8 0v3h2.4V9zm3.8 0v3H17V9z';
+export const BUBBLE = 'M2 4h20v13H11l-5 5v-5H2zm5 5v3h2.4V9zm3.8 0v3h2.4V9zm3.8 0v3H17V9z';
 
 export function createRaceQuickDom(parent: HTMLElement, pick: (id: QuickId) => void): RaceQuickDom {
   const choice = createQuickChoice(parent, pick);

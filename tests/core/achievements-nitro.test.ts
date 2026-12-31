@@ -84,13 +84,14 @@ describe('US2: the nitro with the police, the traps and the achievements', () =>
   });
 
   it('scenario 2: a nitro used in a pursuit that ends clean earns Turbo getaway with Clean getaway', () => {
-    // Seed 184's pursuit from 448 (seed 55's from 445 before spec 048, now busted).
-    const earned = earnedIn(184, {}, 1_400, [503]);
-    expect(first(earned, 'turboGetaway')?.tick).toBe(1_348);
-    expect(first(earned, 'cleanGetaway')?.tick).toBe(1_348);
+    // Seed 99's pursuit from 344 (spec 049 moved it from seed 184's from 448, ended at 1 348; seed
+    // 55's from 445 before spec 048, now busted).
+    const earned = earnedIn(99, {}, 1_300, [399]);
+    expect(first(earned, 'turboGetaway')?.tick).toBe(1_244);
+    expect(first(earned, 'cleanGetaway')?.tick).toBe(1_244);
     // The same pursuit with no nitro: Clean getaway only.
-    const plain = earnedIn(184, {}, 1_400, []);
-    expect(first(plain, 'cleanGetaway')?.tick).toBe(1_348);
+    const plain = earnedIn(99, {}, 1_300, []);
+    expect(first(plain, 'cleanGetaway')?.tick).toBe(1_244);
     expect(first(plain, 'turboGetaway')).toBeUndefined();
   });
 
@@ -109,9 +110,9 @@ describe('US2: the nitro with the police, the traps and the achievements', () =>
 
   it('scenario 4: a day’s target met with no nitro used that day earns Pure engine on that tick', () => {
     const earned = earnedIn(2, { target: 1 }, 600, []);
-    expect(first(earned, 'pureEngine')?.tick).toBe(510); // 526 before spec 048
-    expect(first(earned, 'beforeSunset')?.tick).toBe(510);
-    // A nitro used before the target is met that day gives it up.
-    expect(first(earnedIn(2, { target: 1 }, 600, [100]), 'pureEngine')).toBeUndefined();
+    expect(first(earned, 'pureEngine')?.tick).toBe(320); // 510 before spec 049, 526 before spec 048
+    expect(first(earned, 'beforeSunset')?.tick).toBe(320);
+    // A nitro used before the target is met that day gives it up (pressed after spec 049's count).
+    expect(first(earnedIn(2, { target: 1 }, 600, [200]), 'pureEngine')).toBeUndefined();
   });
 });

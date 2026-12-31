@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { COUNT_TICKS } from '../../src/core/count';
 import { IDLE_OUT_TICKS, resumeIdle } from '../../src/core/idle';
 import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
@@ -7,8 +8,10 @@ import { resumeOf, stepOnline, type Resume } from '../../src/net/resume';
 import { NEUTRAL } from '../../src/net/session';
 import { endFor, keep, type Entry } from '../../src/net/standings';
 
-// Seed 26 with no key: a police car at 928, away clean at 1 828 (spec 047 research R13).
-const SEED = 26;
+// Seed 45 with no key: a police car at 291, away clean at 1 191, never busted through tick 4 000
+// (spec 049 moved it from seed 26, a police car at 928 and away clean at 1 828 in spec 047's R13,
+// now busted at 3 684).
+const SEED = 45;
 const path = createRoadPath(SEED);
 const start = (): RaceState => createRace(SEED, { path, idle: true });
 
@@ -47,7 +50,8 @@ describe('a page reloaded with no away state (spec 047 FR-004)', () => {
   it('would end stopped at 0 m inside a plain catch-up', () => {
     let race = start();
     while (race.tick < ROOM_TICK && race.result === null) race = stepRace(race, NEUTRAL, path);
-    expect(race.result).toMatchObject({ reason: 'stopped', endTick: IDLE_OUT_TICKS });
+    // The idle count stays 0 through the rolling start's count (spec 049 moved it from 1 800).
+    expect(race.result).toMatchObject({ reason: 'stopped', endTick: COUNT_TICKS + IDLE_OUT_TICKS });
     expect(race.idle?.mark).toEqual({ day: 1, distance: 0 });
   });
 

@@ -40,9 +40,9 @@ afterEach(() => {
 });
 
 /**
- * Seed 22 driven in a paused loop to its bust, as `?debug=1` steps it: with no key, busted at 2249;
- * with the brake held from the tick after its hit at 1594 (spec 030), busted at 1796. Seed 121
- * (2249, and 1796 after its hit at 1594) until spec 048 moved its busts.
+ * Seed 20 driven in a paused loop to its bust, as `?debug=1` steps it: with no key, busted at 2145;
+ * with the brake held from the tick after its hit at 1891 (spec 030), busted at 2083. Seed 22 (2249,
+ * and 1796 after its hit at 1594) until spec 049 moved its busts, seed 121 until spec 048.
  */
 function busted(brakeAfterHit = false) {
   const poses: CarPose[] = [];
@@ -51,14 +51,14 @@ function busted(brakeAfterHit = false) {
     redraw: () => undefined,
     isReady: () => true,
   };
-  const path = createRoadPath(22);
-  let tracking = trackRace(createRace(22, { path }));
+  const path = createRoadPath(20);
+  let tracking = trackRace(createRace(20, { path }));
   const earned: [number, AchievementId][] = [];
   let tick = 0;
   const drive = raceDrive(
-    createRace(22, { path }),
+    createRace(20, { path }),
     path,
-    { command: () => ({ steer: 0, brake: brakeAfterHit && tick >= 1594 }) },
+    { command: () => ({ steer: 0, brake: brakeAfterHit && tick >= 1891 }) },
     (before: RaceState, after: RaceState) => {
       tick = after.tick;
       const step = trackTick(tracking, before, after);
@@ -71,7 +71,7 @@ function busted(brakeAfterHit = false) {
   loop.setDrive(drive);
   loop.start();
   frame(0);
-  loop.step(brakeAfterHit ? 1796 : 2249);
+  loop.step(brakeAfterHit ? 2083 : 2145);
   return { loop, poses, earned };
 }
 
@@ -104,10 +104,10 @@ describe('the arrest scene in the loop (FR-005, SC-003)', () => {
   it('starts on the busting tick, runs 180 loop ticks, none while frozen, the race state fixed', () => {
     const { loop, poses } = busted();
     const race = loop.state()!;
-    expect([race.tick, race.result?.reason]).toEqual([2249, 'busted']);
+    expect([race.tick, race.result?.reason]).toEqual([2145, 'busted']);
     const frozen = JSON.stringify(race);
     const scene = loop.arrest()!;
-    expect([scene.k, scene.bustTick, scene.over]).toEqual([0, 2249, false]);
+    expect([scene.k, scene.bustTick, scene.over]).toEqual([0, 2145, false]);
     // Frozen: frames while paused advance nothing.
     frame(1000);
     frame(2000);
@@ -117,7 +117,7 @@ describe('the arrest scene in the loop (FR-005, SC-003)', () => {
       expect(scene.k).toBe(Math.min(k, SCENE_TICKS));
       expect(JSON.stringify(loop.state())).toBe(frozen);
       // The world drawn at the bust's tick plus the scene's.
-      expect(poses.at(-1)!.tick).toBe(2249 + Math.min(k, SCENE_TICKS));
+      expect(poses.at(-1)!.tick).toBe(2145 + Math.min(k, SCENE_TICKS));
     }
     expect(scene.over).toBe(true);
     expect(scene.skipped).toBe(false);
@@ -156,7 +156,7 @@ describe('the arrest scene in the loop (FR-005, SC-003)', () => {
     for (const skipAt of [null, 30, 'stop'] as const) {
       const { loop } = busted(true);
       const race = loop.state()!;
-      expect([race.tick, race.result?.reason]).toEqual([1796, 'busted']);
+      expect([race.tick, race.result?.reason]).toEqual([2083, 'busted']);
       const frozen = JSON.stringify(race);
       const scene = loop.arrest()!;
       expect(scene.today).toBe(false);
@@ -229,14 +229,14 @@ describe('the arrest scene in the loop (FR-005, SC-003)', () => {
 
 describe('online, the scene follows the room clock (FR-007, SC-006 unit part)', () => {
   it('the bust ends the race on its tick; the scene counts the clock and is over for a page shown again late', () => {
-    const path = createRoadPath(22);
+    const path = createRoadPath(20);
     let now = 0;
     const ends: number[] = [];
     const loop = createLoop({
       stage: { draw: () => undefined, redraw: () => undefined, isReady: () => true },
     });
     loop.setDrive({
-      state: createRace(22, { path }),
+      state: createRace(20, { path }),
       path,
       step: (current) => {
         const next = stepRace(current, { steer: 0, brake: false }, path);
@@ -247,52 +247,52 @@ describe('online, the scene follows the room clock (FR-007, SC-006 unit part)', 
       clock: () => now,
     });
     loop.start();
-    now = 2249.5;
+    now = 2145.5;
     frame(0);
-    expect(ends).toEqual([2249]);
+    expect(ends).toEqual([2145]);
     expect(loop.arrest()?.k).toBe(0);
-    now = 2279.2;
+    now = 2175.2;
     frame(16);
     expect(loop.arrest()?.k).toBe(30);
     expect(loop.arrest()?.over).toBe(false);
     // A page hidden through the scene's end finds it over when shown again: watching follows.
-    now = 2611;
+    now = 2507;
     frame(5000);
     expect(loop.arrest()?.k).toBe(SCENE_TICKS);
     expect(loop.arrest()?.over).toBe(true);
-    expect(ends).toEqual([2249]);
+    expect(ends).toEqual([2145]);
   });
 
   it('spec 030: a longer scene ends on the room clock at `stop + 60`, the end sent on the busting tick', () => {
-    const path = createRoadPath(22);
+    const path = createRoadPath(20);
     let now = 0;
     const ends: number[] = [];
     const loop = createLoop({
       stage: { draw: () => undefined, redraw: () => undefined, isReady: () => true },
     });
     loop.setDrive({
-      state: createRace(22, { path }),
+      state: createRace(20, { path }),
       path,
       step: (current) => {
-        const next = stepRace(current, { steer: 0, brake: current.tick >= 1594 }, path);
+        const next = stepRace(current, { steer: 0, brake: current.tick >= 1891 }, path);
         if (current.result === null && next.result !== null) ends.push(next.tick);
         return next;
       },
       clock: () => now,
     });
     loop.start();
-    now = 1796.5;
+    now = 2083.5;
     frame(0);
-    expect(ends).toEqual([1796]);
+    expect(ends).toEqual([2083]);
     const scene = loop.arrest()!;
     expect(scene.length).toBeGreaterThan(SCENE_TICKS);
-    now = 1796 + scene.length - 1;
+    now = 2083 + scene.length - 1;
     frame(16);
     expect(scene.over).toBe(false);
-    now = 1796 + scene.length + 0.2;
+    now = 2083 + scene.length + 0.2;
     frame(32);
     expect([scene.k, scene.over]).toEqual([scene.length, true]);
-    expect(ends).toEqual([1796]);
+    expect(ends).toEqual([2083]);
   });
 });
 

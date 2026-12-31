@@ -1013,7 +1013,8 @@ export interface OnlineSnapshot {
   readonly room: null | {
     readonly code: string;
     readonly link: string;
-    readonly phase: 'lobby' | 'countdown' | 'race';
+    /** Spec 049: no `countdown` phase any more. */
+    readonly phase: 'lobby' | 'race';
     readonly host: number | null;
     readonly you: number | null;
     readonly seed: number | null;
@@ -1046,7 +1047,6 @@ export interface OnlineSnapshot {
     readonly message: string | null;
   };
   readonly startOffered: boolean;
-  readonly countdown: number | null;
   readonly raceTick: number | null;
   readonly pageTick: number | null;
   readonly away: boolean;
@@ -1530,12 +1530,44 @@ export interface DebugSnapshot {
     readonly distance: number;
     readonly overtakes: number;
   };
-  /** On 'race': the first race's tip on screen, or null (spec 007). */
-  readonly tip?: null | {
-    readonly id: 'controls' | 'target';
-    readonly text: string;
-    readonly rect: CssRect;
-    readonly fontPx: number;
+  /** On 'race': the rolling start's count and the day's goal (spec 049), or null. */
+  readonly count?: null | {
+    readonly mark: '3' | '2' | '1' | 'go' | null;
+    readonly text: string | null;
+    readonly rect: CssRect | null;
+    readonly px: number | null;
+    readonly opacity: number;
+    readonly ticksLeft: number;
+    readonly goal: null | {
+      readonly text: string;
+      readonly phase: 'shown' | 'shrinking';
+      readonly share: number;
+      readonly rect: CssRect;
+      readonly px: number;
+      readonly opacity: number;
+    };
+    readonly sizeClass: 'computer' | 'upright' | 'sideways';
+    readonly tipWaits: boolean;
+  };
+  /** On 'race': the first races' tips (spec 049; replaces spec 007's `tip`). */
+  readonly tips?: {
+    readonly due: boolean;
+    readonly shown: null | {
+      readonly id: 'steer' | 'brake' | 'nitro' | 'quick';
+      readonly form: 'keys' | 'touch';
+      readonly text: string;
+      readonly keys: readonly string[];
+      readonly control: null | 'joystick' | 'nitro' | 'brake' | 'quick';
+      readonly side: 'left' | 'right' | null;
+      readonly rect: CssRect | null;
+      readonly px: number | null;
+      readonly capPx: number | null;
+      readonly check: boolean;
+      readonly hiddenBy: null | 'crash' | 'notice';
+    };
+    readonly stepped: null | 'nitro' | 'quick';
+    readonly quickTicks: number;
+    readonly done: readonly string[];
   };
   /** On 'result': the texts as shown; its buttons are in `menu.buttons` (spec 007). */
   readonly result?: {

@@ -79,10 +79,10 @@ export function createCar(): CarState {
   return { distance: 0, offset: START.x, speed: 0, heading: 0, surface: 'road', slideTo: null };
 }
 
-function speedCap(surface: Surface, boost: boolean): number {
+function speedCap(surface: Surface, boost: boolean, roadCap: number): number {
   if (surface === 'barrier') return TOP_SPEED * BARRIER_SPEED_SHARE;
   if (surface === 'shoulder') return TOP_SPEED * SHOULDER_SPEED_SHARE;
-  return boost ? NITRO_SPEED : TOP_SPEED;
+  return boost ? NITRO_SPEED : roadCap;
 }
 
 /** The share of the dry steering rate under a snow cover of 0 to 1 (spec 018 FR-002). */
@@ -129,6 +129,8 @@ function turnToward(heading: number, target: number, step: number): number {
  * of the dry rate, and a release turns the car to the road's direction at `releaseRate(cover)`
  * (spec 048 FR-003). `boost` is a nitro under way (spec 033 FR-001): on the road the limit is
  * `NITRO_SPEED` and the gain `NITRO_ACCELERATION`; the shoulder and the barrier keep their limits.
+ * `roadCap` is the limit on the road without a boost: `TOP_SPEED`, or `ROLL_SPEED` during the
+ * rolling start's count (spec 049 FR-001).
  */
 export function stepCar(
   car: CarState,
@@ -137,6 +139,7 @@ export function stepCar(
   path: RoadPath,
   cover = 0,
   boost = false,
+  roadCap = TOP_SPEED,
 ): CarState {
   const roadHeading = headingAt(path, car.distance);
 
@@ -161,7 +164,7 @@ export function stepCar(
 
   // Speed, capped by the surface of the previous tick.
   const boosted = boost && car.surface === 'road';
-  const cap = speedCap(car.surface, boosted);
+  const cap = speedCap(car.surface, boosted, roadCap);
   let speed = car.speed;
   if (command.brake) speed = Math.max(0, speed - BRAKE_DECELERATION * DT);
   else if (speed > cap) {

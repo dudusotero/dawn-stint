@@ -38,7 +38,8 @@ describe('the watched race (spec 014 FR-003)', () => {
     const state = watchRace(base, DAY_TICKS + 5, car);
     expect(state.car).toMatchObject({ distance: 900, offset: 1.5, heading: 0.1, speed: 33 });
     expect(state.tick).toBe(DAY_TICKS + 5);
-    expect(state.day).toMatchObject({ number: 2, target: 27, left: 4, met: false });
+    // Day 2's target is 60 + (12 − 40) (spec 049's table; 27 before it).
+    expect(state.day).toMatchObject({ number: 2, target: 32, left: 4, met: false });
     expect([state.traffic, state.weather, state.result]).toEqual([
       base.traffic,
       base.weather,

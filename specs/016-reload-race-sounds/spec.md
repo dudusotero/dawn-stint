@@ -54,7 +54,7 @@ An eliminated player who is watching the race reloads the page and comes back to
 ### Edge Cases
 
 - A phone player's first touch after the reload is a finger held on the joystick or the brake: the sounds start when a finger is lifted, because a browser lets sound start from the end of a touch, not from its beginning. Nothing changes here.
-- The first press comes while the page is still returning to the race, or during the countdown: the sounds start when the race is on screen and running, as today.
+- The first press comes while the page is still returning to the race, or during the countdown: the sounds start when the race is on screen and running, as today. *Replaced by spec 049 FR-006: there is no countdown; the race's sounds start at race tick 0.*
 
 ## Requirements *(mandatory)*
 

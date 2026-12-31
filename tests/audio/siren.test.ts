@@ -107,14 +107,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the siren through a pursuit (SC-003)', () => {
-  it('plays on seed 10 from tick 1235 to 2135, fades by 2255, and is 0 muted (spec 048 moved it from seed 55, 445 to 1345)', () => {
+  it('plays on seed 450 from tick 289 to 1189, fades by 1309, and is 0 muted (spec 049 moved it from seed 10, 1235 to 2135; spec 048 from seed 55, 445 to 1345)', () => {
     const { context, audio } = soundDesk();
-    const path = createRoadPath(10);
-    let race = createRace(10, { path });
+    const path = createRoadPath(450);
+    let race = createRace(450, { path });
     audio.begin(race);
     audio.frame(0);
     const levels = new Map<number, number>();
-    while (race.tick < 2300) {
+    while (race.tick < 1354) {
       const before = race;
       race = stepRace(race, NONE, path);
       audio.tick(before, race);
@@ -122,28 +122,29 @@ describe('the siren through a pursuit (SC-003)', () => {
       const view = audio.view(true, 100, false)!;
       levels.set(race.tick, view.siren.level);
       expect(sirenGain(context).gain.value).toBeCloseTo(raceMix(race, 0).siren, 6);
-      if (race.tick === 1700)
+      if (race.tick === 754)
         expect(audio.view(true, 100, true)!.siren).toEqual({ playing: false, level: 0 });
     }
-    expect(levels.get(1234)).toBe(0);
+    expect(levels.get(288)).toBe(0);
     // It rises evenly over the first 60 ticks (spec 028 FR-002), then plays at full.
-    expect(levels.get(1235)).toBeCloseTo(SIREN_LEVEL / 60, 6);
-    for (let tick = 1236; tick < 1235 + 59; tick++)
+    expect(levels.get(289)).toBeCloseTo(SIREN_LEVEL / 60, 6);
+    for (let tick = 290; tick < 289 + 59; tick++)
       expect(levels.get(tick)!).toBeGreaterThan(levels.get(tick - 1)!);
-    for (let tick = 1235 + 59; tick <= 2135; tick++)
+    for (let tick = 289 + 59; tick <= 1189; tick++)
       expect(levels.get(tick)).toBeCloseTo(SIREN_LEVEL, 6);
-    expect(levels.get(2135 + SIREN_FADE_TICKS / 2)).toBeCloseTo(SIREN_LEVEL / 2, 6);
-    for (let tick = 2136; tick < 2255; tick++)
+    expect(levels.get(1189 + SIREN_FADE_TICKS / 2)).toBeCloseTo(SIREN_LEVEL / 2, 6);
+    for (let tick = 1190; tick < 1309; tick++)
       expect(levels.get(tick)!).toBeLessThan(levels.get(tick - 1)!);
-    expect(levels.get(2255)).toBe(0);
+    expect(levels.get(1309)).toBe(0);
   });
 
   it('falls silent during a pause and while watching, and is 0 on an ended race', () => {
     const { context, audio } = soundDesk();
-    const path = createRoadPath(10);
-    let race = createRace(10, { path });
+    // Seed 450's pursuit from 289 (spec 049 moved it from seed 10's from 1235).
+    const path = createRoadPath(450);
+    let race = createRace(450, { path });
     audio.begin(race);
-    while (race.tick < 1310) {
+    while (race.tick < 364) {
       const before = race;
       race = stepRace(race, NONE, path);
       audio.tick(before, race);
@@ -168,19 +169,19 @@ describe('the siren through a pursuit (SC-003)', () => {
       raceMix(
         {
           ...race,
-          result: { days: 0, distance: 1, overtakes: 0, endTick: 1310, reason: 'busted' },
+          result: { days: 0, distance: 1, overtakes: 0, endTick: 364, reason: 'busted' },
         },
         0,
       ).siren,
     ).toBe(0);
   });
 
-  it('plays the crash cue once on the busting crash, and no siren after it (seed 27; spec 048 moved it from seed 121)', () => {
+  it('plays the crash cue once on the busting crash, and no siren after it (seed 55, busted at 999; spec 049 moved it from seed 27 at 2578, spec 048 from seed 121)', () => {
     const { context, audio } = soundDesk();
-    const path = createRoadPath(27);
-    let race = createRace(27, { path });
+    const path = createRoadPath(55);
+    let race = createRace(55, { path });
     audio.begin(race);
-    while (race.tick < 2578) {
+    while (race.tick < 999) {
       const before = race;
       race = stepRace(race, NONE, path);
       audio.tick(before, race);
@@ -201,17 +202,17 @@ describe('the siren through a pursuit (SC-003)', () => {
 });
 
 describe('the arrest scene winds the sounds down (spec 028 FR-005, SC-003)', () => {
-  it('seed 27 (spec 048 moved it from seed 121): the siren from its level at the bust to 0 by scene tick 90, engine, wind and tyres by 120, the ambience on', () => {
+  it('seed 55 (spec 049 moved it from seed 27, spec 048 from seed 121): the siren from its level at the bust to 0 by scene tick 90, engine, wind and tyres by 120, the ambience on', () => {
     const { audio } = soundDesk();
-    const path = createRoadPath(27);
-    let race = createRace(27, { path });
+    const path = createRoadPath(55);
+    let race = createRace(55, { path });
     audio.begin(race);
     while (race.result === null) {
       const before = race;
       race = stepRace(race, NONE, path);
       audio.tick(before, race);
     }
-    expect([race.tick, race.result.reason]).toEqual([2578, 'busted']);
+    expect([race.tick, race.result.reason]).toEqual([999, 'busted']);
     const at = (k: number | null) => {
       audio.scene(k === null ? null : { k, stop: 120 });
       audio.frame(0);

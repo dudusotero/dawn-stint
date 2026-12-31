@@ -55,37 +55,39 @@ function noKey(seed: number, until: number, startDay?: number): Run {
 }
 
 describe('the hit car is out of the race (FR-001, SC-001)', () => {
-  // Seeds re-pinned by spec 048 (the car with no key drifts and turns differently). Each "no crash
-  // at" tick is one at which the car's footprint overlaps the hit car's own place in the traffic.
-  it('seed 26: hit at 6889, no crash at 7095, clean at 7789 with Clean getaway (US1 scenario 3)', () => {
-    const run = noKey(26, 7900);
-    expect(run.hits.map((h) => h.tick)).toEqual([6889]);
-    expect(run.crashes.map((c) => c.tick)).not.toContain(7095);
+  // Seeds re-pinned by spec 049 (the rolling start moves every day-1 drive; spec 048 before it:
+  // seed 26 hit at 6889, seed 22 busted at 2249, seed 23 clean at 3114 and 4017, seed 1 at 3589).
+  // Each "no crash at" tick is one at which the car's footprint overlaps the hit car's own place in
+  // the traffic.
+  it('seed 34: hit at 4312, no crash at 4407, clean at 5212 with Clean getaway (US1 scenario 3)', () => {
+    const run = noKey(34, 5300);
+    expect(run.hits.map((h) => h.tick)).toEqual([4312]);
+    expect(run.crashes.map((c) => c.tick)).not.toContain(4407);
     expect(run.race.result).toBeNull();
-    expect(run.race.police.pursuit?.end).toBe(7789);
-    expect(run.cleanGetaway).toEqual([7789]);
+    expect(run.race.police.pursuit?.end).toBe(5212);
+    expect(run.cleanGetaway).toEqual([5212]);
     expect(run.race.police.outOfRace).toEqual([run.hits[0]!.id]);
   });
 
-  it('seed 22: no crash at 1751, busted at 2249', () => {
-    const run = noKey(22, 3000);
-    expect(run.hits.map((h) => h.tick)).toEqual([1594]);
-    expect(run.crashes.map((c) => c.tick)).not.toContain(1751);
-    expect([run.race.tick, run.race.result?.reason]).toEqual([2249, 'busted']);
+  it('seed 20: no crash at 2064, busted at 2145', () => {
+    const run = noKey(20, 3000);
+    expect(run.hits.map((h) => h.tick)).toEqual([1891]);
+    expect(run.crashes.map((c) => c.tick)).not.toContain(2064);
+    expect([run.race.tick, run.race.result?.reason]).toEqual([2145, 'busted']);
   });
 
-  it('seed 23: both pursuits end clean, at 3114 and 4017', () => {
-    const run = noKey(23, 4100);
+  it('seed 491: both pursuits end clean, at 2848 and 4801', () => {
+    const run = noKey(491, 4900);
     expect(run.race.result).toBeNull();
-    expect(run.hits.map((h) => h.tick + 900)).toEqual([3114, 4017]);
-    expect(run.cleanGetaway).toEqual([3114, 4017]);
+    expect(run.hits.map((h) => h.tick + 900)).toEqual([2848, 4801]);
+    expect(run.cleanGetaway).toEqual([2848, 4801]);
     expect(run.race.police.outOfRace).toEqual(run.hits.map((h) => h.id));
   });
 
-  it('seed 1: clean at 3589', () => {
-    const run = noKey(1, 3700);
+  it('seed 13: clean at 2788', () => {
+    const run = noKey(13, 2900);
     expect(run.race.result).toBeNull();
-    expect(run.hits.map((h) => h.tick + 900)).toContain(3589);
+    expect(run.hits.map((h) => h.tick + 900)).toContain(2788);
   });
 
   it('seed 42 from day 2: busted at 11 050 with no overtake counted', () => {
@@ -130,28 +132,29 @@ describe('the hit car is out of the race (FR-001, SC-001)', () => {
 
 describe('the away state carries the ids (FR-001, research R2)', () => {
   it('round-trips a state with ids out of the race, and refuses 257 or a malformed list', () => {
-    // Seed 23 (spec 048): hits at 2214 and 3117, both clean. `held` keeps the online idle rule
-    // (spec 047) from stopping the race and moves nothing, so the car is the one with no key.
-    const path = createRoadPath(23);
-    let race = createRace(23, { path, idle: true });
+    // Seed 491 (spec 049; seed 23 with hits at 2214 and 3117 before it): hits at 1948 and 3901,
+    // both clean. `held` keeps the online idle rule (spec 047) from stopping the race and moves
+    // nothing, so the car is the one with no key.
+    const path = createRoadPath(491);
+    let race = createRace(491, { path, idle: true });
     const held = { ...NONE, held: true };
-    while (race.tick < 3200 && race.result === null) race = stepRace(race, held, path);
+    while (race.tick < 4000 && race.result === null) race = stepRace(race, held, path);
     // An ended race takes no more ticks: fail here rather than loop forever.
     expect(race.result).toBeNull();
     expect(race.police.outOfRace.length).toBe(2);
     const sent = JSON.parse(JSON.stringify(race)) as RaceState;
-    expect(awayRace(sent, { seed: 23, target: null, day: null })).toEqual(race);
+    expect(awayRace(sent, { seed: 491, target: null, day: null })).toEqual(race);
     const pursuit = race.police.pursuit!;
     const ids = (n: number) => [
       ...Array.from({ length: n - 1 }, (_, i) => 1000 + i),
       pursuit.vehicleId,
     ];
     const withIds = (outOfRace: unknown) => ({ ...sent, police: { ...sent.police, outOfRace } });
-    expect(isAwayState(withIds(ids(MAX_OUT_OF_RACE)), 23)).toBe(true);
-    expect(isAwayState(withIds(ids(MAX_OUT_OF_RACE + 1)), 23)).toBe(false);
-    expect(isAwayState(withIds([pursuit.vehicleId, pursuit.vehicleId]), 23)).toBe(false);
-    expect(isAwayState(withIds([pursuit.vehicleId, 1.5]), 23)).toBe(false);
-    expect(isAwayState(withIds([]), 23)).toBe(false);
-    expect(isAwayState(withIds(null), 23)).toBe(false);
+    expect(isAwayState(withIds(ids(MAX_OUT_OF_RACE)), 491)).toBe(true);
+    expect(isAwayState(withIds(ids(MAX_OUT_OF_RACE + 1)), 491)).toBe(false);
+    expect(isAwayState(withIds([pursuit.vehicleId, pursuit.vehicleId]), 491)).toBe(false);
+    expect(isAwayState(withIds([pursuit.vehicleId, 1.5]), 491)).toBe(false);
+    expect(isAwayState(withIds([]), 491)).toBe(false);
+    expect(isAwayState(withIds(null), 491)).toBe(false);
   });
 });

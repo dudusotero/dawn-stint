@@ -2149,14 +2149,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
    * turns, so it depends on the viewport and the frame only.
    */
   function normalSweep(): CssRect {
-    // Measured from the normal frame (spec 033 plan D12), so nothing laid out from it moves while
-    // the nitro pulls the camera back; the car drawn smaller stays inside it.
-    if (widen === 1) return sweep();
-    const now = widen;
-    widen = 1;
-    applyFrame();
+    // Measured from the normal race frame (spec 033 plan D12), so nothing laid out from it moves
+    // while the nitro pulls the camera back (the car drawn smaller stays inside it) or while Play's
+    // camera move runs over a race that already ticks (spec 049 research R7, R9).
+    if (widen === 1 && frameChoice === 'race') return sweep();
+    frame = roadBandsFrame(aspect);
+    aimCamera();
     const box = sweep();
-    widen = now;
     applyFrame();
     return box;
   }
@@ -2555,9 +2554,11 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     sky,
     skyDiscs: () => layout,
     skyFog: () => fogNow.amount,
+    // At the race's normal frame, so a layout made from it stays put while Play's camera move runs
+    // over a race that already ticks (spec 049 research R7).
     skyDiscsAt: (tick) => ({
       layout: backdropLayout(
-        frame.horizonShare,
+        roadBandsFrame(aspect).horizonShare,
         aspect,
         skyAt(((tick + dayOffset) % DAY_TICKS) / TICKS_PER_SECOND),
       ),

@@ -34,16 +34,16 @@ function seated(count: number) {
 }
 
 describe('which rooms are listed (spec 015 FR-002)', () => {
-  it('an open room in its lobby: off at the countdown and in the race, back after it (US1-3)', () => {
+  it('an open room in its lobby: off from the start in the race, back after it (US1-3)', () => {
     const open = setOpen(seated(2), 1, true);
     expect(isListed(seated(2), 0, 0)).toBe(false);
     expect(isListed(open, 0, 0)).toBe(true);
-    const countdown = start(open, 1, PARAMS, 0)!;
-    expect(isListed(countdown, 0, 0)).toBe(false);
-    const race = advance(countdown, 3000);
+    // Spec 049: the race starts at the press, with no countdown.
+    const race = start(open, 1, PARAMS, 0)!;
+    expect(isListed(race, 0, 0)).toBe(false);
     expect(isListed(race, 3000, 3000)).toBe(false);
     const over = { ...race, seats: race.seats.map((seat) => ({ ...seat, racing: false })) };
-    expect(isListed(advance(over, 9000), 9000, 9000)).toBe(true);
+    expect(isListed(advance(over), 9000, 9000)).toBe(true);
     expect(isListed(setOpen(open, 1, false), 0, 0)).toBe(false);
   });
 

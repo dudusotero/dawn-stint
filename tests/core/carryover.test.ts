@@ -10,7 +10,7 @@ import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
 import { NONE } from './race-helpers';
 
-const met = (surplus: number, number = 1, first = 60): DayState => ({
+const met = (surplus: number, number = 1, first = 40): DayState => ({
   ...startDay(number, first),
   left: 0,
   met: true,
@@ -38,27 +38,28 @@ describe('the surplus (FR-001)', () => {
   });
 
   it('before the target is met counts as before, never above the target, with the surplus at 0', () => {
-    const day = { ...startDay(2, 60), left: 74, carried: 22 };
-    expect(countDay(day, 0, 3)).toMatchObject({ left: 75, surplus: 0, carried: 22 });
-    expect(countDay(day, 1, 0)).toMatchObject({ left: 73, surplus: 0 });
+    // Day 2's target is 60 (spec 049's table; it was 75).
+    const day = { ...startDay(2, 40), left: 59, carried: 22 };
+    expect(countDay(day, 0, 3)).toMatchObject({ left: 60, surplus: 0, carried: 22 });
+    expect(countDay(day, 1, 0)).toMatchObject({ left: 58, surplus: 0 });
   });
 });
 
 describe('the discount at sunrise (FR-002)', () => {
-  it('gives day 2 its target 75 and 53 left for a surplus of 22, keeping the amount carried', () => {
+  it('gives day 2 its target 60 and 38 left for a surplus of 22, keeping the amount carried (spec 049: was 75 and 53)', () => {
     expect(nextDay(met(22))).toEqual({
-      ...startDay(2, 60),
-      left: 53,
+      ...startDay(2, 40),
+      left: 38,
       carried: 22,
     });
   });
 
   it('starts with the full target and nothing carried for a surplus of 0', () => {
-    expect(nextDay(met(0))).toEqual(startDay(2, 60));
+    expect(nextDay(met(0))).toEqual(startDay(2, 40));
   });
 
   it('leaves at least 1 when the surplus is larger than the next target (a debug target)', () => {
-    expect(nextDay(met(30, 1, 1))).toMatchObject({ number: 2, target: 16, left: 1, carried: 30 });
+    expect(nextDay(met(30, 1, 1))).toMatchObject({ number: 2, target: 21, left: 1, carried: 30 });
   });
 
   it('counts the sunrise tick’s passes for the day that ends, and leaves the result as before', () => {
@@ -115,21 +116,21 @@ function noKey(seed: number, until: number): RaceState[] {
 }
 
 describe('quick addresses (FR-008, quickstart.md)', () => {
-  it('seed 21 with ?target=1 meets the target at tick 461 and the surplus grows (spec 048 moved it from 462)', () => {
-    const states = noKey(21, 1237);
-    expect(states[460]?.day?.met).toBe(false);
-    expect(states[461]?.day).toMatchObject({ met: true, surplus: 0 });
+  it('seed 21 with ?target=1 meets the target at tick 859 and the surplus grows (spec 049 moved it from 461)', () => {
+    const states = noKey(21, 2635);
+    expect(states[858]?.day?.met).toBe(false);
+    expect(states[859]?.day).toMatchObject({ met: true, surplus: 0 });
     expect(Math.max(...states.map((s) => s.day?.surplus ?? 0))).toBeGreaterThan(0);
-    // The first vehicle overtaking the car on the met day takes one back at 1237 (was 1434).
-    expect(states[1237]?.day?.surplus).toBe((states[1236]?.day?.surplus ?? 0) - 1);
+    // The first vehicle overtaking the car on the met day takes one back at 2635 (spec 049: was 1237).
+    expect(states[2635]?.day?.surplus).toBe((states[2634]?.day?.surplus ?? 0) - 1);
   });
 
-  it('seed 6 with ?target=1 meets at 1255, loses one at 2260 and counts down 16 − 3 at sunrise (spec 048 moved it from seed 37)', () => {
-    const states = noKey(6, DAY_TICKS);
-    expect(states[1254]?.day?.met).toBe(false);
-    expect(states[1255]?.day?.met).toBe(true);
-    expect(states[2260]?.day?.surplus).toBe((states[2259]?.day?.surplus ?? 0) - 1);
+  it('seed 4 with ?target=1 meets at 312, loses one at 1459 and counts down 21 − 3 at sunrise (spec 049 moved it from seed 6)', () => {
+    const states = noKey(4, DAY_TICKS);
+    expect(states[311]?.day?.met).toBe(false);
+    expect(states[312]?.day?.met).toBe(true);
+    expect(states[1459]?.day?.surplus).toBe((states[1458]?.day?.surplus ?? 0) - 1);
     expect(states[DAY_TICKS]?.result).toBeNull();
-    expect(states[DAY_TICKS]?.day).toMatchObject({ number: 2, target: 16, left: 13, carried: 3 });
+    expect(states[DAY_TICKS]?.day).toMatchObject({ number: 2, target: 21, left: 18, carried: 3 });
   });
 });

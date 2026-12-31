@@ -54,7 +54,8 @@ describe('the nitro sound in the race', () => {
       audio.raceBegin(race);
       audio.raceFrame(0);
     };
-    step({ steer: 0, brake: false });
+    // A press during spec 049's count (the steps to ticks 1 to 180) does nothing: press after it.
+    while (race.tick < 180) step({ steer: 0, brake: false });
     expect(audio.state().race?.nitro.playing).toBe(false);
     step({ steer: 0, brake: false, nitro: true });
     const context = FakeContext.all[0]!;

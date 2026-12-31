@@ -58,7 +58,7 @@
         "target": 1,
         "left": 0,
         "met": true,
-        "firstTarget": -14,
+        "firstTarget": -19,
         "surplus": 19,
         "carried": 0
       },
@@ -140,7 +140,7 @@
         "target": 1,
         "left": 0,
         "met": true,
-        "firstTarget": -14,
+        "firstTarget": -19,
         "surplus": 36,
         "carried": 0
       },
@@ -219,7 +219,7 @@
         "target": 1,
         "left": 0,
         "met": true,
-        "firstTarget": -14,
+        "firstTarget": -19,
         "surplus": 58,
         "carried": 0
       },
@@ -298,10 +298,10 @@
       },
       "day": {
         "number": 3,
-        "target": 16,
+        "target": 21,
         "left": 1,
         "met": false,
-        "firstTarget": -14,
+        "firstTarget": -19,
         "surplus": 0,
         "carried": 76
       },
@@ -381,10 +381,10 @@
       },
       "day": {
         "number": 3,
-        "target": 16,
+        "target": 21,
         "left": 0,
         "met": true,
-        "firstTarget": -14,
+        "firstTarget": -19,
         "surplus": 12,
         "carried": 76
       },
@@ -464,10 +464,10 @@
       },
       "day": {
         "number": 3,
-        "target": 16,
+        "target": 21,
         "left": 0,
         "met": true,
-        "firstTarget": -14,
+        "firstTarget": -19,
         "surplus": 24,
         "carried": 76
       },
@@ -547,10 +547,10 @@
       },
       "day": {
         "number": 3,
-        "target": 16,
+        "target": 21,
         "left": 0,
         "met": true,
-        "firstTarget": -14,
+        "firstTarget": -19,
         "surplus": 41,
         "carried": 76
       },
@@ -629,10 +629,10 @@
       },
       "day": {
         "number": 4,
-        "target": 31,
+        "target": 41,
         "left": 1,
         "met": false,
-        "firstTarget": -14,
+        "firstTarget": -19,
         "surplus": 0,
         "carried": 59
       },
@@ -712,10 +712,10 @@
     },
     "day": {
       "number": 4,
-      "target": 31,
+      "target": 41,
       "left": 1,
       "met": false,
-      "firstTarget": -14,
+      "firstTarget": -19,
       "surplus": 0,
       "carried": 59
     },

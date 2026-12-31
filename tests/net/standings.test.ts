@@ -312,29 +312,31 @@ describe('whoever went furthest wins (spec 047 SC-001)', () => {
     });
   });
 
-  it('a car with no command since the start never wins against a player who drove (seed 10; seed 26 before spec 048)', () => {
-    const seed = 10;
+  it('a car with no command since the start never wins against a player who drove (seed 450; spec 049 moved it from seed 10, seed 26 before spec 048)', () => {
+    const seed = 450;
     const path = createRoadPath(seed);
-    // A: no key until its police hit at 1 235, then the brake held: busted at 1 295 with 467 m.
+    // A: no key until its police hit at 289, then the brake held: busted at 735 with 172 m (seed 10
+    // hit at 1 235 and busted at 1 295 with 467 m before spec 049).
     let a = createRace(seed, { idle: true, path });
     while (a.result === null)
-      a = stepRace(a, a.tick >= 1235 ? { steer: 0, brake: true } : NEUTRAL, path);
-    expect(a.result).toMatchObject({ reason: 'busted', endTick: 1295 });
-    expect(markOf(a).distance).toBeCloseTo(467, 0);
+      a = stepRace(a, a.tick >= 289 ? { steer: 0, brake: true } : NEUTRAL, path);
+    expect(a.result).toMatchObject({ reason: 'busted', endTick: 735 });
+    expect(markOf(a).distance).toBeCloseTo(172, 0);
     const aEnd = ownMove(table(null, null), 1, keptOf(createRace(seed, { idle: true }), a), false);
-    expect(aEnd).toMatchObject({ do: 'report', end: { kind: 'busted', tick: 1295, day: 1 } });
+    expect(aEnd).toMatchObject({ do: 'report', end: { kind: 'busted', tick: 735, day: 1 } });
     const entries = table(aEnd.do === 'report' ? { ...aEnd.end, own: true } : null, null);
-    // B: untouched, still racing at 1 800, goes out there with no mark.
+    // B: untouched, still racing at 1 980 (1 800 ticks after the rolling start's count, which
+    // counts no idle tick, spec 049), goes out there with no mark.
     let b: Kept = keep(null, createRace(seed, { idle: true, path: createRoadPath(seed) }));
     const bPath = createRoadPath(seed);
     let told = null;
     while (b.latest.result === null) {
       b = keep(b, stepRace(b.latest, NEUTRAL, bPath));
-      if (b.latest.tick >= 1295) told ??= endFor(entries, 2, b);
+      if (b.latest.tick >= 735) told ??= endFor(entries, 2, b);
     }
     expect(told).toEqual({
       kind: 'stopped',
-      tick: 1800,
+      tick: 1980,
       day: 1,
       distance: 0,
       overtakes: b.latest.overtakes.count,
@@ -349,16 +351,17 @@ describe('whoever went furthest wins (spec 047 SC-001)', () => {
 
 describe('busted by the police (spec 026)', () => {
   it('reports a page’s own bust, and its own word over a proxy’s bust while the race is open', () => {
-    // Seed 3 with no key, busted at 2 072 (seed 121 at 1 438 before spec 048).
-    const path = createRoadPath(3);
-    let race = createRace(3, { path });
+    // Seed 55 with no key, busted at 999 (seed 3 at 2 072 before spec 049, seed 121 at 1 438 before
+    // spec 048).
+    const path = createRoadPath(55);
+    let race = createRace(55, { path });
     while (race.result === null) race = stepRace(race, NEUTRAL, path);
-    expect(race.tick).toBe(2072);
-    const caught = keptOf(createRace(3), race);
+    expect(race.tick).toBe(999);
+    const caught = keptOf(createRace(55), race);
     const report = ownMove(table(null, null), 1, caught, false);
     expect(report).toMatchObject({
       do: 'report',
-      end: { kind: 'busted', tick: 2072, day: 1, overtakes: race.overtakes.count },
+      end: { kind: 'busted', tick: 999, day: 1, overtakes: race.overtakes.count },
     });
     const end = report.do === 'report' ? report.end : null;
     expect(parseClient(encodeClient({ t: 'e', n: 1, end: end! }))).toEqual({ t: 'e', n: 1, end });
@@ -501,7 +504,7 @@ describe('what a page reports (research R2)', () => {
     expect(endFor(table(null, out(1)), 1, kept)).toMatchObject({ kind: 'won', tick: DAY_TICKS });
   });
 
-  it('a race decided in the countdown is won at its first tick', () => {
+  it('a race decided at its press is won at its first tick', () => {
     expect(endFor(table(null, released(0)), 1, keptOf(state(0, 0)))).toEqual({
       kind: 'won',
       tick: 0,

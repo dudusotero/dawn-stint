@@ -27,6 +27,9 @@ export interface DailyRecord {
   readonly track: Track;
 }
 
+/** The record's format: 2 since spec 049 (a try from the rolling start; FR-007, research R14). */
+export const DAILY_FORMAT = 2;
+
 /** The record's keys and its track's, exactly: any other key is a damaged record. */
 const RECORD_KEYS = [
   'v',
@@ -107,7 +110,8 @@ export function parseDaily(raw: string | null): DailyRecord | null {
     string,
     unknown
   >;
-  if (v !== 1) return null;
+  // Format 2 since spec 049's rolling start: a format 1 ghost (a car from rest) reads as none.
+  if (v !== DAILY_FORMAT) return null;
   const when = dateOf(date);
   if (when === null || !isWhole(days) || !isDistance(distance) || !isWhole(overtakes)) return null;
   if (!isWhole(end) || end < 1 || !isWhole(improvements)) return null;
@@ -121,7 +125,7 @@ export function parseDaily(raw: string | null): DailyRecord | null {
 export function serializeDaily(record: DailyRecord): string {
   const { date } = record;
   return JSON.stringify({
-    v: 1,
+    v: DAILY_FORMAT,
     date: [date.year, date.month, date.day],
     days: record.days,
     distance: record.distance,

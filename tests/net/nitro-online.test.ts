@@ -81,9 +81,10 @@ describe('US3: online with nitro', () => {
   });
 
   it('scenario 2: a ghost shows flames above 200 km/h shown from its status speed, growing with it', () => {
-    const before = driveTo(29, 400, () => false);
+    // Pressed after spec 049's count, before seed 29's crash at 478 (it was pressed at 401).
+    const before = driveTo(29, 200, () => false);
     expect(flameSize(statusOf(before).speed)).toBe(0);
-    const boosted = driveTo(29, 460, (t) => t === 401);
+    const boosted = driveTo(29, 260, (t) => t === 201);
     const speed = statusOf(boosted).speed;
     expect(speed).toBeGreaterThan(40.1);
     expect(flameSize(speed)).toBeGreaterThan(0);

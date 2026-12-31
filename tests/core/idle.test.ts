@@ -3,6 +3,7 @@
  * an online race (`createRace(seed, { idle: true })`), and the races that have none.
  */
 import { describe, expect, it } from 'vitest';
+import { COUNT_TICKS } from '../../src/core/count';
 import { DAY_TICKS } from '../../src/core/day-clock';
 import {
   DRIVEN_TICKS,
@@ -83,20 +84,50 @@ describe('an online race (US2 scenarios 1, 2, 5 and 6)', () => {
   const path = createRoadPath(SEED);
   const start = createRace(SEED, { idle: true, path });
 
-  it('has no mark with no command since the start, and goes out at tick 1 800', () => {
-    const before = stepTo(start, path, IDLE_OUT_TICKS - 1);
+  // The count stays 0 through the rolling start's count (spec 049 FR-006), so the race goes out
+  // at tick 1 980 (spec 049 moved it from 1 800).
+  const OUT_TICK = COUNT_TICKS + IDLE_OUT_TICKS;
+
+  it('has no mark with no command since the start, and goes out at tick 1 980', () => {
+    const before = stepTo(start, path, OUT_TICK - 1);
     expect(before.result).toBeNull();
     expect(before.idle).toEqual({ count: 1799, ever: false, mark: { day: 1, distance: 0 } });
     expect(before.car.distance).toBeGreaterThan(500);
     const out = stepRace(before, NONE, path);
-    expect(out.tick).toBe(IDLE_OUT_TICKS);
-    expect(out.result).toMatchObject({ reason: 'stopped', endTick: IDLE_OUT_TICKS, days: 0 });
+    expect(out.tick).toBe(OUT_TICK);
+    expect(out.result).toMatchObject({ reason: 'stopped', endTick: OUT_TICK, days: 0 });
     expect(out.idle).toMatchObject({ count: IDLE_OUT_TICKS, mark: { day: 1, distance: 0 } });
     expect(stepRace(out, HELD, path)).toBe(out);
   });
 
+  it('holds the count at 0 on ticks 1 to 180 and counts from tick 181 (spec 049 FR-006)', () => {
+    let race = start;
+    for (let t = 1; t <= COUNT_TICKS; t++) {
+      race = stepRace(race, NONE, path);
+      expect(race.idle!.count).toBe(0);
+    }
+    race = stepRace(race, NONE, path);
+    expect(race.tick).toBe(COUNT_TICKS + 1);
+    expect(race.idle!.count).toBe(1);
+  });
+
+  it('takes a command during the count as driving: ever and the mark (spec 049 FR-006)', () => {
+    const given = stepRace(stepTo(start, path, 99), HELD, path);
+    expect(given.idle).toEqual({
+      count: 0,
+      ever: true,
+      mark: { day: 1, distance: given.car.distance },
+    });
+  });
+
+  it('goes out at tick 1 980 on seed 1 too, with no command', () => {
+    const path1 = createRoadPath(1);
+    const out = stepTo(createRace(1, { idle: true, path: path1 }), path1, OUT_TICK);
+    expect(out.result).toMatchObject({ reason: 'stopped', endTick: OUT_TICK });
+  });
+
   it('keeps racing with a command on the 1 800th idle tick', () => {
-    const before = stepTo(start, path, IDLE_OUT_TICKS - 1);
+    const before = stepTo(start, path, OUT_TICK - 1);
     const kept = stepRace(before, HELD, path);
     expect(kept.result).toBeNull();
     expect(kept.idle).toEqual({
@@ -107,21 +138,22 @@ describe('an online race (US2 scenarios 1, 2, 5 and 6)', () => {
   });
 
   it('marks the car from its first command, stops 600 ticks after the last and catches up', () => {
-    const first = stepRace(stepTo(start, path, 99), HELD, path);
+    // The first command after the count (spec 049 moved it from tick 100).
+    const first = stepRace(stepTo(start, path, 279), HELD, path);
     expect(first.idle!.mark).toEqual({ day: 1, distance: first.car.distance });
-    const lastDriven = stepTo(first, path, 100 + DRIVEN_TICKS - 1);
+    const lastDriven = stepTo(first, path, 280 + DRIVEN_TICKS - 1);
     expect(lastDriven.idle!.count).toBe(DRIVEN_TICKS - 1);
     expect(lastDriven.idle!.mark.distance).toBe(lastDriven.car.distance);
-    const stopped = stepTo(lastDriven, path, 1000);
+    const stopped = stepTo(lastDriven, path, 1180);
     expect(stopped.car.distance).toBeGreaterThan(lastDriven.car.distance);
     expect(stopped.idle!.mark.distance).toBe(lastDriven.car.distance);
     const back = stepRace(stopped, HELD, path);
     expect(back.idle!.mark.distance).toBe(back.car.distance);
   });
 
-  it('counts a key held through a crash (seed 3 rear-ends at tick 1739 with no key; spec 048 moved it from 921)', () => {
-    const race = stepTo(start, path, 1800, (t) => (t >= 1698 ? HELD : NONE));
-    expect(race.crash.last?.tick).toBe(1739);
+  it('counts a key held through a crash (seed 3 rear-ends at tick 1304 with no key; spec 049 moved it from 1739, spec 048 from 921)', () => {
+    const race = stepTo(start, path, 1365, (t) => (t >= 1263 ? HELD : NONE));
+    expect(race.crash.last?.tick).toBe(1304);
     expect(race.idle!.count).toBe(0);
     expect(race.idle!.mark.distance).toBe(race.car.distance);
   });

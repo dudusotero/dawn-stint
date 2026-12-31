@@ -260,8 +260,20 @@ import { createRaceMenuDom, type RaceMenuDom } from './ui/race-menu-dom';
 import { createWatchDom, type ShownRow, type WatchDom } from './ui/watch-dom';
 import { mayPause } from './ui/pause';
 import { hasTrophy } from './ui/trophy';
-import { tipAt, tipLayout, tipText } from './ui/tips';
+import {
+  createTips,
+  hiddenByCrash,
+  stepTips,
+  tipContent,
+  tipOnScreen,
+  type TipForm,
+  type TipId,
+  type TipsState,
+} from './ui/tips';
 import { createTipsDom, type TipsDom } from './ui/tips-dom';
+import { countLook, goalLook, goalText, markText, GOAL_END_TICK, COUNT_END_TICK } from './ui/count';
+import { createCountDom, type CountDom } from './ui/count-dom';
+import { sizeClass, startLayout, type StartLayout } from './ui/start-layout';
 import { stepVolume, type Settings } from './ui/settings';
 import { ACHIEVEMENT_TEXT, TEXT } from './ui/text';
 import { createTouchDom, type TouchDom } from './ui/touch-dom';
@@ -310,6 +322,12 @@ const marksOut = createCloseMarksView();
 let awards = NO_AWARDS;
 /** The tips are due on the race on top: no race had ended on the device when it started (FR-004). */
 let tipsDue = false;
+/** The page's tips done, in order (spec 049 FR-004): carried to every race of the page, never saved. */
+let tipsDone: readonly TipId[] = [];
+/** The tips of the race this page drives, stepped in `raceTick`, or null with none. */
+let tips: TipsState | null = null;
+/** This page sent a quick message (spec 049 FR-003): the quick messages tip is done. */
+let quickSent = false;
 
 /** The race of the day on top (spec 043), beside the race and never in it, or null for any other. */
 interface DailyRun {
@@ -808,10 +826,16 @@ let scoreboard: ScoreboardDom | undefined;
 let speedLinesDom: SpeedLinesDom | undefined;
 let resultDom: ResultDom | undefined;
 let tipsDom: TipsDom | undefined;
-/** Set on resize and when a race starts: the tip is laid out again in the next frame. */
+/** The rolling start's count and the day's goal (spec 049 FR-002). */
+let countDom: CountDom | undefined;
+/** Set on resize and when a race starts: the count, the goal and the tip are laid out again. */
 let tipStale = true;
-/** A tip is on screen: an achievement's notice waits for it. */
-let tipOn = false;
+/** The race tick of the last pose drawn: the count, the goal and the tip follow it. */
+let drawnTick = 0;
+/** The last start layout, its key, and why the tip is hidden now (for the snapshot). */
+let startPlaced: StartLayout | null = null;
+let startKey = '';
+let tipHidden: 'crash' | 'notice' | null = null;
 let awardDom: AwardDom | undefined;
 /** The police (spec 026): the fine's notice and the text of a speed trap's sign. */
 let fineDom: FineDom | undefined;
@@ -872,8 +896,6 @@ let menuNow = 0;
 let reducedMotion = false;
 /** Menu-clock ms of Play's action, or null before Play. */
 let playAt: number | null = null;
-/** The page was hidden since the last frame, or still is: Play's camera move waits. */
-let handoverHidden = false;
 let handoverFrame: TransitionFrame = transitionAt(Number.POSITIVE_INFINITY, false);
 /** The sound adapter; never created with `?race=1` nor without WebGL (nothing to listen to). */
 let audio: Audio | undefined;
@@ -938,8 +960,7 @@ function measureTouchArea(): TouchArea {
 let touchArea: TouchArea = measureTouchArea();
 
 /** Whether the race is on top with its camera, after Play's handover (or `?race=1`). */
-const raceShown = (): boolean =>
-  flags.race || (screen.screen === 'race' && handoverFrame.raceMayTick);
+const raceShown = (): boolean => flags.race || screen.screen === 'race';
 
 const touch = createTouch(window, {
   onFirstTouch: () => {
@@ -962,7 +983,6 @@ const canPause = (): boolean =>
     onTop: screen.screen === 'race',
     online: onlineRace,
     noMenu: flags.race,
-    mayTick: handoverFrame.raceMayTick,
     ended: loop?.state()?.result != null,
   });
 
@@ -992,18 +1012,6 @@ function brakeBox() {
     top: n.y,
     right: Math.max(r.x + r.width, n.x + n.width),
     bottom: r.y + r.height,
-  };
-}
-
-/** The whole column of the touch buttons: the brake, the nitro and the pause or the online menu. */
-function touchColumn() {
-  const box = brakeBox();
-  if (box === undefined || flags.race) return box;
-  const pause = onlineRace ? menuPlace(touchArea) : pausePlace(touchArea);
-  return {
-    left: Math.min(box.left, pause.x),
-    top: Math.min(box.top, pause.y),
-    right: Math.max(box.right, pause.x + pause.width),
   };
 }
 
@@ -1044,15 +1052,14 @@ function titleFrame() {
 function startHandover(dailyOn = false): void {
   if (!stage || !loop) return;
   playAt = screen.now;
-  handoverHidden = isHidden();
   const context = handoverCanvas.getContext('2d');
   if (context) {
     stage.copyTo(context);
     handoverCanvas.style.opacity = '1';
     handoverCanvas.hidden = false;
   }
+  // The race ticks from the press: the car rolls under the fading picture (spec 049 FR-002).
   startRace(dailyOn);
-  loop.hold(true);
   handoverFrame = transitionAt(0, reducedMotion);
   stage.setFrame(reducedMotion ? 'race' : titleFrame());
 }
@@ -1065,6 +1072,7 @@ function startRace(dailyOn = false): void {
   tracking = trackRace(next);
   lastFullPass = null;
   awards = NO_AWARDS;
+  tips = createTips(tipsDone, next);
   loop.setDrive(raceDrive(next, racePath, controls, raceTick));
   startDay();
   stage.setPath(racePath);
@@ -1087,6 +1095,11 @@ function raceTick(before: RaceState, after: RaceState): void {
   // The ghost's record of this try (spec 043 FR-003): places, never keys.
   if (daily !== null && !daily.ended) record(daily.recorder, after.car, after.tick);
   if (fullPass(before, after)) lastFullPass = after.tick;
+  if (tips !== null) {
+    const inputs = { due: tipsDue, online: onlineRace, watching: watch !== null, quickSent };
+    tips = stepTips(tips, before, after, after.lastCommand, inputs);
+    tipsDone = tips.done;
+  }
   if (tracking === null) return;
   const step = trackTick(tracking, before, after);
   tracking = step.tracking;
@@ -1109,7 +1122,9 @@ function earnOnline(): void {
 function awardPlace(): AwardPlace | null {
   if (awards.queue.length === 0 || isHidden()) return null;
   if (screen.screen === 'result') return standingsOn ? 'standings' : 'result';
-  if (screen.screen !== 'race' || !raceShown() || tipOn || photoOn || notice !== null) return null;
+  if (screen.screen !== 'race' || !raceShown() || photoOn || notice !== null) return null;
+  // The count and the goal hold the screen's middle first (spec 049 research R13).
+  if (startOn()) return null;
   if (watch) return 'watch';
   // In the sky (the small upright phones) it waits while the radar warning holds that band, as it
   // does for the photo (spec 041 plan D10); the warning was placed on the frame before.
@@ -1605,9 +1620,7 @@ function layoutAchievements(): void {
 function updateRaceSound(): void {
   if (!audio || !loop) return;
   const state = loop.state();
-  // An online race's sounds start at its tick 0, after the countdown (spec 013).
-  const counting = onlineRace && session.raceClock(performance.now()) === null;
-  if (screen.screen === 'race' && raceShown() && state && !counting) {
+  if (screen.screen === 'race' && raceShown() && state) {
     // Starts them on the race's first frame after the handover (or Race again), before its first
     // tick, or on the first frame after the page's first press (spec 016); else does nothing.
     audio.raceBegin(state);
@@ -1628,6 +1641,8 @@ const isHidden = (): boolean => document.visibilityState === 'hidden';
  * down now are dropped, and no new one is taken until the race is back on top.
  */
 function pauseRace(): void {
+  // A pause during Play's handover ends it first (spec 049 research R7).
+  endHandover();
   loop?.hold(true);
   touch.release();
   audio?.raceHold(isHidden());
@@ -1860,27 +1875,26 @@ function installSceneSkip(): void {
 }
 
 /**
- * Runs the handover's frame at the menu clock now, `frameMs` after the last; ends it once the race
- * may tick. While the page is hidden, and on the first frame after, it stands still, so the camera
- * goes on from where it stopped (spec 017 FR-006).
+ * Runs the handover's frame at the menu clock now; ends it at the race's frame. The race ticks under
+ * it from Play's press (spec 049 FR-002), and a pause ends it at once (`endHandover`).
  */
-function stepHandover(frameMs: number): void {
-  if (!stage || !loop || playAt === null || handoverFrame.raceMayTick) return;
-  if (handoverHidden) {
-    playAt += frameMs;
-    handoverHidden = isHidden();
-    return;
-  }
+function stepHandover(): void {
+  if (!stage || playAt === null) return;
   handoverFrame = transitionAt(menuNow - playAt, reducedMotion);
-  const { overlayOpacity, cameraT, raceMayTick } = handoverFrame;
+  const { overlayOpacity, cameraT, phase } = handoverFrame;
   handoverCanvas.style.opacity = String(overlayOpacity);
   if (overlayOpacity <= 0) handoverCanvas.hidden = true;
-  if (raceMayTick) {
-    stage.setFrame('race');
-    loop.hold(false);
-  } else if (!reducedMotion) {
-    stage.setFrame(frameBetween(titleFrame(), frameFor(aspect()), cameraT));
-  }
+  if (phase === 'none') endHandover();
+  else if (!reducedMotion) stage.setFrame(frameBetween(titleFrame(), frameFor(aspect()), cameraT));
+}
+
+/** Ends Play's handover at once: the title's picture gone, the race's camera (spec 049 research R7). */
+function endHandover(): void {
+  if (playAt === null) return;
+  playAt = null;
+  handoverFrame = transitionAt(Number.POSITIVE_INFINITY, reducedMotion);
+  handoverCanvas.hidden = true;
+  stage?.setFrame('race');
 }
 
 function act(action: MenuAction): void {
@@ -1907,7 +1921,7 @@ function act(action: MenuAction): void {
       openOnline(null);
       return;
     case 'rematch':
-      // The countdown that follows takes every page off the standings (spec 014 FR-007).
+      // The race that starts takes every page off the standings (spec 014 FR-007; spec 049: at once).
       startRoomRace();
       return;
     case 'open':
@@ -2078,29 +2092,230 @@ function updateScoreboard(): void {
   }
 }
 
-/** The tip of a first race on each frame, from the race's tick (spec 007 FR-004). */
-function updateTip(): void {
-  if (!tipsDom || !loop) return;
+/** Whether the count or the goal shows on the player's own race at `tick` (spec 049 FR-002). */
+function countsAt(state: RaceState, tick: number): boolean {
+  return raceShown() && watch === null && state.day !== null && tick < COUNT_SHOWN_TICKS;
+}
+/** The count and the goal are drawn until both have gone. */
+const COUNT_SHOWN_TICKS = Math.max(COUNT_END_TICK, GOAL_END_TICK);
+
+/** The drawn race tick: the last pose's, never past the race's own. */
+const drawnRaceTick = (state: RaceState): number => Math.min(drawnTick, state.tick);
+
+/** The count or the goal shows now: an achievement's notice waits for them (research R13). */
+function startOn(): boolean {
+  const state = loop?.state();
+  return state !== undefined && countsAt(state, drawnRaceTick(state));
+}
+
+/** The sun's and moon's discs that count at any tick of the count (spec 049 FR-008). */
+function countDiscs(view: Stage): Disc[] {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const out: Disc[] = [];
+  for (let tick = 0; tick <= COUNT_SHOWN_TICKS; tick += 20) {
+    const { layout, fog } = view.skyDiscsAt(tick);
+    for (const place of [layout.sun, layout.moon]) {
+      if (!discCounts(place.visible, fog)) continue;
+      out.push({ x: place.x * width, y: place.y * height, r: place.radius * height });
+    }
+  }
+  return out;
+}
+
+const discKey = (list: readonly Disc[]): string =>
+  list.map((d) => `${Math.round(d.x / 4)},${Math.round(d.y / 4)},${Math.round(d.r / 4)}`).join(';');
+
+/**
+ * The rolling start's count, the day's goal and the first races' tips on each frame (spec 049 FR-002
+ * to FR-004, FR-008), from the drawn race tick, placed together by `startLayout`.
+ */
+function updateStart(): void {
+  if (!countDom || !tipsDom || !loop || !stage) return;
   const state = loop.state();
-  const id = raceShown() && state ? tipAt(state.tick, tipsDue) : null;
-  tipOn = id !== null;
-  if (id === null || !state) {
-    tipsDom.set(null, '');
+  if (state === undefined || !raceShown()) {
+    countDom.set(null);
+    tipsDom.set(null);
+    tipHidden = null;
     return;
   }
-  if (tipStale) {
-    tipsDom.layout(
-      tipLayout(
-        { width: window.innerWidth, height: window.innerHeight },
-        touchArea.horizonY,
-        touchArea.safe,
-        touchColumn(),
-      ),
+  const tick = drawnRaceTick(state);
+  const counting = countsAt(state, tick);
+  const own = watch === null && tips !== null && tipsDue;
+  const shown = own ? tipOnScreen(tips!, state) : null;
+  tipHidden = own && hiddenByCrash(tips!, state) ? 'crash' : null;
+  if (!counting && shown === null) {
+    countDom.set(null);
+    tipsDom.set(null);
+    return;
+  }
+  const language = settings.language;
+  const form: TipForm = touchOn ? 'touch' : 'keys';
+  const content = shown ? tipContent(shown.id, form, language, settings.brakeSide) : null;
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const board = scoreboard?.isShown() ? toRect(scoreboard.view().rect) : null;
+  const into = board !== null ? toRect(scoreboard!.numberRect()) : null;
+  const brake = brakeBox();
+  const pause = touchOn && watch === null ? (touchArea.pause ?? null) : null;
+  const quick = onlineRace ? raceQuick?.view().button : null;
+  const rows = onlineRace ? widestRows(touchArea) : null;
+  const notice = awardDom?.rect() ?? null;
+  const sweep = toRect(stage.view().carSweep);
+  const skyDiscs = counting ? countDiscs(stage) : visibleDiscs();
+  const key = [
+    viewport.width,
+    viewport.height,
+    touchArea.horizonY,
+    keyOf(board),
+    keyOf(into),
+    keyOf(brake && toRect(brake)),
+    keyOf(pause),
+    keyOf(quick),
+    keyOf(rows),
+    keyOf(notice),
+    keyOf(sweep),
+    discKey(skyDiscs),
+    counting,
+    shown?.id ?? '-',
+    form,
+    content?.keys.join(',') ?? '',
+  ].join('|');
+  if (tipStale || key !== startKey) {
+    const avoid: Rect[] = [
+      ...stage
+        .roadAheadBands()
+        .map((b) => ({ x: b.left, y: b.top, width: b.right - b.left, height: b.height })),
+      sweep,
+      ...(board ? [board] : []),
+      ...(brake ? [toRect(brake)] : []),
+      ...(pause ? [pause] : []),
+      ...(quick ? [quick] : []),
+      ...(rows ? [rows] : []),
+      ...(notice ? [notice] : []),
+    ];
+    const tipShape = shown && content ? { id: shown.id, form, keys: content.keys } : null;
+    // A tip shown keeps its place while that place is still clear.
+    const keep = shown !== null && startPlaced?.tip ? startPlaced.tip : null;
+    startPlaced = startLayout(
+      {
+        viewport,
+        safe: touchArea.safe,
+        horizonY: touchArea.horizonY,
+        discs: skyDiscs,
+        avoid,
+        upper: sweep.y,
+        ...(into ? { into } : {}),
+      },
+      { count: counting, tip: tipShape },
+      keep,
     );
+    startKey = key;
     tipStale = false;
   }
-  const target = state.day?.target ?? 0;
-  tipsDom.set(id, tipText(id, settings.language, touchOn, settings.brakeSide, target));
+  const placed = startPlaced!;
+  const reduced = settings.reduceEffects;
+
+  if (counting && placed.count !== null) {
+    const look = countLook(tick, reduced);
+    const goal = goalLook(tick, reduced);
+    const day = state.day!;
+    countDom.set({
+      mark: look.mark,
+      markText: look.mark === null ? '' : markText(look.mark, language),
+      opacity: look.opacity,
+      rect: placed.count,
+      px: placed.numberPx,
+      goal:
+        goal.phase === 'gone' || placed.goal === null
+          ? null
+          : {
+              text: goalText(day.number, day.target, language),
+              rect: placed.goal,
+              px: placed.goalPx,
+              share: goal.share,
+              into: scoreboard?.isShown() ? scoreboard.numberRect() : null,
+            },
+    });
+  } else {
+    countDom.set(null);
+  }
+
+  if (shown === null || content === null || placed.tip === null) {
+    // No place clear of the notice: the tip waits for it (spec 049 FR-003).
+    if (shown !== null && placed.tip === null && notice !== null) tipHidden = 'notice';
+    tipsDom.set(null);
+    return;
+  }
+  const text = TEXT[language];
+  const buttonLabel =
+    content.control === 'brake' ? text.brake : content.control === 'nitro' ? text.nitro : '';
+  tipsDom.set({
+    id: shown.id,
+    form,
+    content,
+    buttonLabel,
+    check: shown.check,
+    rect: placed.tip,
+    px: placed.tipPx,
+    capPx: placed.capPx,
+    shape: placed.tipShape,
+    textWidth: placed.tipTextWidth,
+    reduced,
+  });
+}
+
+/** The snapshot's `count` (spec 049 contracts/debug-api.md). */
+function countSnapshot() {
+  const state = loop?.state();
+  const view = countDom?.view() ?? null;
+  if (!state || view === null || !countsAt(state, drawnRaceTick(state))) return null;
+  const tick = drawnRaceTick(state);
+  const goal = goalLook(tick, settings.reduceEffects);
+  return {
+    mark: view.mark,
+    text: view.text,
+    rect: boxOf(view.rect),
+    px: view.px,
+    opacity: view.opacity,
+    ticksLeft: countLook(tick, settings.reduceEffects).ticksLeft,
+    goal:
+      view.goal === null || goal.phase === 'gone'
+        ? null
+        : { ...view.goal, rect: boxOf(view.goal.rect)!, phase: goal.phase, share: goal.share },
+    sizeClass: sizeClass({ width: window.innerWidth, height: window.innerHeight }),
+    tipWaits: startPlaced?.tipWaits ?? false,
+  };
+}
+
+/** The snapshot's `tips` (spec 049 contracts/debug-api.md). */
+function tipsSnapshot() {
+  const state = loop?.state();
+  const view = tipsDom?.view() ?? null;
+  const shown = tips !== null && state && tipsDue && watch === null ? tips.shown : null;
+  const form: TipForm = touchOn ? 'touch' : 'keys';
+  const content = shown ? tipContent(shown.id, form, settings.language, settings.brakeSide) : null;
+  return {
+    due: tipsDue,
+    shown:
+      shown === null || content === null
+        ? null
+        : {
+            id: shown.id,
+            form,
+            text: content.text,
+            keys: [...content.keys],
+            control: content.control,
+            side: content.side,
+            rect: boxOf(view?.rect),
+            px: view?.px ?? null,
+            capPx: view?.capPx ?? null,
+            check: shown.checkFrom !== null,
+            hiddenBy: tipHidden,
+          },
+    stepped: tips?.stepped ?? null,
+    quickTicks: tips?.quickTicks ?? 0,
+    done: [...tipsDone],
+  };
 }
 
 function fitHandover(): void {
@@ -2295,7 +2510,8 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   if (!stage || !loop) return null;
   raceSeed = params.seed;
   racesCreated += 1;
-  tipsDue = false;
+  // Online too, the tips are due with no saved best (spec 049 FR-004).
+  tipsDue = best === null;
   racePath = createRoadPath(raceSeed);
   const options: RaceOptions = {
     ...(params.target !== null && { target: params.target }),
@@ -2306,6 +2522,7 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   };
   const race = createRace(raceSeed, options);
   raceStart = race;
+  tips = createTips(tipsDone, race);
   // A room's race is never a race of the day (spec 043 FR-002).
   daily = null;
   dailyEnd = null;
@@ -2489,7 +2706,7 @@ function watchInput(action: WatchAction | null): void {
 function say(id: QuickId): void {
   const inLobby = screen.screen === 'online' && onlineDom?.view().view === 'lobby';
   if (!inLobby && !onlineRaceOnTop()) return;
-  session.say(id, performance.now());
+  if (session.say(id, performance.now())) quickSent = true;
   onlineDom?.closeQuick();
   raceQuick?.close();
 }
@@ -2588,7 +2805,7 @@ function onlineDrive(state: RaceState, road: RoadPath, resume: Resume | null = n
   };
 }
 
-/** An online race is on top (its countdown included): no pause, no step (FR-006). */
+/** An online race is on top (its count included): no pause, no step (FR-006). */
 const onlineRaceOnTop = (): boolean => onlineRace && screen.screen === 'race';
 
 function hexOf(color: number): string {
@@ -3132,7 +3349,7 @@ function updateLines(state: RaceState): void {
   );
 }
 
-/** The online part of each frame: statuses, away cars, the countdown, the ghosts and markers. */
+/** The online part of each frame: statuses, away cars, the ghosts and markers. */
 function updateOnline(): void {
   const now = performance.now();
   frameNow = now;
@@ -3140,7 +3357,6 @@ function updateOnline(): void {
   // Read after the session, which may have ended this page's race.
   const state = onlineRace ? (loop?.state() ?? null) : null;
   renderOnline(now);
-  onlineDom?.setCountdown(onlineRaceOnTop() ? session.countdown(now) : null);
   const room = session.room();
   const start = raceStart;
   if (!onlineRaceOnTop() || state === null || start === null || room === null || !raceShown()) {
@@ -3621,7 +3837,6 @@ function onlineSnapshot(): DebugSnapshot['online'] {
     },
     ...openRoomsSnapshot(),
     startOffered: view.view === 'lobby' && view.startOffered,
-    countdown: onlineRaceOnTop() ? session.countdown(now) : null,
     raceTick: clock === null ? null : Math.floor(clock),
     pageTick: onlineRace ? (loop?.state()?.tick ?? null) : null,
     away: session.isAway(),
@@ -3666,7 +3881,6 @@ document.addEventListener('visibilitychange', () => {
   openRooms.setHidden(document.visibilityState === 'hidden');
   // A single-player race waits on the pause screen, or on its first tick (spec 017 FR-006).
   if (isHidden()) {
-    handoverHidden = true;
     feed({ kind: 'pause', by: 'hidden' });
     // A notice nobody sees starts again, whole, once the page is back (spec 021 FR-004).
     awards = stepAwards(awards, menuNow, null);
@@ -3761,6 +3975,7 @@ if (hasWebGL2()) {
     scoreboard = createScoreboard(document.body);
     speedLinesDom = createSpeedLinesDom(stageCanvas);
     tipsDom = createTipsDom(document.body);
+    countDom = createCountDom(document.body);
     trapSignDom = createTrapSignDom(document.body);
     fineDom = createFineDom(document.body);
     onlineLinesDom = createOnlineLinesDom(document.body);
@@ -3777,12 +3992,21 @@ if (hasWebGL2()) {
       stage.setTraffic(race.traffic);
       stage.setWeather(race.weather);
       void registerFonts();
+      const drawn = stage;
       loop = createLoop({
-        stage,
+        stage: {
+          draw: (pose) => {
+            drawnTick = pose.tick;
+            drawn.draw(pose);
+          },
+          redraw: () => drawn.redraw(),
+          isReady: () => drawn.isReady(),
+          fitPursuer: (place, offset) => drawn.fitPursuer(place, offset),
+        },
         drive: raceDrive(race, path, controls),
         onFrame: () => {
           updateScoreboard();
-          updateTip();
+          updateStart();
           updateTouch();
           updatePolice();
           updateCloseWord();
@@ -3796,6 +4020,7 @@ if (hasWebGL2()) {
         // The day's ghost is placed right before each draw, at the drawn car's tick (spec 043 FR-004).
         stage: {
           draw: (pose) => {
+            drawnTick = pose.tick;
             placeDailyGhost(pose);
             drawn.draw(pose);
           },
@@ -3804,11 +4029,10 @@ if (hasWebGL2()) {
           fitPursuer: (place, offset) => drawn.fitPursuer(place, offset),
         },
         onFrame: (elapsedMs) => {
-          const frameMs = elapsedMs - menuNow;
           menuNow = elapsedMs;
           session.noteAwake(Date.now());
           feed({ kind: 'time', ms: elapsedMs });
-          stepHandover(frameMs);
+          stepHandover();
           afterSceneCheck();
           checkRaceEnd();
           updateOnline();
@@ -3818,7 +4042,7 @@ if (hasWebGL2()) {
           updateFullScreen();
           menuDom?.update(screen, menuNow, reducedMotion);
           updateScoreboard();
-          updateTip();
+          updateStart();
           updateTouch();
           updateRaceMenu();
           updateAward();
@@ -4106,9 +4330,8 @@ if (flags.debug) {
     },
     resume: () => running.resume(),
     step: (ticks) => {
-      // Nothing drives on the first screen, and the race holds during Play's handover.
+      // Nothing drives on the first screen; the race steps during Play's handover too (spec 049).
       if (screen.screen === 'first' && !flags.race) return;
-      if (playAt !== null && !handoverFrame.raceMayTick) return;
       if (onlineRaceOnTop()) return;
       running.step(ticks);
     },
@@ -4205,7 +4428,8 @@ if (flags.debug) {
       }),
       ...(onRace && {
         ...(scoreboard && { scoreboard: scoreboard.view() }),
-        tip: tipsDom?.view() ?? null,
+        count: countSnapshot(),
+        tips: tipsSnapshot(),
       }),
       ...(onResult &&
         !standingsOn &&

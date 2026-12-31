@@ -17,6 +17,7 @@ import {
   type Rect,
 } from './menu-layout';
 import { QUICK_COUNT } from '../net/quick';
+import { nearDisc, type Disc } from './radar-sign-layout';
 import { EDGE, SWEEP_MARGIN, type Box, type Viewport } from './scoreboard-layout';
 import { brakeRect, nitroRect, ringOverhang, type TouchArea } from './touch-layout';
 
@@ -593,17 +594,34 @@ function spotSteps(low: number, high: number, length: number): number[] {
 
 /**
  * The clear place for a box of `size` inside `region` nearest `prefer` (the box's centre), on a grid
- * of 4 px steps plus the last place along each axis, 4 px clear of every rectangle of `avoid`; null
- * where there is none. Pure.
+ * of 4 px steps plus the last place along each axis, 4 px clear of every rectangle of `avoid` and of
+ * every disc of `discs` (the sun and the moon, spec 049); null where there is none. Pure.
  */
 export function clearSpot(
   size: { readonly width: number; readonly height: number },
   region: Box,
   avoid: readonly Rect[],
   prefer: { readonly x: number; readonly y: number },
+  discs: readonly Disc[] = [],
 ): Rect | null {
+  const at = clearGroup(size, [{ x: 0, y: 0, ...size }], region, avoid, prefer, discs);
+  return at === null ? null : { x: at.x, y: at.y, width: size.width, height: size.height };
+}
+
+/**
+ * `clearSpot` for a group of `parts` (rectangles placed within a box of `size` from its top left):
+ * the group's top left where every part is clear, nearest `prefer` for the box's centre (spec 049).
+ */
+export function clearGroup(
+  size: { readonly width: number; readonly height: number },
+  parts: readonly Rect[],
+  region: Box,
+  avoid: readonly Rect[],
+  prefer: { readonly x: number; readonly y: number },
+  discs: readonly Disc[] = [],
+): { x: number; y: number } | null {
   const { width, height } = size;
-  let best: Rect | null = null;
+  let best: { x: number; y: number } | null = null;
   let bestDistance = Infinity;
   const xs = spotSteps(region.left, region.right, width);
   for (const y of spotSteps(region.top, region.bottom, height)) {
@@ -612,9 +630,15 @@ export function clearSpot(
       const dy = y + height / 2 - prefer.y;
       const distance = dx * dx + dy * dy;
       if (distance >= bestDistance) continue;
-      const place = { x, y, width, height };
-      if (avoid.every((other) => !overlaps(place, other, SPOT_CLEAR_PX))) {
-        best = place;
+      const clear = parts.every((part) => {
+        const place = { x: x + part.x, y: y + part.y, width: part.width, height: part.height };
+        return (
+          avoid.every((other) => !overlaps(place, other, SPOT_CLEAR_PX)) &&
+          discs.every((disc) => !nearDisc(place, disc))
+        );
+      });
+      if (clear) {
+        best = { x, y };
         bestDistance = distance;
       }
     }
