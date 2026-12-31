@@ -8,11 +8,12 @@ import type { InputCommand } from './race';
 import { curvatureAt, headingAt, type RoadPath } from './road-path';
 
 export function autopilotCommand(car: CarState, path: RoadPath): InputCommand {
-  if (car.speed === 0) return { steer: 0, brake: false };
+  const turn = turnRate(car.speed);
+  if (turn === 0) return { steer: 0, brake: false };
   const angle = car.heading - headingAt(path, car.distance);
   const target = Math.min(0.07, Math.max(-0.07, -0.05 * car.offset));
   const rate = car.speed * curvatureAt(path, car.distance) + 3 * (target - angle);
-  const steer = Math.round((-rate / turnRate(car.speed)) * STEER_MAX);
+  const steer = Math.round((-rate / turn) * STEER_MAX);
   const clamped = Math.min(STEER_MAX, Math.max(-STEER_MAX, steer));
   return { steer: clamped === 0 ? 0 : clamped, brake: false };
 }
