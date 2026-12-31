@@ -176,22 +176,22 @@ describe('US1: collect a canister and use the nitro', () => {
   });
 
   it('scenario 3: a crash ends the nitro on its tick; so does the brake', () => {
-    // Seed 3 with no key has its first crash, a rear-end, at tick 921.
+    // Seed 3 with no key has its first crash, a rear-end, at tick 1739 (spec 048 moved it from 921).
     const path = createRoadPath(3);
     const before = drive(
       createRace(3),
       path,
       () => NONE,
-      (r) => r.tick >= 880,
+      (r) => r.tick >= 1698,
     );
     const crashed = drive(
       before,
       path,
-      (r) => ({ ...NONE, nitro: r.tick === 880 }),
+      (r) => ({ ...NONE, nitro: r.tick === 1698 }),
       (r) => r.crash.last !== null,
     );
     const crash = crashed.crash.last!.tick;
-    expect(crash).toBeLessThan(881 + NITRO_TICKS);
+    expect(crash).toBeLessThan(1699 + NITRO_TICKS);
     expect(nitroOf(crashed).end).toBe(crash);
     expect(nitroUnderWay(crashed.nitro, crash)).toBe(false);
     expect(crashed.car.speed).toBeLessThanOrEqual(12);

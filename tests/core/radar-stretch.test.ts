@@ -168,15 +168,15 @@ describe('the controlled stretch (spec 036 FR-001, SC-001)', () => {
     expect(run.race.police.lastFine?.shown).toBe(200);
   });
 
-  it('(5) a crash inside the stretch at 120 or less keeps it clean and rewarded (day 2 seed 41, brake script)', () => {
-    const run = runTrap(41, 'brake');
+  it('(5) a crash inside the stretch at 120 or less keeps it clean and rewarded (day 2 seed 33, brake script; spec 048 moved it from seed 41)', () => {
+    const run = runTrap(33, 'brake');
     const trap = run.trap;
     const crash = run.race.crash.last!;
-    expect(crash.tick).toBe(17_117);
+    expect(crash.tick).toBe(15_053);
     expect(run.race.police.lastPass).toEqual({
-      tick: 17_219,
+      tick: 15_184,
       roadDay: 2,
-      shown: 102,
+      shown: 110,
       top: 111,
       reward: 1,
     });
@@ -184,9 +184,9 @@ describe('the controlled stretch (spec 036 FR-001, SC-001)', () => {
     expect(trap.place - STRETCH_LENGTH).toBeLessThan(trap.place);
   });
 
-  it('(5) carried above 120 from behind inside the stretch: fined (day 2 seed 1, brake script)', () => {
-    const run = runTrap(1, 'brake');
-    expect(run.race.police.lastPass).toMatchObject({ tick: 17_382, shown: 102, top: 164 });
+  it('(5) carried above 120 from behind inside the stretch: fined (day 2 seed 84, brake script; spec 048 moved it from seed 1)', () => {
+    const run = runTrap(84, 'brake');
+    expect(run.race.police.lastPass).toMatchObject({ tick: 12_463, shown: 115, top: 164 });
     expect(run.race.police.lastFine?.shown).toBe(164);
   });
 
@@ -227,10 +227,10 @@ describe('the controlled stretch (spec 036 FR-001, SC-001)', () => {
     }
   });
 
-  it('a bust inside the stretch records nothing: seed 5 from day 2 meets its officer at 13 040', () => {
+  it('a bust inside the stretch records nothing: seed 5 from day 2 meets its officer at 12 999 (spec 048 moved it from 13 040)', () => {
     const run = runTrap(5, 'none');
     expect(run.race.result?.reason).toBe('busted');
-    expect(run.race.tick).toBe(13_040);
+    expect(run.race.tick).toBe(12_999);
     expect(run.race.police.stretch?.roadDay).toBe(2);
     expect(run.race.police.lastPass).toBeNull();
     expect(run.race.police.fines).toBe(0);
@@ -280,14 +280,16 @@ describe('the clean pass’s nitro (spec 036 FR-002, FR-003, SC-001)', () => {
       const p = run.race.police.lastPass!;
       return [p.tick, p.top, run.race.police.lastFine?.tick === p.tick];
     };
-    expect(at(9, 'none', 2)).toEqual([15_130, 200, true]);
-    expect(at(9, 'brake', 3)).toEqual([26_314, 111, false]);
-    expect(at(17, 'none', 2)[0]).toBe(13_797);
+    // Re-pinned by spec 048 (was seed 9 at 15 130 top 200; seed 9 day 3 brake at 26 314; seed 17 at
+    // 13 797 and 13 980; seed 19 day 3 in fog at 30 594; seed 23 at 29 492 top 87).
+    expect(at(9, 'none', 2)).toEqual([14_926, 153, true]);
+    expect(at(17, 'brake', 3)).toEqual([23_378, 111, false]);
+    expect(at(17, 'none', 2)[0]).toBe(13_512);
     expect(at(17, 'none', 2)[2]).toBe(true);
-    expect(at(17, 'brake', 2)).toEqual([13_980, expect.any(Number), false]);
-    expect(at(19, 'none', 3)[0]).toBe(30_594);
-    expect(at(19, 'none', 3)[2]).toBe(true);
-    expect(at(23, 'brake', 3)).toEqual([29_492, 87, false]);
+    expect(at(17, 'brake', 2)).toEqual([13_539, expect.any(Number), false]);
+    expect(at(45, 'none', 3)[0]).toBe(31_049);
+    expect(at(45, 'none', 3)[2]).toBe(true);
+    expect(at(23, 'brake', 3)).toEqual([28_041, 111, false]);
   });
 });
 

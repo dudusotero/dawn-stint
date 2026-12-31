@@ -186,12 +186,13 @@ function run(seed: number, day: number, until: number, marks = 0) {
 
 describe('quick addresses, no key held (spec notes)', () => {
   test.each([
-    [15, 1, 1914, 'right', 'truck'],
-    [48, 1, 1037, 'left', 'truck'],
-    [21, 1, 462, 'left', 'van'],
+    // Spec 048 moved them from seed 15 at 1914, 48 at 1037, 21 at 462, 31 at 13 506 and 5 at 12 612.
+    [2, 1, 1507, 'right', 'truck'],
+    [17, 1, 1982, 'left', 'truck'],
+    [21, 1, 461, 'left', 'van'],
     [9, 2, 11713, 'right', 'van'],
-    [31, 2, 13506, 'left', 'van'],
-    [5, 2, 12612, 'right', 'car'],
+    [348, 2, 11020, 'left', 'van'],
+    [26, 2, 10953, 'right', 'car'],
   ] as const)('seed %i day %i: a close pass at %i (%s, %s)', (seed, day, tick, side, kind) => {
     const { passes } = run(seed, day, tick);
     const pass = passes.find((p) => p.tick === tick);
@@ -199,8 +200,8 @@ describe('quick addresses, no key held (spec notes)', () => {
     expect(pass?.vehicle?.kind).toBe(kind);
   });
 
-  test('seed 31 day 2: the van was in a lane change', () => {
-    const { states } = run(31, 2, 13506);
+  test('seed 348 day 2: the van was in a lane change (spec 048 moved it from seed 31 at 13 506)', () => {
+    const { states } = run(348, 2, 11020);
     // The tick before the pass: the van alongside, mid-change.
     const before = states[states.length - 2]!;
     const id = states[states.length - 1]!.close!.last!.vehicleId;
@@ -211,9 +212,9 @@ describe('quick addresses, no key held (spec notes)', () => {
     expect(van?.change).not.toBeNull();
   });
 
-  test('seed 21 with 4 marks: the pass at 462 adds a nitro and darkens the marks', () => {
-    const { race } = run(21, 1, 462, 4);
-    expect(race.close?.last).toMatchObject({ tick: 462, lit: 5 });
+  test('seed 21 with 4 marks: the pass at 461 adds a nitro and darkens the marks (spec 048 moved it from 462)', () => {
+    const { race } = run(21, 1, 461, 4);
+    expect(race.close?.last).toMatchObject({ tick: 461, lit: 5 });
     expect(race.close?.marks).toBe(0);
     expect(race.nitro?.count).toBe(2);
     expect(race.close?.nitros).toBe(1);
@@ -228,14 +229,14 @@ describe('what never counts and what keeps the marks', () => {
     expect(passes.filter((p) => out.includes(p.id) && p.tick > 445)).toEqual([]);
   });
 
-  test('the trap car never gives a close pass (day 2, seed 1, hit at 17 357)', () => {
-    const { passes, race } = run(1, 2, 17400);
+  test('the trap car never gives a close pass (day 2, seed 52, hit at 17 092; spec 048 moved it from seed 1 at 17 357)', () => {
+    const { passes, race } = run(52, 2, 17100);
     expect(race.crash.last?.vehicleId).toBeGreaterThan(TRAP_ID);
     expect(passes.filter((p) => p.id >= TRAP_ID)).toEqual([]);
   });
 
-  test('crashes and the sunrise never change the marks (seed 3 from 2 marks, to day 2)', () => {
-    const { states } = run(3, 1, 10900, 2);
+  test('crashes and the sunrise never change the marks (seed 1 from 2 marks, to day 2; spec 048 moved it from seed 3)', () => {
+    const { states } = run(1, 1, 10900, 2);
     expect(states.some((s) => s.crash.last !== null)).toBe(true);
     expect(states[states.length - 1]!.day!.number).toBe(2);
     for (let i = 1; i < states.length; i++) {

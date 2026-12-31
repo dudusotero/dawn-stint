@@ -56,19 +56,21 @@ function run(car: CarState, commands: InputCommand[], covers: number[], previous
   return states;
 }
 
+const TO_ZERO_TICK = (states: CarState[]) => states.findIndex((car) => car.heading === 0) + 1;
+
 const repeat = <T>(value: T, n: number): T[] => Array.from({ length: n }, () => value);
 
 describe('snow handling (spec 009 FR-002, SC-001)', () => {
-  it('builds half the angle in the snow: 7.5° dry, 3.75° snow after 15 ticks of full steering', () => {
-    const dry = run(atTopSpeed(), repeat(RIGHT, 15), repeat(0, 15)).at(-1) as CarState;
-    const snow = run(atTopSpeed(), repeat(RIGHT, 15), repeat(1, 15)).at(-1) as CarState;
+  it('builds half the angle in the snow: 7.5° dry, 3.75° snow after 10 ticks of full steering (spec 048: 45°/s)', () => {
+    const dry = run(atTopSpeed(), repeat(RIGHT, 10), repeat(0, 10)).at(-1) as CarState;
+    const snow = run(atTopSpeed(), repeat(RIGHT, 10), repeat(1, 10)).at(-1) as CarState;
     expect(-dry.heading / DEG).toBeCloseTo(7.5, 6);
     expect(-snow.heading / DEG).toBeCloseTo(3.75, 6);
   });
 
-  it('turns at 15°/s at full steering in the snow, above the 9.2°/s the sharpest curve needs', () => {
+  it('turns at 22.5°/s at full steering in the snow (spec 048), above the 9.2°/s the sharpest curve needs', () => {
     const rate = (YAW_RATE_MAX * 0.5) / DEG;
-    expect(rate).toBeCloseTo(15, 9);
+    expect(rate).toBeCloseTo(22.5, 9);
     expect(rate).toBeGreaterThan(((TOP_SPEED / 250) * 180) / Math.PI);
   });
 
@@ -82,9 +84,11 @@ describe('snow handling (spec 009 FR-002, SC-001)', () => {
     expect(snowSide).toBeGreaterThanOrEqual(1.2);
     expect(snowSide).toBeLessThanOrEqual(1.6);
 
+    // A dry road turns back at 45°/s (spec 048 FR-003): 0 within 11 ticks, under 0.5 m further.
     const dry = run(start, repeat(NONE, 40), repeat(0, 40), STEER_MAX);
-    expect(dry[0]?.heading).toBe(0);
-    expect(Math.abs(dry.at(-1)!.offset - start.offset)).toBeLessThan(0.05);
+    expect(dry[0]!.heading / DEG).toBeCloseTo(-7.25, 9);
+    expect(TO_ZERO_TICK(dry)).toBe(11);
+    expect(Math.abs(dry.at(-1)!.offset - start.offset)).toBeLessThan(0.5);
   });
 
   it('turns from the angle of the moment when steering again during a slide', () => {
@@ -131,11 +135,11 @@ describe('snow handling (spec 009 FR-002, SC-001)', () => {
     expect(turnSnow).toBeCloseTo(turnDry * 0.75, 12);
   });
 
-  it('keeps seed 3 with no key held crashing first at tick 921 (spec 005)', () => {
+  it('keeps seed 3 with no key held crashing first at tick 1739 (spec 005; spec 048 moved it from 921)', () => {
     const road = createRoadPath(3);
     let race = createRace(3);
     while (race.crash.last === null && race.tick < 2000) race = stepRace(race, NONE, road);
-    expect(race.crash.last?.tick).toBe(921);
+    expect(race.crash.last?.tick).toBe(1739);
   });
 });
 
@@ -172,16 +176,16 @@ describe('the handling follows the cover (spec 018 FR-002, SC-002)', () => {
     expect(last).toBe(0.5);
   });
 
-  it('US2-3: slides for 1, 8, 15 and 30 ticks after a release at 8°, the less snow the shorter', () => {
+  it('US2-3: turns back for 11, 11, 15 and 30 ticks after a release at 8°, never quicker than dry (spec 048 FR-003)', () => {
     const ticks = [0, 0.25, 0.5, 1].map((cover) =>
       TO_ZERO(run(atTopSpeed(-8 * DEG), repeat(NONE, 40), repeat(cover, 40), STEER_MAX)),
     );
-    [1, 8, 15, 30].forEach((expected, i) => {
+    [11, 11, 15, 30].forEach((expected, i) => {
       expect(Math.abs(ticks[i]! - expected)).toBeLessThanOrEqual(1);
     });
   });
 
-  it('ends a slide begun 10 ticks before the stretch ends within 17 ticks, none left on a dry road', () => {
+  it('ends a slide begun 10 ticks before the stretch ends within 17 ticks, within 11 ticks of a dry road', () => {
     const seed = 21;
     const { endTick } = stretchTicks(dayStretches(seed, 1).snow, 1);
     const plan = weatherPlan(seed);
@@ -190,19 +194,21 @@ describe('the handling follows the cover (spec 018 FR-002, SC-002)', () => {
       return run(atTopSpeed(-8 * DEG), repeat(NONE, 60), covers, STEER_MAX);
     };
     expect(TO_ZERO(release(endTick - 10))).toBeLessThanOrEqual(17);
-    // Released at any tick of the melt, the turn is over before the road is clear.
+    // Released at any tick of the melt, the turn is over within 11 ticks of a clear road (spec 048:
+    // the rest of the turn goes on at the dry 45°/s).
     for (let tick = endTick - 300; tick < endTick + 300; tick++) {
       const states = release(tick);
       const clear = states.findIndex((_, i) => snowCover(plan, tick + i) === 0);
-      if (clear >= 0) expect(states[clear]!.slideTo).toBeNull();
+      if (clear >= 0 && clear + 10 < states.length) expect(states[clear + 10]!.slideTo).toBeNull();
     }
   });
 
-  it('gives the car of before this feature at every tick on a dry road and in full snow', () => {
-    // The sums over 900 ticks of the same commands on seed 7's road, taken from v0.13.0's rules.
+  it('gives the same car at every tick on a dry road and in full snow (re-pinned by spec 048)', () => {
+    // The sums over 900 ticks of the same commands on seed 7's road, recorded from spec 048's rules
+    // (v0.13.0's sums were 266634.83/-852.16/13.106 dry and 266687.80/-1070.74/13.313 in snow).
     const before = [
-      { distance: 266634.8299061724, offset: -852.1644099119013, heading: 13.10549528241057 },
-      { distance: 266687.7965403721, offset: -1070.738682458657, heading: 13.313428655050302 },
+      { distance: 266410.41080993, offset: -2092.1344574250547, heading: 8.739780376139699 },
+      { distance: 266613.61729210836, offset: -1867.0568295719906, heading: 10.722189904098201 },
     ];
     for (const cover of [0, 1]) {
       const road = createRoadPath(7);

@@ -13,16 +13,21 @@ const NITRO_CODE = 'Space';
 /** The arrows scroll the page by default; the game takes them (and Space while it races). */
 const PREVENTED_CODES: readonly string[] = ['ArrowLeft', 'ArrowRight', 'ArrowDown'];
 
+/** A fresh press's steering on its first tick (spec 048 FR-001). */
+export const STEER_FIRST = 6;
+/** The steering a held key adds on every following tick, up to `STEER_MAX` (spec 048 FR-001). */
+export const STEER_STEP = 3;
+
 /**
  * The next tick's steering from the previous one and the sides held: 0 when both or neither
- * side is held; ±1 when one side starts (from 0 or from the other side); otherwise one step
- * further toward ±`STEER_MAX`. Positive steers right.
+ * side is held; ±`STEER_FIRST` when one side starts (from 0 or from the other side); otherwise
+ * `STEER_STEP` further toward ±`STEER_MAX` (6, 9, 12, 15). Positive steers right.
  */
 export function nextSteer(previous: number, left: boolean, right: boolean): number {
   if (left === right) return 0;
   const side = right ? 1 : -1;
-  if (previous * side <= 0) return side;
-  return side * Math.min(STEER_MAX, previous * side + 1);
+  if (previous * side <= 0) return side * STEER_FIRST;
+  return side * Math.min(STEER_MAX, previous * side + STEER_STEP);
 }
 
 export interface Keyboard {

@@ -62,9 +62,11 @@ describe('the discount at sunrise (FR-002)', () => {
   });
 
   it('counts the sunrise tick’s passes for the day that ends, and leaves the result as before', () => {
-    const path = createRoadPath(37);
-    let race = createRace(37, { target: 1 });
-    while (race.tick < DAY_TICKS - 1) race = stepRace(race, NONE, path);
+    // Seed 6 reaches the sunrise with no key (spec 048 moved it from seed 37).
+    const path = createRoadPath(6);
+    let race = createRace(6, { target: 1 });
+    while (race.tick < DAY_TICKS - 1 && race.result === null) race = stepRace(race, NONE, path);
+    expect(race.result).toBeNull();
     const before = race;
     const after = stepRace(before, NONE, path);
     const passes = after.overtakes.passes - before.overtakes.passes;
@@ -105,7 +107,7 @@ function noKey(seed: number, until: number): RaceState[] {
   const path = createRoadPath(seed);
   let race = createRace(seed, { target: 1 });
   const states = [race];
-  while (race.tick < until) {
+  while (race.tick < until && race.result === null) {
     race = stepRace(race, NONE, path);
     states.push(race);
   }
@@ -113,21 +115,21 @@ function noKey(seed: number, until: number): RaceState[] {
 }
 
 describe('quick addresses (FR-008, quickstart.md)', () => {
-  it('seed 21 with ?target=1 meets the target at tick 462 and the surplus grows', () => {
-    const states = noKey(21, 1434);
-    expect(states[461]?.day?.met).toBe(false);
-    expect(states[462]?.day).toMatchObject({ met: true, surplus: 0 });
+  it('seed 21 with ?target=1 meets the target at tick 461 and the surplus grows (spec 048 moved it from 462)', () => {
+    const states = noKey(21, 1237);
+    expect(states[460]?.day?.met).toBe(false);
+    expect(states[461]?.day).toMatchObject({ met: true, surplus: 0 });
     expect(Math.max(...states.map((s) => s.day?.surplus ?? 0))).toBeGreaterThan(0);
-    // The first vehicle overtaking the car on the met day takes one back at 1434.
-    expect(states[1434]?.day?.surplus).toBe((states[1433]?.day?.surplus ?? 0) - 1);
+    // The first vehicle overtaking the car on the met day takes one back at 1237 (was 1434).
+    expect(states[1237]?.day?.surplus).toBe((states[1236]?.day?.surplus ?? 0) - 1);
   });
 
-  it('seed 37 with ?target=1 meets at 2446, loses one at 3753 and counts down 16 − 4 at sunrise', () => {
-    const states = noKey(37, DAY_TICKS);
-    expect(states[2445]?.day?.met).toBe(false);
-    expect(states[2446]?.day?.met).toBe(true);
-    expect(states[3753]?.day?.surplus).toBe((states[3752]?.day?.surplus ?? 0) - 1);
+  it('seed 6 with ?target=1 meets at 1255, loses one at 2260 and counts down 16 − 3 at sunrise (spec 048 moved it from seed 37)', () => {
+    const states = noKey(6, DAY_TICKS);
+    expect(states[1254]?.day?.met).toBe(false);
+    expect(states[1255]?.day?.met).toBe(true);
+    expect(states[2260]?.day?.surplus).toBe((states[2259]?.day?.surplus ?? 0) - 1);
     expect(states[DAY_TICKS]?.result).toBeNull();
-    expect(states[DAY_TICKS]?.day).toMatchObject({ number: 2, target: 16, left: 12, carried: 4 });
+    expect(states[DAY_TICKS]?.day).toMatchObject({ number: 2, target: 16, left: 13, carried: 3 });
   });
 });

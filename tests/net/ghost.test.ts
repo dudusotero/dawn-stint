@@ -221,14 +221,14 @@ describe('away states (spec 013 FR-007)', () => {
   it('keep the close passes: marks, open stretches and the last pass (spec 039 FR-008)', () => {
     const path = createRoadPath(21);
     let state = createRace(21, { closeMarks: 3, idle: true });
-    // Seed 21 passes a van close at 462: at 461 its stretch is open.
-    while (state.tick < 461) state = stepRace(state, { steer: 0, brake: false }, path);
+    // Seed 21 passes a van close at 461 (462 before spec 048): at 460 its stretch is open.
+    while (state.tick < 460) state = stepRace(state, { steer: 0, brake: false }, path);
     expect(state.close?.open.length).toBeGreaterThan(0);
     const car = awayRace(sent(state), { seed: 21, target: null, day: null });
     expect(car?.close).toEqual(state.close);
-    const back = car && stepAwayCar(keep(null, car), 462, path)?.latest;
+    const back = car && stepAwayCar(keep(null, car), 461, path)?.latest;
     expect(back?.close?.marks).toBe(4);
-    expect(back?.close?.last?.tick).toBe(462);
+    expect(back?.close?.last?.tick).toBe(461);
   });
 
   it('step with bounded work at every bound at once', () => {
@@ -331,22 +331,23 @@ describe('away states (spec 013 FR-007)', () => {
 });
 
 describe('the idle count of an away car (spec 047 FR-004, SC-002)', () => {
-  const params = { seed: 3, target: null, day: null };
+  // Seed 26, never busted with no key on day 1 (seed 3 is busted at 2 072 since spec 048).
+  const params = { seed: 26, target: null, day: null };
   const HELD = { steer: 0, brake: false, held: true };
   const NONE = { steer: 0, brake: false };
 
   it('refuses a state without the idle count (a race alone’s) and keeps it otherwise', () => {
-    expect(awayRace(sent(createRace(3)), params)).toBeNull();
-    const online = createRace(3, { idle: true });
+    expect(awayRace(sent(createRace(26)), params)).toBeNull();
+    const online = createRace(26, { idle: true });
     expect(awayRace(sent(online), params)?.idle).toEqual(online.idle);
   });
 
   it('a hidden car carried on by another page stops its mark and goes out on the same tick (US2-8)', () => {
-    const path = createRoadPath(3);
-    let own = createRace(3, { idle: true, path });
+    const path = createRoadPath(26);
+    let own = createRace(26, { idle: true, path });
     // Driven to tick 300, then hidden 10 s later (tick 900) with no command since.
     while (own.tick < 900) own = stepRace(own, own.tick < 300 ? HELD : NONE, path);
-    const proxyPath = createRoadPath(3);
+    const proxyPath = createRoadPath(26);
     let proxy: Kept | null = keep(null, awayRace(sent(own), params)!);
     while (own.result === null) own = stepRace(own, NONE, path);
     for (let tick = 900; proxy && proxy.latest.result === null; tick += 600) {
@@ -359,11 +360,11 @@ describe('the idle count of an away car (spec 047 FR-004, SC-002)', () => {
   });
 
   it('a car hidden 10 s after its last command and back 15 s later races on, its mark caught up (US2-7)', () => {
-    const path = createRoadPath(3);
-    let own = createRace(3, { idle: true, path });
+    const path = createRoadPath(26);
+    let own = createRace(26, { idle: true, path });
     while (own.tick < 900) own = stepRace(own, own.tick < 300 ? HELD : NONE, path);
     let proxy: Kept | null = keep(null, awayRace(sent(own), params)!);
-    const proxyPath = createRoadPath(3);
+    const proxyPath = createRoadPath(26);
     proxy = stepAwayCar(stepAwayCar(proxy, 1800, proxyPath)!, 1800, proxyPath);
     const back = awayRace(sent(proxy!.latest), params)!;
     expect(back.result).toBeNull();

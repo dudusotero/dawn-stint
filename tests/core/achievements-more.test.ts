@@ -88,21 +88,24 @@ function quiet(tick: number, changes: Partial<RaceState> = {}) {
 }
 
 describe('clean getaway (acceptance scenarios 1, 2)', () => {
-  it('seed 55: a pursuit from 445 earns it at 1345, the race still on (SC-003)', () => {
-    const { race, earned } = noKey(55, 1400);
-    expect(race.police.pursuit).toMatchObject({ start: 445, end: 1345 });
-    expect(only(earned, 'cleanGetaway')).toEqual([1345]);
+  // Spec 048 moved the seeds: seed 55's pursuit (445 to 1345) now ends busted at 1287, seed 26 no
+  // longer meets a police car and seed 121 now gets away clean (1878 to 2778).
+  it('seed 184: a pursuit from 448 earns it at 1348, the race still on (SC-003; seed 55 at 1345 before spec 048)', () => {
+    const { race, earned } = noKey(184, 1400);
+    expect(race.police.pursuit).toMatchObject({ start: 448, end: 1348 });
+    expect(only(earned, 'cleanGetaway')).toEqual([1348]);
   });
 
-  it('seed 26: no longer busted at 1004, earned at 1828 (spec 028 SC-001)', () => {
-    const { race, earned } = noKey(26, 1900);
+  it('seed 10: a pursuit from 1235 earns it at 2135 (spec 028 SC-001; seed 26 at 1828 before spec 048)', () => {
+    const { race, earned } = noKey(10, 2200);
     expect(race.result).toBeNull();
-    expect(only(earned, 'cleanGetaway')).toEqual([1828]);
+    expect(race.police.pursuit).toMatchObject({ start: 1235, end: 2135 });
+    expect(only(earned, 'cleanGetaway')).toEqual([2135]);
   });
 
-  it('seed 121: busted at 1438, not earned', () => {
-    const { race, earned } = noKey(121, 2200);
-    expect([race.tick, race.result?.reason]).toEqual([1438, 'busted']);
+  it('seed 55: busted at 1287 in its pursuit from 445, not earned (seed 121 at 1438 before spec 048)', () => {
+    const { race, earned } = noKey(55, 2200);
+    expect([race.tick, race.result?.reason]).toEqual([1287, 'busted']);
     expect(only(earned, 'cleanGetaway')).toEqual([]);
   });
 
@@ -199,14 +202,15 @@ describe('by the book (acceptance scenario 3)', () => {
     expect(step.tracking.traps).toBe(0);
   });
 
-  // Spec 031: seed 5 now meets its trap's officer first (busted at 13 040). Spec 036: seed 16 enters
-  // its stretch at top speed and crashes inside it, so its stretch is over and the line fines.
-  it('seed 16 from day 2 is fined at 19 042 at 81 km/h on the line, top 200, and counts nothing (SC-004, spec 036)', () => {
-    const { race, log } = noKey(16, 19_100, { startDay: 2 });
+  // Spec 031: seed 5 now meets its trap's officer first (busted at 13 040). Spec 036: seed 25 enters
+  // its stretch at top speed and crashes inside it, so its stretch is over and the line fines (seed 16
+  // at 19 042, 81 on the line, before spec 048 moved its crash).
+  it('seed 25 from day 2 is fined at 20 718 at 92 km/h on the line, top 200, and counts nothing (SC-004, spec 036)', () => {
+    const { race, log } = noKey(25, 20_800, { startDay: 2 });
     expect(race.police.lastPass).toEqual({
-      tick: 19_042,
+      tick: 20_718,
       roadDay: 2,
-      shown: 81,
+      shown: 92,
       top: 200,
       reward: 0,
     });
@@ -215,9 +219,10 @@ describe('by the book (acceptance scenario 3)', () => {
     expect(race.police.lastFine?.shown).toBe(200);
   });
 
-  it('seed 9 from day 2 is fined at 15 130 at 200 km/h and counts nothing (SC-004)', () => {
+  it('seed 9 from day 2 is fined at 14 926 at 153 km/h and counts nothing (SC-004; 15 130 at 200 before spec 048)', () => {
     const { race, log } = noKey(9, 15_200, { startDay: 2 });
-    expect(race.police.lastFine?.tick).toBe(15_130);
+    expect(race.police.lastFine?.tick).toBe(14_926);
+    expect(race.police.lastFine?.shown).toBe(153);
     expect(changes(log, 'traps', 0)).toEqual([]);
   });
 });
@@ -316,14 +321,14 @@ describe('emergency convoy (acceptance scenario 4)', () => {
     expect(twice.roles).toEqual(['police']);
   });
 
-  it('seed 7 with target 1: ambulance at 1956, fire truck at 3766, police and the convoy at 10 593 (SC-003)', () => {
-    const { earned, log } = noKey(7, 10_600, { target: 1 });
+  it('seed 31 with target 1: ambulance at 1368, fire truck at 1436, police and the convoy at 8731 (SC-003; seed 7 at 10 593 before spec 048)', () => {
+    const { earned, log } = noKey(31, 8800, { target: 1 });
     expect(changes(log, 'roles', []).map(([tick, roles]) => [tick, roles.at(-1)])).toEqual([
-      [1956, 'ambulance'],
-      [3766, 'fireTruck'],
-      [10_593, 'police'],
+      [1368, 'ambulance'],
+      [1436, 'fireTruck'],
+      [8731, 'police'],
     ]);
-    expect(only(earned, 'emergencyConvoy')).toEqual([10_593]);
+    expect(only(earned, 'emergencyConvoy')).toEqual([8731]);
   });
 });
 
@@ -383,16 +388,16 @@ describe('signal reader (acceptance scenario 5)', () => {
     expect(spoiledFirst.earned).toEqual([]);
   });
 
-  it('seed 30 from day 5: first crash at 43 305, a car or van in its move overtaken at 43 768 (SC-004)', () => {
+  it('seed 30 from day 5: first crash at 43 305, a car or van in its move overtaken at 43 762 (SC-004; 43 768 before spec 048)', () => {
     const { log } = noKey(30, 43_800, { startDay: 5 });
     expect(changes(log, 'crashFree', true)).toEqual([[43_305, false]]);
-    expect(changes(log, 'signals', 0)).toEqual([[43_768, 1]]);
+    expect(changes(log, 'signals', 0)).toEqual([[43_762, 1]]);
   });
 });
 
 describe('beside the race (FR-002)', () => {
   it('a race earns the same on the same ticks at 1 and 600 ticks a frame, and is the same without them', () => {
-    const seed = 55;
+    const seed = 184;
     const path = createRoadPath(seed);
     const ticks = 1400;
     const states: RaceState[] = [createRace(seed, { path })];
@@ -413,7 +418,7 @@ describe('beside the race (FR-002)', () => {
       return earned;
     };
     const one = perFrame(1);
-    expect(one).toContainEqual([1345, 'cleanGetaway']);
+    expect(one).toContainEqual([1348, 'cleanGetaway']);
     expect(perFrame(600)).toEqual(one);
   });
 });

@@ -30,9 +30,10 @@ const brake =
   (since) => ({ steer: 0, brake: since !== null && since >= from && since < to });
 
 describe('the arrest scene (spec 028 SC-003, US2 scenario 1; spec 030 US1 scenario 4, SC-002)', () => {
+  // Spec 048 moved seed 121's bust (1438) and seed 76's (3082); seeds 22 and 8 bust with the pursuer behind.
   for (const [seed, bust] of [
-    [121, 1438],
-    [76, 3082],
+    [22, 2249],
+    [8, 3154],
   ] as const) {
     it(`seed ${seed} with no key: busted at ${bust}, spec 028's 180 ticks, the pursuer stopped behind`, () => {
       const { race, pursuer } = toBust(seed, SCRIPTS.none!)!;
@@ -66,13 +67,15 @@ describe('the arrest scene (spec 028 SC-003, US2 scenario 1; spec 030 US1 scenar
 
 describe('the car rolls on past the police car (spec 030 US1 scenarios 1 to 3, SC-001)', () => {
   for (const [name, seed, day, script, bust] of [
-    ['behind, seed 121', 121, 1, brake(0), 1360],
-    ['side, seed 101', 101, 1, brake(0), 3205],
-    // Spec 031: seed 60 now meets its trap's officer first; the trap car pulls out as the pursuer.
-    ['officer, trap car pursuer, day 2 seed 60', 60, 2, brake(0), 13646],
-    ['trap car, day 2 seed 1', 1, 2, brake(0), 17509],
-    ['behind, seed 112, police 7.7 m ahead', 112, 1, brake(0), 4533],
-    ['behind, seed 5, brake 90 ticks', 5, 1, brake(0, 90), 1302],
+    // Spec 048 moved these busts; before it: seed 121 at 1360, seed 101 at 3205, day 2 seed 60 at
+    // 13 646, day 2 seed 1 at 17 509, seed 112 at 4533 (police 7.7 m ahead), seed 5 at 1302.
+    ['behind, seed 22', 22, 1, brake(0), 1796],
+    ['side, seed 133', 133, 1, brake(0), 2927],
+    // Spec 031: an officer bust; the trap car pulls out as the pursuer.
+    ['officer, trap car pursuer, day 2 seed 71', 71, 2, brake(0), 15857],
+    ['trap car, day 2 seed 52', 52, 2, brake(0), 17301],
+    ['behind, seed 138, police 6.6 m ahead', 138, 1, brake(0), 5753],
+    ['behind, seed 5, brake 90 ticks', 5, 1, brake(0, 90), 9127],
   ] as const) {
     it(`${name}: busted at ${bust}, ends 6 to 8 m behind within 300 ticks`, () => {
       const found = toBust(seed, script, day)!;
@@ -151,9 +154,9 @@ describe('the marks follow the stop (spec 030 FR-004, SC-003)', () => {
 });
 
 describe('the arrest scene after hitting the officer (spec 031 FR-007, US2 scenario 1)', () => {
-  it('seed 5 from day 2 with no key: the trap car is the pursuer and stops 6 to 8 m behind', () => {
+  it('seed 5 from day 2 with no key: the trap car is the pursuer and stops 6 to 8 m behind (spec 048 moved it from 13 040)', () => {
     const found = toBust(5, SCRIPTS.none!, 2)!;
-    expect([found.race.tick, found.race.police.officerHit]).toEqual([13_040, 2]);
+    expect([found.race.tick, found.race.police.officerHit]).toEqual([12_999, 2]);
     expect(found.pursuer?.id).toBe(TRAP_ID + 2);
     expect(found.pursuer?.kind).toBe('trap');
     const { scene, broken } = playScene(found.race, found.pursuer);
@@ -172,8 +175,8 @@ describe('the arrest scene after hitting the officer (spec 031 FR-007, US2 scena
 });
 
 describe('a bust on the nitro (spec 033 FR-002)', () => {
-  it('seeds 1, 5 and 40 busted at 56 m/s stop later, within the steps, 6 to 8 m behind', () => {
-    for (const seed of [1, 5, 40]) {
+  it('seeds 3, 8 and 34 busted at 56 m/s stop later, within the steps, 6 to 8 m behind (seeds 1, 5 and 40 before spec 048)', () => {
+    for (const seed of [3, 8, 34]) {
       const bust = toBust(seed, (since) => ({
         steer: 0,
         brake: false,

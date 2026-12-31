@@ -160,10 +160,11 @@ describe('squeezed between vehicles in two lanes (review of PR #40)', () => {
   // On the way there each of them runs into police cars and would be busted (spec 026), so the
   // police part of the race is set aside on every tick: the car moves exactly as before.
   const unpoliced = (race: RaceState): RaceState => ({ ...race, police: createPoliceState() });
+  // Spec 048 moved these from seeds 11, 6 and 28 at ticks 2757, 9964 and 4162: with the softer
+  // shoulder only seeds 11 and 12 of 1 to 13 are still squeezed this way.
   it.each([
-    [11, 2757],
-    [6, 9964],
-    [28, 4162],
+    [11, 7294],
+    [12, 6305],
   ])(
     'seed %i with no key is never put behind the vehicle that reached it (tick %i)',
     (seed, at) => {

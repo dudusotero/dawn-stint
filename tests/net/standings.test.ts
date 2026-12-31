@@ -312,17 +312,17 @@ describe('whoever went furthest wins (spec 047 SC-001)', () => {
     });
   });
 
-  it('a car with no command since the start never wins against a player who drove (seed 26)', () => {
-    const seed = 26;
+  it('a car with no command since the start never wins against a player who drove (seed 10; seed 26 before spec 048)', () => {
+    const seed = 10;
     const path = createRoadPath(seed);
-    // A: no key until its police hit at 928, then the brake held: busted at 1 155 with 390 m.
+    // A: no key until its police hit at 1 235, then the brake held: busted at 1 295 with 467 m.
     let a = createRace(seed, { idle: true, path });
     while (a.result === null)
-      a = stepRace(a, a.tick >= 928 ? { steer: 0, brake: true } : NEUTRAL, path);
-    expect(a.result).toMatchObject({ reason: 'busted', endTick: 1155 });
-    expect(markOf(a).distance).toBeCloseTo(390, 0);
+      a = stepRace(a, a.tick >= 1235 ? { steer: 0, brake: true } : NEUTRAL, path);
+    expect(a.result).toMatchObject({ reason: 'busted', endTick: 1295 });
+    expect(markOf(a).distance).toBeCloseTo(467, 0);
     const aEnd = ownMove(table(null, null), 1, keptOf(createRace(seed, { idle: true }), a), false);
-    expect(aEnd).toMatchObject({ do: 'report', end: { kind: 'busted', tick: 1155, day: 1 } });
+    expect(aEnd).toMatchObject({ do: 'report', end: { kind: 'busted', tick: 1295, day: 1 } });
     const entries = table(aEnd.do === 'report' ? { ...aEnd.end, own: true } : null, null);
     // B: untouched, still racing at 1 800, goes out there with no mark.
     let b: Kept = keep(null, createRace(seed, { idle: true, path: createRoadPath(seed) }));
@@ -330,7 +330,7 @@ describe('whoever went furthest wins (spec 047 SC-001)', () => {
     let told = null;
     while (b.latest.result === null) {
       b = keep(b, stepRace(b.latest, NEUTRAL, bPath));
-      if (b.latest.tick >= 1155) told ??= endFor(entries, 2, b);
+      if (b.latest.tick >= 1295) told ??= endFor(entries, 2, b);
     }
     expect(told).toEqual({
       kind: 'stopped',
@@ -349,15 +349,16 @@ describe('whoever went furthest wins (spec 047 SC-001)', () => {
 
 describe('busted by the police (spec 026)', () => {
   it('reports a page’s own bust, and its own word over a proxy’s bust while the race is open', () => {
-    const path = createRoadPath(121);
-    let race = createRace(121, { path });
+    // Seed 3 with no key, busted at 2 072 (seed 121 at 1 438 before spec 048).
+    const path = createRoadPath(3);
+    let race = createRace(3, { path });
     while (race.result === null) race = stepRace(race, NEUTRAL, path);
-    expect(race.tick).toBe(1438);
-    const caught = keptOf(createRace(121), race);
+    expect(race.tick).toBe(2072);
+    const caught = keptOf(createRace(3), race);
     const report = ownMove(table(null, null), 1, caught, false);
     expect(report).toMatchObject({
       do: 'report',
-      end: { kind: 'busted', tick: 1438, day: 1, overtakes: race.overtakes.count },
+      end: { kind: 'busted', tick: 2072, day: 1, overtakes: race.overtakes.count },
     });
     const end = report.do === 'report' ? report.end : null;
     expect(parseClient(encodeClient({ t: 'e', n: 1, end: end! }))).toEqual({ t: 'e', n: 1, end });
@@ -380,10 +381,11 @@ describe('busted by the police (spec 026)', () => {
     const path = createRoadPath(5);
     let race = createRace(5, { path, startDay: 2 });
     while (race.result === null) race = stepRace(race, NEUTRAL, path);
-    expect([race.tick, race.police.officerHit, race.result.reason]).toEqual([13_040, 2, 'busted']);
+    // Spec 048 moved the bust from 13 040.
+    expect([race.tick, race.police.officerHit, race.result.reason]).toEqual([12_999, 2, 'busted']);
     const caught = keptOf(createRace(5, { path, startDay: 2 }), race);
     const report = ownMove(table(null, null, null), 1, caught, false);
-    expect(report).toMatchObject({ do: 'report', end: { kind: 'busted', tick: 13_040 } });
+    expect(report).toMatchObject({ do: 'report', end: { kind: 'busted', tick: 12_999 } });
     const end: End | null = report.do === 'report' ? { ...report.end, own: true } : null;
     // Two others still race: nothing is decided yet.
     expect(raceOutcome(table(end, null, null))).toEqual({ phase: 'open' });

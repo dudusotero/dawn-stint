@@ -61,62 +61,64 @@ describe('the pursuit (spec 026 US1, SC-001)', () => {
     expect(pursuitUnderWay(race.police.pursuit, 445)).toBe(true);
   });
 
-  it('ends clean on seed 55 at tick 1345 with the race running (scenario 2)', () => {
-    const { race, crashes } = drive(55, 1345);
-    expect(crashes.map((c) => c.tick)).toEqual([445]);
+  it('ends clean on seed 10 at tick 2135 with the race running (scenario 2; seed 55 at 1345 before spec 048)', () => {
+    const { race, crashes } = drive(10, 2135);
+    expect(crashes.map((c) => c.tick)).toEqual([1235]);
+    expect(race.police.pursuit).toEqual({
+      vehicleId: crashes[0]!.vehicleId,
+      start: 1235,
+      end: 2135,
+    });
+    expect(pursuitUnderWay(race.police.pursuit, race.tick)).toBe(false);
+    expect(race.result).toBeNull();
+    // The race goes on, and the next crash (with a police car again) starts a new pursuit.
+    const later = drive(10, 3187, undefined, { race, path: createRoadPath(10) });
+    expect(later.crashes.map((c) => c.tick)).toEqual([3187]);
+    expect(later.race.result).toBeNull();
+    expect(later.race.police.pursuit?.start).toBe(3187);
+  });
+
+  it('gets away clean on seed 23 with the hit car out of its race (spec 028 FR-001; seed 26 at 928 before spec 048)', () => {
+    const { race, crashes } = drive(23, 3114);
+    expect(crashes.map((c) => c.tick)).toEqual([2214]);
+    expect(race.police.pursuit).toEqual({
+      vehicleId: crashes[0]!.vehicleId,
+      start: 2214,
+      end: 3114,
+    });
+    expect(race.police.outOfRace).toEqual([crashes[0]!.vehicleId]);
+    expect(race.result).toBeNull();
+  });
+
+  it('busts seed 55 at tick 1287 (scenario 3; seed 121 at 1438 before spec 048)', () => {
+    const { race, crashes } = drive(55, 2000);
+    expect(crashes.map((c) => c.tick)).toEqual([445, 1287]);
     expect(race.police.pursuit).toEqual({
       vehicleId: crashes[0]!.vehicleId,
       start: 445,
       end: 1345,
     });
-    expect(pursuitUnderWay(race.police.pursuit, race.tick)).toBe(false);
-    expect(race.result).toBeNull();
-    // The race goes on, and the next crash (with a police car again) starts a new pursuit.
-    const later = drive(55, 1546, undefined, { race, path: createRoadPath(55) });
-    expect(later.race.result).toBeNull();
-    expect(later.race.police.pursuit?.start).toBe(1546);
-  });
-
-  it('no longer busts seed 26 at 1004: the hit car is out of its race (spec 028 FR-001)', () => {
-    const { race, crashes } = drive(26, 1828);
-    expect(crashes.map((c) => c.tick)).toEqual([928]);
-    expect(race.police.pursuit).toEqual({
-      vehicleId: crashes[0]!.vehicleId,
-      start: 928,
-      end: 1828,
-    });
-    expect(race.result).toBeNull();
-  });
-
-  it('busts seed 121 at tick 1438 (scenario 3; spec 028 replaces seed 26)', () => {
-    const { race, crashes } = drive(121, 2000);
-    expect(crashes.map((c) => c.tick)).toEqual([1169, 1438]);
-    expect(race.police.pursuit).toEqual({
-      vehicleId: crashes[0]!.vehicleId,
-      start: 1169,
-      end: 2069,
-    });
-    expect(race.tick).toBe(1438);
+    expect(race.tick).toBe(1287);
     expect(race.result).toEqual({
       days: 0,
       distance: race.car.distance,
       overtakes: race.overtakes.count,
-      endTick: 1438,
+      endTick: 1287,
       reason: 'busted',
     });
     // Saved as the best on empty storage, by spec 007's rule.
     expect(isBetterResult(race.result!, null)).toBe(true);
     // An ended race no longer changes.
-    expect(stepRace(race, NONE, createRoadPath(121))).toBe(race);
+    expect(stepRace(race, NONE, createRoadPath(55))).toBe(race);
   });
 
-  it('starts on seed 35 at tick 7640 in the fog and ends clean at 8540', () => {
-    const { race, crashes } = drive(35, 8540);
-    const hit = crashes.find((c) => c.tick === 7640);
+  it('starts on seed 165 at tick 8858 in the fog and ends clean at 9758 (seed 35 at 7640 before spec 048)', () => {
+    const { race, crashes } = drive(165, 9758);
+    const hit = crashes.find((c) => c.tick === 8858);
     expect(hit).toBeDefined();
-    expect(crashes.filter((c) => c.tick > 7640)).toEqual([]);
-    expect(race.police.pursuit).toEqual({ vehicleId: hit!.vehicleId, start: 7640, end: 8540 });
-    expect(weatherAt(race.weather, 7640)).toBe('fog');
+    expect(crashes.filter((c) => c.tick > 8858)).toEqual([]);
+    expect(race.police.pursuit).toEqual({ vehicleId: hit!.vehicleId, start: 8858, end: 9758 });
+    expect(weatherAt(race.weather, 8858)).toBe('fog');
     expect(race.result).toBeNull();
   });
 

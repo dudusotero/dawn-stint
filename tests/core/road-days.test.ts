@@ -99,8 +99,8 @@ describe('the road by day (spec 011)', () => {
   it('keeps the sharpest curve followable at top speed, dry and in the snow (FR-003)', () => {
     const needed = (TOP_SPEED / difficulty(CAP_DAY).sharpestRadius) * DEG;
     expect(needed).toBeLessThanOrEqual(11.5);
-    expect(YAW_RATE_MAX * SNOW_STEER_SHARE * DEG).toBeCloseTo(15, 9);
-    expect(YAW_RATE_MAX * DEG).toBeCloseTo(30, 9);
+    expect(YAW_RATE_MAX * SNOW_STEER_SHARE * DEG).toBeCloseTo(22.5, 9);
+    expect(YAW_RATE_MAX * DEG).toBeCloseTo(45, 9);
     expect(needed).toBeLessThan(YAW_RATE_MAX * SNOW_STEER_SHARE * DEG);
   });
 });

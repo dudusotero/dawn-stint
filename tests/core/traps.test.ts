@@ -55,9 +55,9 @@ function quietTick(trap: Trap): number {
 /** A race of `SEED` on day 2 with the car `before` metres before the trap, in the middle lane. */
 function beforeTrap(
   speed: number,
-  options: { before?: number; offset?: number; left?: number; met?: boolean } = {},
+  options: { before?: number; offset?: number; left?: number; met?: boolean; tick?: number } = {},
 ): { race: RaceState; path: RoadPath } {
-  const tick = quietTick(TRAP);
+  const tick = options.tick ?? quietTick(TRAP);
   const placed = placedRace(SEED, tick, {
     distance: TRAP.place - (options.before ?? 0.05),
     offset: options.offset ?? 0,
@@ -222,7 +222,9 @@ describe('the fine (spec 026 FR-006, US2 scenarios 3 and 4)', () => {
   // Spec 031: offsets −6.5 and −7.4 now meet the officer before the trap car, and nearer the lanes the right lane's traffic (tests/core/officer.test.ts).
   it('lets a square hit on the trap car from the shoulder drive on past it, no bust after the protection (review of PR #122: seed 5, day 2; offsets clear of the officer, spec 031)', () => {
     for (const offset of [-5.5, -5.55, -5.6]) {
-      const placed = beforeTrap(30, { before: 40, offset });
+      // Tick 11 280, the third middle-lane-quiet tick: with spec 048's softer shoulder the car keeps
+      // more speed, and from the first one (11 070) a right-lane vehicle now meets it at −5.5 m first.
+      const placed = beforeTrap(30, { before: 40, offset, tick: 11_280 });
       const { path } = placed;
       let race = placed.race;
       let crashes = 0;
@@ -268,20 +270,20 @@ describe('the speed read and the pass (spec 031 FR-004, FR-005, US1 scenarios 3 
     expect(after.police.lastPass).toEqual({ tick: 9, roadDay: 2, shown: 200, top: 200, reward: 0 });
   });
 
-  it('seed 9 from day 2 with no key is fined at 15 130 at 200 km/h, +3 (pinned, tests/core/trap-seeds.ts)', () => {
+  it('seed 9 from day 2 with no key is fined at 14 926, 124 km/h on the line, top 153, +2 (pinned, tests/core/trap-seeds.ts; spec 048 moved it from 15 130 at 200, +3)', () => {
     const run = runTrap(9, 'none');
-    expect(run.pass).toEqual({ tick: 15_130, shown: 200, fined: true, added: 3, met: false });
-    expect(run.race.police.lastFine).toEqual({ tick: 15_130, roadDay: 2, added: 3, shown: 200 });
+    expect(run.pass).toEqual({ tick: 14_926, shown: 124, fined: true, added: 2, met: false });
+    expect(run.race.police.lastFine).toEqual({ tick: 14_926, roadDay: 2, added: 2, shown: 153 });
     expect(run.officerHit).toBeNull();
   });
 
-  it('seed 1 from day 2 braking from the sign is rear-ended in its stretch and fined at 17 382 at 102 km/h, top 164 (pinned, spec 036 SC-002)', () => {
-    const run = runTrap(1, 'brake');
-    expect(run.pass).toEqual({ tick: 17_382, shown: 102, fined: true, added: 1, met: false });
+  it('seed 84 from day 2 braking from the sign is rear-ended in its stretch and fined at 12 463 at 115 km/h, top 164 (pinned, spec 036 SC-002; spec 048 moved it from seed 1 at 17 382, 102 km/h)', () => {
+    const run = runTrap(84, 'brake');
+    expect(run.pass).toEqual({ tick: 12_463, shown: 115, fined: true, added: 1, met: false });
     expect(run.race.police.lastPass).toEqual({
-      tick: 17_382,
+      tick: 12_463,
       roadDay: 2,
-      shown: 102,
+      shown: 115,
       top: 164,
       reward: 0,
     });
@@ -289,17 +291,17 @@ describe('the speed read and the pass (spec 031 FR-004, FR-005, US1 scenarios 3 
     expect(run.race.police.fines).toBe(1);
   });
 
-  it('seed 9 from day 3 braking from the sign passes clean at 26 314, top 111 (the new "Radar: OK" address, spec 036)', () => {
-    const run = runTrap(9, 'brake', 0, 3);
+  it('seed 17 from day 3 braking from the sign passes clean at 23 378, top 111 (the new "Radar: OK" address, spec 036; spec 048 moved it from seed 9 at 26 314)', () => {
+    const run = runTrap(17, 'brake', 0, 3);
     expect(run.pass).toEqual({
-      tick: 26_314,
+      tick: 23_378,
       shown: run.pass?.shown,
       fined: false,
       added: 0,
       met: false,
     });
     expect(run.race.police.lastPass).toMatchObject({
-      tick: 26_314,
+      tick: 23_378,
       roadDay: 3,
       top: 111,
     });
@@ -308,17 +310,18 @@ describe('the speed read and the pass (spec 031 FR-004, FR-005, US1 scenarios 3 
 });
 
 describe('the quickstart’s weather addresses (spec 031 SC-001, SC-006; pinned)', () => {
-  it('seed 38 is fined in full snow, seed 28 holding −5.0 m in its fog, seed 24 busted by its officer in snow', () => {
-    const snow = runTrap(38, 'none');
+  // Spec 048 moved them from seed 38 (fined at 13 846), seed 28 (19 951) and seed 24 (busted at 13 512).
+  it('seed 83 is fined in full snow, seed 11 holding −5.0 m in its fog, seed 38 busted by its officer in snow', () => {
+    const snow = runTrap(83, 'none');
     expect([snow.pass?.tick, snow.pass?.shown, snow.pass?.fined, snow.cover]).toEqual([
-      13_846,
+      12_939,
       200,
       true,
       1,
     ]);
-    const fog = runTrap(28, 'hold');
-    expect([fog.pass?.tick, fog.pass?.fined, fog.weather]).toEqual([19_951, true, 'fog']);
-    const officer = runTrap(24, 'none');
-    expect([officer.end, officer.officerHit, officer.weather]).toEqual([13_512, 2, 'snow']);
+    const fog = runTrap(11, 'hold');
+    expect([fog.pass?.tick, fog.pass?.fined, fog.weather]).toEqual([18_442, true, 'fog']);
+    const officer = runTrap(38, 'none');
+    expect([officer.end, officer.officerHit, officer.weather]).toEqual([13_470, 2, 'snow']);
   });
 });

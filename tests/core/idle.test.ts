@@ -119,15 +119,16 @@ describe('an online race (US2 scenarios 1, 2, 5 and 6)', () => {
     expect(back.idle!.mark.distance).toBe(back.car.distance);
   });
 
-  it('counts a key held through a crash (seed 3 rear-ends at tick 921 with no key)', () => {
-    const race = stepTo(start, path, 1000, (t) => (t >= 880 ? HELD : NONE));
-    expect(race.crash.last?.tick).toBe(921);
+  it('counts a key held through a crash (seed 3 rear-ends at tick 1739 with no key; spec 048 moved it from 921)', () => {
+    const race = stepTo(start, path, 1800, (t) => (t >= 1698 ? HELD : NONE));
+    expect(race.crash.last?.tick).toBe(1739);
     expect(race.idle!.count).toBe(0);
     expect(race.idle!.mark.distance).toBe(race.car.distance);
   });
 
   it('stops the mark on day 1 through a met sunrise and moves it to day 2 at the next command', () => {
-    const seed = 37;
+    // Seed 1 meets its target of 1 and reaches day 2 with no key (spec 048 moved it from seed 37).
+    const seed = 1;
     const road = createRoadPath(seed);
     const race = createRace(seed, { idle: true, path: road, target: 1 });
     const atStop = stepTo(race, road, 10000 + DRIVEN_TICKS - 1, (t) => (t <= 10000 ? HELD : NONE));

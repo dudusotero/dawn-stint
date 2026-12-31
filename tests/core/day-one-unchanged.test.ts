@@ -24,12 +24,12 @@ describe('day 1 unchanged (spec 011 SC-001)', () => {
     }
   });
 
-  it('still has seed 3 with no key crash first at tick 921', () => {
+  it('still has seed 3 with no key crash first at tick 1739 (spec 048 moved it from 921)', () => {
     const path = createRoadPath(3);
     let race = createRace(3);
     const none: InputCommand = { steer: 0, brake: false };
-    while (race.crash.last === null && race.tick < 1200) race = stepRace(race, none, path);
-    expect(race.tick).toBe(921);
+    while (race.crash.last === null && race.tick < 2000) race = stepRace(race, none, path);
+    expect(race.tick).toBe(1739);
   });
 
   it('gives two races of one seed with different commands the same road and vehicles over 6 days', () => {

@@ -74,7 +74,7 @@ describe('car', () => {
     for (const s of states.slice(6 * SECOND)) expect(s.speed).toBe(TOP_SPEED);
   });
 
-  it('steers right and left on a straight, more with time held, and keeps the offset on release', () => {
+  it('steers right and left on a straight, more with time held, and keeps the offset once the release turn ends (spec 048 FR-003)', () => {
     const path = straightRoad();
     for (const [command, sign] of [
       [RIGHT, -1],
@@ -85,7 +85,13 @@ describe('car', () => {
       expect(half * sign).toBeGreaterThan(0);
       expect(last(held).offset * sign).toBeGreaterThan(half * sign);
       const released = drive(last(held), NONE, SECOND, path, command.steer);
-      expect(Math.abs(last(released).offset - last(held).offset)).toBeLessThan(0.05);
+      // The release turns the car back from at most 8° at 45°/s (11 ticks): at top speed it moves
+      // on by at most 0.5 m the same way, then keeps its offset.
+      const turned = released[10] as CarState;
+      expect(turned.heading).toBe(0);
+      expect((turned.offset - last(held).offset) * sign).toBeGreaterThan(0);
+      expect(Math.abs(turned.offset - last(held).offset)).toBeLessThan(0.5);
+      expect(last(released).offset).toBe(turned.offset);
     }
   });
 
@@ -121,7 +127,7 @@ describe('car', () => {
     }
   });
 
-  it('slows on the shoulder little by little to 35% within 2 to 4 s, lower only by braking', () => {
+  it('slows on the shoulder little by little to 50% within 2 to 4 s, lower only by braking (spec 048 FR-004)', () => {
     const path = straightRoad();
     for (const sign of [1, -1]) {
       const states = drive(atTopSpeed(6 * sign), NONE, 8 * SECOND, path);
@@ -131,7 +137,7 @@ describe('car', () => {
         expect(previous - s.speed).toBeLessThanOrEqual(0.02 * TOP_SPEED);
         previous = s.speed;
       }
-      const floor = 0.35 * TOP_SPEED;
+      const floor = 0.5 * TOP_SPEED;
       const settled = states.findIndex((s) => Math.abs(s.speed - floor) <= 0.01 * TOP_SPEED) + 1;
       expect(settled).toBeGreaterThanOrEqual(2 * SECOND);
       expect(settled).toBeLessThanOrEqual(4 * SECOND);

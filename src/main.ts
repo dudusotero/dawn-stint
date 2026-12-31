@@ -8,7 +8,7 @@ import {
   TICKS_PER_SECOND,
   TOP_SPEED,
   type CarState,
-  SLIDE_RATE,
+  releaseRate,
   steerShare,
 } from './core/car';
 import {
@@ -477,8 +477,8 @@ function weatherSnapshot(state: RaceState): RaceSnapshot['weather'] {
     },
     handling: {
       steerShare: steerShare(cover),
-      release: cover > 0 ? 'turn' : 'at-once',
-      turnDegPerSecond: cover > 0 ? (SLIDE_RATE * DEG) / cover : null,
+      release: 'turn',
+      turnDegPerSecond: releaseRate(cover) * DEG,
       sliding: state.car.slideTo !== null,
     },
   };
