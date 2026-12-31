@@ -34,6 +34,16 @@ export const HIGHLIGHT_MS = 150;
 export const PRESS_MS = 120;
 export const LEAVE_MS = 250;
 
+/**
+ * Whether the menu drawn now is leaving: the screen on top is the race or the online screen, which
+ * draw their own picture, while a menu screen is still drawn. A leaving menu keeps the layout and
+ * the labels it had until it is gone (spec 051, issue #212's point 1: the result's buttons stand
+ * still while they fade into the lobby).
+ */
+export function menuLeaving(onTop: string, drawn: string | null): boolean {
+  return drawn !== null && (onTop === 'race' || onTop === 'online');
+}
+
 const ENTRANCE_DROP_PX = 24;
 const HIGHLIGHT_LIFT_PX = 6;
 const HIGHLIGHT_TILT_DEG = -3;

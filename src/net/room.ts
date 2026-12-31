@@ -15,6 +15,7 @@ import {
   isReachable,
   type Status,
 } from './protocol';
+import { shownName } from './names';
 import type { EndKind, Entry, Report } from './standings';
 
 export const MAX_PLAYERS = 8;
@@ -45,6 +46,11 @@ export type Phase = 'lobby' | 'race';
 export interface Seat {
   readonly number: number;
   readonly nickname: string;
+  /**
+   * The name every page shows (spec 051 FR-007): decided when the seat is made, the nickname with a
+   * number when another present seat shows the same, and kept while the seat lasts.
+   */
+  readonly name: string;
   /** The page's seat key (research R8); never sent to the other pages. */
   readonly seat: string;
   /** Join order: the smallest present is the host. */
@@ -167,7 +173,8 @@ export type JoinResult =
   | { readonly ok: false; readonly error: JoinError };
 
 /**
- * A page joins: a known seat key takes its seat back (`replaced` when that seat was connected);
+ * A page joins: a known seat key takes its seat back (`replaced` when that seat was connected),
+ * keeping its shown name;
  * the key of a player of the race, its seat released since, takes its number back when free, to
  * watch or see the standings (spec 014 R8); otherwise the lowest free number. `create` asks for a new room (refused when the room has seats);
  * without it a room with no seat does not exist.
@@ -200,6 +207,10 @@ export function join(
   const seat: Seat = {
     number,
     nickname: request.nickname,
+    name: shownName(
+      request.nickname,
+      room.seats.map((s) => s.name),
+    ),
     seat: request.seat,
     order: room.nextOrder,
     connected: true,
@@ -320,7 +331,14 @@ export function start(
       startAt: now,
       entries: room.seats
         .filter((seat) => seat.connected)
-        .map((s) => ({ n: s.number, nick: s.nickname, seat: s.seat, end: null, last: null })),
+        .map((s) => ({
+          n: s.number,
+          nick: s.nickname,
+          name: s.name,
+          seat: s.seat,
+          end: null,
+          last: null,
+        })),
     },
     races: room.races + 1,
     seats: room.seats.map((seat) => ({

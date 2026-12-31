@@ -44,6 +44,13 @@ export interface ResultDom {
   set(content: ResultContent): void;
   /** The achievement's notice: its name, or '' for none. */
   setAward(text: string): void;
+  /** Fades the panel out over 300 ms, then hides it: the invite's crossfade (spec 051 R3). */
+  fadeOut(): void;
+  /**
+   * A status line in the achievement's place: "Cannot reach the room, trying again…" while an
+   * invite's room cannot be made (spec 051 FR-003), or '' for none.
+   */
+  setStatus(text: string): void;
   /** The notice as drawn, or null. */
   awardRect(): Rect | null;
   view(): ResultView;
@@ -72,7 +79,12 @@ export function createResultDom(root: HTMLElement): ResultDom {
   const mark = document.createElement('div');
   mark.className = 'result-new-best';
   const award = createAwardLine();
-  box.append(heading, reason, tip, list, mark, award.element);
+  const status = document.createElement('div');
+  status.className = 'result-status';
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+  box.append(heading, reason, tip, list, mark, award.element, status);
+  let fading: ReturnType<typeof setTimeout> | null = null;
   element.append(box);
   // The column beside the rows on the lowest screens (spec 050 FR-004).
   const sideElement = document.createElement('div');
@@ -112,6 +124,10 @@ export function createResultDom(root: HTMLElement): ResultDom {
 
   return {
     show(on, fade = false) {
+      if (fading !== null) clearTimeout(fading);
+      fading = null;
+      element.classList.remove('fade-out');
+      sideElement.classList.remove('fade-out');
       element.hidden = !on;
       element.classList.toggle('fade-in', on && fade);
       sideElement.classList.toggle('fade-in', on && fade);
@@ -160,7 +176,24 @@ export function createResultDom(root: HTMLElement): ResultDom {
       mark.hidden = next.newBest === '';
       apply();
     },
-    setAward: award.set,
+    setAward: (text) => award.set(status.hidden ? text : ''),
+    fadeOut() {
+      if (element.hidden || fading !== null) return;
+      element.classList.add('fade-out');
+      sideElement.classList.add('fade-out');
+      fading = setTimeout(() => {
+        fading = null;
+        element.classList.remove('fade-out');
+        sideElement.classList.remove('fade-out');
+        element.hidden = true;
+        sideElement.hidden = true;
+      }, 300);
+    },
+    setStatus(text) {
+      if (status.textContent !== text) status.textContent = text;
+      status.hidden = text === '';
+      if (text !== '') award.set('');
+    },
     awardRect: award.rect,
     view() {
       const r = box.getBoundingClientRect();

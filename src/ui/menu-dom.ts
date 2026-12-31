@@ -6,7 +6,7 @@
  * the screen machine (`screens.ts`) decides what is on top, highlighted and pressed, and presses are
  * read on `window` and hit-tested on the layout (`src/input/menu-input.ts`), never on these elements.
  */
-import { buttonPose, highlightShare, LEAVE_MS, type ButtonPose } from './menu-anim';
+import { buttonPose, highlightShare, LEAVE_MS, menuLeaving, type ButtonPose } from './menu-anim';
 import {
   menuLayout,
   type MenuLayout,
@@ -102,6 +102,11 @@ export interface MenuDom {
   setFullScreen(label: string, line: boolean, checked: boolean | null): void;
   /** Share's label on the race of the day's result: "Share", or "Copied" for 2 s (spec 043 FR-007). */
   setShareLabel(label: string): void;
+  /**
+   * The invite's label (spec 051 FR-001): on one line, and on two where the layout says so; "Copied"
+   * and the others are given the same on both.
+   */
+  setInviteLabel(oneLine: string, twoLines: string): void;
   /** The home-screen line's font size as laid out. */
   linePx(): number;
   rects(): MenuRects;
@@ -229,7 +234,13 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   let daily = false;
   let fullScreen = false;
   let linePx = 0;
+  let inviteLabels = { one: '', two: '' };
+  let twoLine: ReadonlySet<ButtonId> = new Set();
   let fullScreenShown = { label: '', line: false, checked: null as boolean | null };
+  /** The menu is leaving (`menuLeaving`): its layout and labels stand until it is gone. */
+  let leaving = false;
+  /** The share button's label to write once the menu no longer leaves. */
+  let shareLabel: string | null = null;
 
   /** The buttons of the screen drawn now, in their order, without those it does not show. */
   function buttonsOfShown(): Map<ButtonId, Item> {
@@ -277,6 +288,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       );
       root.style.setProperty('--logo-font', `${Math.round(logoFont)}px`);
     }
+    twoLine = new Set(rects.twoLine ?? []);
+    writeInvite();
     for (const [id, button] of buttons.get(screen) ?? []) {
       const rect = rects.buttons[id];
       if (rect) {
@@ -318,7 +331,12 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function update(state: ScreenState, nowMs: number, reducedMotion: boolean): void {
     const sinceOpen = nowMs - state.openedAt;
     let leavingMs: number | null = null;
-    if (
+    leaving = menuLeaving(state.screen, shown);
+    writeInvite();
+    writeShare();
+    if (leaving) {
+      // Stands as it was: the new screen's buttons and labels wait until this one is gone.
+    } else if (
       state.online !== online ||
       state.open !== open ||
       state.daily !== daily ||
@@ -331,7 +349,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       if (placed !== null) layout(placed, size.width, size.height);
       if (shown !== null) show(shown);
     }
-    if (state.rematch !== rematch) {
+    if (!leaving && state.rematch !== rematch) {
       rematch = state.rematch;
       if (shown !== null) show(shown);
     }
@@ -341,6 +359,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       if (sinceOpen >= LEAVE_MS) {
         setHighlighted(null);
         show(null);
+        leaving = false;
+        update(state, nowMs, reducedMotion);
         return;
       }
       leavingMs = Math.max(0, sinceOpen);
@@ -401,10 +421,33 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     }
   }
 
+  function writeInvite(): void {
+    if (leaving) return;
+    for (const ofScreen of buttons.values()) {
+      const button = ofScreen.get('invite');
+      if (!button) continue;
+      const two = twoLine.has('invite');
+      const label = two ? inviteLabels.two : inviteLabels.one;
+      if (button.element.textContent !== label) button.element.textContent = label;
+      button.element.classList.toggle('is-two-line', two);
+    }
+  }
+
+  // Both labels are written by `update`, once it knows whether the menu leaves.
+  function setInviteLabel(one: string, two: string): void {
+    inviteLabels = { one, two };
+  }
+
   function setShareLabel(label: string): void {
+    shareLabel = label;
+  }
+
+  function writeShare(): void {
+    if (leaving || shareLabel === null) return;
     for (const ofScreen of buttons.values()) {
       const button = ofScreen.get('share');
-      if (button && button.element.textContent !== label) button.element.textContent = label;
+      if (button && button.element.textContent !== shareLabel)
+        button.element.textContent = shareLabel;
     }
   }
 
@@ -431,6 +474,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       back: text.back,
       raceAgain: text.raceAgain,
       share: text.share,
+      invite: text.invite,
       rematch: text.rematch,
       menu: text.menu,
       open: text.openSwitch,
@@ -445,7 +489,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     writePlate();
     for (const ofScreen of buttons.values())
       for (const [id, button] of ofScreen) {
-        if (id === 'fullScreen') continue;
+        if (id === 'fullScreen' || id === 'invite') continue;
         if (button.element.textContent !== labels[id]) button.element.textContent = labels[id];
       }
     for (const ofScreen of buttons.values()) {
@@ -454,6 +498,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       ofScreen.get('previousCar')?.element.setAttribute('aria-label', text.previousCar);
       ofScreen.get('nextCar')?.element.setAttribute('aria-label', text.nextCar);
     }
+    inviteLabels = { one: text.invite, two: text.inviteLines };
+    writeInvite();
     logo.element.textContent = text.gameName;
     volume.element.textContent = text.volume.replace('{value}', String(settings.volume));
   }
@@ -545,6 +591,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     setSwitch,
     setFullScreen,
     setShareLabel,
+    setInviteLabel,
     linePx: () => linePx,
     rects,
     settled,

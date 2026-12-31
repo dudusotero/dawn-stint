@@ -67,7 +67,7 @@ const stopped = (tick: number, distance = 0, day = dayAt(tick)): End => ({
   own: true,
 });
 const table = (...ends: (End | null)[]): Entry[] =>
-  ends.map((end, i) => ({ n: i + 1, nick: `P${i + 1}`, end }));
+  ends.map((end, i) => ({ n: i + 1, nick: `P${i + 1}`, name: `P${i + 1}`, end }));
 
 const BASE = createRace(7);
 const state = (tick: number, distance = tick / 2): RaceState => ({
@@ -154,8 +154,8 @@ describe('days and order (spec 047 FR-001)', () => {
   it('puts a busted player ahead by mark above the one still racing: who would win now (issue #208)', () => {
     // Ana was busted on day 1 at 500 m; Bia still races on day 1 with 400 m driven.
     const entries: Entry[] = [
-      { n: 1, nick: 'Bia', end: null },
-      { n: 2, nick: 'Ana', end: busted(1004, 500) },
+      { n: 1, nick: 'Bia', name: 'Bia', end: null },
+      { n: 2, nick: 'Ana', name: 'Ana', end: busted(1004, 500) },
     ];
     const marks = new Map([[1, { day: 1, distance: 400 }]]);
     expect(rowOrder(entries, marks)).toEqual([2, 1]);

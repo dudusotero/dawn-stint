@@ -42,6 +42,8 @@ export type ButtonId =
   | 'back'
   | 'raceAgain'
   | 'share'
+  /** "Invite a friend" on the results and the standings (spec 051 FR-001). */
+  | 'invite'
   | 'rematch'
   | 'menu'
   | 'open'
@@ -151,6 +153,7 @@ export type MenuAction =
   | 'back'
   | 'raceAgain'
   | 'share'
+  | 'invite'
   | 'rematch'
   | 'menu'
   | 'open'
@@ -170,10 +173,12 @@ export interface ScreenStep {
 /** A press gives its action this long after it starts, so its animation shows first. */
 export const PRESS_ACTION_MS = 100;
 /**
- * An online race's result screen opens under the hands of a player who may still be driving: a press
- * that starts sooner than this after it opened does nothing.
+ * A race's result screen opens under the hands of a player who may still be driving: a press (key or
+ * pointer) that starts sooner than this after it opened does nothing. Online since spec 014; on every
+ * result since spec 051, whose Invite opens a share sheet and makes a room (the owner's point of
+ * 2026-12-31 on issue 212).
  */
-export const ONLINE_RESULT_GUARD_MS = 700;
+export const RESULT_GUARD_MS = 700;
 /**
  * The second tap of a double tap lands on whatever has just appeared under the finger: on the
  * pause's screens, on those opened from the title, and on the one that follows them, a pointer press
@@ -187,7 +192,7 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   title: ['play', 'car', 'daily', 'together', 'achievements', 'options', 'language'],
   options: ['language', 'volumeDown', 'volumeUp', 'mute', 'effects', 'fullScreen', 'back'],
   race: [],
-  result: ['raceAgain', 'menu'],
+  result: ['raceAgain', 'invite', 'menu'],
   online: [],
   pause: ['resume', 'options', 'giveUp'],
   giveUp: ['back', 'giveUp'],
@@ -196,16 +201,16 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
 };
 
 /** The result of the race of the day (spec 043 FR-006). */
-const RESULT_DAILY: readonly ButtonId[] = ['raceAgain', 'share', 'menu'];
+const RESULT_DAILY: readonly ButtonId[] = ['raceAgain', 'invite', 'share', 'menu'];
 
 /**
  * An online race's result screen, with Rematch while it is offered (spec 014 FR-006) and the room's
  * switch for its host, last so that Rematch keeps the first highlight (spec 015 research R6).
  */
-const RESULT_ONLINE: readonly ButtonId[] = ['menu'];
-const RESULT_REMATCH: readonly ButtonId[] = ['rematch', 'menu'];
-const RESULT_OPEN: readonly ButtonId[] = ['menu', 'open'];
-const RESULT_REMATCH_OPEN: readonly ButtonId[] = ['rematch', 'menu', 'open'];
+const RESULT_ONLINE: readonly ButtonId[] = ['menu', 'invite'];
+const RESULT_REMATCH: readonly ButtonId[] = ['rematch', 'menu', 'invite'];
+const RESULT_OPEN: readonly ButtonId[] = ['menu', 'invite', 'open'];
+const RESULT_REMATCH_OPEN: readonly ButtonId[] = ['rematch', 'menu', 'invite', 'open'];
 
 /** The options screen with the touch controls on: the sides button before Back. */
 const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
@@ -239,6 +244,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   back: 'back',
   raceAgain: 'raceAgain',
   share: 'share',
+  invite: 'invite',
   rematch: 'rematch',
   menu: 'menu',
   open: 'open',
@@ -340,9 +346,9 @@ const shownButtons = (state: ScreenState): readonly ButtonId[] =>
     state.daily,
   );
 
-/** Too soon after an online race's result screen opened for a press to be meant for it. */
+/** Too soon after a race's result screen opened for a press to be meant for it. */
 const isGuarded = (state: ScreenState): boolean =>
-  state.online && state.screen === 'result' && state.now - state.openedAt < ONLINE_RESULT_GUARD_MS;
+  state.screen === 'result' && state.now - state.openedAt < RESULT_GUARD_MS;
 
 /** Too soon after one of the guarded screens changed for a tap to be meant for what is there now. */
 const isTapGuarded = (state: ScreenState): boolean =>
@@ -361,10 +367,9 @@ export function reduceScreen(state: ScreenState, input: MenuInput): ScreenStep {
     const waiting = state.online && (state.screen === 'result' || state.screen === 'online');
     if (state.screen !== 'race' && !waiting) return NOTHING(state);
     const opened = open(state, 'result');
-    // The race of the day's result has Share, which opens the device's own sheet: a tap meant for the
-    // race must not land on it (spec 043).
-    const guarded = input.tap === true || state.daily;
-    return NOTHING(guarded ? { ...opened, tapGuard: true } : opened);
+    // A press meant for the race never lands on the result (`RESULT_GUARD_MS`, which also covers
+    // spec 043's Share); a tap that skipped the arrest scene keeps the tap guard (spec 028).
+    return NOTHING(input.tap === true ? { ...opened, tapGuard: true } : opened);
   }
   if (input.kind === 'rematch' || input.kind === 'open')
     return NOTHING(offer(state, input.kind, input.offered));

@@ -397,7 +397,7 @@ export function standingsTexts(
     return {
       place: i + 1,
       number,
-      nickname: shownNickname(entry.nick, number, you, text.driver),
+      nickname: shownNickname(entry.nick, number, you, text.driver, entry.name),
       days: daysText(daysOf(entry.end), language),
       distance: distanceText(entry.end.distance, language),
       overtakes: overtakesText(entry.end.overtakes, language),
@@ -472,11 +472,11 @@ export function playerRows(
   return rowOrder(entries, marks).flatMap((number, i) => {
     const entry = entries.find((e) => e.n === number);
     if (!entry) return [];
-    const { end, nick } = entry;
+    const { end, nick, name } = entry;
     return {
       place: i + 1,
       number,
-      nickname: shownNickname(nick, number, you, text.driver),
+      nickname: shownNickname(nick, number, you, text.driver, name),
       text: end
         ? endRow(end.kind, language).replace('{n}', String(dayOut(end)))
         : text.leftCount.replace('{n}', String(carOf(number).left)),

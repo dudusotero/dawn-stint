@@ -111,15 +111,19 @@ export function isOffensive(name: string): boolean {
 }
 
 /**
- * The nickname of seat `number` as the viewer in seat `viewer` sees it: their own always as typed,
- * another one swapped for `driverLabel` ("Driver {n}") when it holds a listed word.
+ * The name of seat `number` as the viewer in seat `viewer` sees it: the relay's shown `name` (spec
+ * 051 FR-007, the typed nickname with a number when repeated), their own always, another one swapped
+ * for `driverLabel` ("Driver {n}") when the typed nickname or the shown name holds a listed word (a
+ * cut name can make one).
  */
 export function shownNickname(
   nickname: string,
   number: number,
   viewer: number | null,
   driverLabel: string,
+  name: string = nickname,
 ): string {
-  if (number === viewer || !isOffensive(nickname)) return nickname;
+  if (number === viewer) return name;
+  if (!isOffensive(nickname) && !isOffensive(name)) return name;
   return driverLabel.replace('{n}', String(number));
 }

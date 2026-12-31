@@ -121,6 +121,13 @@ body {
 }
 
 /* The car screen's arrows: the glyph alone fills its button. */
+/* The invite in the standings' narrow column takes two lines (spec 051 research R10). */
+.menu-button.is-two-line {
+  white-space: pre;
+  line-height: 1.05;
+  text-align: center;
+}
+
 .menu-button[data-button$='Car'] {
   font-size: calc(2 * var(--menu-font, 20px));
   line-height: 1;
@@ -649,7 +656,8 @@ body {
  */
 .standings-row {
   display: grid;
-  grid-template-columns: 1em 8.1em 2.6em 3.4em 7em minmax(0, 1fr);
+  /* The overtakes' 7 em and OVERTAKES_LEAD_EMS (0.5 em) of room after the distance. */
+  grid-template-columns: 1em 8em 2.45em 3.25em 7.5em minmax(0, 1fr);
   grid-template-areas: 'place name days distance overtakes reason';
   column-gap: 0.3em;
   padding: 0 0.2em;
@@ -675,6 +683,10 @@ body {
 .standings-overtakes {
   grid-area: overtakes;
   overflow: hidden;
+}
+
+.standings-row:not(.is-two-line) .standings-overtakes {
+  padding-left: 0.5em;
 }
 
 .standings-reason {
@@ -1190,12 +1202,34 @@ body {
 }
 
 .online-form,
+.online-join,
 .online-rooms,
 .online-lobby,
 .online-alone {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* The join view on a phone held sideways (spec 051 SC-004): smaller gaps and heading, no visible label. */
+@media (max-height: 340px) {
+  .online-join {
+    gap: 4px;
+  }
+
+  .online-join .online-heading {
+    font-size: 1.3em;
+  }
+
+  /* The field's label stays for screen readers only, so the hint of a wrong nickname fits too. */
+  .online-join .online-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .online-heading {
@@ -1348,9 +1382,50 @@ body {
   font-size: 24px;
 }
 
+/* The join view's draw button (spec 051 FR-004): a die beside the nickname, 48 × 48. */
+.online-draw {
+  flex: none;
+  width: 48px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Share highlighted after an invite that reached nobody (spec 051 FR-002, FR-003). */
+.online-button.is-highlighted {
+  color: #1d2550;
+  background:
+    linear-gradient(to top, #b8618a 0 4px, transparent 4px),
+    linear-gradient(162deg, #ffd4a3 0 46%, #ffb067 46% 100%);
+}
+
+/* The lobby fades in over the invite's crossfade (spec 051 research R3). */
+.online.fade-in {
+  animation: result-fade-in 300ms ease-out both;
+}
+
 .online-message {
   margin: 0;
   color: #ffc98f;
+}
+
+/* The lobby's line: its texts in one grid cell, only the shown one visible (spec 051, the owner’s point 2). */
+.online-reserved {
+  display: grid;
+}
+
+.online-reserved > *,
+.online-reserve > * {
+  grid-area: 1 / 1;
+}
+
+.online-reserve {
+  display: contents;
+}
+
+.online-reserve > * {
+  visibility: hidden;
 }
 
 .online-players {
@@ -1785,6 +1860,27 @@ body {
 #result.fade-in,
 #result-side.fade-in {
   animation: result-fade-in 300ms ease-out both;
+}
+
+#result.fade-out,
+#result-side.fade-out {
+  animation: result-fade-out 300ms ease-in both;
+}
+
+@keyframes result-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* "Cannot reach the room, trying again…" while an invite's room is being made (spec 051). */
+.result-status {
+  margin-top: 0.3em;
+  font-size: 0.9em;
+  color: #ffd4a3;
 }
 
 @keyframes result-fade-in {

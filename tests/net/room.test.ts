@@ -386,8 +386,8 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
   });
 
   it('takes a hello only from a page of this protocol version (spec 047 R11, spec 049)', () => {
-    expect(acceptsHello({ v: 49 })).toBe(true);
-    expect(acceptsHello({ v: 48 })).toBe(false);
+    expect(acceptsHello({ v: 50 })).toBe(true);
+    expect(acceptsHello({ v: 49 })).toBe(false);
     expect(acceptsHello({ v: 0 })).toBe(false);
     expect(acceptsHello({ v: 47 })).toBe(false);
     expect(acceptsHello({ v: 46 })).toBe(false);

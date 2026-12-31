@@ -72,6 +72,7 @@ describe('the ghosts to show (spec 022 FR-007, SC-001)', () => {
   const player = (n: number, car: CarId, racing = true): RoomPlayer => ({
     n,
     nick: `P${n}`,
+    name: `P${n}`,
     car,
     racing,
     connected: true,
