@@ -27,11 +27,13 @@ const ENGINE_SOURCES = 9;
 const STARTED = LOOPS.length - 1 + ENGINE_SOURCES;
 const NONE: InputCommand = { steer: 0, brake: false };
 /**
- * With no input: crashes at ticks 1215 and 1465, the target of 2 met at 1703, back on the barrier at
- * 1819 (the spec's SC-002). Seed 41 (crashes at 1125 and 1333, target 3 at 4956) until spec 048's
- * steering and shoulder moved its crashes.
+ * With no input: crashes at ticks 884 and 1426, the target of 4 met at 1683, back on the barrier at
+ * 1827 (the spec's SC-002). Seed 74 (crashes at 1215 and 1465, target 2 at 1703) until spec 049's rolling
+ * start; seed 41 (crashes at 1125 and 1333, target 3 at 4956) until spec 048's steering and shoulder
+ * moved its crashes.
  */
-const SEED = 74;
+const SEED = 17853;
+const TARGET = 4;
 
 /** A page on a race, making the same audio calls on every tick and frame as `src/main.ts`. */
 function openPage({ muted = false } = {}) {
@@ -43,7 +45,7 @@ function openPage({ muted = false } = {}) {
     sounds: { ...SOUNDS, 'sound.theme': { kind: 'audio', url: null } },
   });
   const path = createRoadPath(SEED);
-  const newRace = (): RaceState => createRace(SEED, { path, target: 2 });
+  const newRace = (): RaceState => createRace(SEED, { path, target: TARGET });
   let race = newRace();
   let watching = false;
   const frame = () => {
@@ -186,7 +188,7 @@ describe('spec 016, US1: the driver hears the race again', () => {
   it('US1-2: never plays a crash from before the press, and the next event once after more presses', () => {
     const page = openPage();
     page.runTo(1500);
-    expect(page.race().crash.last?.tick).toBe(1465);
+    expect(page.race().crash.last?.tick).toBe(1426);
     page.press();
     page.runTo(1501);
     for (let i = 0; i < 3; i++) {
@@ -201,7 +203,7 @@ describe('spec 016, US1: the driver hears the race again', () => {
     expect(page.sounds()).toMatchObject({
       events: { crash: 0, target: 1 },
       played: { crash: 0, target: 1 },
-      lastEvent: { kind: 'target', tick: 1703 },
+      lastEvent: { kind: 'target', tick: 1683 },
     });
     expect(page.started()).toBe(STARTED + 1);
   });
@@ -227,7 +229,8 @@ describe('spec 016, US1: the driver hears the race again', () => {
     expect(page.sounds()).toMatchObject({
       on: true,
       tick: 0,
-      engine: { playing: true, gear: 1, revs: 850, load: 0.22 },
+      // Settled at the rolling start's 30 m/s (spec 049; gear 1, 850 revs and a load of 0.22 at rest before).
+      engine: { playing: true, gear: 4, revs: 2940, load: 0.5 },
     });
     page.runTo(1500);
     expect(page.sounds()).toMatchObject({ events: { crash: 2 }, played: { crash: 2 } });
@@ -291,7 +294,7 @@ describe('spec 017: a paused race', () => {
     const page = openPage();
     page.press();
     page.frame();
-    page.runTo(1216);
+    page.runTo(890);
     expect(page.cues()).toEqual(['sound.crash']);
     const cueGain = FakeContext.all[0]!.sources.find((s) => !s.loop)!.target as FakeGain;
     expect(cueGain.gain.value).toBeGreaterThan(0);
@@ -321,7 +324,7 @@ describe('spec 017: a paused race', () => {
     const page = openPage();
     page.press();
     page.frame();
-    page.runTo(1216);
+    page.runTo(890);
     page.hold();
     page.noRace();
     page.rematch();
@@ -398,7 +401,7 @@ describe('spec 019: a rematch begun while the page is hidden', () => {
     expect(page.sounds()).toMatchObject({
       events: { crash: 1, target: 0, dayTurn: 0 },
       played: { crash: 0, target: 0, dayTurn: 0 },
-      lastEvent: { kind: 'crash', tick: 1215 },
+      lastEvent: { kind: 'crash', tick: 884 },
     });
   });
 });

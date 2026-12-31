@@ -1,0 +1,420 @@
+/**
+ * Where the rolling start's count, the day's goal and the first race's tips stand (spec 049 FR-008,
+ * research R9 and R10): inside the safe area, 4 px clear of each other, the horizon line, the sun's
+ * and moon's discs and everything `area.avoid` holds (the road ahead, the car's sweep, the
+ * scoreboard, the touch buttons, the notice). Nearest the top centre first, so the sky above the
+ * horizon line is taken where it has room and the side of the road where it has not; sizes step down
+ * from the class's preferred size to its minimum; where the count, the goal and a tip cannot all be
+ * placed, the count and the goal take the place and the tip waits. Pure: CSS px in, rectangles out.
+ */
+import type { Rect } from './menu-layout';
+import { SPOT_CLEAR_PX, clearGroup, clearSpot } from './online-layout';
+import type { Disc } from './radar-sign-layout';
+import type { Box, Viewport } from './scoreboard-layout';
+import { TIP_SHAPES, tipBox, type TipForm, type TipId, type TipShapeForm } from './tips';
+
+export type SizeClass = 'computer' | 'upright' | 'sideways';
+
+/** The size classes (the owner-side correction of 2026-12-31, issue #210): a portrait screen, a landscape one under 500 px high, else a computer. */
+export function sizeClass(viewport: Viewport): SizeClass {
+  if (viewport.width < viewport.height) return 'upright';
+  return viewport.height < 500 ? 'sideways' : 'computer';
+}
+
+export interface SizeRange {
+  readonly pref: number;
+  readonly min: number;
+}
+
+/** Font sizes, CSS px: the number, the goal and the tip's text, preferred and least (FR-008). */
+export const CLASS_SIZES: Readonly<
+  Record<
+    SizeClass,
+    { readonly number: SizeRange; readonly goal: SizeRange; readonly tip: SizeRange }
+  >
+> = {
+  computer: {
+    number: { pref: 144, min: 120 },
+    goal: { pref: 60, min: 48 },
+    tip: { pref: 30, min: 24 },
+  },
+  upright: {
+    number: { pref: 65, min: 52 },
+    goal: { pref: 35, min: 28 },
+    tip: { pref: 22, min: 18 },
+  },
+  sideways: {
+    number: { pref: 50, min: 40 },
+    goal: { pref: 30, min: 24 },
+    tip: { pref: 22, min: 18 },
+  },
+};
+
+/** The widest mark, "Go!" (1.18 em in Barlow Condensed 800 italic, measured), and the box's padding. */
+export const NUMBER_EMS = 1.2;
+/** The widest goal of a race's first day, "Dia 1: ultrapasse 150" (7.27 em measured). */
+export const GOAL_EMS = 7.3;
+/** A display line's height, and the italic's room on each side, as shares of the size. */
+export const DISPLAY_LINE = 1.1;
+export const DISPLAY_PAD = 0.08;
+/** The steps from the preferred sizes to the least. */
+const SIZE_STEPS = 4;
+
+/** The box a display text of `ems` takes at `px`. */
+export function displayBox(ems: number, px: number): { width: number; height: number } {
+  return { width: Math.ceil((ems + 2 * DISPLAY_PAD) * px), height: Math.ceil(DISPLAY_LINE * px) };
+}
+
+export interface StartArea {
+  readonly viewport: Viewport;
+  readonly safe: Box;
+  readonly horizonY: number;
+  /** The sun's and moon's discs that count now (4 px clear of each, as the radar warning keeps). */
+  readonly discs: readonly Disc[];
+  /** Everything else kept 4 px clear of. */
+  readonly avoid: readonly Rect[];
+  /**
+   * The car's sweep's top: a first search keeps above it (the sky and the sides of the road ahead),
+   * so the space round the car stays clear where the screen allows; then the whole safe area.
+   */
+  readonly upper?: number;
+}
+
+export interface TipShape {
+  readonly id: TipId;
+  readonly form: TipForm;
+  readonly keys: readonly string[];
+}
+
+export interface StartShow {
+  /** The count and the goal show (the race's ticks 0 to 239). */
+  readonly count: boolean;
+  readonly tip: TipShape | null;
+}
+
+export interface StartLayout {
+  readonly sizeClass: SizeClass;
+  readonly count: Rect | null;
+  readonly goal: Rect | null;
+  readonly tip: Rect | null;
+  readonly numberPx: number;
+  readonly goalPx: number;
+  readonly tipPx: number;
+  readonly capPx: number;
+  /** The tip's text on one line, or wrapped on two (beside or under its controls) where one finds no place. */
+  readonly tipShape: TipShapeForm;
+  /** The tip's text box width (the DOM wraps the text inside it). */
+  readonly tipTextWidth: number;
+  /** No place for the tip beside the count and the goal: it waits (FR-003). */
+  readonly tipWaits: boolean;
+}
+
+const step = (range: SizeRange, k: number): number =>
+  Math.round(range.pref - ((range.pref - range.min) * k) / SIZE_STEPS);
+
+/** The line the horizon draws, kept clear of like any other rectangle. */
+const horizonLine = (area: StartArea): Rect => ({
+  x: 0,
+  y: area.horizonY,
+  width: area.viewport.width,
+  height: 0,
+});
+
+const region = (area: StartArea): Box =>
+  area.upper === undefined
+    ? area.safe
+    : { ...area.safe, bottom: Math.min(area.safe.bottom, area.upper) };
+
+const centreX = (area: StartArea): number => (area.safe.left + area.safe.right) / 2;
+
+/** A tip's box placed nearest `prefer`, or at `keep` while that place is still clear. */
+function placeTip(
+  area: StartArea,
+  avoid: readonly Rect[],
+  size: { width: number; height: number },
+  prefer: { x: number; y: number },
+  keep: Rect | null,
+): Rect | null {
+  if (keep !== null && keep.width === size.width && keep.height === size.height) {
+    const kept = clearSpot(
+      size,
+      { left: keep.x, top: keep.y, right: keep.x + keep.width, bottom: keep.y + keep.height },
+      avoid,
+      { x: keep.x + size.width / 2, y: keep.y + size.height / 2 },
+      area.discs,
+    );
+    if (kept !== null) return kept;
+  }
+  return clearSpot(size, region(area), avoid, prefer, area.discs);
+}
+
+/**
+ * How the number and the goal stand together: the number over the goal, or beside it (left of it),
+ * as one group nearest the top centre with the tip nearest under the group (or the three as one
+ * column); apart, the number nearest the top centre, the goal under it and the tip under the goal;
+ * or the goal first, nearest the top centre, with the number and the tip side by side under it.
+ */
+type Arrangement =
+  'stacked' | 'row' | 'stackedWhole' | 'rowWhole' | 'apart' | 'goalFirst' | 'goalFirstLeft';
+const ARRANGEMENTS: readonly Arrangement[] = [
+  'stacked',
+  'row',
+  'stackedWhole',
+  'rowWhole',
+  'apart',
+  'goalFirst',
+  'goalFirstLeft',
+];
+
+type Size = { readonly width: number; readonly height: number };
+
+const under = (r: Rect) => (size: { width: number; height: number }) => ({
+  x: r.x + r.width / 2,
+  y: r.y + r.height + SPOT_CLEAR_PX + size.height / 2,
+});
+
+/** Parts laid out in a row (top-aligned) or a column (centred), with their group's size. */
+function rowOf(sizes: readonly Size[]): { size: Size; parts: Rect[] } {
+  let x = 0;
+  const parts = sizes.map((size) => {
+    const part = { x, y: 0, ...size };
+    x += size.width + SPOT_CLEAR_PX;
+    return part;
+  });
+  return {
+    size: { width: x - SPOT_CLEAR_PX, height: Math.max(...sizes.map((p) => p.height)) },
+    parts,
+  };
+}
+
+function columnOf(sizes: readonly Size[]): { size: Size; parts: Rect[] } {
+  const width = Math.max(...sizes.map((p) => p.width));
+  let y = 0;
+  const parts = sizes.map((size) => {
+    const part = { x: (width - size.width) / 2, y, ...size };
+    y += size.height + SPOT_CLEAR_PX;
+    return part;
+  });
+  return { size: { width, height: y - SPOT_CLEAR_PX }, parts };
+}
+
+/** A group's parts placed nearest `prefer` (for the group's centre), or null. */
+function placeParts(
+  area: StartArea,
+  group: { size: Size; parts: Rect[] },
+  avoid: readonly Rect[],
+  prefer: { x: number; y: number },
+): Rect[] | null {
+  const at = clearGroup(group.size, group.parts, region(area), avoid, prefer, area.discs);
+  if (at === null) return null;
+  return group.parts.map((part) => ({ ...part, x: at.x + part.x, y: at.y + part.y }));
+}
+
+/**
+ * The number, the goal and the tip (when `tipSize` is given) at their sizes, placed as `arrangement`
+ * says, each part 4 px clear of everything; null where it finds no place.
+ */
+function placeGroup(
+  area: StartArea,
+  avoid: readonly Rect[],
+  arrangement: Arrangement,
+  numberPx: number,
+  goalPx: number,
+  tipSize: Size | null,
+): { count: Rect; goal: Rect; tip: Rect | null } | null {
+  const n = displayBox(NUMBER_EMS, numberPx);
+  const g = displayBox(GOAL_EMS, goalPx);
+  const nearTop = (size: Size) => ({ x: centreX(area), y: area.safe.top + size.height / 2 });
+  const withTip = (count: Rect, goal: Rect, tip: Rect | null) =>
+    tipSize !== null && tip === null ? null : { count, goal, tip };
+  switch (arrangement) {
+    case 'stacked':
+    case 'row': {
+      // The number and the goal as one group, then the tip nearest under it.
+      const pair = arrangement === 'stacked' ? columnOf([n, g]) : rowOf([n, g]);
+      const placed = placeParts(area, pair, avoid, nearTop(pair.size));
+      if (placed === null) return null;
+      const [count, goal] = placed as [Rect, Rect];
+      const box = { x: Math.min(count.x, goal.x), y: count.y, ...pair.size };
+      const tip =
+        tipSize === null
+          ? null
+          : clearSpot(
+              tipSize,
+              region(area),
+              [...avoid, count, goal],
+              under(box)(tipSize),
+              area.discs,
+            );
+      return withTip(count, goal, tip);
+    }
+    case 'stackedWhole':
+    case 'rowWhole': {
+      // The number and the goal, then the tip under the pair, as one group.
+      const pair = arrangement === 'stackedWhole' ? columnOf([n, g]) : rowOf([n, g]);
+      const sizes = tipSize === null ? [pair.size] : [pair.size, tipSize];
+      const whole = columnOf(sizes);
+      const parts = [
+        ...pair.parts.map((p) => ({ ...p, x: p.x + (whole.parts[0] as Rect).x })),
+        ...whole.parts.slice(1),
+      ];
+      const placed = placeParts(area, { size: whole.size, parts }, avoid, nearTop(whole.size));
+      if (placed === null) return null;
+      return { count: placed[0] as Rect, goal: placed[1] as Rect, tip: placed[2] ?? null };
+    }
+    case 'apart': {
+      const count = clearSpot(n, region(area), avoid, nearTop(n), area.discs);
+      if (count === null) return null;
+      const goal = clearSpot(g, region(area), [...avoid, count], under(count)(g), area.discs);
+      if (goal === null) return null;
+      const tip =
+        tipSize === null
+          ? null
+          : clearSpot(
+              tipSize,
+              region(area),
+              [...avoid, count, goal],
+              under(goal)(tipSize),
+              area.discs,
+            );
+      return withTip(count, goal, tip);
+    }
+    case 'goalFirst':
+    case 'goalFirstLeft': {
+      // The goal, then the number and the tip side by side under it.
+      const goal = clearSpot(g, region(area), avoid, nearTop(g), area.discs);
+      if (goal === null) return null;
+      const left = arrangement === 'goalFirstLeft' && tipSize !== null;
+      const row = rowOf(tipSize === null ? [n] : left ? [tipSize, n] : [n, tipSize]);
+      const placed = placeParts(area, row, [...avoid, goal], under(goal)(row.size));
+      if (placed === null) return null;
+      const [count, tip] = left ? [placed[1], placed[0]] : [placed[0], placed[1]];
+      return { count: count as Rect, goal, tip: tip ?? null };
+    }
+  }
+}
+
+/**
+ * The count, the goal and the tip for `show`. While the count shows, the number and the goal go as
+ * the first `ARRANGEMENTS` entry that leaves the tip a place too, at the largest sizes that do;
+ * after it the tip alone goes nearest the top centre, or stays at `keepTip` (where it stood beside the count) while that is clear.
+ */
+function layoutIn(area: StartArea, show: StartShow, keepTip: Rect | null): StartLayout {
+  const cls = sizeClass(area.viewport);
+  const sizes = CLASS_SIZES[cls];
+  const base = [...area.avoid, horizonLine(area)];
+  const top = area.safe.top;
+  const none = (k: number): StartLayout => ({
+    sizeClass: cls,
+    count: null,
+    goal: null,
+    tip: null,
+    numberPx: step(sizes.number, k),
+    goalPx: step(sizes.goal, k),
+    tipPx: step(sizes.tip, k),
+    capPx: 0,
+    tipShape: 'line',
+    tipTextWidth: 0,
+    tipWaits: false,
+  });
+  /** The size steps, on one line first, then wrapped on two beside the controls, then under them. */
+  const forms: [number, TipShapeForm][] = [];
+  for (const shape of TIP_SHAPES) {
+    for (let k = 0; k <= SIZE_STEPS; k++) forms.push([k, shape]);
+  }
+
+  if (!show.count) {
+    if (show.tip === null) return none(0);
+    for (const [k, shape] of forms) {
+      const tipPx = step(sizes.tip, k);
+      const box = tipBox(show.tip.id, show.tip.form, show.tip, tipPx, shape);
+      if (box === null) continue;
+      const size = { width: box.width, height: box.height };
+      const tip = placeTip(
+        area,
+        base,
+        size,
+        { x: centreX(area), y: top + size.height / 2 },
+        keepTip,
+      );
+      if (tip !== null) {
+        return {
+          ...none(k),
+          tip,
+          tipPx,
+          capPx: box.capPx,
+          tipShape: shape,
+          tipTextWidth: box.textWidth,
+        };
+      }
+    }
+    return { ...none(SIZE_STEPS), tipWaits: true };
+  }
+
+  let counted: StartLayout | null = null;
+  for (const [k, shape] of show.tip === null ? forms.slice(0, SIZE_STEPS + 1) : forms) {
+    const numberPx = step(sizes.number, k);
+    const goalPx = step(sizes.goal, k);
+    const tipPx = step(sizes.tip, k);
+    const box =
+      show.tip === null ? null : tipBox(show.tip.id, show.tip.form, show.tip, tipPx, shape);
+    if (show.tip !== null && box === null) continue;
+    for (const arrangement of ARRANGEMENTS) {
+      const size = box === null ? null : { width: box.width, height: box.height };
+      const group = placeGroup(area, base, arrangement, numberPx, goalPx, size);
+      if (group === null) {
+        // Where the tip finds no place, the count and the goal alone (the tip waits).
+        if (size !== null && counted === null) {
+          const alone = placeGroup(area, base, arrangement, numberPx, goalPx, null);
+          if (alone !== null)
+            counted = {
+              ...none(k),
+              count: alone.count,
+              goal: alone.goal,
+              numberPx,
+              goalPx,
+              tipWaits: true,
+            };
+        }
+        continue;
+      }
+      const placed: StartLayout = {
+        ...none(k),
+        count: group.count,
+        goal: group.goal,
+        numberPx,
+        goalPx,
+      };
+      if (box === null) return placed;
+      if (group.tip !== null) {
+        return {
+          ...placed,
+          tip: group.tip,
+          tipPx,
+          capPx: box.capPx,
+          tipShape: shape,
+          tipTextWidth: box.textWidth,
+        };
+      }
+    }
+  }
+  return counted ?? { ...none(SIZE_STEPS), tipWaits: show.tip !== null };
+}
+
+/**
+ * The count, the goal and the tip for `show` (see `layoutIn`): above the car's sweep where they all
+ * fit there, else anywhere in the safe area.
+ */
+export function startLayout(
+  area: StartArea,
+  show: StartShow,
+  keepTip: Rect | null = null,
+): StartLayout {
+  if (area.upper !== undefined) {
+    const upper = layoutIn(area, show, keepTip);
+    const placed =
+      (show.count ? upper.count !== null : true) && (show.tip === null || upper.tip !== null);
+    if (placed && !upper.tipWaits) return upper;
+  }
+  return layoutIn({ ...area, upper: undefined }, show, keepTip);
+}

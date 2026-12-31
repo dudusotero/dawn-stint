@@ -58,15 +58,20 @@ export interface Text {
   readonly kmh: string;
   /** A distance; `{value}` is the km with the language's decimal mark. */
   readonly km: string;
-  /** The first tip with the keyboard. */
-  readonly tipKeys: string;
-  /** The first tip with the touch controls; `{side}` is `tipSideLeft` or `tipSideRight`. */
-  readonly tipTouch: string;
-  /** Where the joystick is, as the touch tip names it. */
-  readonly tipSideLeft: string;
-  readonly tipSideRight: string;
-  /** The second tip; `{n}` is the day's target. */
-  readonly tipTarget: string;
+  /** The rolling start's last mark, after "3", "2", "1" (spec 049 FR-002). */
+  readonly countGo: string;
+  /** The day's goal during the count; `{d}` is the day, `{n}` its target (spec 049 FR-002). */
+  readonly goal: string;
+  /** The tips of a first race (spec 049 FR-004): the keys' form and the touch form. */
+  readonly tipSteer: string;
+  readonly tipSteerTouch: string;
+  readonly tipBrake: string;
+  readonly tipBrakeTouch: string;
+  readonly tipNitro: string;
+  readonly tipQuick: string;
+  readonly tipQuickTouch: string;
+  /** The Space bar's keycap in the nitro tip. */
+  readonly keySpace: string;
   /** The result screen's heading. */
   readonly raceOver: string;
   readonly daysCompleted: string;
@@ -261,11 +266,16 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     discount: '\u2212 {n}',
     kmh: '{value} km/h',
     km: '{value} km',
-    tipKeys: 'Steer between the vehicles with ← → or A D, brake with ↓ or S, nitro with Space',
-    tipTouch: 'Drag on the {side} to steer, hold Brake to slow down, tap Nitro to boost',
-    tipSideLeft: 'left',
-    tipSideRight: 'right',
-    tipTarget: 'Overtake {n} vehicles before the next sunrise',
+    countGo: 'Go!',
+    goal: 'Day {d}: overtake {n}',
+    tipSteer: 'Steer',
+    tipSteerTouch: 'Drag to steer',
+    tipBrake: 'Brake',
+    tipBrakeTouch: 'Hold to brake',
+    tipNitro: 'Nitro on a clear road',
+    tipQuick: 'Keys 1 to 8: quick messages',
+    tipQuickTouch: 'Quick messages',
+    keySpace: 'Space',
     raceOver: 'Race over',
     daysCompleted: 'Days completed',
     distance: 'Distance',
@@ -414,11 +424,16 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     discount: '\u2212 {n}',
     kmh: '{value} km/h',
     km: '{value} km',
-    tipKeys: 'Desvie dos veículos com ← → ou A D, freie com ↓ ou S, nitro com Espaço',
-    tipTouch: 'Arraste {side} para virar, segure Freio para frear, toque Nitro para acelerar',
-    tipSideLeft: 'à esquerda',
-    tipSideRight: 'à direita',
-    tipTarget: 'Ultrapasse {n} veículos antes do próximo nascer do sol',
+    countGo: 'Já!',
+    goal: 'Dia {d}: ultrapasse {n}',
+    tipSteer: 'Virar',
+    tipSteerTouch: 'Arraste para virar',
+    tipBrake: 'Frear',
+    tipBrakeTouch: 'Segure para frear',
+    tipNitro: 'Nitro com a pista livre',
+    tipQuick: 'Teclas 1 a 8: mensagens rápidas',
+    tipQuickTouch: 'Mensagens rápidas',
+    keySpace: 'Espaço',
     raceOver: 'Fim da corrida',
     daysCompleted: 'Dias completos',
     distance: 'Distância',

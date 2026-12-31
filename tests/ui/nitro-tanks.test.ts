@@ -55,7 +55,7 @@ describe('the nitro tanks (spec 035 US1)', () => {
   });
 });
 
-/** Seed 20 with no key passes its first canister (157 m, middle lane) at tick 367 (plan D11). */
+/** Seed 20 with no key passes its first canister (157 m, middle lane) at tick 286 (plan D11; spec 049 moved it from 367). */
 function passes(count: number): { ticks: number[]; last: RaceState } {
   const path = createRoadPath(20);
   const race = createRace(20);
@@ -72,14 +72,14 @@ function passes(count: number): { ticks: number[]; last: RaceState } {
 describe('a canister passed over with both tanks full (spec 035 US3)', () => {
   it('US3-1: counts once over a touch of several ticks, leaves the count at 2, and blinks 3 times over 54 ticks', () => {
     const { ticks, last } = passes(2);
-    expect(ticks).toEqual([367]);
+    expect(ticks).toEqual([286]);
     expect(last.nitro?.count).toBe(2);
     expect(last.nitro?.lastTaken).toBeNull();
     const off: number[] = [];
-    for (let t = 367; t < 367 + 60; t++) {
-      const view = at(kept(2), t, 367);
-      expect(view.highlight).toBe(t < 367 + BLINK_TICKS ? 'blinking' : 'none');
-      if (view.blinkOff && !at(kept(2), t - 1, 367).blinkOff) off.push(t);
+    for (let t = 286; t < 286 + 60; t++) {
+      const view = at(kept(2), t, 286);
+      expect(view.highlight).toBe(t < 286 + BLINK_TICKS ? 'blinking' : 'none');
+      if (view.blinkOff && !at(kept(2), t - 1, 286).blinkOff) off.push(t);
     }
     expect(off).toHaveLength(3);
   });
@@ -91,9 +91,9 @@ describe('a canister passed over with both tanks full (spec 035 US3)', () => {
   });
 
   it('US3-2: with Reduce effects the pass gives a still highlight for 54 ticks and no blink', () => {
-    for (let t = 367; t < 367 + 60; t++) {
-      const view = at(kept(2), t, 367, true);
-      expect(view.highlight).toBe(t < 367 + BLINK_TICKS ? 'still' : 'none');
+    for (let t = 286; t < 286 + 60; t++) {
+      const view = at(kept(2), t, 286, true);
+      expect(view.highlight).toBe(t < 286 + BLINK_TICKS ? 'still' : 'none');
       expect(view.blinkOff).toBe(false);
     }
   });

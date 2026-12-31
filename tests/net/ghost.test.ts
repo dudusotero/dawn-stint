@@ -221,14 +221,15 @@ describe('away states (spec 013 FR-007)', () => {
   it('keep the close passes: marks, open stretches and the last pass (spec 039 FR-008)', () => {
     const path = createRoadPath(21);
     let state = createRace(21, { closeMarks: 3, idle: true });
-    // Seed 21 passes a van close at 461 (462 before spec 048): at 460 its stretch is open.
-    while (state.tick < 460) state = stepRace(state, { steer: 0, brake: false }, path);
+    // Seed 21 passes close at 859 (spec 049 moved it from 461, 462 before spec 048): at 858 its
+    // stretch is open.
+    while (state.tick < 858) state = stepRace(state, { steer: 0, brake: false }, path);
     expect(state.close?.open.length).toBeGreaterThan(0);
     const car = awayRace(sent(state), { seed: 21, target: null, day: null });
     expect(car?.close).toEqual(state.close);
-    const back = car && stepAwayCar(keep(null, car), 461, path)?.latest;
+    const back = car && stepAwayCar(keep(null, car), 859, path)?.latest;
     expect(back?.close?.marks).toBe(4);
-    expect(back?.close?.last?.tick).toBe(461);
+    expect(back?.close?.last?.tick).toBe(859);
   });
 
   it('step with bounded work at every bound at once', () => {
@@ -408,9 +409,10 @@ describe('away cars', () => {
 describe('the surplus in an away state (spec 041 FR-007, SC-006)', () => {
   const params = { seed: 21, target: 1, day: null };
   const path = createRoadPath(21);
-  // Seed 21 with ?target=1 meets its target at 462 with no key; the surplus is given 9 here.
+  // Seed 21 with ?target=1 meets its target at 859 with no key (spec 049 moved it from 462); the
+  // surplus is given 9 here.
   let met = createRace(21, { target: 1, idle: true });
-  while (met.tick < 470) met = stepRace(met, { steer: 0, brake: false }, path);
+  while (met.tick < 870) met = stepRace(met, { steer: 0, brake: false }, path);
   const state: RaceState = {
     ...met,
     day: met.day && { ...met.day, surplus: 9, carried: 0 },

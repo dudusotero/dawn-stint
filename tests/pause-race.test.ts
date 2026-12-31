@@ -8,11 +8,11 @@ import { weatherAt } from '../src/core/weather';
 import { createLoop, raceDrive } from '../src/loop';
 
 /**
- * With these commands: loses control at tick 641, meets its target of 3 and races on into day 2
- * (snow from tick 3900, fog from 9180). Seed 4 since spec 048: seed 2's car is now busted by the
- * police at tick 1975, as seed 41's was before (spec 026).
+ * With these commands: loses control at tick 427, meets its target of 3 and races on into day 2
+ * (snow from tick 3360, fog from 9240). Seed 6 since spec 049: seed 4's car is now busted by the
+ * police at tick 5472, as seed 2's was since spec 048 and seed 41's before (spec 026).
  */
-const SEED = 4;
+const SEED = 6;
 const END = DAY_TICKS + 600;
 /** A fixed list by tick: a touch to each side and a short brake, again and again. */
 const commandAt = (tick: number): InputCommand => {
@@ -76,9 +76,9 @@ describe('a race paused and resumed (spec 017 FR-003, SC-001)', () => {
     const noControl = tickOf((s) => s.crash.last !== null && !hasControl(s.crash, s.tick));
     const snow = tickOf((s) => weatherAt(s.weather, s.tick) === 'snow') + 60;
     const fog = tickOf((s) => weatherAt(s.weather, s.tick) === 'fog') + 60;
-    expect(noControl).toBe(641);
-    expect(snow).toBe(3900 + 60);
-    expect(fog).toBe(9180 + 60);
+    expect(noControl).toBe(427);
+    expect(snow).toBe(3360 + 60);
+    expect(fog).toBe(9240 + 60);
     expect(whole[DAY_TICKS - 1]!.day?.met).toBe(true);
     const pauses = [0, noControl, snow, fog, DAY_TICKS - 1].sort((a, b) => a - b);
     expect(new Set(pauses).size).toBe(5);

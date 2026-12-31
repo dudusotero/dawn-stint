@@ -13,6 +13,7 @@ import {
   type FoundPass,
 } from './close-passes';
 import { resolveContact } from './contact';
+import { ROLL_SPEED, inCount } from './count';
 import {
   applyCrash,
   createCrashState,
@@ -23,7 +24,7 @@ import {
 } from './crash';
 import { DAY_TICKS } from './day-clock';
 import {
-  TARGET_STEP,
+  DAY_ONE_TARGET,
   countDay,
   nextDay,
   dayTarget,
@@ -144,19 +145,21 @@ export interface RaceOptions {
 }
 
 /**
- * The race's first day: day 1 with `target` (60 by default), or with a later start day that day
- * with `target` as its own (its rules' target by default); day 1's target is set back so
- * `dayTarget` gives it and the days after it add 15 up to 150.
+ * The race's first day: day 1 with `target` (40 by default), or with a later start day that day
+ * with `target` as its own (its rules' target by default); day 1's target is set back by the
+ * table's difference, so `dayTarget` gives it and the days after it shift with it (spec 049 FR-005).
  */
 function firstDay(first: number, target: number | undefined): DayState {
   const own = target ?? dayTarget(first);
-  return startDay(first, own - TARGET_STEP * (first - 1));
+  return startDay(first, own - (dayTarget(first) - DAY_ONE_TARGET));
 }
 
 export function createRace(seed: number, options: RaceOptions = {}): RaceState {
   const first = options.startDay ?? 1;
   const tick = (first - 1) * DAY_TICKS;
   let car = createCar();
+  // The rolling start (spec 049 FR-001): a race from tick 0 with a target starts at 150 km/h.
+  if (first === 1 && options.target !== false) car = { ...car, speed: ROLL_SPEED };
   if (first > 1 && options.path) {
     const distance = (first - 1) * DAY_DISTANCE;
     car = { ...car, distance, speed: TOP_SPEED, heading: headingAt(options.path, distance) };
@@ -196,11 +199,13 @@ export function stepRace(state: RaceState, command: InputCommand, path: RoadPath
   if (idle === undefined) return after;
   // The idle count and the mark (spec 047 FR-002), from the command as given (a key held through a
   // crash counts) and the day after the tick's sunrise turn.
+  // The count of the rolling start keeps it at 0 (spec 049 FR-006).
   const nextIdle = stepIdle(
     idle,
     isCommand(command),
     after.day?.number ?? idle.mark.day,
     after.car.distance,
+    inCount(state.day, after.tick),
   );
   if (nextIdle.count >= IDLE_OUT_TICKS && after.result === null) {
     return {
@@ -225,11 +230,22 @@ function stepBody(state: RaceState, command: InputCommand, path: RoadPath): Race
   const cover = snowCover(state.weather, tick);
   // The nitro (spec 033 FR-001, FR-002): a press with control uses one, the brake ends one under
   // way, and the car steps with the boost of the nitro under way on this tick.
+  // During the rolling start's count the road's cap is 150 km/h and a nitro press does nothing
+  // (spec 049 FR-001).
+  const counting = inCount(state.day, tick);
   let nitro = state.nitro;
-  if (nitro !== null && effective.nitro === true) nitro = pressNitro(nitro, tick);
+  if (nitro !== null && effective.nitro === true && !counting) nitro = pressNitro(nitro, tick);
   if (nitro !== null && effective.brake) nitro = endNitro(nitro, tick);
   const boost = nitroUnderWay(nitro, tick);
-  const stepped = stepCar(state.car, effective, previousSteer, path, cover, boost);
+  const stepped = stepCar(
+    state.car,
+    effective,
+    previousSteer,
+    path,
+    cover,
+    boost,
+    counting ? ROLL_SPEED : TOP_SPEED,
+  );
   let car = stepped;
   let { crash, overtakes, police, close } = state;
   let found: readonly FoundPass[] = [];

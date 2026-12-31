@@ -85,9 +85,10 @@ describe('the ghost track (FR-003, SC-002)', () => {
     expect(worstError(run)).toBeLessThan(0.1);
   });
 
-  test('a race busted by the police (seed 3, no key, at 2 072; seed 121 before spec 048): within 10 cm to its end tick', () => {
-    const run = drive(3, none, 10_800);
+  test('a race busted by the police (seed 8, no key, at 2 598; spec 049 moved it from seed 3 at 2 072, seed 121 before spec 048): within 10 cm to its end tick', () => {
+    const run = drive(8, none, 10_800);
     expect(run.last.result?.reason).toBe('busted');
+    expect(run.last.result?.endTick).toBe(2598);
     expect(trackEnd(run.track)).toBe(run.last.result?.endTick);
     expect(worstError(run)).toBeLessThan(0.1);
   });

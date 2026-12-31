@@ -9,19 +9,21 @@
  * distance. Plain data and pure functions only.
  */
 
-/** Day 1's target (design section 8). */
-export const DAY_ONE_TARGET = 60;
-/** How much the target grows from one day to the next. */
-export const TARGET_STEP = 15;
+/** The targets of days 1 to 7 (spec 049 FR-005); every later day has the last one. */
+export const TARGETS: readonly number[] = [40, 60, 80, 100, 120, 135, 150];
+/** Day 1's target (design section 8, spec 049). */
+export const DAY_ONE_TARGET = TARGETS[0] as number;
 /** The highest target a day can have. */
 export const TARGET_CAP = 150;
 
 /**
  * The target of day `day` (1 for the first) of a race whose day 1 has the target `first`. The only
- * place the growth rule lives: 60, 75, 90, …, up to 150.
+ * place the rule lives: the table 40, 60, 80, 100, 120, 135, 150, then 150 (spec 049 FR-005), every
+ * day shifted by a debug day 1 target's difference from 40 and capped at 150.
  */
 export function dayTarget(day: number, first = DAY_ONE_TARGET): number {
-  return Math.min(TARGET_CAP, first + TARGET_STEP * (day - 1));
+  const index = Math.min(Math.max(day, 1), TARGETS.length) - 1;
+  return Math.min(TARGET_CAP, (TARGETS[index] as number) + first - DAY_ONE_TARGET);
 }
 
 export interface DayState {
@@ -32,7 +34,7 @@ export interface DayState {
   readonly left: number;
   /** The target was met this day; nothing changes it until the next sunrise. */
   readonly met: boolean;
-  /** Day 1's target of this race (60, or a debug value), from which every day's target follows. */
+  /** Day 1's target of this race (40, or a debug value), from which every day's target follows. */
   readonly firstTarget: number;
   /** The overtakes beyond the target this day (spec 041 FR-001): 0 until it is met, never below 0. */
   readonly surplus: number;

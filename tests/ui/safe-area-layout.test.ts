@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { menuLayout, type MenuScreen, type Rect } from '../../src/ui/menu-layout';
 import { noticeLayout, rowsLayout, standingsLayout, watchLayout } from '../../src/ui/online-layout';
 import { scoreboardLayout, type Box } from '../../src/ui/scoreboard-layout';
-import { tipLayout } from '../../src/ui/tips';
+import { startLayout } from '../../src/ui/start-layout';
 
 /** A notched phone upright and sideways with the bars gone (spec 040 SC-006, plan R6). */
 const CASES: { width: number; height: number; safe: Box; sweep: Box }[] = [
@@ -59,7 +59,7 @@ describe('the interface inside the safe area (spec 040 FR-006)', () => {
         }
     });
 
-    it(`keeps the standings, the rows, the notice, the watching bar and the tip inside at ${width} × ${height}`, () => {
+    it(`keeps the standings, the rows, the notice, the watching bar, the count and the tip inside at ${width} × ${height}`, () => {
       for (const withSwitch of [false, true]) {
         const standings = standingsLayout(width, height, withSwitch, safe);
         for (const r of [standings.panel, standings.message, ...Object.values(standings.buttons)])
@@ -75,8 +75,14 @@ describe('the interface inside the safe area (spec 040 FR-006)', () => {
         bottom: safe.bottom - 8,
       };
       for (const r of Object.values(watchLayout(viewport, board, safe))) inside(r, safe, 'watch');
-      const tip = tipLayout(viewport, horizonY, safe);
-      inside({ x: tip.left, y: tip.top, width: tip.width, height: tip.fontPx }, safe, 'tip');
+      const start = startLayout(
+        { viewport, safe, horizonY, discs: [], avoid: [] },
+        { count: true, tip: { id: 'steer', form: 'touch', keys: [] } },
+      );
+      for (const r of [start.count, start.goal, start.tip]) {
+        expect(r, 'start').not.toBeNull();
+        inside(r!, safe, 'start');
+      }
     });
 
     it(`keeps the scoreboard inside at ${width} × ${height}`, () => {

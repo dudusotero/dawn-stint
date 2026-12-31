@@ -186,10 +186,11 @@ function run(seed: number, day: number, until: number, marks = 0) {
 
 describe('quick addresses, no key held (spec notes)', () => {
   test.each([
-    // Spec 048 moved them from seed 15 at 1914, 48 at 1037, 21 at 462, 31 at 13 506 and 5 at 12 612.
-    [2, 1, 1507, 'right', 'truck'],
-    [17, 1, 1982, 'left', 'truck'],
-    [21, 1, 461, 'left', 'van'],
+    // Spec 049 moved them from seed 2 at 1507, 17 at 1982 and 21 at 461 (spec 048 from seed 15 at
+    // 1914, 48 at 1037, 21 at 462, 31 at 13 506 and 5 at 12 612).
+    [2, 1, 1534, 'right', 'truck'],
+    [159, 1, 383, 'left', 'truck'],
+    [406, 1, 423, 'left', 'van'],
     [9, 2, 11713, 'right', 'van'],
     [348, 2, 11020, 'left', 'van'],
     [26, 2, 10953, 'right', 'car'],
@@ -212,9 +213,9 @@ describe('quick addresses, no key held (spec notes)', () => {
     expect(van?.change).not.toBeNull();
   });
 
-  test('seed 21 with 4 marks: the pass at 461 adds a nitro and darkens the marks (spec 048 moved it from 462)', () => {
-    const { race } = run(21, 1, 461, 4);
-    expect(race.close?.last).toMatchObject({ tick: 461, lit: 5 });
+  test('seed 406 with 4 marks: the pass at 423 adds a nitro and darkens the marks (spec 049 moved it from seed 21 at 461)', () => {
+    const { race } = run(406, 1, 423, 4);
+    expect(race.close?.last).toMatchObject({ tick: 423, lit: 5 });
     expect(race.close?.marks).toBe(0);
     expect(race.nitro?.count).toBe(2);
     expect(race.close?.nitros).toBe(1);
@@ -251,11 +252,11 @@ describe('determinism', () => {
   test('the same seed and commands give the same state, also after a JSON round trip mid-race', () => {
     const path = createRoadPath(21);
     let a = createRace(21);
-    for (let i = 0; i < 440; i++) a = stepRace(a, NONE, path);
-    // Mid-race with an open stretch about to close.
+    for (let i = 0; i < 840; i++) a = stepRace(a, NONE, path);
+    // Mid-race with an open stretch about to close (spec 049 moved the pass from 461 to 859).
     let b = JSON.parse(JSON.stringify(a)) as RaceState;
     let c = createRace(21);
-    for (let i = 0; i < 440; i++) c = stepRace(c, NONE, createRoadPath(21));
+    for (let i = 0; i < 840; i++) c = stepRace(c, NONE, createRoadPath(21));
     for (let i = 0; i < 300; i++) {
       a = stepRace(a, NONE, path);
       b = stepRace(b, NONE, path);

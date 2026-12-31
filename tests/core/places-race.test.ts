@@ -53,7 +53,7 @@ function commandAt(race: RaceState, path: RoadPath): InputCommand {
   return race.tick % 1200 === 600 ? { ...command, nitro: true } : command;
 }
 
-/** The race from day 2's sunrise (day 2's target 1), and its state at each quarter day (still racing on day 4 at tick 32 400; busted on day 3 at tick 22 255 before spec 048). */
+/** The race from day 2's sunrise (day 2's target 1), and its state at each quarter day (day 2's target 1, day 3's 21 since spec 049; still racing on day 4 at tick 32 400; busted on day 3 at tick 22 255 before spec 048). */
 function drive(): { checkpoints: RaceState[]; race: RaceState } {
   const path = createRoadPath(SEED);
   let race = createRace(SEED, { startDay: 2, path, target: 1 });

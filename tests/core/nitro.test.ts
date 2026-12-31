@@ -149,7 +149,8 @@ describe('the boost (FR-001, SC-002)', () => {
 });
 
 describe('US1: collect a canister and use the nitro', () => {
-  const seed = 29;
+  // Spec 049 moved it from seed 29, taken at 570, whose car now crashes on the way at 478.
+  const seed = 6;
   const lane0 = laneCentre(ROAD_LAYOUT, 0);
 
   it('scenario 1: a canister met with 1 kept raises the count to 2; with 2 kept it stays', () => {
@@ -162,7 +163,7 @@ describe('US1: collect a canister and use the nitro', () => {
       (r) => holdOffset(r.car, path, lane0),
       (r) => nitroOf(r).lastTaken !== null,
     );
-    expect(race.tick).toBe(570);
+    expect(race.tick).toBe(379);
     expect(race.crash.last).toBeNull();
     expect(nitroOf(race)).toMatchObject({ count: 2, lastTaken: canister.id });
     // With 2 kept the same drive takes nothing and the canister is not taken.
@@ -176,22 +177,23 @@ describe('US1: collect a canister and use the nitro', () => {
   });
 
   it('scenario 3: a crash ends the nitro on its tick; so does the brake', () => {
-    // Seed 3 with no key has its first crash, a rear-end, at tick 1739 (spec 048 moved it from 921).
+    // Seed 3 with no key has its first crash, a rear-end, at tick 1304 (spec 049 moved it from 1739,
+    // spec 048 from 921).
     const path = createRoadPath(3);
     const before = drive(
       createRace(3),
       path,
       () => NONE,
-      (r) => r.tick >= 1698,
+      (r) => r.tick >= 1263,
     );
     const crashed = drive(
       before,
       path,
-      (r) => ({ ...NONE, nitro: r.tick === 1698 }),
+      (r) => ({ ...NONE, nitro: r.tick === 1263 }),
       (r) => r.crash.last !== null,
     );
     const crash = crashed.crash.last!.tick;
-    expect(crash).toBeLessThan(1699 + NITRO_TICKS);
+    expect(crash).toBeLessThan(1264 + NITRO_TICKS);
     expect(nitroOf(crashed).end).toBe(crash);
     expect(nitroUnderWay(crashed.nitro, crash)).toBe(false);
     expect(crashed.car.speed).toBeLessThanOrEqual(12);
@@ -235,7 +237,7 @@ describe('US1: collect a canister and use the nitro', () => {
       createRace(seed),
       path,
       (r) => holdOffset(r.car, path, lane0),
-      (r) => r.tick >= 569,
+      (r) => r.tick >= 378,
     );
     expect(nitroOf(stepRace(at, holdOffset(at.car, path, lane0), path)).count).toBe(2);
     const busted: RaceState = {

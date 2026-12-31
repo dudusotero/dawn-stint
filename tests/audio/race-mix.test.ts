@@ -178,7 +178,8 @@ describe('SC-001: the pure mappings', () => {
 
 describe('US1: the car sounds like it drives', () => {
   it('scenario 1: from rest to top speed the wind rises from 0', () => {
-    const r = run(1);
+    // A race with a target starts rolling at 30 m/s (spec 049), so a race with no target starts at rest.
+    const r = run(1, { target: false });
     const start = raceMix(r.state(), 0);
     expect(start.wind).toBe(0);
     expect(start.tyres.kind).toBe('none');
@@ -232,11 +233,11 @@ describe('US1: the car sounds like it drives', () => {
 });
 
 describe('US2: every event has its own sound', () => {
-  it('scenario 1: seed 3 crashes once, at tick 1739 (spec 048 moved it from 921)', () => {
+  it('scenario 1: seed 3 crashes once, at tick 1304 (spec 049 moved it from 1739, spec 048 from 921)', () => {
     const r = run(3);
-    r.steps(1743, NONE);
+    r.steps(1308, NONE);
     expect(r.count('crash')).toBe(1);
-    expect(r.log.find((e) => e.events.crash)?.tick).toBe(1739);
+    expect(r.log.find((e) => e.events.crash)?.tick).toBe(1304);
   });
 
   it('scenario 2: the scrape starts at the barrier, lasts while held and stops when left', () => {
@@ -323,7 +324,7 @@ describe('US4: volume and mute hold for every sound', () => {
 
   it('scenario 2: with mute on nothing is heard while the events still count', () => {
     const r = run(3);
-    r.steps(1743, NONE);
+    r.steps(1308, NONE);
     expect(r.count('crash')).toBe(1);
     const mix = raceMix(r.state(), 0);
     for (const level of [mix.wind, mix.ambience.levels.sunrise]) {
@@ -360,7 +361,8 @@ describe('the full cue (spec 035 FR-003)', () => {
       expect(events.canister).toBe(false);
       state = next;
     }
-    expect(found).toEqual([367]);
+    // Spec 049 moved it from 367.
+    expect(found).toEqual([286]);
     expect(CUE_LEVELS.canisterFull).toBeLessThan(CUE_LEVELS.canister);
   });
 });

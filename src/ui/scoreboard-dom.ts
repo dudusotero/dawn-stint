@@ -67,6 +67,8 @@ export interface ScoreboardDom {
   /** Places the board for the viewport and the car's sweep, clear of `avoid` if given (CSS px). */
   layout(width: number, height: number, sweep: Box, avoid?: Box, safe?: Box): void;
   view(): ScoreboardView;
+  /** The number's box on screen, where the rolling start's goal shrinks into (spec 049 FR-002). */
+  numberRect(): { left: number; top: number; right: number; bottom: number };
 }
 
 function span(parent: HTMLElement, className: string): HTMLSpanElement {
@@ -296,6 +298,10 @@ export function createScoreboard(root: HTMLElement): ScoreboardDom {
       return true;
     },
     layout,
+    numberRect() {
+      const r = number.getBoundingClientRect();
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+    },
     view() {
       const r = element.getBoundingClientRect();
       return {

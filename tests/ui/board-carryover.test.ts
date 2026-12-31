@@ -1,6 +1,6 @@
 /**
  * Spec 041 FR-003 to FR-005, SC-003: the scoreboard on a met day ("Target met" over "+{n}" with
- * "for tomorrow" beside it) and the sunrise count-down ("75 − 22" running down to 53 over 60 race
+ * "for tomorrow" beside it) and the sunrise count-down ("60 − 22" running down to 38 over 60 race
  * ticks, the discount draining into the number), for the driver's own race; the watching view keeps `main`'s met view. The board's box is
  * set by the rows that are not contained (the day, the label and the speed with the distance), which
  * do not change with the target met, so `scoreboardLayout` lays out the same box (plan D7, D8).
@@ -12,7 +12,8 @@ import { COUNTDOWN_TICKS, scoreboardTexts, sunriseCountdown } from '../../src/ui
 import { scoreboardLayout, type Box } from '../../src/ui/scoreboard-layout';
 
 const car = { speed: 40, distance: 3000 };
-const metDay = (surplus: number): DayState => ({ ...startDay(1, 60), left: 0, met: true, surplus });
+// Day 1's target 40 and day 2's 60 (spec 049's table; day 2 had 75).
+const metDay = (surplus: number): DayState => ({ ...startDay(1, 40), left: 0, met: true, surplus });
 const day2 = nextDay(metDay(22));
 
 describe('the met day of the own race (FR-003)', () => {
@@ -49,17 +50,17 @@ describe('the sunrise count-down (FR-004)', () => {
   const at = (tick: number, day = day2, reduced = false, own = true, result: unknown = null) =>
     scoreboardTexts({ tick, car, day, result }, 'en', own, null, reduced);
 
-  it('runs from 75 down to 53 evenly over 60 race ticks, "− 22" draining beside it', () => {
+  it('runs from 60 down to 38 evenly over 60 race ticks, "− 22" draining beside it', () => {
     expect(at(DAY_TICKS)).toMatchObject({
       label: 'Overtakes left',
-      text: '75',
+      text: '60',
       discount: '\u2212 22',
-      countdown: { ticksLeft: 60, from: 75, to: 53 },
+      countdown: { ticksLeft: 60, from: 60, to: 38 },
     });
-    expect(at(DAY_TICKS + 30)).toMatchObject({ text: '64', discount: '\u2212 11' });
-    expect(at(DAY_TICKS + 59)).toMatchObject({ text: '54', discount: '\u2212 1' });
+    expect(at(DAY_TICKS + 30)).toMatchObject({ text: '49', discount: '\u2212 11' });
+    expect(at(DAY_TICKS + 59)).toMatchObject({ text: '39', discount: '\u2212 1' });
     expect(at(DAY_TICKS + COUNTDOWN_TICKS)).toMatchObject({
-      text: '53',
+      text: '38',
       discount: '',
       countdown: null,
     });
@@ -69,7 +70,7 @@ describe('the sunrise count-down (FR-004)', () => {
 
   it('reads as what is left at every tick: the number less the discount', () => {
     for (const reduced of [false, true]) {
-      for (const left of [52, 53, 54]) {
+      for (const left of [37, 38, 39]) {
         for (let i = 0; i <= COUNTDOWN_TICKS; i++) {
           const { text, discount } = at(DAY_TICKS + i, { ...day2, left }, reduced);
           expect(Number(text) - Number(discount.replace('\u2212 ', ''))).toBe(left);
@@ -80,35 +81,35 @@ describe('the sunrise count-down (FR-004)', () => {
   });
 
   it('shows a pass during it at once, and never above the target', () => {
-    expect(at(DAY_TICKS + 30, { ...day2, left: 52 }).text).toBe('63');
-    expect(at(DAY_TICKS, { ...day2, left: 54 })).toMatchObject({
-      text: '75',
+    expect(at(DAY_TICKS + 30, { ...day2, left: 37 }).text).toBe('48');
+    expect(at(DAY_TICKS, { ...day2, left: 39 })).toMatchObject({
+      text: '60',
       discount: '\u2212 21',
     });
   });
 
   it('shows nothing for a day that carried nothing, and only the taken part for a debug target', () => {
-    expect(at(DAY_TICKS, startDay(2, 60))).toMatchObject({
-      text: '75',
+    expect(at(DAY_TICKS, startDay(2, 40))).toMatchObject({
+      text: '60',
       discount: '',
       countdown: null,
     });
     const debug = nextDay({ ...metDay(30), firstTarget: 1, target: 1 });
-    expect(at(DAY_TICKS, debug)).toMatchObject({ text: '16', discount: '\u2212 15' });
+    expect(at(DAY_TICKS, debug)).toMatchObject({ text: '21', discount: '\u2212 20' });
   });
 
-  it('with Reduce effects stands still at "75 − 22" for the same 60 ticks, then reads 53', () => {
-    expect(at(DAY_TICKS, day2, true)).toMatchObject({ text: '75', discount: '\u2212 22' });
-    expect(at(DAY_TICKS + 59, day2, true)).toMatchObject({ text: '75', discount: '\u2212 22' });
-    expect(at(DAY_TICKS + 60, day2, true)).toMatchObject({ text: '53', discount: '' });
+  it('with Reduce effects stands still at "60 − 22" for the same 60 ticks, then reads 38', () => {
+    expect(at(DAY_TICKS, day2, true)).toMatchObject({ text: '60', discount: '\u2212 22' });
+    expect(at(DAY_TICKS + 59, day2, true)).toMatchObject({ text: '60', discount: '\u2212 22' });
+    expect(at(DAY_TICKS + 60, day2, true)).toMatchObject({ text: '38', discount: '' });
   });
 
   it('ends at once on an ended race and never shows while watching', () => {
     expect(at(DAY_TICKS + 10, day2, false, true, { days: 1 })).toMatchObject({
-      text: '53',
+      text: '38',
       countdown: null,
     });
-    expect(at(DAY_TICKS + 10, day2, false, false)).toMatchObject({ text: '53', discount: '' });
+    expect(at(DAY_TICKS + 10, day2, false, false)).toMatchObject({ text: '38', discount: '' });
   });
 
   it('is a function of the race tick, so the pause (no tick) freezes it', () => {

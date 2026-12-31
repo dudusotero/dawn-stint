@@ -58,15 +58,17 @@ export function isDriven(idle: IdleState): boolean {
 
 /**
  * The idle state after a tick: `given` tells whether the tick had a command; on a driven tick the
- * mark becomes the car's `day` and `distance` after that tick.
+ * mark becomes the car's `day` and `distance` after that tick. On a tick of the rolling start's count
+ * (`counting`, spec 049 FR-006) the count stays 0, while a command still drives and moves the mark.
  */
 export function stepIdle(
   idle: IdleState,
   given: boolean,
   day: number,
   distance: number,
+  counting = false,
 ): IdleState {
-  const count = given ? 0 : idle.count + 1;
+  const count = given || counting ? 0 : idle.count + 1;
   const ever = idle.ever || given;
   const driven = ever && count < DRIVEN_TICKS;
   const mark = driven ? { day, distance } : idle.mark;
