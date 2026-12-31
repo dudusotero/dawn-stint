@@ -15,6 +15,7 @@ import { snowCover } from './core/weather';
 import { pursuitUnderWay } from './core/police';
 import { curvatureAt, headingAt } from './core/road-path';
 import { bustCar, skipArrest, startArrest, stepArrest, type ArrestState } from './render/arrest';
+import { sceneTraffic } from './render/arrest-traffic';
 import { createLively, stepLively, type LivelyState } from './render/lively';
 import {
   hitVehicleOf,
@@ -24,7 +25,14 @@ import {
   stepPursuer,
   type PursuerState,
 } from './render/pursuer';
-import type { ArrestPose, CarPose, OfficerPose, PursuerPose, Stage } from './render/stage';
+import type {
+  ArrestPose,
+  CarPose,
+  MovedDraw,
+  OfficerPose,
+  PursuerPose,
+  Stage,
+} from './render/stage';
 import { whiteAt } from './render/weather-look';
 import { createRadarLook, radarLook, type RadarLook } from './render/radar-look';
 import { closeStreakLook, createCloseStreakLook, type CloseStreakLook } from './render/close-look';
@@ -242,11 +250,30 @@ function poseBetween(
         headingAt(police.path, pose.distance) + own * Math.max(0, 1 - Math.max(0, k) / 120);
     }
     pose.brakeLights = b2.speed > 0;
+    // The vehicles the scene moved (spec 054 FR-007), between their last two ticks.
+    const moved: MovedDraw[] = [];
+    const traffic = arrest.traffic;
+    if (traffic !== null) {
+      for (let q = 0; q < traffic.movedCount; q++) {
+        const i = traffic.order[q] as number;
+        const d = traffic.d[i] as number;
+        const a = traffic.a[i] as number;
+        const pd = traffic.previousD[i] as number;
+        const pa = traffic.previousA[i] as number;
+        moved.push({
+          id: traffic.traffic.ids[i] as number,
+          along: pd + (d - pd) * at,
+          across: pa + (a - pa) * at,
+          braking: traffic.braking[i] === 1,
+        });
+      }
+    }
     pose.arrest = {
       k: Math.max(0, k),
       bustTick: arrest.bustTick,
       aim: arrest.aim,
       speed: b2.speed,
+      moved,
     };
   }
   const p = police.pursuer;
@@ -356,7 +383,9 @@ export function createLoop(options: LoopOptions): Loop {
         // Busted by a trap's officer with no pursuit under way: the trap's police car pulls out of
         // its parked place as the scene's pursuer (spec 031 FR-007).
         pursuer = officerPursuer(after) ?? pursuer;
-        arrest = startArrest(after.tick, bustCar(after), pursuer);
+        // The scene's traffic is read once here, at the bust (spec 054 plan D3).
+        const traffic = sceneTraffic(after, pursuer?.id ?? null);
+        arrest = startArrest(after.tick, bustCar(after), pursuer, traffic);
       }
       return;
     }

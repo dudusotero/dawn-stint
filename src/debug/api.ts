@@ -515,6 +515,23 @@ export interface PoliceSnapshot {
     };
     /** The scene's pursuer: the trap car after a bust by its officer with no pursuit under way (spec 031). */
     readonly pursuerId: number | null;
+    /** Spec 054: the shoulder chosen and the ticks the car held its lane before crossing. */
+    readonly plan: {
+      readonly wait: number;
+      readonly side: 'left' | 'right';
+      /** True when that shoulder is not the side of the car's centre at the bust. */
+      readonly otherShoulder: boolean;
+    };
+    /** Spec 054: the vehicles the scene moved, in the order it first moved them. */
+    readonly moved: readonly {
+      /** The vehicle's id (a trap car's is `TRAP_ID` + its road day). */
+      readonly id: number;
+      /** Metres ahead (+) or behind (−) its rule place, and off its rule offset, as drawn now. */
+      readonly along: number;
+      readonly across: number;
+      readonly kind: 'pushed' | 'round' | 'follow';
+      readonly braking: boolean;
+    }[];
   };
 }
 
@@ -537,11 +554,13 @@ export interface DrawnVehicleSnapshot {
   readonly shown: 'full' | 'lamps';
   /** The tail lights' brightness, = the night share. */
   readonly tailLights: number;
-  /** Always false: no rule slows traffic. */
+  /** True only while the arrest scene makes it brake (spec 054); no rule slows traffic. */
   readonly brakeLamps: boolean;
+  /** Spec 054: its place along the road as drawn, metres (its rule place plus `along` when moved). */
+  readonly place: number;
   /** The fog's share over it at its footprint's nearest point to the car's centre, 0..1 (spec 009). */
   readonly fogHidden: number;
-  /** Spec 025: its place across the road as drawn, metres. */
+  /** Spec 025: its place across the road as drawn, metres (plus `across` when moved, spec 054). */
   readonly offset: number;
   /** Spec 025: its turn signal as drawn, or null. */
   readonly signal: null | {

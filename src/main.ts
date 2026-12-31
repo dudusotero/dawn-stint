@@ -207,7 +207,8 @@ import {
 } from './ui/arrest-flow';
 import { CAPTION_PX, captionLayout } from './ui/arrest-layout';
 import { createArrestDom, type ArrestDom } from './ui/arrest-dom';
-import { captionOpacity } from './render/arrest';
+import { captionOpacity, ownSide } from './render/arrest';
+import { movedVehicles } from './render/arrest-traffic';
 import {
   mainNoticePlace,
   noticeEntering,
@@ -832,6 +833,21 @@ function policeSnapshot(drawn: Stage): DebugSnapshot['police'] {
         px: CAPTION_PX,
       },
       pursuerId: loop?.pursuer()?.id ?? null,
+      plan: {
+        wait: scene.wait,
+        side: scene.side > 0 ? 'left' : 'right',
+        otherShoulder: scene.side !== ownSide(scene.from),
+      },
+      moved:
+        scene.traffic === null
+          ? []
+          : movedVehicles(scene.traffic).map((m) => ({
+              id: m.id,
+              along: m.d,
+              across: m.a,
+              kind: m.kind,
+              braking: m.braking,
+            })),
     },
     flashing: [...view.flashing],
     trapCar: { shown: view.trapCar.shown, rect: rect(view.trapCar.rect) },
