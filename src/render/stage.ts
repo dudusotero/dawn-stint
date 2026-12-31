@@ -136,6 +136,7 @@ import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
 import { TRAFFIC_DRAW_WINDOW, readWindow } from './traffic-window';
 import { shakeAt } from './shake';
+import { bandShift } from './speed-bands';
 import type { LivelyState } from './lively';
 import {
   createVehicles,
@@ -1170,6 +1171,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const axisZ = left.x;
     uniforms.uWeatherCar.value.set(carAt.x, carAt.z);
     uniforms.uSnowAxis.value.set(axisX, axisZ);
+    uniforms.uBandShift.value = bandShift(pose.distance);
+    uniforms.uBandShare.value = reduced ? 0 : 1;
     uniforms.uSnowArriving.value = snowNow.arriving;
     uniforms.uSnowLeaving.value = snowNow.leaving;
     uniforms.uFogAmount.value = fogNow.amount;

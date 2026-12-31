@@ -6,6 +6,7 @@ import {
   type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { BEND_RADIUS, ROTATION_DEG } from './framing';
+import { EDGE, FADE_FROM, FADE_TO, type Bands } from './speed-bands';
 import { FOG_CLEAR, FOG_HIDDEN, NO_SNOW, SNOW_REACH, SNOW_SLOPE } from './weather-look';
 
 /**
@@ -37,6 +38,9 @@ export interface BendUniforms {
   readonly uFogAmount: IUniform<number>;
   /** The fog's colour in output (sRGB) values: it is mixed after the colour space conversion. */
   readonly uFogColor: IUniform<Vector3>;
+  /** The speed bands' shift (`bandShift`), and how strongly they show: 0 with Reduce effects, else 1. */
+  readonly uBandShift: IUniform<number>;
+  readonly uBandShare: IUniform<number>;
 }
 
 /**
@@ -68,6 +72,8 @@ export interface WeatherOptions {
    * mixed in after the lights and the output conversion and before the fog. Only the landscape.
    */
   readonly glow?: GlowUniforms;
+  /** The light and dark bands that show the speed (`speed-bands.ts`), drawn over the snow. */
+  readonly bands?: Bands;
 }
 
 /** The windows' light: its colour (sRGB output values) and how strongly it shows (0..1). */
@@ -131,6 +137,8 @@ export function createBendUniforms(): BendUniforms {
     uSnowLeaving: { value: NO_SNOW.leaving },
     uFogAmount: { value: 0 },
     uFogColor: { value: new Vector3(0, 0, 0) },
+    uBandShift: { value: 0 },
+    uBandShare: { value: 1 },
   };
 }
 
@@ -202,15 +210,31 @@ uniform float uPlaceStart;
 uniform float uPlaceEnd;
 `;
 
+// In the snow's block, after its mix: the light and dark bands across the world's z, soft at their
+// edges and fading where a pixel covers much of a period. `bandFactor` of `speed-bands.ts` is the
+// same formula, change both together. `uBand` holds the material's period, amount and share in snow.
+const BANDS_DECLARATIONS = /* glsl */ `
+uniform float uBandShift;
+uniform float uBandShare;
+uniform vec3 uBand;
+`;
+const BANDS_FRAGMENT = /* glsl */ `
+	float bandU = ( vWeatherXZ.y + uBandShift ) / uBand.x;
+	float bandW = max( fwidth( bandU ), 0.0001 );
+	float bandLight = smoothstep( 0.25 - ${glslFloat(EDGE)} * bandW, 0.25 + ${glslFloat(EDGE)} * bandW, abs( fract( bandU ) - 0.5 ) );
+	float bandNear = 1.0 - smoothstep( ${glslFloat(FADE_FROM)}, ${glslFloat(FADE_TO)}, bandW );
+	diffuseColor.rgb *= 1.0 + uBandShare * uBand.y * mix( 1.0, uBand.z, snowCover ) * bandNear * ( 2.0 * bandLight - 1.0 );
+`;
+
 // After <color_fragment>: the diffuse colour (map and vertex colours included, before the lights)
 // mixed toward the material's snow tint by the snow's cover at the place: `coverAhead` of
 // `weather-look.ts`, change both together (spec 018 FR-003).
-const SNOW_FRAGMENT = /* glsl */ `
+const snowFragment = (bands: boolean): string => /* glsl */ `
 {
 	float snowLead = clamp( dot( vWeatherXZ - uWeatherCar, uSnowAxis ), 0.0, ${glslFloat(SNOW_REACH)} ) * ${glslFloat(SNOW_SLOPE)};
 	float snowCover = clamp( min( uSnowArriving + snowLead, uSnowLeaving - snowLead ), 0.0, 1.0 );
 	diffuseColor.rgb = mix( diffuseColor.rgb, uSnowTint, min( snowCover * uSnowMix, 1.0 ) );
-}
+${bands ? BANDS_FRAGMENT : ''}}
 `;
 
 // At <fog_fragment>, after the lights and the output conversion, so the fog wins over the beam
@@ -272,12 +296,14 @@ export function applyBend(
   const reach = weather.fogReach === undefined ? '' : `-${clear}-${hidden}`;
   const place = weather.place;
   const glow = weather.glow;
-  const key = `${material.customProgramCacheKey()}|dawn-bend|fog-${fog}${reach}${place ? '|place' : ''}${glow ? '|glow' : ''}`;
+  const bands = weather.bands;
+  const key = `${material.customProgramCacheKey()}|dawn-bend|fog-${fog}${reach}${place ? '|place' : ''}${glow ? '|glow' : ''}${bands ? '|bands' : ''}`;
   const fogGlsl = fogFragment(fog, clear, hidden);
   // This material's own snow tint, in linear values like its diffuse colour.
   const own = {
     uSnowTint: { value: linearOf(weather.snow?.tint ?? 0xffffff) },
     uSnowMix: { value: weather.snow?.mix ?? 0 },
+    ...(bands ? { uBand: { value: new Vector3(bands.period, bands.amount, bands.inSnow) } } : {}),
   };
   const previous = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms, renderer) => {
@@ -298,11 +324,11 @@ export function applyBend(
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        `#include <common>\n${FRAGMENT_DECLARATIONS}${place ? PLACE_DECLARATIONS : ''}${glow ? 'uniform float uGlow;\nuniform vec3 uGlowColor;\nvarying float vGlowShare;\n' : ''}`,
+        `#include <common>\n${FRAGMENT_DECLARATIONS}${bands ? BANDS_DECLARATIONS : ''}${place ? PLACE_DECLARATIONS : ''}${glow ? 'uniform float uGlow;\nuniform vec3 uGlowColor;\nvarying float vGlowShare;\n' : ''}`,
       )
       .replace(
         '#include <color_fragment>',
-        `#include <color_fragment>\n${place ? PLACE_FRAGMENT : ''}${SNOW_FRAGMENT}`,
+        `#include <color_fragment>\n${place ? PLACE_FRAGMENT : ''}${snowFragment(bands !== undefined)}`,
       )
       .replace(
         '#include <fog_fragment>',

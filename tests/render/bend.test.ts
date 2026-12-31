@@ -23,6 +23,7 @@ vi.mock('three', () => ({
 }));
 
 const { applyBend, createBendUniforms } = await import('../../src/render/bend');
+const { RAIL_BANDS, SHOULDER_BANDS } = await import('../../src/render/speed-bands');
 
 interface FakeShader {
   uniforms: Record<string, unknown>;
@@ -103,5 +104,35 @@ describe('applyBend', () => {
     expect(g.uniforms.uFogAmount).toBe(uniforms.uFogAmount);
     expect(sh.uniforms.uWeatherCar).toBe(uniforms.uWeatherCar);
     expect(shadow.customProgramCacheKey()).toBe('shadow|dawn-bend|fog-fade');
+  });
+
+  it('draws the speed bands over the snow, on the materials that ask for them', () => {
+    const uniforms = createBendUniforms();
+    const plain = fakeMaterial('plain');
+    applyBend(plain as never, uniforms);
+    const shoulder = fakeMaterial('shoulder');
+    applyBend(shoulder as never, uniforms, { bands: SHOULDER_BANDS });
+    const rail = fakeMaterial('shoulder');
+    applyBend(rail as never, uniforms, { bands: RAIL_BANDS });
+    const [p, s, r] = [plain, shoulder, rail].map((material) => {
+      const shader: FakeShader = {
+        uniforms: {},
+        vertexShader: '#include <common>\nvoid main() {\n#include <project_vertex>\n}',
+        fragmentShader: FRAGMENT,
+      };
+      material.onBeforeCompile(shader, null);
+      return shader;
+    }) as [FakeShader, FakeShader, FakeShader];
+    expect(p.fragmentShader).not.toContain('uBand');
+    const body = s.fragmentShader;
+    expect(body.indexOf('uSnowTint, min(')).toBeLessThan(body.indexOf('diffuseColor.rgb *= 1.0'));
+    expect(body).toContain('( vWeatherXZ.y + uBandShift ) / uBand.x');
+    expect(s.uniforms.uBand).toMatchObject({ value: { x: 6, y: 0.12, z: 0.25 } });
+    expect(r.uniforms.uBand).toMatchObject({ value: { x: 8, y: 0.22, z: 1 } });
+    // One program for the shoulders and the rails: only their own uniforms differ.
+    expect(r.fragmentShader).toBe(s.fragmentShader);
+    expect(shoulder.customProgramCacheKey()).toBe('shoulder|dawn-bend|fog-mix|bands');
+    expect(s.uniforms.uBandShift).toBe(uniforms.uBandShift);
+    expect(s.uniforms.uBandShare).toBe(uniforms.uBandShare);
   });
 });

@@ -18,6 +18,7 @@ import type { CentreLineSamples } from '../core/road-path';
 import { BARRIER_THICKNESS } from '../core/scenery';
 import { applyBend, type BendUniforms } from './bend';
 import { perWindow, ROAD_ROWS } from './road-window';
+import { RAIL_BANDS } from './speed-bands';
 
 /**
  * The code-built barrier of the manifest key `road.barrier`, in metres, drawn along the moving road
@@ -197,8 +198,8 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
   const darkenedMaterial = new MeshLambertMaterial({ color: BARRIER_COLOUR });
   const steelMaterial = new MeshLambertMaterial({ color: BARRIER_COLOUR });
   const materials = [darkenedMaterial, steelMaterial];
-  applyBend(darkenedMaterial, uniforms, { snow: BARRIER_SNOW });
-  applyBend(steelMaterial, uniforms);
+  applyBend(darkenedMaterial, uniforms, { snow: BARRIER_SNOW, bands: RAIL_BANDS });
+  applyBend(steelMaterial, uniforms, { bands: RAIL_BANDS });
 
   const group = new Group();
   group.name = 'props';

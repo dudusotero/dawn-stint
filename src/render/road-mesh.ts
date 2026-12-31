@@ -12,6 +12,7 @@ import { ROAD_LAYOUT, type RoadLayout } from '../core/road';
 import type { CentreLineSamples } from '../core/road-path';
 import { applyBend, type BendUniforms, type PlaceGroundUniforms } from './bend';
 import { ROAD_END_Z, ROAD_ROWS, ROAD_START_Z, ROW_STEP } from './road-window';
+import { GROUND_BANDS, SHOULDER_BANDS, type Bands } from './speed-bands';
 
 /**
  * The road surface around the floating origin (research R6): a static ground plane, and the
@@ -65,6 +66,9 @@ export const SNOW: Record<string, { tint: number; mix: number }> = {
   asphalt: { tint: swatch('slush'), mix: 0.5 },
   shoulders: { tint: swatch('drift'), mix: 0.85 },
 };
+
+/** The layers with light and dark bands that show the speed; the asphalt has its dashes. */
+const BANDS: Record<string, Bands> = { ground: GROUND_BANDS, shoulders: SHOULDER_BANDS };
 
 export interface RoadMesh {
   readonly group: Group;
@@ -235,6 +239,7 @@ export function createRoadMesh(
     }
     applyBend(material, uniforms, {
       snow: SNOW[name],
+      bands: BANDS[name],
       ...(name === 'ground' && place ? { place } : {}),
     });
     materials.push(material);
