@@ -200,7 +200,13 @@ import {
 import { CAPTION_PX, captionLayout } from './ui/arrest-layout';
 import { createArrestDom, type ArrestDom } from './ui/arrest-dom';
 import { captionOpacity } from './render/arrest';
-import { fineLayout, fineSpot, noticeEntering, policeNotices } from './ui/fine-layout';
+import {
+  mainNoticePlace,
+  noticeEntering,
+  policeNotices,
+  secondNoticePlace,
+  type NoticePlace,
+} from './ui/fine-layout';
 import {
   NO_CRASHES,
   countCrashes,
@@ -928,6 +934,8 @@ const radarNow = createRadarLook();
 let photoPlace: PhotoPlace | null = null;
 let photoFor: object | null = null;
 let photoStale = true;
+/** The bottom of the sky notice the photo was placed under, or null (#211). */
+let photoUnder: number | null = null;
 /** The fine whose photo has no room anywhere: the written notice stands in its stead (spec 038 FR-005). */
 let photoNone: object | null = null;
 /**
@@ -1208,6 +1216,8 @@ function awardPlace(): AwardPlace | null {
   // In the sky (the small upright phones) it waits while the radar warning holds that band, as it
   // does for the photo (spec 041 plan D10); the warning was placed on the frame before.
   if (radarHeld !== null && awardSky()) return null;
+  // A fine's text or "Radar: OK" on the sky's second line holds the band under the first (#211).
+  if (skySecond !== null && awardSky()) return null;
   return 'race';
 }
 
@@ -1221,8 +1231,11 @@ function awardSky(): boolean {
 /** The touch buttons the race's notice keeps clear of. */
 function awardAvoid(): Box[] {
   const avoid: Box[] = [];
-  // The pursuit's notice holds its place (spec 050 R5).
-  if (chaseRect !== undefined && chaseRect.width > 0) avoid.push(chaseRect);
+  // The police notices are placed first in the frame and hold their places (spec 050 R5), then a
+  // first race's tip, placed on this frame before the achievement's notice (#211).
+  avoid.push(...noticeBoxes);
+  const tip = tipsDom?.view()?.rect;
+  if (tip) avoid.push(tip);
   const brake = brakeBox();
   if (brake) avoid.push(toRect(brake));
   const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
@@ -1251,6 +1264,7 @@ function awardRect(width: number): Box {
     awardAvoid(),
     visibleDiscs(),
     awardSkyX,
+    skyLine,
   );
   awardSkyX = place.where === 'sky' ? place.x : null;
   return place;
@@ -1273,25 +1287,30 @@ function updateAward(): void {
   standingsDom?.setAward(place === 'standings' ? name : '');
 }
 
-/** The fine notice's box for its `width`, beside the scoreboard (spec 026 FR-006). */
-function fineRect(width: number): Box {
+/**
+ * The main notice's place for its `width` (spec 026 FR-006, spec 050 FR-001, #211): beside the
+ * scoreboard, else in the sky's first line on an upright screen; decided before the tips and an
+ * achievement's notice, which keep clear of it.
+ */
+function mainPlace(width: number): NoticePlace {
   const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
-  // The pursuit's notice goes first; an achievement's notice keeps clear of it (spec 050 R5).
-  const award = chaseRect !== undefined ? null : (awardDom?.rect() ?? null);
-  return fineLayout(touchArea, width, raceSweep, board, fineAvoid(), award);
+  return mainNoticePlace(touchArea, width, raceSweep, board, fineAvoid(), visibleDiscs(), skyLineX);
 }
 
-/** The second place's box for a fine notice during a pursuit, clear of the main one, or null (R4). */
-function secondRect(width: number, main: Box | null): Box | null {
+/** The second place for a fine notice during a pursuit, clear of the main one, or null (R4). */
+function secondPlace(width: number, main: Box | null): NoticePlace | null {
   const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
   const avoid = main ? [...fineAvoid(), main] : fineAvoid();
-  return fineSpot(touchArea, width, raceSweep, board, avoid, awardDom?.rect() ?? null);
+  // In the sky it goes under the lowest of the main notice and the photo (#211).
+  const photo = photoOn && photoPlace?.where === 'sky' ? photoPlace.rect : null;
+  const under = photo && (skyLine === null || photo.y > skyLine.y) ? photo : skyLine;
+  return secondNoticePlace(touchArea, width, raceSweep, board, avoid, visibleDiscs(), under);
 }
 
 /**
- * What the notices beside the scoreboard keep clear of besides the sweep, the board and an award:
- * the brake and nitro buttons, the pause or Menu and quick messages buttons, the photo, and a first
- * race's tip with its check (spec 050 FR-001).
+ * What the notices beside the scoreboard keep clear of besides the sweep and the board: the brake
+ * and nitro buttons, the pause or Menu and quick messages buttons and the photo (spec 050 FR-001).
+ * A first race's tip and an achievement's notice are placed after them and keep clear of them.
  */
 function fineAvoid(): Box[] {
   const avoid: Box[] = [];
@@ -1301,13 +1320,20 @@ function fineAvoid(): Box[] {
   for (const button of buttons) if (touchOn && button) avoid.push(button);
   // The photo of the fine keeps its place (spec 037 FR-006).
   if (photoOn && photoPlace) avoid.push(photoPlace.rect);
-  const tip = tipsDom?.view()?.rect;
-  if (tip) avoid.push(tip);
   return avoid;
 }
 
-/** The pursuit's (or its getaway's) notice as drawn on the frame before, else undefined. */
-let chaseRect: Box | undefined;
+/** The main notice in the sky's first line this frame, else null (#211). */
+let skyLine: Rect | null = null;
+/** Its x, kept while it stays clear of the sun's and the moon's discs. */
+let skyLineX: number | null = null;
+/** The second place's notice in the sky's line under it this frame, else null. */
+let skySecond: Rect | null = null;
+/**
+ * The police notices, the photo and the radar warning placed this frame, which the tips and an
+ * achievement's notice keep clear of (#211).
+ */
+let noticeBoxes: Box[] = [];
 /** The pursuit whose notice has entered (its fade played), or null. */
 let enteredPursuit: number | null = null;
 /** A fine notice due during a pursuit found no clear second place this frame. */
@@ -1420,23 +1446,28 @@ function updateNitroLook(): void {
   speedLinesDom.draw(lines, width, height);
 }
 
+/** Whether two boxes share any area. */
+const overlapping = (a: Rect, b: Rect): boolean =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
 function updatePolice(): void {
   if (!stage || !loop) return;
   const state = loop.state();
   const onRace = raceShown() && state !== undefined;
   const text = TEXT[settings.language];
   // The fine's notice, "Radar: OK" or the getaway's, the newest in the same place (spec 028
-  // FR-004, spec 031 FR-004, FR-005).
+  // FR-004, spec 031 FR-004, FR-005). The fine itself shows as the photo (spec 037 FR-005), or as
+  // the written notice where the photo has no room (spec 038 FR-005). During the player's own
+  // pursuit its countdown holds the place and a fine notice takes a second one (spec 050 FR-001).
+  // The main notice is placed first in the frame; the photo, the second notice and the radar
+  // warning go under it in the sky, and the tips and an achievement's notice after it (#211).
   const own = onRace && !watch;
-  updatePhoto(own ? state : undefined);
-  // The photo in the sky takes the warning's place from the fine's tick (spec 038 FR-003).
-  updateRadarSign(own && !(photoOn && photoPlace?.where === 'sky') ? state : undefined);
-  // The fine itself shows as the photo (spec 037 FR-005), or as the written notice where the photo
-  // has no room (spec 038 FR-005); "Radar: OK" and the getaway keep the place. During the player's
-  // own pursuit its countdown holds the place and a fine notice takes a second one (spec 050 FR-001).
   const notices = own ? policeNotices(state.police, state.result, state.tick) : null;
   const shown = notices?.main ?? null;
   const fine = own ? state.police.lastFine : null;
+  // A fine of its own in the main place: the photo first, since the notice is its written form.
+  const photoFirst = shown === null || shown.kind === 'fine';
+  if (photoFirst) updatePhoto(own ? state : undefined, null);
   const fineText = (): string =>
     fine !== null && photoNone === fine ? photoTexts(fine, settings.language).notice : '';
   const noticeText =
@@ -1449,14 +1480,6 @@ function updatePolice(): void {
           : shown.kind === 'ok'
             ? text.radarOk
             : text.gotAway;
-  const second = notices?.second ?? null;
-  const secondText = second === null ? '' : second.kind === 'fine' ? fineText() : text.radarOk;
-  fineNoticeIn =
-    shown?.kind === 'fine' && noticeText !== ''
-      ? 'main'
-      : second?.kind === 'fine' && secondText !== ''
-        ? 'second'
-        : null;
   // The pursuit's box keeps one width for every second and for the getaway after it (research R2).
   const chase = shown?.kind === 'pursuit' || shown?.kind === 'getaway';
   const boxWidth = chase
@@ -1472,21 +1495,61 @@ function updatePolice(): void {
   );
   if (pursuitStart !== null) enteredPursuit = pursuitStart;
   else if (!chase) enteredPursuit = null;
-  if (!chase) chaseRect = undefined;
-  else chaseRect ??= { x: 0, y: 0, width: 0, height: 0 };
-  fineDom?.set(noticeText, fineRect, shown?.kind === 'ok', boxWidth, entering);
-  const mainRect = noticeText === '' ? null : (fineDom?.view()?.rect ?? null);
-  chaseRect = chase && mainRect ? mainRect : undefined;
+  let main: NoticePlace | null = null;
+  const setMain = (again: boolean): void =>
+    fineDom?.set(
+      noticeText,
+      (width) => (main = mainPlace(width)).rect,
+      shown?.kind === 'ok',
+      boxWidth,
+      entering && !again,
+      shown?.kind === 'getaway',
+    );
+  setMain(false);
+  if (noticeText === '') main = null;
+  const placedMain = (): NoticePlace | null => main;
+  skyLine = placedMain()?.sky ? placedMain()!.rect : null;
+  skyLineX = skyLine?.x ?? null;
+  if (!photoFirst) {
+    updatePhoto(own ? state : undefined, skyLine);
+    // A photo placed under the board on this frame: the notice beside the board keeps clear of it.
+    const placed = placedMain();
+    if (placed && !placed.sky && photoOn && photoPlace && overlapping(placed.rect, photoPlace.rect))
+      setMain(true);
+  }
+  const mainRect = placedMain()?.rect ?? null;
+  const second = notices?.second ?? null;
+  const secondText = second === null ? '' : second.kind === 'fine' ? fineText() : text.radarOk;
+  fineNoticeIn =
+    shown?.kind === 'fine' && noticeText !== ''
+      ? 'main'
+      : second?.kind === 'fine' && secondText !== ''
+        ? 'second'
+        : null;
   secondWaits = false;
+  skySecond = null;
   fineDom?.setSecond(
     secondText,
     (width) => {
-      const place = secondRect(width, mainRect);
+      const place = secondPlace(width, mainRect);
       secondWaits = place === null;
-      return place;
+      skySecond = place?.sky ? place.rect : null;
+      return place?.rect ?? null;
     },
     second?.kind === 'ok',
   );
+  if (secondText === '') skySecond = null;
+  noticeBoxes = [];
+  if (mainRect) noticeBoxes.push(mainRect);
+  const secondRect = secondText === '' ? null : (fineDom?.secondView()?.rect ?? null);
+  if (secondRect) noticeBoxes.push(secondRect);
+  // The photo in the sky takes the warning's place from the fine's tick (spec 038 FR-003), and so
+  // does a notice on the sky's second line (#211); else the warning goes under the first line.
+  const skyTaken = (photoOn && photoPlace?.where === 'sky') || skySecond !== null;
+  updateRadarSign(own && !skyTaken ? state : undefined, skyLine);
+  // The photo and the warning hold their places too: a tip placed after them keeps clear of them.
+  if (photoOn && photoPlace) noticeBoxes.push(photoPlace.rect);
+  if (radarHeld) noticeBoxes.push(radarHeld);
   // The camera's flash keeps clear of the scoreboard (spec 031 FR-004).
   stage.setFlashAvoid(scoreboard?.isShown() ? scoreboard.view().rect : null);
   updateCaption(onRace);
@@ -1594,7 +1657,7 @@ function visibleDiscs(): Disc[] {
  * The large radar warning in the sky (spec 037 FR-003, FR-004): from the sign to the line tick of the
  * player's own race, never while watching; it replaces the scoreboard's row.
  */
-function updateRadarSign(state: RaceState | undefined): void {
+function updateRadarSign(state: RaceState | undefined, under: Rect | null): void {
   if (!radarSignDom) return;
   if (state === undefined || state.traffic === null) {
     radarHeld = null;
@@ -1624,6 +1687,7 @@ function updateRadarSign(state: RaceState | undefined): void {
     horizonY: touchArea.horizonY,
     discs: visibleDiscs(),
     held: radarHeld,
+    under,
   });
   radarHeld = rect;
   const accessible = text.radarWarning.replace('{n}', String(radarNow.metres));
@@ -1643,7 +1707,7 @@ function updateRadarSign(state: RaceState | undefined): void {
  * player's own race; laid out once per fine and after a resize, clear of the road ahead, the car's
  * sweep, the scoreboard and the touch buttons.
  */
-function updatePhoto(state: RaceState | undefined): void {
+function updatePhoto(state: RaceState | undefined, under: Rect | null): void {
   if (!photoDom || !stage) return;
   const fine = state?.police.lastFine ?? null;
   const look = state ? photoLook(fine, state.tick, settings.reduceEffects) : null;
@@ -1652,7 +1716,9 @@ function updatePhoto(state: RaceState | undefined): void {
     photoDom.set(null, 0, null, '', '', '');
     return;
   }
-  if (photoStale || photoFor !== fine) {
+  // Placed again when a notice comes to or leaves the sky's first line above it (#211).
+  const underKey = under === null ? null : under.y + under.height;
+  if (photoStale || photoFor !== fine || underKey !== photoUnder) {
     const view = stage;
     const below = (): PhotoPlace | null => {
       const avoid: Box[] = [];
@@ -1675,10 +1741,12 @@ function updatePhoto(state: RaceState | undefined): void {
         safe: touchArea.safe,
         horizonY: touchArea.horizonY,
         discs: discsOver(view, fine.tick),
+        under,
       });
     photoPlace = photoPlaceFor(uprightPhone(window.innerWidth, window.innerHeight), sky, below);
     photoNone = photoPlace === null ? fine : null;
     photoFor = fine;
+    photoUnder = underKey;
     photoStale = false;
   }
   if (photoPlace === null) {
@@ -2325,6 +2393,8 @@ function updateStart(): void {
   const quick = onlineRace ? raceQuick?.view().button : null;
   const rows = onlineRace ? widestRows(touchArea) : null;
   const notice = awardDom?.rect() ?? null;
+  // The police notices, placed first in the frame (#211).
+  const police = noticeBoxes;
   const sweep = toRect(stage.view().carSweep);
   const skyDiscs = counting ? countDiscs(stage) : visibleDiscs();
   const key = [
@@ -2338,6 +2408,7 @@ function updateStart(): void {
     keyOf(quick),
     keyOf(rows),
     keyOf(notice),
+    police.map(keyOf).join(';'),
     keyOf(sweep),
     discKey(skyDiscs),
     counting,
@@ -2357,6 +2428,7 @@ function updateStart(): void {
       ...(quick ? [quick] : []),
       ...(rows ? [rows] : []),
       ...(notice ? [notice] : []),
+      ...police,
     ];
     const tipShape = shown && content ? { id: shown.id, form, keys: content.keys } : null;
     // A tip shown keeps its place while that place is still clear.
@@ -4498,9 +4570,10 @@ if (hasWebGL2()) {
         drive: raceDrive(race, path, controls),
         onFrame: () => {
           updateScoreboard();
-          updateStart();
           updateTouch();
+          // The police notices first: the tips keep clear of them (#211).
           updatePolice();
+          updateStart();
           updateCloseWord();
           updateNitroLook();
         },
@@ -4535,11 +4608,12 @@ if (hasWebGL2()) {
           updateFullScreen();
           menuDom?.update(screen, menuNow, reducedMotion);
           updateScoreboard();
-          updateStart();
           updateTouch();
+          // The police notices first, then the tips and an achievement's notice clear of them (#211).
+          updatePolice();
+          updateStart();
           updateRaceMenu();
           updateAward();
-          updatePolice();
           updateCloseWord();
           updateNitroLook();
         },

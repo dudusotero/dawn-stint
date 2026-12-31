@@ -397,10 +397,14 @@ export interface WatchLayout {
 const WATCH_LABEL_PX = 24;
 const WATCH_MENU_PX = 96;
 const MAX_WATCH_LABEL_PX = 320;
+/** The watching label in the sky: clear of the safe area's top, px (#211). */
+export const WATCH_SKY_PX = 8;
 
 /**
  * The watching view's bar at the bottom (FR-003): centred on a portrait screen, where the scoreboard
- * is higher up, else in the wider room beside the scoreboard.
+ * is higher up, else in the wider room beside the scoreboard. On a portrait screen where the label
+ * over the buttons would meet the scoreboard (the small upright phones), the label stands in the
+ * sky, `WATCH_SKY_PX` under the safe area's top (#211).
  */
 export function watchLayout(
   viewport: Viewport,
@@ -425,13 +429,21 @@ export function watchLayout(
     height: MIN_BUTTON_PX,
   });
   const labelWidth = Math.min(MAX_WATCH_LABEL_PX, right - left - 2 * EDGE);
+  const label: Rect = {
+    x: Math.round(middle - labelWidth / 2),
+    y: top - SWEEP_MARGIN - WATCH_LABEL_PX,
+    width: labelWidth,
+    height: WATCH_LABEL_PX,
+  };
+  const board: Rect = {
+    x: scoreboard.left,
+    y: scoreboard.top,
+    width: scoreboard.right - scoreboard.left,
+    height: scoreboard.bottom - scoreboard.top,
+  };
+  const meets = width < height && overlaps(label, board, 0);
   return {
-    label: {
-      x: Math.round(middle - labelWidth / 2),
-      y: top - SWEEP_MARGIN - WATCH_LABEL_PX,
-      width: labelWidth,
-      height: WATCH_LABEL_PX,
-    },
+    label: meets ? { ...label, y: Math.round(Math.max(0, safe.top)) + WATCH_SKY_PX } : label,
     previous: button(x, MIN_BUTTON_PX),
     next: button(x + MIN_BUTTON_PX + GAP_PX, MIN_BUTTON_PX),
     menu: button(x + 2 * (MIN_BUTTON_PX + GAP_PX), WATCH_MENU_PX),

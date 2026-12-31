@@ -153,6 +153,8 @@ export interface SkyPhotoInput {
   readonly horizonY: number;
   /** Every sun or moon disc that counts at any tick of the photo's 2 s (plan D3). */
   readonly discs: readonly Disc[];
+  /** A notice on the sky's first line (#211): the photo goes under it, or has no place in the sky. */
+  readonly under?: Rect | null;
 }
 
 /**
@@ -164,7 +166,9 @@ export function skyPhotoLayout(input: SkyPhotoInput): PhotoPlace | null {
   const { width: screen, safe, horizonY, discs } = input;
   const width = SKY_SIZE.width + PHOTO_BORDER * 2 + captionWidth(SKY_SIZE.captionPx);
   const height = SKY_SIZE.height + PHOTO_BORDER * 2;
-  const top = Math.max(0, safe.top) + SKY_EDGE;
+  const top = input.under
+    ? input.under.y + input.under.height + SKY_EDGE
+    : Math.max(0, safe.top) + SKY_EDGE;
   const left = safe.left + SKY_EDGE;
   const right = safe.right - SKY_EDGE - width;
   if (horizonY - SKY_EDGE - top < height || right < left) return null;

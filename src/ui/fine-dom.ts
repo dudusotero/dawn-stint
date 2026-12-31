@@ -21,7 +21,8 @@ export interface FineDom {
   /**
    * Shows `text` at the place `layout` gives for its width, or hides the notice with ''; `quiet` is
    * the small muted style of "Radar: OK"; `width` fixes the box's width (the pursuit's, research
-   * R2); `entering` starts its 200 ms fade-in.
+   * R2); `entering` starts its 200 ms fade-in; `centred` puts the text in the middle of that box
+   * ("You got away!", #211).
    */
   set(
     text: string,
@@ -29,6 +30,7 @@ export interface FineDom {
     quiet?: boolean,
     width?: number | null,
     entering?: boolean,
+    centred?: boolean,
   ): void;
   /** The second place's notice: hidden with '' or where `layout` finds no clear place (null). */
   setSecond(text: string, layout: (width: number) => Rect | null, quiet: boolean): void;
@@ -80,7 +82,7 @@ export function createFineDom(root: HTMLElement): FineDom {
   let secondPx = FINE_FONT_PX;
 
   return {
-    set(text, layout, quiet = false, width = null, entering = false) {
+    set(text, layout, quiet = false, width = null, entering = false, centred = false) {
       element.hidden = text === '';
       if (text === '') {
         element.classList.remove('is-entering');
@@ -88,6 +90,7 @@ export function createFineDom(root: HTMLElement): FineDom {
       }
       px = write(element, text, quiet);
       element.style.width = width === null ? '' : `${width}px`;
+      element.style.justifyContent = centred ? 'center' : '';
       // Restarted only on the first frame of a pursuit: a class taken off and put back.
       if (entering) {
         element.classList.remove('is-entering');
