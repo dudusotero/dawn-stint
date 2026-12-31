@@ -6,7 +6,7 @@ The speed on the scoreboard falls to zero in the arrest scene, and the first rac
 
 ### What you can see
 
-- **The speed falls with the car in the arrest scene.** While the police stop you, the scoreboard's speed is the scene car's, so it falls from the speed at the bust down to "0 km/h" instead of staying on the number at the bust or dropping to a fixed 60. On seed 55 it reads 174, 175, 173, 172 and so on down to 0, never rising by more than 2 km/h a tick (apart from the one 60 at scene tick 79). Everything else on the board stays as at the bust, and so do the result, the best and the achievements.
+- **The speed falls with the car in the arrest scene.** While the police stop you, the scoreboard's speed is the scene car's, so it falls from the speed at the bust down to "0 km/h" instead of staying on the number at the bust or dropping to a fixed 60. On seed 55 it reads 174 on the last tick of the race, then 175, 173, 172 and so on down to 0: from the bust it never rises, and it falls by at most 2 km/h a tick. Everything else on the board stays as at the bust, and so do the result, the best and the achievements.
 - **A tip shown alone keeps off the sides.** In the first race a tip with no count or goal beside it stays at least 8 px from both sides of the screen. Measured on the production build at 390 × 664 and 412 × 732, the closest it came to a side went from 0 px and 1 px to 8 px, and it never stood under 8 px (before: 127 of 240 and 178 of 240 samples). It keeps its place while that place is clear and moves only when something else (the sun, a notice) takes it.
 - **Online relay:** nothing changed in the relay or the online protocol (it stays at 52), so rooms under way are not affected and no reload is needed to play online. Nothing new is saved.
 
