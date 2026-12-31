@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.39.0
+
+The menu stays at dawn, the sky closes before the snow and opens after it, and the flat transparent materials are drawn in one pass for smoother frames (#214; PRs #238 and #239, spec 053).
+
+### What you can see
+
+- **The menu stays at dawn.** Behind the title screen and every screen over its drive (car, achievements, options, the online screens) the light rises from the sunrise to its 12 s look and stays there however long the menu is open, while the car keeps driving. Play crossfades from at most that look into the race's sunrise, and every return to the menu (Menu from a result or the standings, leaving a room) draws dawn on its first frame. The first screen keeps its still sunrise.
+- **The sky closes before the snow and opens after it.** A front of three layers of flat, round-topped cloud rises from behind the horizon, never in a day's first 8 s, and covers the sky by the moment the ground at the car starts to whiten. The sky takes the closed tone of the hour (warm grey near the sunrise, white grey at midday, violet grey near the sunset), the sun pales, the light dims by a quarter and the shadows soften. Once the ground is clear the clouds go on up and away over 12 s, so the blue or the sunset shows first at the horizon, and the sky is open again by 107 s at the latest, before the earliest fog. The mountains and every place's outline stay in front of the clouds, and the snowed ridge stays distinct from the white sky.
+- **Reduce effects** draws the same three cloud layers with no sideways drift and no snowflakes (it was 200); the sky's tone, the pale sun, the softer shadows and the white ground are the same as with it off.
+- **The car screen says what a car changes**: "Only the look and the engine sound change" / "Muda só o visual e o som do motor", on one line under the car's name.
+- **Smoother frames.** The flat transparent materials (the soft shadows of the vehicles and the landscape, the snow tracks, the canister's beam, the radar's beam and the close-pass streak) are drawn in one pass instead of two, with the same picture. With the CPU six times slower at 390×664, the median frame went from 19.0 and 18.1 ms down to 14.5 ms, with 10 to 12 fewer draw calls.
+- **Online relay:** nothing changed in the relay or the online protocol (it stays at 52), so rooms under way are not affected and no reload is needed to play online. Nothing new is saved.
+
+### Under the hood
+
+- Nothing under `src/core`, `src/net` or `worker/` changed: the rules, every race fixture and the relay with its protocol are untouched. The sky and the menu are presentation only.
+- `src/render/closed-sky.ts` and `src/render/cloud-front.ts` are new and pure (the closed share and tones, the front's layers and outline); `src/render/menu-sky.ts` holds the menu's sky at its 12 s look; `backdrop.ts` draws the three cloud strips, made at load, which add at most 3 draw calls while the front shows and none otherwise.
+- `forceSinglePass: true` on six flat double-sided transparent materials, 6 code lines in 5 files under `src/render/`.
+- `docs/game-design.md`, the README and `CLAUDE.md` are updated for spec 053; the plan and the debug contract are in `specs/053-dawn-menu-cloudy-snow`.
+
 ## v0.38.0
 
 Close passes now chain: each one in a row plays a higher sound and the word grows, and a new achievement asks for six in a row (#213; PRs #235 and #236, spec PR #229, spec 052).
