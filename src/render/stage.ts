@@ -556,6 +556,8 @@ export interface StageOptions {
   readonly car: CarId;
   /** `?place=` (spec 042): that place drawn on the whole page; else the seed's in a race. */
   readonly place?: Place;
+  /** Called once, when the player's car is drawn for the first time. */
+  readonly onReady?: () => void;
 }
 
 /** The player's car as drawn (spec 022 contract, `car.drawn`). */
@@ -1512,7 +1514,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     showCar();
     if (id !== chosenCar) return;
     draw(pose);
+    if (ready) return;
     ready = true;
+    options.onReady?.();
   });
 
   /** The beam and every lamp for the last pose and night share. */

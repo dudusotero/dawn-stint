@@ -4733,6 +4733,8 @@ if (hasWebGL2()) {
       frame: flags.race ? 'race' : 'title',
       car: settings.car,
       ...(flags.place ? { place: flags.place } : {}),
+      // The first screen stands still until its press: the race's sounds are rendered meanwhile.
+      onReady: () => audio?.renderAhead(),
     });
     // After the stage's first frame, so everything Reduce effects hides was drawn once (FR-007).
     stage.setReduced(settings.reduceEffects);

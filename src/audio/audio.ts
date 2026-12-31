@@ -11,6 +11,7 @@ import { createEnginePreview, type EnginePreview } from './engine-preview';
 import { createParamWriter } from './engine-voice';
 import { createEngines, type Later } from './engines';
 import { createRaceAudio, type RaceAudio, type RaceSoundView } from './race-audio';
+import { createRaceSamples } from './race-samples';
 import { masterGainFor, reportedLevel, type SceneTick } from './race-mix';
 
 /** The music's fade at Play's action, in seconds. */
@@ -93,6 +94,11 @@ export interface Audio {
   setEngine(key: EngineKey): void;
   /** A race is about to begin: its engine is made ready. */
   racePrepare(): void;
+  /**
+   * The first screen's picture is drawn: the race's sounds are rendered now, one per task, so that
+   * the first race does not wait for them. Nothing is fetched or played. Called once.
+   */
+  renderAhead(): void;
   /** The car screen shows a car: its engine pulls away from rest, in place of the one before. */
   previewEngine(key: EngineKey): void;
   /** Once per frame on every menu screen: the preview goes on. */
@@ -158,6 +164,8 @@ export function createAudio(options: AudioOptions): Audio {
   const theme = sounds['sound.theme'];
   let volume = options.volume;
   let muted = options.muted;
+
+  const raceSamples = createRaceSamples(options.later);
 
   let context: AudioContext | null = null;
   /** Set when Web Audio is missing or refused: the game stays silent, with no retry. */
@@ -309,7 +317,7 @@ export function createAudio(options: AudioOptions): Audio {
     analyser.connect(context.destination);
     applyMasterGain();
     const ctx = context;
-    const engines = createEngines(ctx, options.later);
+    const engines = createEngines(ctx, options.later, (key) => raceSamples.takeEngine(key));
     const params = createParamWriter(ctx);
     preview = createEnginePreview({
       context: ctx,
@@ -327,6 +335,7 @@ export function createAudio(options: AudioOptions): Audio {
       sounds,
       engine,
       engines,
+      samples: raceSamples,
       params,
       audible: () => ctx.state === 'running' && masterGainFor(volume, muted) > 0,
       decode: (url) => fetchAndDecode(ctx, url),
@@ -402,6 +411,10 @@ export function createAudio(options: AudioOptions): Audio {
 
     racePrepare() {
       race?.prepare();
+    },
+
+    renderAhead() {
+      if (contextConstructor() !== undefined) raceSamples.ahead(engine);
     },
 
     previewEngine(key) {
