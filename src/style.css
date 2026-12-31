@@ -650,7 +650,8 @@ body {
  */
 .standings-row {
   display: grid;
-  grid-template-columns: 1em 8.1em 2.6em 3.4em 7em minmax(0, 1fr);
+  /* The overtakes' 7 em and OVERTAKES_LEAD_EMS (0.5 em) of room after the distance. */
+  grid-template-columns: 1em 8em 2.45em 3.25em 7.5em minmax(0, 1fr);
   grid-template-areas: 'place name days distance overtakes reason';
   column-gap: 0.3em;
   padding: 0 0.2em;
@@ -676,6 +677,10 @@ body {
 .standings-overtakes {
   grid-area: overtakes;
   overflow: hidden;
+}
+
+.standings-row:not(.is-two-line) .standings-overtakes {
+  padding-left: 0.5em;
 }
 
 .standings-reason {

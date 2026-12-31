@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ONLINE_RESULT_GUARD_MS,
+  RESULT_GUARD_MS,
   PRESS_ACTION_MS,
-  TAP_GUARD_MS,
   buttonsOf,
   createScreenState,
   reduceScreen,
@@ -455,7 +454,30 @@ describe('the result screen (spec 007 FR-005)', () => {
     // A tap still meant for the race does nothing on the result that has just opened.
     const opened = run(state, [{ kind: 'raceEnded' }]).state;
     const at = (ms: number) => run(opened, [time(opened.now + ms), ...tap('share')]).state.pressed;
-    expect([at(TAP_GUARD_MS - 1), at(TAP_GUARD_MS)?.button]).toEqual([null, 'share']);
+    expect([at(RESULT_GUARD_MS - 1), at(RESULT_GUARD_MS)?.button]).toEqual([null, 'share']);
+  });
+
+  it('ignores presses in the first 700 ms of a race alone’s result, keys and taps (spec 051)', () => {
+    const opened = run(raceScreen(), [{ kind: 'raceEnded' }]).state;
+    expect(opened.screen).toBe('result');
+    const presses = (at: number): MenuInput[] => [
+      time(at),
+      pointer('down', 'invite', 'touch', 3),
+      pointer('up', 'invite', 'touch', 3),
+      keyDown('Enter'),
+      keyUp('Enter'),
+      keyDown('Escape'),
+      keyUp('Escape'),
+    ];
+    const early = run(opened, [
+      ...presses(opened.now),
+      ...presses(opened.now + RESULT_GUARD_MS - 1),
+      time(opened.now + RESULT_GUARD_MS + 500),
+    ]);
+    expect([early.actions, early.state.screen]).toEqual([[], 'result']);
+    const tap = [pointer('down', 'invite', 'touch', 3), pointer('up', 'invite', 'touch', 3)];
+    const later = run(early.state, [...tap, time(early.state.now + 500)]);
+    expect(later.actions).toEqual(['invite']);
   });
 
   it('starts a new race with Race again and opens the title with Menu', () => {
@@ -550,7 +572,7 @@ describe('Play together (spec 013)', () => {
 
   it('the standings offer Rematch, which waits for the race’s start to open it (spec 014)', () => {
     const opened = onlineResult(true);
-    const state = run(opened, [time(opened.now + ONLINE_RESULT_GUARD_MS)]).state;
+    const state = run(opened, [time(opened.now + RESULT_GUARD_MS)]).state;
     expect(shown(state)).toEqual(['rematch', 'menu', 'invite']);
     expect(state.highlighted).toBe('rematch');
     const pressed = run(state, [keyDown('Enter'), time(state.now + 1000)]);
@@ -565,7 +587,7 @@ describe('Play together (spec 013)', () => {
         reduceScreen(reduceScreen(onlineResult(rematch), { kind: 'open', offered: true }).state, {
           kind: 'raceEnded',
         }).state,
-        [time(ONLINE_RESULT_GUARD_MS)],
+        [time(RESULT_GUARD_MS)],
       ).state;
     const alone = withSwitch(false);
     expect([shown(alone), alone.highlighted]).toEqual([['menu', 'invite', 'open'], 'menu']);
@@ -587,7 +609,7 @@ describe('Play together (spec 013)', () => {
     expect(shown(state)).toEqual(['menu', 'invite']);
     expect(state.highlighted).toBe('menu');
     const tap = run(state, [
-      time(state.now + ONLINE_RESULT_GUARD_MS),
+      time(state.now + RESULT_GUARD_MS),
       pointer('down', 'rematch', 'touch', 3),
       pointer('up', 'rematch', 'touch', 3),
       time(state.now + 2000),
@@ -610,7 +632,7 @@ describe('Play together (spec 013)', () => {
       keyDown('Escape'),
       keyUp('Escape'),
     ];
-    const last = ONLINE_RESULT_GUARD_MS - 1;
+    const last = RESULT_GUARD_MS - 1;
     const panel = run(onlineResult(true), [...presses(0), ...presses(last), time(5000)]);
     expect(panel.actions).toEqual([]);
     const standings = reduceScreen(panel.state, { kind: 'raceEnded' }).state;

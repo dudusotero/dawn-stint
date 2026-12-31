@@ -32,22 +32,32 @@ export const TWO_LINE_LINES = 1.5 + 16 + 1 + 1.2;
  * The standings row's columns in ems of the text typeface (spec 047 FR-007), measured on Barlow
  * Condensed 600 with a little room: the place ("8." 0.65), the nickname (12 W 7.98), the days
  * ("12 dias" 2.39), the distance ("104,3 km" 3.11), the overtakes ("148 ultrapassagens" 6.81) and
- * the reason ("Vencedor · Parou de dirigir" 9.41); `style.css` uses the same numbers.
+ * the reason ("Vencedor · Parou de dirigir" 9.41); `style.css` uses the same numbers. Spec 051 took
+ * 0.4 em of the room of the nickname, the days and the distance for the overtakes' lead.
  */
 export const ROW_COLUMNS_EMS = {
   place: 1,
-  name: 8.1,
-  days: 2.6,
-  distance: 3.4,
+  name: 8,
+  days: 2.45,
+  distance: 3.25,
   overtakes: 7,
   reason: 9.6,
 } as const;
 /** Between two columns, and the row's own padding on both sides. */
 export const ROW_GAP_EMS = 0.3;
 export const ROW_PAD_EMS = 0.4;
-/** The widest one-line row: every column, five gaps and the padding (33.6). */
+/**
+ * More room before the overtakes on one line, so they never read as one phrase with the distance
+ * (right-aligned) before them: 0.8 em between the two with the gap (spec 051, the owner's point of
+ * 2026-12-31 on issue #212). `style.css` pads the overtakes' column by it.
+ */
+export const OVERTAKES_LEAD_EMS = 0.5;
+/** The widest one-line row: every column, five gaps, the overtakes' lead and the padding (33.7). */
 export const STANDINGS_EMS =
-  Object.values(ROW_COLUMNS_EMS).reduce((sum, ems) => sum + ems, 0) + 5 * ROW_GAP_EMS + ROW_PAD_EMS;
+  Object.values(ROW_COLUMNS_EMS).reduce((sum, ems) => sum + ems, 0) +
+  5 * ROW_GAP_EMS +
+  OVERTAKES_LEAD_EMS +
+  ROW_PAD_EMS;
 /**
  * The widest two-line row: its second line under the name, the overtakes and the reason with a gap
  * of 0.8 em ("148 ultrapassagens" and "Vencedor · Parou de dirigir": 1.3 + 6.81 + 0.8 + 9.41 + 0.4).

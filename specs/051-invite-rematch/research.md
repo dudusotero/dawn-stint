@@ -26,7 +26,7 @@ Decisions taken for the plan, from a study of `main` at 215db89 (`src/net/sessio
 
 ## R4. Guards (PR #226 inline note on FR-003)
 
-- **Decision**: Invite is never a screen's first button, so it never takes the first highlight: `result` is `raceAgain, invite, menu`; the daily result `raceAgain, invite, share, menu`; the standings `rematch?, menu, invite, open?`. The lobby reached by an invite ignores presses that start within `LOBBY_GUARD_MS` (700 ms) of its arrival (Share or Start may sit under the finger after the crossfade), with `online-dom.ts`'s existing `guardPresses`; the join view ignores a Join press within the same 700 ms of its opening.
+- **Decision**: Invite is never a screen's first button, so it never takes the first highlight: `result` is `raceAgain, invite, menu`; the daily result `raceAgain, invite, share, menu`; the standings `rematch?, menu, invite, open?`. The lobby reached by an invite ignores presses that start within `LOBBY_GUARD_MS` (700 ms) of its arrival (Share or Start may sit under the finger after the crossfade), with `online-dom.ts`'s existing `guardPresses`; the join view ignores a Join press within the same 700 ms of its opening. Every race's result, the race alone's and the race of the day's too, ignores presses (keys and pointers) that start within `RESULT_GUARD_MS` (700 ms, the online result's guard of spec 014, renamed) of its opening, since Invite opens a share sheet and makes a room (the review of PR #230 and the owner's point of 2026-12-31 on issue #212; it replaces spec 043's 400 ms tap guard on the race of the day's result).
 - **Rationale**: PRs #73 and #149's double-tap lessons.
 
 ## R5. A room's link never dies: the session's tries (FR-003, FR-004; reviewer inline note 1 on FR-004)

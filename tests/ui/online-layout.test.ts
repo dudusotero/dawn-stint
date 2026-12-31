@@ -3,6 +3,9 @@ import type { Rect } from '../../src/ui/menu-layout';
 import {
   MAX_ROWS_PX,
   MIN_ROW_PX,
+  OVERTAKES_LEAD_EMS,
+  ROW_COLUMNS_EMS,
+  ROW_GAP_EMS,
   STANDINGS_EMS,
   STANDINGS_LINES,
   TWO_LINE_EMS,
@@ -52,6 +55,25 @@ const needs = (form: StandingsForm): [number, number] =>
   form === 'two-line' ? [TWO_LINE_LINES, TWO_LINE_EMS] : [STANDINGS_LINES, STANDINGS_EMS];
 
 describe('the standings (spec 014 FR-006, SC-001; spec 047 FR-014)', () => {
+  it('keep 0.8 em between the distance and the overtakes, every column whole (spec 051)', () => {
+    expect(ROW_GAP_EMS + OVERTAKES_LEAD_EMS).toBeGreaterThanOrEqual(0.8);
+    // The widest texts measured on Barlow Condensed 600, in ems (spec 047 FR-007).
+    const widest = {
+      place: 0.65,
+      name: 7.98,
+      days: 2.39,
+      distance: 3.11,
+      overtakes: 6.81,
+      reason: 9.41,
+    };
+    for (const [column, ems] of Object.entries(widest))
+      expect(ROW_COLUMNS_EMS[column as keyof typeof widest], column).toBeGreaterThanOrEqual(ems);
+    // The row's ems hold every column, its gaps, the lead and the padding, so a panel at least
+    // STANDINGS_EMS × textPx wide (tested at every size below) shows every reason whole.
+    const sum = Object.values(ROW_COLUMNS_EMS).reduce((a, b) => a + b, 0);
+    expect(STANDINGS_EMS).toBeCloseTo(sum + 5 * ROW_GAP_EMS + OVERTAKES_LEAD_EMS + 0.4, 6);
+  });
+
   it.each(STANDINGS_SIZES)(
     'fit 8 rows and 12-character names at %d × %d, %s',
     (width, height, form) => {
