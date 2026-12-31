@@ -55,7 +55,7 @@ description: "Task list for spec 050, the end of a race says why"
 ## Phase 6: Polish & Cross-Cutting
 
 - [x] T022 `src/ui/start-layout.ts`: the 8 px top gap for the tip, count and goal where they fit, with its test in `tests/ui/start-layout.test.ts` (research R14, Coordinator's extra task)
-- [ ] T023 [P] Re-pin the addresses in `tests/core/end-addresses.test.ts` (getaway, pursuit bust, officer hit, missed target, one per tip) and write them into `specs/050-race-end-reason/quickstart.md` (research R12)
+- [x] T023 [P] Re-pin the addresses in `tests/core/end-addresses.test.ts` (getaway, pursuit bust, officer hit, missed target, one per tip) and write them into `specs/050-race-end-reason/quickstart.md` (research R12)
 - [ ] T024 [P] Docs: `docs/game-design.md` FR-004 and FR-033, `README.md` (the pursuit, the result screen, Roadmap), `CLAUDE.md` (architecture and the debug addresses)
 - [ ] T025 Run `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build`; take the two screenshots (1280 × 720 and 390 × 664) with the pursuit notice and the brake tip together
 

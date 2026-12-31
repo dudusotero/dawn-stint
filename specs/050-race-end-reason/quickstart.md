@@ -4,7 +4,18 @@ Build with `pnpm build`, serve with `pnpm preview` (online: `pnpm preview:online
 
 ## Addresses (re-pinned on the build, `tests/core/end-addresses.test.ts`)
 
-ADDRESSES
+Play from the title (call `pause()` first to sit at tick 0), then step. "No key" holds nothing; "park" holds the right arrow for the first 120 ticks (the car reaches the right barrier), then releases it and holds the down arrow to the sunrise (`step(120)`, then `step(10680)`), so the car stands on the shoulder with no crash.
+
+| Ending or tip | Address | Script | What happens |
+|---|---|---|---|
+| Clean getaway | `?debug=1&seed=450` | no key | pursuit from tick 289, "You got away!" at 1189, the race on |
+| Pursuit bust, pursuit tip | `?debug=1&seed=55` | no key | police hit at 288, busted at 999 |
+| Officer hit, trap tip | `?debug=1&day=2&seed=5` | no key | busted by the officer at 12 999 |
+| Missed target, crash tip | `?debug=1&seed=2` | no key | sunrise at 10 800, 38 missing on day 1, 17 crashes |
+| Nitro tip | `?debug=1&seed=2` | park | sunrise at 10 800, 40 missing on day 1, no crash, the nitro kept |
+| Close-pass tip | `?debug=1&seed=2&nitro=0` | park | sunrise at 10 800, no nitro, no close pass |
+
+For the tips of spec 049 during a pursuit, start from empty storage on `?debug=1&seed=450`: the steer tip shows from tick 1, and the pursuit notice from 289.
 
 ## SC-005 (offline, each once; 1280 × 720 by keyboard, 390 × 664 and 360 × 640 by touch)
 
