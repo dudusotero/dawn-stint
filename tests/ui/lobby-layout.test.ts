@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MIN_LINK_PX,
   buttonWidth,
+  lobbyButtonsMoved,
   lobbyColumnWidth,
   lobbySideBySide,
   lobbyQuickHeights,
@@ -143,4 +144,25 @@ describe('the sideways lobby’s columns in both languages (issue 212, the PT me
       }
     },
   );
+});
+
+describe('the lobby guard when Start or the line comes or goes (PR #232 review)', () => {
+  const shape = (lineShown: boolean, startShown: boolean) => ({ lineShown, startShown });
+
+  it('a guest’s Rematch appearing or going moves Leave, so the guard starts', () => {
+    // A count starts: the line only changes its text, and Rematch takes Leave's place.
+    expect(lobbyButtonsMoved(shape(true, false), shape(true, true))).toBe(true);
+    // The count is cancelled: Rematch goes and Leave moves back up.
+    expect(lobbyButtonsMoved(shape(true, true), shape(true, false))).toBe(true);
+  });
+
+  it('the line getting or losing its text moves them too', () => {
+    expect(lobbyButtonsMoved(shape(false, true), shape(true, true))).toBe(true);
+    expect(lobbyButtonsMoved(shape(true, true), shape(false, true))).toBe(true);
+  });
+
+  it('a frame that changes neither moves nothing', () => {
+    expect(lobbyButtonsMoved(shape(true, true), shape(true, true))).toBe(false);
+    expect(lobbyButtonsMoved(shape(false, false), shape(false, false))).toBe(false);
+  });
 });

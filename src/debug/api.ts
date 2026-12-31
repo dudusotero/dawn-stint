@@ -1285,6 +1285,8 @@ export interface AchievementsSnapshot {
     readonly code: string;
     readonly races: number;
     readonly lastId: number;
+    /** That race's seed, so a room made again that reuses the race number is told apart. */
+    readonly lastSeed: number | null;
   };
   /** The notice as drawn; null when none shows. */
   readonly notice: null | {

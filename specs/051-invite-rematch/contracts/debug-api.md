@@ -25,4 +25,4 @@ Additions to `window.__dawn.snapshot()` with `?debug=1` (FR-008). Everything els
 
 - `online.rematch`: `null`, or `{ by, ready: number[], secondsLeft, msLeft, text, rect, marks: { number, rect }[] }` (`rect` and `text` of the line drawn, null and '' where the page shows another line).
 - `online.line.kind` `'joined'` with `names` (one player) or `n`, and `'count'`.
-- `achievements.roomRaces`: `{ code, races, lastId }` or `null` (`lastId`: the room's last race counted, so a race counts once).
+- `achievements.roomRaces`: `{ code, races, lastId, lastSeed }` or `null` (`lastId`: the room's last race counted, so a race counts once; `lastSeed`: that race's seed or null, so a room made again that reuses the race number is told apart).

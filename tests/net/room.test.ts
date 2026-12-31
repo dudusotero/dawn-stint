@@ -317,6 +317,10 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
     });
   });
 
+  it('holds a silent connected seat for 35 s (spec 051 FR-009)', () => {
+    expect(SILENT_HOLD_MS).toBe(35_000);
+  });
+
   it('puts out a connected racing seat that says nothing: a phone frozen when the race began', () => {
     const room = noteStatus(racing(3), 3, status(600, 300, 280, 2));
     const startAt = room.race!.startAt;

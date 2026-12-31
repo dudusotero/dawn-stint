@@ -11,7 +11,7 @@ import type { QuickId } from '../net/quick';
 import { MAX_GHOSTS } from '../render/ghosts';
 import { clampLabel } from './online-layout';
 import { createQuickChoice, onPress, type QuickChoiceView } from './quick-dom';
-import { QUICK_OPEN_GUARD_MS, lobbySideBySide } from './lobby-layout';
+import { QUICK_OPEN_GUARD_MS, lobbyButtonsMoved, lobbySideBySide } from './lobby-layout';
 import { createCountLine, type CountLineView } from './count-line-dom';
 import { COUNT_MARKS, countLine, REMATCH_SECONDS } from './room-line';
 import type { Viewport } from './scoreboard-layout';
@@ -250,8 +250,8 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   let enteredAt = Number.NEGATIVE_INFINITY;
   let joinOpenedAt = Number.NEGATIVE_INFINITY;
   /**
-   * `performance.now()` the lobby's line got or lost its text: it takes no room while empty, so
-   * Start and Leave moved (the owner's point of 2026-12-31 on issue #212).
+   * `performance.now()` the lobby's line got or lost its text (it takes no room while empty), or
+   * Start came or went, so Start and Leave moved (the owner's point of 2026-12-31 on issue #212).
    */
   let lineMovedAt = Number.NEGATIVE_INFINITY;
   // Not the messages, so a quick pick counts, nor their button, so they close and open at once.
@@ -628,7 +628,11 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
       );
       // With nothing to say the line takes no room; with a text it keeps its longest one's height.
       const lineShown = lobbyLineShown(model.message);
-      if (lineShown === lobbyMessage.hidden && !first) lineMovedAt = performance.now();
+      const moved = lobbyButtonsMoved(
+        { lineShown: !lobbyMessage.hidden, startShown: !start.hidden },
+        { lineShown, startShown: model.startOffered },
+      );
+      if (moved && !first) lineMovedAt = performance.now();
       lobbyMessage.hidden = !lineShown;
       message = model.message === '' ? null : model.message;
       setText(state, TEXT[language][model.open ? 'roomOpen' : 'roomPrivate']);

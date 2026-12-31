@@ -45,6 +45,8 @@ export function createCountLine(className: string): CountLineDom {
   marksBox.setAttribute('aria-hidden', 'true');
   const slots = Array.from({ length: COUNT_MARKS }, () => span(marksBox, 'rematch-mark'));
   let shown: readonly number[] = [];
+  /** The colour last written to each mark: its style reads back as rgb(). */
+  const colours: (string | undefined)[] = [];
 
   const setText = (node: HTMLElement, text: string): void => {
     if (node.textContent !== text) node.textContent = text;
@@ -70,7 +72,11 @@ export function createCountLine(className: string): CountLineDom {
       slots.forEach((slot, i) => {
         const mark = view.marks[i];
         const on = mark !== undefined;
-        if (on && slot.style.background !== mark.color) slot.style.background = mark.color;
+        // The style reads back as rgb(), so compare with what was last written, not with it.
+        if (on && colours[i] !== mark.color) {
+          slot.style.background = mark.color;
+          colours[i] = mark.color;
+        }
         // A mark that was not there enters; one that stays keeps its place.
         if (on && !slot.classList.contains('is-in')) slot.classList.add('is-in');
         if (!on) slot.classList.remove('is-in');

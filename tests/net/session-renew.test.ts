@@ -155,6 +155,18 @@ describe('a page shown again is back in its room (spec 051 FR-003, research R6, 
     seat(FakeSocket.last);
     expect([session.again(), refused]).toEqual([1, []]);
   });
+
+  it('a renewal refused closes the old socket too (PR #230’s review)', () => {
+    const { session, refused } = page();
+    session.connect('NUSM', true, 'Bia', 'earlyRiser');
+    seat(FakeSocket.last);
+    const old = FakeSocket.last;
+    session.renew(6000);
+    expect(old.readyState).toBe(1);
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ t: 'error', code: 'full' });
+    expect([old.readyState, refused]).toEqual([3, ['full']]);
+  });
 });
 
 describe('the tries of a page (spec 051 research R5)', () => {

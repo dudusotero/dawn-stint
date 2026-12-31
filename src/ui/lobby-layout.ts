@@ -141,3 +141,18 @@ export function lobbyQuickHeights(
   });
   return { available: height - PADDING_PX, needed, fits };
 }
+
+/** What moves the lobby's Start and Leave: the line taking room or not, and Start shown or not. */
+export interface LobbyButtonsShape {
+  lineShown: boolean;
+  startShown: boolean;
+}
+
+/**
+ * Whether Start and Leave moved between two frames of the lobby, so a press on them is ignored for
+ * the lobby's guard: the line got or lost its text, or Start came or went (a guest's Rematch appears
+ * where Leave was when a count starts, and goes when it is cancelled, spec 051 slice 2).
+ */
+export function lobbyButtonsMoved(before: LobbyButtonsShape, after: LobbyButtonsShape): boolean {
+  return before.lineShown !== after.lineShown || before.startShown !== after.startShown;
+}
