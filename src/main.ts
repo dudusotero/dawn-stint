@@ -40,6 +40,7 @@ import {
   stretchTicks,
   weatherAt,
   type Stretch,
+  type WeatherPlan,
 } from './core/weather';
 import { ROAD_LAYOUT, startCarPlace } from './core/road';
 import {
@@ -118,6 +119,8 @@ import { MAX_GHOSTS, type GhostDraw } from './render/ghosts';
 import { createOnlineDom, type Label, type Marker, type OnlineDom } from './ui/online-dom';
 import { frameBetween, frameFor, TITLE_CAMERA, titleAimSide } from './render/framing';
 import { hasWebGL2 } from './render/probe';
+import { closedShare, momentsAt } from './render/closed-sky';
+import { MENU_HOLD_TICKS, skyTick } from './render/menu-sky';
 import { createStage, type CarPose, type Stage } from './render/stage';
 import { registerFonts } from './ui/fonts';
 import { transitionAt, type TransitionFrame } from './ui/handover';
@@ -546,12 +549,27 @@ function weatherSnapshot(state: RaceState): RaceSnapshot['weather'] {
       ticksUntil: next.startTick - state.tick,
       secondsUntil: (next.startTick - state.tick) / TICKS_PER_SECOND,
     },
+    sky: skyMomentsSnapshot(plan, state.tick),
     handling: {
       steerShare: steerShare(cover),
       release: 'turn',
       turnDegPerSecond: releaseRate(cover) * DEG,
       sliding: state.car.slideTo !== null,
     },
+  };
+}
+
+/** The snapshot's `race.weather.sky` block (spec 053): the share at `tick` and the day's moments. */
+function skyMomentsSnapshot(plan: WeatherPlan, tick: number) {
+  const { moments, day } = momentsAt(plan, tick);
+  const first = (day - 1) * DAY_TICKS;
+  const at = (seconds: number) => ({ seconds, tick: first + seconds * TICKS_PER_SECOND });
+  return {
+    share: closedShare(plan, tick),
+    closeStart: at(moments.closeStart),
+    closed: at(moments.closed),
+    openStart: at(moments.openStart),
+    open: at(moments.open),
   };
 }
 
@@ -1014,6 +1032,18 @@ let racePath = path;
 const dayStartOffset = flags.tod === undefined ? 0 : offsetForShare(0, flags.tod);
 let dayOffset = dayStartOffset;
 
+/**
+ * Spec 053: the sky's hold, `MENU_HOLD_TICKS` from the title screen's opening (the menu stays at
+ * dawn), null once a race's weather is set. The stage holds the same value.
+ */
+let skyHold: number | null = null;
+
+/** Holds the sky at the menu's look, or lets it follow the drive (a race). */
+function holdSky(hold: number | null): void {
+  skyHold = hold;
+  stage?.setSkyHold(hold);
+}
+
 /** A new drive starts its day at `dayStartOffset`. */
 function startDay(): void {
   dayOffset = dayStartOffset;
@@ -1183,6 +1213,7 @@ function startRace(dailyOn = false): void {
   stage.setPath(racePath);
   stage.setTraffic(next.traffic);
   stage.setWeather(next.weather);
+  holdSky(null);
   stage.setCarShown(true);
   scoreboardStale = true;
   touchStale = true;
@@ -1993,6 +2024,8 @@ function openTitle(): void {
   stage.setPath(drive.path);
   stage.setTraffic(null);
   stage.setWeather(null);
+  // Held before the drive and the frame are set, so no draw of the menu reads a later hour.
+  holdSky(MENU_HOLD_TICKS);
   stage.setCarShown(true);
   stage.setFrame('title');
   loop.setDrive(drive);
@@ -3046,6 +3079,7 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   stage.setPath(racePath);
   stage.setTraffic(race.traffic);
   stage.setWeather(race.weather);
+  holdSky(null);
   stage.setCarShown(true);
   stage.setFrame('race');
   handoverCanvas.hidden = true;
@@ -4762,6 +4796,7 @@ if (hasWebGL2()) {
       // The loop steps the race on the same road object the stage draws.
       stage.setTraffic(race.traffic);
       stage.setWeather(race.weather);
+      holdSky(null);
       void registerFonts();
       const drawn = stage;
       loop = createLoop({
@@ -5005,10 +5040,21 @@ function fullScreenSnapshot(buttons: readonly MenuButtonView[]): FullScreenSnaps
   };
 }
 
-/** The snapshot's `day` block: the rules' time of day of the drive on screen at its tick. */
+/**
+ * The snapshot's `day` block: the rules' time of day of the drive on screen at its tick, held at
+ * the menu's 12 s look on the menu (spec 053), with the menu time there.
+ */
 function daySnapshot(tick: number) {
-  const { share, seconds, phase, day } = timeOfDay(tick, dayOffset);
-  return { share, seconds, phase, day, offsetShare: dayOffset / DAY_TICKS };
+  const held = skyTick(tick, skyHold);
+  const { share, seconds, phase, day } = timeOfDay(held, dayOffset);
+  return {
+    share,
+    seconds,
+    phase,
+    day,
+    offsetShare: dayOffset / DAY_TICKS,
+    menuSeconds: skyHold === null ? null : held / TICKS_PER_SECOND,
+  };
 }
 
 /** The snapshot's `achievements` block (spec 021's contract). */
@@ -5113,7 +5159,7 @@ if (flags.debug) {
     },
     setTimeOfDay: (share) => {
       // The drive on screen keeps its tick; only its day moves (tick 0 on the first screen).
-      const tick = running.state()?.tick ?? 0;
+      const tick = skyTick(running.state()?.tick ?? 0, skyHold);
       dayOffset = offsetForShare(tick, share);
       stage?.setDayOffset(dayOffset);
       stage?.redraw();
@@ -5165,6 +5211,8 @@ if (flags.debug) {
         logo: rects.logo && { ...rects.logo },
         reducedMotion,
         sinceOpenMs: menuNow - screen.openedAt,
+        note:
+          scene === 'car' && rects.note ? { ...rects.note, rect: { ...rects.note.rect } } : null,
       },
       pauseText: scene === 'pause' || scene === 'giveUp' ? rects.plate : null,
       raceMenu: raceMenuSnapshot(),

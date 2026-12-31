@@ -35,6 +35,11 @@ describe('TEXT', () => {
     }
   });
 
+  it('says what the car choice changes in both languages (spec 053 FR-007)', () => {
+    expect(TEXT.en.carNote).toBe('Only the look and the engine sound change');
+    expect(TEXT.pt.carNote).toBe('Muda só o visual e o som do motor');
+  });
+
   it('names the touch brake and its side in both languages (spec 006)', () => {
     expect([TEXT.en.brake, TEXT.en.brakeLeft, TEXT.en.brakeRight]).toEqual([
       'Brake',

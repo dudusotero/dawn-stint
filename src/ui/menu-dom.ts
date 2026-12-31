@@ -19,6 +19,7 @@ import { buttonsOf, type ButtonId, type ScreenState } from './screens';
 import type { Settings } from './settings';
 import { CAR_NAME, TEXT, type Language } from './text';
 import { createTrophyMark } from './trophy';
+import { MIN_LINE_PX } from './full-screen';
 
 const MENU_SCREENS: readonly MenuScreen[] = [
   'first',
@@ -73,6 +74,8 @@ export interface MenuRects {
     readonly rect: Rect;
     readonly fontPx: number;
   } | null;
+  /** The car screen's line under the name as drawn (spec 053 FR-007), or null. */
+  readonly note?: { readonly text: string; readonly rect: Rect; readonly px: number } | null;
 }
 
 export interface MenuDom {
@@ -218,6 +221,15 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   plate.element.setAttribute('aria-live', 'polite');
   let plateTexts: Partial<Record<MenuScreen, string>> = {};
   let platePx = 0;
+  /** The car screen's line under the name (spec 053 FR-007), read with the name. */
+  const note = item(root, 'menu-note');
+  note.element.id = 'menu-car-note';
+  plate.element.setAttribute('aria-describedby', note.element.id);
+  let noteText = '';
+  let notePx = 0;
+  let noteFrom = 0;
+  /** The layout and language the line was last measured for. */
+  let noteMeasured = '';
   let raceArea: RaceArea | undefined;
   let bestText: string | null = null;
   let bestHasTrophy = false;
@@ -280,6 +292,12 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       platePx = rects.textPx;
       place(plate.element, rects.panel);
     }
+    if (rects.note && rects.notePx !== undefined) {
+      place(note.element, rects.note);
+      noteFrom = rects.notePx;
+      noteMeasured = '';
+      fitNote();
+    }
     withLogo = rects.logo !== null;
     if (shown === screen) logo.element.hidden = !withLogo;
     if (rects.logo) {
@@ -311,11 +329,31 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     logo.element.hidden = !withLogo || NO_LOGO.has(screen);
     plate.element.hidden = screen === null || !(screen in plateTexts);
     writePlate();
+    note.element.hidden = screen !== 'car';
+    fitNote();
     best.element.hidden = screen !== 'title' || bestText === null;
     const visible = new Set(buttonsOfShown().values());
     for (const ofScreen of buttons.values())
       for (const button of ofScreen.values()) button.element.hidden = !visible.has(button);
     volume.element.hidden = screen !== 'options';
+  }
+
+  /**
+   * The line at its laid-out size, stepped down 1 px at a time (never below `MIN_LINE_PX`) only if
+   * it overflows; measured once per layout and language, while it is shown.
+   */
+  function fitNote(): void {
+    if (note.element.textContent !== noteText) note.element.textContent = noteText;
+    if (note.element.hidden || noteFrom === 0) return;
+    const key = `${noteFrom} ${note.element.style.width} ${noteText}`;
+    if (key === noteMeasured) return;
+    noteMeasured = key;
+    notePx = noteFrom;
+    note.element.style.fontSize = `${notePx}px`;
+    while (notePx > MIN_LINE_PX && note.element.scrollWidth > note.element.clientWidth) {
+      notePx -= 1;
+      note.element.style.fontSize = `${notePx}px`;
+    }
   }
 
   function writePlate(): void {
@@ -391,6 +429,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     write(logo, atRest);
     write(best, atRest);
     write(plate, atRest);
+    write(note, atRest);
     let index = 0;
     for (const [id, button] of ofScreen) {
       write(
@@ -489,6 +528,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       car: CAR_NAME[settings.language][settings.car],
     };
     writePlate();
+    noteText = text.carNote;
+    fitNote();
     for (const ofScreen of buttons.values())
       for (const [id, button] of ofScreen) {
         if (id === 'fullScreen' || id === 'invite') continue;
@@ -528,6 +569,9 @@ export function createMenuDom(root: HTMLElement): MenuDom {
             rect: rectOf(plate.element),
             fontPx: platePx,
           },
+      note: note.element.hidden
+        ? null
+        : { text: note.element.textContent ?? '', rect: rectOf(note.element), px: notePx },
       best:
         shown === 'title' && bestText !== null
           ? {

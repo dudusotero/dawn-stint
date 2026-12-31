@@ -123,6 +123,8 @@ import {
   type SkyState,
 } from './day-sky';
 import { lightDirection, SHADOW_BOX } from './light-geometry';
+import { closeSeconds, closeSky, closedPhase, closedShare } from './closed-sky';
+import { skyTick } from './menu-sky';
 import { createProps, pointAt, type RoadPoint } from './props';
 import { createLampPools } from './lamp-pools';
 import { createLandscape } from './landscape';
@@ -670,6 +672,11 @@ export interface Stage {
    * screen). Drawn at the pose's tick, never with the debug day offset. Creates no GPU resource.
    */
   setWeather(plan: WeatherPlan | null): void;
+  /**
+   * Spec 053: holds the sky's tick at `ticks` (the menu's 12 s look) while the drive goes on, or
+   * draws the sky from the drive's own tick (`null`, every race).
+   */
+  setSkyHold(ticks: number | null): void;
   /** The snow as last drawn (a fresh object). */
   snow(): SnowView;
   /**
@@ -977,6 +984,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
   let width = 1;
   let height = 1;
   let dayOffset = 0;
+  // Spec 053: the menu holds the sky's tick at its 12 s look; null in a race.
+  let skyHold: number | null = null;
+  // Spec 053: the closed share as last drawn.
+  let closedNow = 0;
   // The sky and its layout as last drawn.
   let drawnSky: SkyState = skyAt(0);
   let layout: BackdropLayout | undefined;
@@ -1161,10 +1172,12 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       far,
     );
 
-    // The day: the interpolated tick plus the debug offset, as seconds into the day.
-    const dayTick = (pose.tick + dayOffset) % DAY_TICKS;
+    // The day: the interpolated tick (held on the menu, spec 053) plus the debug offset, as
+    // seconds into the day. The closed sky reads the race's own tick, never the offset.
+    const dayTick = (skyTick(pose.tick, skyHold) + dayOffset) % DAY_TICKS;
     const seconds = dayTick / TICKS_PER_SECOND;
-    drawnSky = skyAt(seconds);
+    closedNow = closedShare(weather, pose.tick);
+    drawnSky = closeSky(skyAt(seconds), seconds, closedNow);
     shore.setSky(drawnSky.colors.horizon);
     layout = backdrop.update(
       frame.horizonShare,
@@ -1173,6 +1186,13 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       { fog: fogNow.amount, fogColor: FOG_COLOR, snow: far },
       outlineShares(placeSource(pose.distance + OUTLINE_LEAD)),
       { night: nightShare(seconds), tick: pose.tick, reduced },
+      {
+        phase: closedPhase(weather, pose.tick),
+        share: closedNow,
+        seconds,
+        closeSeconds: closeSeconds(weather, pose.tick),
+        reduced,
+      },
     );
     // The night (spec 008): the share, the darkness outside the beam and the car's own floor.
     nightNow = nightShare(seconds);
@@ -2237,8 +2257,29 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
 
   function sky(): SkySnapshot {
     const { colors, light: lights, shadows } = drawnSky;
+    const front = backdrop.front();
+    const finite = (value: number): number | null => (Number.isFinite(value) ? value : null);
     return {
-      sun: bodySnapshot(drawnSky.sun, layout?.sun),
+      closed: closedNow,
+      front: {
+        phase: front.phase,
+        shown: front.shown,
+        drift: front.drift,
+        layers: front.layers.map((layer) => ({
+          name: layer.name,
+          top: finite(layer.top),
+          offset: layer.offset,
+          opacity: layer.opacity,
+          color: rgb(layer.color),
+        })),
+        firstTop: finite(front.firstTop()),
+        ridgeTop: front.ridgeTop,
+      },
+      sun: {
+        ...bodySnapshot(drawnSky.sun, layout?.sun),
+        strength: front.sunStrength,
+        covered: front.sunCovered,
+      },
       moon: bodySnapshot(drawnSky.moon, layout?.moon),
       stars: drawnSky.stars,
       colors: {
@@ -2568,7 +2609,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       layout: backdropLayout(
         roadBandsFrame(aspect).horizonShare,
         aspect,
-        skyAt(((tick + dayOffset) % DAY_TICKS) / TICKS_PER_SECOND),
+        skyAt(((skyTick(tick, skyHold) + dayOffset) % DAY_TICKS) / TICKS_PER_SECOND),
       ),
       fog: weatherLookAt(weather, tick).fog.amount,
     }),
@@ -2648,6 +2689,9 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     effects,
     setWeather(plan) {
       weather = plan;
+    },
+    setSkyHold(ticks) {
+      skyHold = ticks;
     },
     snow,
     fog,

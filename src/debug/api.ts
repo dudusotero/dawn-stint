@@ -127,6 +127,14 @@ export interface RaceSnapshot {
       readonly ticksUntil: number;
       readonly secondsUntil: number;
     };
+    /** Spec 053: the closed share at `tick` and the day's four moments of the sky. */
+    readonly sky: {
+      readonly share: number;
+      readonly closeStart: SkyMomentSnapshot;
+      readonly closed: SkyMomentSnapshot;
+      readonly openStart: SkyMomentSnapshot;
+      readonly open: SkyMomentSnapshot;
+    };
     readonly handling: {
       /** 1 − 0.5 × cover. */
       readonly steerShare: number;
@@ -842,6 +850,17 @@ export interface DaySnapshot {
   readonly day: number;
   /** The debug offset in use, as a share of a day (0 without a jump or `?tod`). */
   readonly offsetShare: number;
+  /**
+   * Spec 053: the menu time drawn, 0 to 12 s (offset excluded), on the title screen and every
+   * screen over its drive; null elsewhere.
+   */
+  readonly menuSeconds: number | null;
+}
+
+/** A moment of the day's sky (spec 053): seconds of the day and the race tick on the current day. */
+export interface SkyMomentSnapshot {
+  readonly seconds: number;
+  readonly tick: number;
 }
 
 /** A colour, red, green and blue from 0 to 1. */
@@ -862,9 +881,40 @@ export interface BodySnapshot {
   readonly radiusX: number;
 }
 
+/** One layer of spec 053's front of clouds as last drawn. */
+export interface FrontLayerSnapshot {
+  readonly name: 'far' | 'middle' | 'near';
+  /** The outline's mean, in the sky's band (0 the horizon line, 1 the top of the screen); null while hidden. */
+  readonly top: number | null;
+  /** Sideways, band heights, never above 0. */
+  readonly offset: number;
+  readonly opacity: number;
+  readonly color: RgbSnapshot;
+}
+
 /** The sky as last drawn (the interpolated tick; equal to `day` while paused). */
 export interface SkySnapshot {
-  readonly sun: BodySnapshot;
+  /** Spec 053: the closed share as drawn, 0 to 1 (0 on the menu and with no weather). */
+  readonly closed: number;
+  /** Spec 053: the front of clouds as drawn. */
+  readonly front: {
+    readonly phase: 'none' | 'closing' | 'closed' | 'opening';
+    /** The three strips drawn this frame. */
+    readonly shown: boolean;
+    /** False with Reduce effects. */
+    readonly drift: boolean;
+    readonly layers: readonly FrontLayerSnapshot[];
+    /** The highest point of any layer's outline on screen now, band units; null while hidden. */
+    readonly firstTop: number | null;
+    /** The highest point of the mountains and the drawn outlines now, band units. */
+    readonly ridgeTop: number;
+  };
+  readonly sun: BodySnapshot & {
+    /** Spec 053: the disc's strength as drawn (its opacity): 1 open, 0.4 wholly behind the far layer. */
+    readonly strength: number;
+    /** Spec 053: the far layer's cover of the disc, 0 to 1. */
+    readonly covered: number;
+  };
   readonly moon: BodySnapshot;
   /** The stars' visibility, 0..1. */
   readonly stars: number;
@@ -953,6 +1003,8 @@ export interface MenuSnapshot {
   readonly reducedMotion: boolean;
   /** Ms since the screen on top opened (menu clock). */
   readonly sinceOpenMs: number;
+  /** Spec 053: the car screen's line under the name as drawn; null on other screens. */
+  readonly note: null | { readonly text: string; readonly rect: RectSnapshot; readonly px: number };
 }
 
 export interface SettingsSnapshot {
