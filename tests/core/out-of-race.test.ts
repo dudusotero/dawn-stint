@@ -127,7 +127,7 @@ describe('the hit car is out of the race (FR-001, SC-001)', () => {
 describe('the away state carries the ids (FR-001, research R2)', () => {
   it('round-trips a state with ids out of the race, and refuses 257 or a malformed list', () => {
     const path = createRoadPath(55);
-    let race = createRace(55, { path });
+    let race = createRace(55, { path, idle: true });
     while (race.tick < 1600) race = stepRace(race, NONE, path);
     expect(race.police.outOfRace.length).toBe(2);
     const sent = JSON.parse(JSON.stringify(race)) as RaceState;

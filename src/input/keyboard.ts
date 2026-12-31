@@ -91,7 +91,19 @@ export function createKeyboard(target: Window, racing: () => boolean = () => tru
       steer = nextSteer(steer, isHeld(LEFT_CODES), isHeld(RIGHT_CODES));
       const nitro = nitroPressed;
       nitroPressed = false;
-      return { steer, brake: isHeld(BRAKE_CODES), ...(nitro && { nitro: true }) };
+      // A steering, brake or nitro key held counts as driving, also when it gives steer 0 (both
+      // arrows held), for an online race's idle count (spec 047 FR-002).
+      const holding =
+        isHeld(LEFT_CODES) ||
+        isHeld(RIGHT_CODES) ||
+        isHeld(BRAKE_CODES) ||
+        (held.has(NITRO_CODE) && racing());
+      return {
+        steer,
+        brake: isHeld(BRAKE_CODES),
+        ...(nitro && { nitro: true }),
+        ...(holding && { held: true }),
+      };
     },
     release(): void {
       releaseAll();

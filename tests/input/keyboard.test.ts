@@ -79,8 +79,8 @@ describe('a key held through a pause (spec 017 FR-003)', () => {
     key('keydown', 'ArrowRight');
     key('keydown', 'ArrowDown');
     key('keydown', 'ArrowRight', true);
-    expect(keyboard.command()).toEqual({ steer: 1, brake: true });
-    expect(keyboard.command()).toEqual({ steer: 2, brake: true });
+    expect(keyboard.command()).toEqual({ steer: 1, brake: true, held: true });
+    expect(keyboard.command()).toEqual({ steer: 2, brake: true, held: true });
     // Pressed on the pause screen and still held when the race goes on.
     key('keydown', 'KeyS');
     keyboard.release();
@@ -89,9 +89,9 @@ describe('a key held through a pause (spec 017 FR-003)', () => {
     key('keyup', 'ArrowRight');
     key('keydown', 'ArrowRight');
     key('keydown', 'ArrowRight', true);
-    expect(keyboard.command()).toEqual({ steer: 1, brake: false });
+    expect(keyboard.command()).toEqual({ steer: 1, brake: false, held: true });
     key('keydown', 'KeyS', true);
-    expect(keyboard.command()).toEqual({ steer: 2, brake: false });
+    expect(keyboard.command()).toEqual({ steer: 2, brake: false, held: true });
     vi.unstubAllGlobals();
   });
 
@@ -102,9 +102,9 @@ describe('a key held through a pause (spec 017 FR-003)', () => {
     const { keyboard, key, prevented } = page(() => racing);
     key('keydown', 'Space');
     key('keydown', 'Space', true);
-    expect(keyboard.command()).toEqual({ steer: 0, brake: false, nitro: true });
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false, nitro: true, held: true });
     key('keydown', 'Space', true);
-    expect(keyboard.command()).toEqual({ steer: 0, brake: false });
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false, held: true });
     expect(prevented).toContain('Space');
     // A press dropped by the resume never comes back.
     key('keyup', 'Space');
@@ -117,6 +117,23 @@ describe('a key held through a pause (spec 017 FR-003)', () => {
     key('keydown', 'Space');
     expect(keyboard.command()).toEqual({ steer: 0, brake: false });
     expect(prevented).not.toContain('Space');
+    vi.unstubAllGlobals();
+  });
+
+  it('spec 047: a steering, brake or nitro key held is a command, also giving steer 0', () => {
+    vi.stubGlobal('HTMLInputElement', class {});
+    vi.stubGlobal('HTMLTextAreaElement', class {});
+    const { keyboard, key } = page();
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false });
+    key('keydown', 'ArrowLeft');
+    key('keydown', 'ArrowRight');
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false, held: true });
+    key('keyup', 'ArrowLeft');
+    key('keyup', 'ArrowRight');
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false });
+    key('keydown', 'KeyP');
+    key('keydown', 'Escape');
+    expect(keyboard.command()).toEqual({ steer: 0, brake: false });
     vi.unstubAllGlobals();
   });
 });

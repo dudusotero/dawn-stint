@@ -41,7 +41,7 @@ describe('the joystick', () => {
   it('appears under a finger on the right half and steers with the horizontal distance only', () => {
     let state = run([down(1, 290, 500)]);
     expect(state.joystick).toMatchObject({ centreX: 290, centreY: 500 });
-    expect(touchCommand(state)).toEqual({ steer: 0, brake: false });
+    expect(touchCommand(state)).toEqual({ steer: 0, brake: false, held: true });
     state = run([move(1, 290 + 44, 500)], state);
     expect(touchCommand(state).steer).toBe(11);
     state = run([move(1, 290 - 80, 560)], state);
@@ -61,7 +61,7 @@ describe('the joystick', () => {
 
   it('keeps steering when its finger slides into the other half or over the brake, never braking', () => {
     const state = run([down(1, 290, 500), move(1, 100, 500), move(1, BRAKE.x, BRAKE.y)]);
-    expect(touchCommand(state)).toEqual({ steer: -15, brake: false });
+    expect(touchCommand(state)).toEqual({ steer: -15, brake: false, held: true });
   });
 
   it('ignores a second finger on its half while the first holds it', () => {
@@ -78,7 +78,7 @@ describe('the joystick', () => {
 describe('the brake button', () => {
   it('brakes while its finger is down, also after it slips off, until it lifts', () => {
     let state = run([down(1, BRAKE.x, BRAKE.y)]);
-    expect(touchCommand(state)).toEqual({ steer: null, brake: true });
+    expect(touchCommand(state)).toEqual({ steer: null, brake: true, held: true });
     state = run([move(1, 200, 600)], state);
     expect(touchCommand(state).brake).toBe(true);
     state = run([up(1)], state);
@@ -87,9 +87,35 @@ describe('the brake button', () => {
 
   it('works with the joystick at the same time, one finger each', () => {
     const state = run([down(1, BRAKE.x, BRAKE.y), down(2, 290, 500), move(2, 346, 500)]);
-    expect(touchCommand(state)).toEqual({ steer: 15, brake: true });
-    expect(touchCommand(run([up(2)], state))).toEqual({ steer: null, brake: true });
-    expect(touchCommand(run([cancel(1)], state))).toEqual({ steer: 15, brake: false });
+    expect(touchCommand(state)).toEqual({ steer: 15, brake: true, held: true });
+    expect(touchCommand(run([up(2)], state))).toEqual({ steer: null, brake: true, held: true });
+    expect(touchCommand(run([cancel(1)], state))).toEqual({ steer: 15, brake: false, held: true });
+  });
+});
+
+describe('held fingers (spec 047 FR-002)', () => {
+  it('a finger 4 px from the joystick’s centre steers 0 and counts as held', () => {
+    const state = run([down(1, 290, 500), move(1, 294, 500)]);
+    expect(touchCommand(state)).toEqual({ steer: 0, brake: false, held: true });
+  });
+
+  it('no finger gives no held, and merging keeps either side’s held', () => {
+    expect(touchCommand(NO_TOUCH)).toEqual({ steer: null, brake: false });
+    expect(mergeCommands({ steer: 0, brake: false }, touchCommand(NO_TOUCH))).toEqual({
+      steer: 0,
+      brake: false,
+    });
+    expect(mergeCommands({ steer: 0, brake: false, held: true }, touchCommand(NO_TOUCH))).toEqual({
+      steer: 0,
+      brake: false,
+      held: true,
+    });
+    const finger = run([down(1, 290, 500)]);
+    expect(mergeCommands({ steer: 3, brake: false }, touchCommand(finger))).toEqual({
+      steer: 0,
+      brake: false,
+      held: true,
+    });
   });
 });
 
@@ -206,7 +232,7 @@ describe('the pause button (spec 017 FR-002)', () => {
     finger('down', 1, 290, 500);
     finger('move', 1, 334, 500);
     finger('down', 2, ON.x, ON.y);
-    expect(touch.command()).toEqual({ steer: 11, brake: false });
+    expect(touch.command()).toEqual({ steer: 11, brake: false, held: true });
     expect(pauses()).toBe(0);
     finger('up', 2, ON.x, ON.y);
     expect(pauses()).toBe(1);
@@ -219,7 +245,7 @@ describe('the pause button (spec 017 FR-002)', () => {
     finger('up', 1, 380, 500);
     finger('down', 1, 290, 500);
     finger('move', 1, 334, 500);
-    expect(touch.command()).toEqual({ steer: 11, brake: false });
+    expect(touch.command()).toEqual({ steer: 11, brake: false, held: true });
   });
 
   it('US2-3: does nothing when the touch slides off, over the brake or the joystick’s half', () => {
