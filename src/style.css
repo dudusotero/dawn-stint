@@ -1317,7 +1317,7 @@ body {
 }
 
 /*
- * The lobby's two wrappers (issue #212, the phone held sideways) stand aside everywhere else, and
+ * The lobby's two wrappers (issue 212, the phone held sideways) stand aside everywhere else, and
  * the order keeps one column: the room, its link, state and switch, then the players, the messages,
  * the line, Start and Leave.
  */
@@ -1356,7 +1356,7 @@ body {
 }
 
 /*
- * On a phone held sideways the lobby takes two columns (issue #212, the owner's point of 2026-12-31):
+ * On a phone held sideways the lobby takes two columns (issue 212, the owner's point of 2026-12-31):
  * the room, its link, state, switch and messages at the left; the players, the line, then Start and
  * Leave side by side at the right, where only the list gives way (it scrolls with 5 to 8 players).
  * `lobbySideHeights` in src/ui/lobby-layout.ts models these numbers.
@@ -1369,7 +1369,8 @@ body {
 
   .online-lobby {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    /* Equal columns whatever the labels' widths: the link field gives way first. */
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     column-gap: 18px;
     max-height: calc(100vh - 56px);
@@ -1380,6 +1381,16 @@ body {
     flex-direction: column;
     gap: 8px;
     min-height: 0;
+    min-width: 0;
+  }
+
+  .online-side > * {
+    min-width: 0;
+  }
+
+  .online-lobby .online-row .online-link {
+    flex: 1 1 0;
+    width: 0;
   }
 
   .online-lobby .online-players {

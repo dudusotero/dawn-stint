@@ -13,6 +13,28 @@ export const SIDE_COMPACT_MAX_HEIGHT = 300;
 
 /** The page's padding (12 px) and the panel's (16 px), top and bottom. */
 const PADDING_PX = 2 * 12 + 2 * 16;
+/** The page's padding (12 px) and the panel's (18 px) at the sides, and the gap between the columns. */
+const PADDING_X_PX = 2 * 12 + 2 * 18;
+const COLUMN_GAP_PX = 18;
+/** The panel's widest. */
+const SIDE_PANEL_MAX_PX = 720;
+/** The buttons' labels: 20 px of Barlow Condensed 800 italic, about 0.42 em a letter, 16 px padding. */
+const LABEL_EM_PER_CHAR = 0.42;
+const LABEL_PX = 20;
+const BUTTON_PAD_PX = 16;
+/** The link field's least useful width. */
+export const MIN_LINK_PX = 64;
+
+/** The width of a button whose label is `label`. */
+export function buttonWidth(label: string): number {
+  return Math.ceil([...label].length * LABEL_EM_PER_CHAR * LABEL_PX + 2 * BUTTON_PAD_PX);
+}
+
+/** Each column's width: two equal columns, whatever the labels (`minmax(0, 1fr)`). */
+export function lobbyColumnWidth(width: number): number {
+  const panel = Math.min(SIDE_PANEL_MAX_PX, width - 2 * 12);
+  return Math.floor((panel - (PADDING_X_PX - 2 * 12) - COLUMN_GAP_PX) / 2);
+}
 
 const SIZES = {
   full: { gap: 8, heading: 35, row: 32, rowGap: 4, linePx: 22, start: 56 },

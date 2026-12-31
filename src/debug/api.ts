@@ -1045,12 +1045,6 @@ export interface OnlineSnapshot {
     readonly rect: RectSnapshot | null;
     readonly marks: readonly { readonly number: number; readonly rect: RectSnapshot }[];
   };
-  /** The races this page counted in its room for "Best of three" (spec 051 FR-008). */
-  readonly roomRaces: null | {
-    readonly code: string;
-    readonly races: number;
-    readonly lastId: number;
-  };
   /** The lobby's "Link copied" (or "Not shared") line while it shows. */
   readonly copied: null | { readonly text: string; readonly msLeft: number };
   /** The last check after the page was shown again (spec 051 research R6). */
@@ -1286,6 +1280,12 @@ export interface OnlineSnapshot {
 /** The achievements earned, their notices and their list (spec 021 FR-008). */
 export interface AchievementsSnapshot {
   readonly earned: readonly string[];
+  /** The races this page counted in its room for "Best of three" (spec 051 FR-008), or null. */
+  readonly roomRaces: null | {
+    readonly code: string;
+    readonly races: number;
+    readonly lastId: number;
+  };
   /** The notice as drawn; null when none shows. */
   readonly notice: null | {
     readonly id: string;

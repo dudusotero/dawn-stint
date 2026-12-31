@@ -80,21 +80,21 @@ description: "Tasks for Invite a friend in one tap, and anyone's rematch (spec 0
 
 ## Phase 6: User Story 3 - Anyone can ask for the rematch (P3) — slice 2
 
-- [ ] T031 [P] [US3] [S2] Tests: Rematch offered to every player with 2 or more connected (`tests/net/rematch.test.ts`).
-- [ ] T032 [P] [US3] [S2] Tests: a guest's press starts a 15 000 ms count shown 15 to 1; a second press does not restart it.
-- [ ] T033 [P] [US3] [S2] Tests: everybody ready starts the race; the host's press starts it at once, also during a count.
-- [ ] T034 [P] [US3] [S2] Tests: the count ending with the host away starts it with every connected player racing.
-- [ ] T035 [P] [US3] [S2] Tests: the one who asked leaves (the next ready player's name, or no count); fewer than 2 connected removes it.
-- [ ] T036 [P] [US3] [S2] Tests: a page of protocol 50 is refused by a slice-2 relay (51, research R12) when released apart.
-- [ ] T037 [US3] [S2] Relay: the rematch request in `src/net/room.ts` and `worker/room-object.ts` (the relay's timer while a count runs), its view in `src/net/protocol.ts`.
-- [ ] T038 [US3] [S2] Pages: Rematch for everybody, the ready mark, the count line on the standings and in the lobby, a guest's Rematch in the lobby, the joined line in place of "Waiting for the host" (`src/main.ts`, `src/ui/online-dom.ts`, `src/ui/standings-dom.ts`).
-- [ ] T039 [US3] [S2] The marks' 200 ms entry and the count's fixed box (`src/style.css`).
-- [ ] T040 [US3] [S2] Layout tests of the standings with the count line and of the lobby with the count line and a guest's Rematch (the reviewer's note 4).
+- [x] T031 [P] [US3] [S2] Tests: Rematch offered to every player with 2 or more connected (`tests/net/rematch.test.ts`).
+- [x] T032 [P] [US3] [S2] Tests: a guest's press starts a 15 000 ms count shown 15 to 1; a second press does not restart it.
+- [x] T033 [P] [US3] [S2] Tests: everybody ready starts the race; the host's press starts it at once, also during a count.
+- [x] T034 [P] [US3] [S2] Tests: the count ending with the host away starts it with every connected player racing.
+- [x] T035 [P] [US3] [S2] Tests: the one who asked leaves (the next ready player's name, or no count); fewer than 2 connected removes it.
+- [x] T036 [P] [US3] [S2] Tests: a page of protocol 50 is refused by a slice-2 relay (51, research R12) when released apart.
+- [x] T037 [US3] [S2] Relay: the rematch request in `src/net/room.ts` and `worker/room-object.ts` (the relay's timer while a count runs), its view in `src/net/protocol.ts`.
+- [x] T038 [US3] [S2] Pages: Rematch for everybody, the ready mark, the count line on the standings and in the lobby, a guest's Rematch in the lobby, the joined line in place of "Waiting for the host" (`src/main.ts`, `src/ui/online-dom.ts`, `src/ui/standings-dom.ts`).
+- [x] T039 [US3] [S2] The marks' 200 ms entry and the count's fixed box (`src/style.css`).
+- [x] T040 [US3] [S2] Layout tests of the standings with the count line and of the lobby with the count line and a guest's Rematch (the reviewer's note 4).
 
 ## Phase 7: User Story 5 - Best of three (P5) — slice 2
 
-- [ ] T041 [P] [US5] [S2] Tests: the third counted race earns it; Left and Stopped driving do not count; leaving the room starts again.
-- [ ] T042 [US5] [S2] `bestOfThree` as the 30th achievement, the room race count in page memory (`src/core/achievements.ts` list, `src/main.ts`, `src/ui/text.ts`).
+- [x] T041 [P] [US5] [S2] Tests: the third counted race earns it; Left and Stopped driving do not count; leaving the room starts again.
+- [x] T042 [US5] [S2] `bestOfThree` as the 30th achievement, the room race count in page memory (`src/core/achievements.ts` list, `src/main.ts`, `src/ui/text.ts`).
 
 ## Phase 8: Polish & cross-cutting
 
@@ -102,7 +102,7 @@ description: "Tasks for Invite a friend in one tap, and anyone's rematch (spec 0
 - [x] T044 [S1] `docs/game-design.md` FR-083, FR-084, User Story 10's paragraph and scenario 1 (scenario 15, the host's rematch, is slice 2's); the README; `CLAUDE.md` (protocol 50, the join view, the shown names, the room made again, the renewal).
 - [x] T045 [S1] Spec wording fixes: FR-005's protocol sentence (research R12), FR-007's "at most 12" and the typed "Ana 2" result, FR-005's spec 047 R11 citation.
 - [x] T046 [S1] `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` green.
-- [ ] T047 [S2] Docs for slice 2: FR-088, FR-037's "thirty", the README, `CLAUDE.md`'s start rule.
+- [x] T047 [S2] Docs for slice 2: FR-088, FR-037's "thirty", the README, `CLAUDE.md`'s start rule.
 
 ## Dependencies
 

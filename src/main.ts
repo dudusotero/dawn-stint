@@ -4474,7 +4474,6 @@ function onlineSnapshot(): DebugSnapshot['online'] {
             marks: countMarks.map((mark) => ({ number: mark.number, rect: { ...mark.rect } })),
           }
         : null,
-    roomRaces: roomRaces && { ...roomRaces },
     copied:
       copiedLeft > 0 && lastInvite
         ? {
@@ -4948,6 +4947,7 @@ function achievementsSnapshot(): AchievementsSnapshot {
   const shown = place !== null && id !== undefined && rect !== null;
   return {
     earned: achievements.earned(),
+    roomRaces: roomRaces && { ...roomRaces },
     notice: shown
       ? {
           id,

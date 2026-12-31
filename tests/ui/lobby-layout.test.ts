@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { lobbySideBySide, lobbySideHeights } from '../../src/ui/lobby-layout';
+import {
+  MIN_LINK_PX,
+  buttonWidth,
+  lobbyColumnWidth,
+  lobbySideBySide,
+  lobbySideHeights,
+} from '../../src/ui/lobby-layout';
 import { standingsLayout } from '../../src/ui/online-layout';
 import { LANGUAGES, TEXT } from '../../src/ui/text';
 
@@ -86,6 +92,31 @@ describe('the standings with the rematch count (spec 051 FR-005, SC-004, T040)',
           // on two-line rows the whole row under the heading.
           const room = layout.form === 'two-line' ? innerEms : innerEms / 2;
           expect(needed, `${language}, ${layout.form}`).toBeLessThanOrEqual(room);
+        }
+      }
+    },
+  );
+});
+
+describe('the sideways lobby’s columns in both languages (issue 212, the PT measurement)', () => {
+  it.each(SIDEWAYS)(
+    'at %i × %i both columns are equal and every label fits its button',
+    (width) => {
+      const column = lobbyColumnWidth(width);
+      for (const language of LANGUAGES) {
+        const text = TEXT[language];
+        // The link field gives way to Share, down to a useful width.
+        expect(column - 8 - buttonWidth(text.shareLink), language).toBeGreaterThanOrEqual(
+          MIN_LINK_PX,
+        );
+        for (const label of [text.openSwitch, text.messages]) {
+          expect(buttonWidth(label), `${language} ${label}`).toBeLessThanOrEqual(column);
+        }
+        // Start (or a guest's Rematch) twice as wide as Leave, side by side.
+        const leave = (column - 8) / 3;
+        expect(buttonWidth(text.leave), language).toBeLessThanOrEqual(leave + 0.5);
+        for (const label of [text.startRace, text.rematch]) {
+          expect(buttonWidth(label), `${language} ${label}`).toBeLessThanOrEqual(2 * leave + 0.5);
         }
       }
     },
