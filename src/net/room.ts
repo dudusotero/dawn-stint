@@ -32,6 +32,13 @@ export const SHOWN_HOLD_MS = 30_000;
 export const AWAY_HOLD_MS = 40_000;
 export const LOBBY_HOLD_MS = 15_000;
 /**
+ * A racing seat whose page is connected and shown sends 10 statuses a second. One that says nothing
+ * for this long is a phone that froze before it could say it was hidden (the race began while it
+ * was in another app) or a connection that hangs: it goes out as a lost one does, so nobody waits
+ * for it. The 30 s a player may go without a command, after the race's 4 s count, and a second.
+ */
+export const SILENT_HOLD_MS = 35_000;
+/**
  * What a racing seat released after its connection was lost becomes (the owner's decision of
  * 2026-12-30): out "stopped driving" with its last status's mark. The one switch, should the owner
  * choose "Left" (`'released'`: no mark, below everyone) instead.
@@ -298,6 +305,23 @@ export function expire(room: Room, now: number): Room {
     if (seat.lostAt !== null && now - seat.lostAt >= holdOf(seat)) {
       next = leave(next, seat.number, now, LOST_SEAT_END);
     }
+  }
+  return next;
+}
+
+/**
+ * Puts out, `LOST_SEAT_END`, every racing seat that is connected, not away and silent for
+ * `SILENT_HOLD_MS` at `now`; `heard` gives the ms of each player's last message (the race's start
+ * counts as one). They keep their seat: the page may wake. The same room when nobody is silent.
+ */
+export function expireSilent(room: Room, heard: ReadonlyMap<number, number>, now: number): Room {
+  const race = room.race;
+  if (race === null) return room;
+  let next = room;
+  for (const seat of room.seats) {
+    if (!seat.racing || !seat.connected || seat.away) continue;
+    if (now - Math.max(race.startAt, heard.get(seat.number) ?? 0) < SILENT_HOLD_MS) continue;
+    next = update(release(next, seat.number, now, LOST_SEAT_END), seat.number, { racing: false });
   }
   return next;
 }

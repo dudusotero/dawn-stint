@@ -4,6 +4,7 @@ import {
   LOBBY_HOLD_MS,
   LOST_SEAT_END,
   SHOWN_HOLD_MS,
+  SILENT_HOLD_MS,
   acceptsHello,
   advance,
   canStart,
@@ -13,6 +14,7 @@ import {
   elapsedOf,
   createRoom,
   expire,
+  expireSilent,
   hasEnded,
   isRoomCode,
   join,
@@ -313,6 +315,37 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
       distance: 0,
       overtakes: 0,
     });
+  });
+
+  it('puts out a connected racing seat that says nothing: a phone frozen when the race began', () => {
+    const room = noteStatus(racing(3), 3, status(600, 300, 280, 2));
+    const startAt = room.race!.startAt;
+    const heard = new Map([
+      [1, startAt + SILENT_HOLD_MS - 100],
+      [3, startAt + 10_000],
+    ]);
+    // Player 2 was last heard in the lobby: the race's start counts.
+    heard.set(2, startAt - 60_000);
+    expect(expireSilent(room, heard, startAt + SILENT_HOLD_MS - 1)).toBe(room);
+    const out = expireSilent(room, heard, startAt + SILENT_HOLD_MS);
+    expect(endOf(out, 2)).toMatchObject({ kind: 'stopped', day: 1, distance: 0, own: false });
+    expect(out.seats.map((seat) => [seat.number, seat.connected, seat.racing])).toEqual([
+      [1, true, true],
+      [2, true, false],
+      [3, true, true],
+    ]);
+    // Silent later: 35 s after the last message, with the last status's mark.
+    expect(endOf(expireSilent(out, heard, startAt + 10_000 + SILENT_HOLD_MS), 3)).toMatchObject({
+      kind: 'stopped',
+      distance: 280,
+      overtakes: 2,
+    });
+    // An away seat has its proxies and a lost one its hold; the page that wakes cannot undo it.
+    const hidden = away(room, 2);
+    expect(endOf(expireSilent(hidden, new Map(), startAt + 60_000), 2)).toBeNull();
+    const lost = lose(room, 2, startAt + 20_000);
+    expect(endOf(expireSilent(lost, new Map(), startAt + 40_000), 2)).toBeNull();
+    expect(comeBack(out, 2)).toBeNull();
   });
 
   it('takes stopped from the own page and from a proxy of an away seat, never taken back (spec 047 R5)', () => {

@@ -32,6 +32,7 @@ import {
   createRoom,
   elapsedOf,
   expire,
+  expireSilent,
   isTimely,
   join,
   leave,
@@ -70,6 +71,8 @@ export class Room {
   private told: number | null = 0;
   /** Ms of the last message of any seated page. */
   private heardAt = 0;
+  /** Ms of the last message of each seated page, by player number. */
+  private readonly heard = new Map<number, number>();
   private beat: ReturnType<typeof setInterval> | null = null;
   /** Fires at the rematch count's end while one runs (spec 051 FR-005). */
   private rematchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -153,7 +156,7 @@ export class Room {
   private set(next: RoomState): void {
     const now = Date.now();
     const previous = this.room;
-    const settled = settleRematch(advance(expire(next, now)), now);
+    const settled = settleRematch(advance(expireSilent(expire(next, now), this.heard, now)), now);
     const changed = settled !== previous;
     this.room = settled;
     const race = settled.race;
@@ -198,7 +201,7 @@ export class Room {
    */
   private schedule(): void {
     const room = this.room;
-    const waiting = room !== null && room.seats.some((seat) => seat.lostAt !== null);
+    const waiting = room !== null && room.seats.some((seat) => seat.lostAt !== null || seat.racing);
     if (waiting && this.timer === null) {
       this.timer = setInterval(() => {
         if (this.room) this.set(this.room);
@@ -259,6 +262,7 @@ export class Room {
       return;
     }
     this.heardAt = now;
+    this.heard.set(session.number, now);
     this.onSeated(session, session.number, message, now);
   }
 
@@ -297,6 +301,7 @@ export class Room {
     this.clearHello(session);
     const now = Date.now();
     this.heardAt = now;
+    this.heard.set(joined.number, now);
     const next = advance(expire(joined.room, now));
     this.room = next;
     const away: Record<string, unknown> = {};
