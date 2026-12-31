@@ -3125,6 +3125,8 @@ function updateLines(state: RaceState): void {
         { viewport, horizonY, avoid: [...avoidNow(), ...(warningRect ? [warningRect] : [])], soft },
         shownRowsBox ?? rows,
         ems,
+        // While the player drives to win (no warning), never over their car.
+        line?.kind === 'pass' && warningRect === null,
       ),
     reduceEffects,
   );

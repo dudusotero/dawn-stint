@@ -130,6 +130,49 @@ describe('the missing-km line (spec 047 FR-009, SC-003)', () => {
     },
   );
 
+  it.each(CASES)(
+    'never stands over the car while the last player drives, at $size, $mode',
+    ({ size, mode }) => {
+      const scene = sceneAt(size, mode);
+      const viewport = { width: scene.w, height: scene.h };
+      // Driving: no warning, and the car's sweep counts as hard.
+      const area = { viewport, horizonY: scene.horizon, avoid: scene.avoid, soft: [scene.sweep] };
+      const line = missingLineLayout(area, scene.rows, PASS_LINE_EMS, true);
+      expectClear(line, scene, [...scene.avoid, scene.sweep], MISSING_LINE_MIN_PX);
+      expect(line!.lines).toBe(1);
+    },
+  );
+
+  it('stands under the scoreboard at 360 × 640, at the one place the 4 px grid steps over', () => {
+    for (const mode of MODES) {
+      const scene = sceneAt('360x640', mode);
+      const viewport = { width: scene.w, height: scene.h };
+      const area = { viewport, horizonY: scene.horizon, soft: [scene.sweep] };
+      const line = missingLineLayout(
+        { ...area, avoid: scene.avoid },
+        scene.rows,
+        PASS_LINE_EMS,
+        true,
+      )!;
+      expect(line.fontPx).toBe(MISSING_LINE_MIN_PX);
+      expect(line.rect.y + line.rect.height).toBe(scene.h);
+      expect(gap(line.rect, scene.sweep)).toBe(false);
+    }
+  });
+
+  it('is hidden on the own page rather than over the car where no place is clear of it', () => {
+    const viewport = { width: 400, height: 300 };
+    // The car's sweep takes everything under the horizon but a strip too low for the line.
+    const sweep = { x: 0, y: 150, width: 400, height: 140 };
+    const area = { viewport, horizonY: 100, avoid: [], soft: [sweep] };
+    const rows = { x: 8, y: 110, width: 100, height: 20 };
+    expect(missingLineLayout(area, rows, PASS_LINE_EMS, true)).not.toBeNull();
+    const tight = { ...area, avoid: [{ x: 0, y: 100, width: 400, height: 50 }] };
+    expect(missingLineLayout(tight, rows, PASS_LINE_EMS, true)).toBeNull();
+    // A watching page, whose own car is not shown, still takes a place over the sweep.
+    expect(missingLineLayout(tight, rows, PASS_LINE_EMS)).not.toBeNull();
+  });
+
   it.each(CASES)('has a clear place on a watching page at $size, $mode', ({ size, mode }) => {
     const scene = sceneAt(size, mode);
     const viewport = { width: scene.w, height: scene.h };

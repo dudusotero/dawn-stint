@@ -579,8 +579,22 @@ const SPOT_STEP_PX = 4;
 export const SPOT_CLEAR_PX = 4;
 
 /**
+ * The places from `low` on a grid of 4 px steps that fit `length` before `high`, and the last one
+ * that fits (flush with `high`), which the grid may step over.
+ */
+function spotSteps(low: number, high: number, length: number): number[] {
+  const first = Math.ceil(low);
+  const last = Math.floor(high - length);
+  const steps: number[] = [];
+  for (let at = first; at <= last; at += SPOT_STEP_PX) steps.push(at);
+  if (last >= first && steps[steps.length - 1] !== last) steps.push(last);
+  return steps;
+}
+
+/**
  * The clear place for a box of `size` inside `region` nearest `prefer` (the box's centre), on a grid
- * of 4 px steps, 4 px clear of every rectangle of `avoid`; null where there is none. Pure.
+ * of 4 px steps plus the last place along each axis, 4 px clear of every rectangle of `avoid`; null
+ * where there is none. Pure.
  */
 export function clearSpot(
   size: { readonly width: number; readonly height: number },
@@ -591,10 +605,9 @@ export function clearSpot(
   const { width, height } = size;
   let best: Rect | null = null;
   let bestDistance = Infinity;
-  const left = Math.ceil(region.left);
-  const top = Math.ceil(region.top);
-  for (let y = top; y + height <= region.bottom; y += SPOT_STEP_PX) {
-    for (let x = left; x + width <= region.right; x += SPOT_STEP_PX) {
+  const xs = spotSteps(region.left, region.right, width);
+  for (const y of spotSteps(region.top, region.bottom, height)) {
+    for (const x of xs) {
       const dx = x + width / 2 - prefer.x;
       const dy = y + height / 2 - prefer.y;
       const distance = dx * dx + dy * dy;
@@ -665,9 +678,16 @@ function largestClear(
   most: number,
   least: number,
   prefer: (size: { width: number; height: number }) => { x: number; y: number },
+  softIsHard = false,
 ): LineLayout | null {
   const region = underHorizon(area);
-  const lists = area.soft?.length ? [[...area.avoid, ...area.soft], area.avoid] : [area.avoid];
+  const soft = area.soft ?? [];
+  const lists =
+    soft.length === 0
+      ? [area.avoid]
+      : softIsHard
+        ? [[...area.avoid, ...soft]]
+        : [[...area.avoid, ...soft], area.avoid];
   const shapes: [number, 1 | 2][] = [[forms.one, 1]];
   if (forms.two !== null) shapes.push([forms.two, 2]);
   for (const avoid of lists) {
@@ -721,16 +741,20 @@ export const MISSING_TWO_LINE_EMS = 12.2;
 
 /**
  * The missing-km line: under the players' rows where that is clear, else the nearest clear place;
- * 18 px down to 14 px on one line, else on two. Null where there is no clear place even then.
+ * 18 px down to 14 px on one line, else on two. Null where there is no clear place even then. On the
+ * last player's own page (`own`) it never stands over the car (`area.soft`): with no place clear of
+ * it the line is not shown, since that player is driving to win.
  */
 export function missingLineLayout(
   area: LinesArea,
   rows: Rect,
   ems = MISSING_LINE_EMS,
+  own = false,
 ): LineLayout | null {
   const forms = { one: ems, two: Math.min(ems, MISSING_TWO_LINE_EMS) };
-  return largestClear(area, forms, MISSING_LINE_MAX_PX, MISSING_LINE_MIN_PX, (size) => ({
+  const prefer = (size: { width: number; height: number }) => ({
     x: rows.x + size.width / 2,
     y: rows.y + rows.height + SPOT_CLEAR_PX + size.height / 2,
-  }));
+  });
+  return largestClear(area, forms, MISSING_LINE_MAX_PX, MISSING_LINE_MIN_PX, prefer, own);
 }
