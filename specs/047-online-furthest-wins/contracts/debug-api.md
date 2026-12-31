@@ -40,7 +40,7 @@ missingLine: null | {
   kind: 'pass' | 'needs' | 'stopped';
   whose: number;          // the last one racing
   own: boolean;           // drawn on that player's own page
-  tenths: number | null;  // shown km × 10, for pass and needs
+  tenths: number | null;  // the best's shown km × 10 minus the player's (from the car's place on its own page), at least 1, for pass and needs
   seconds: number | null; // for stopped
   text: string;           // "0.5 km more to win", "Ana needs 0.5 km more to win", "Ana stopped driving: 17"
   best: { n: number; day: number; distance: number };

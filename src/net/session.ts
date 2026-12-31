@@ -717,7 +717,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   };
 }
 
-/** A state's idle count and mark as the missing line reads them (the car's own with none). */
+/** A state's idle count, mark and place as the missing line reads them (the car's own with none). */
 function idleOfState(state: RaceState): CarIdle {
   const { idle } = state;
   if (!idle) {
@@ -727,7 +727,8 @@ function idleOfState(state: RaceState): CarIdle {
       driven: true,
     };
   }
-  return { mark: idle.mark, idle: idle.count, driven: isDriven(idle) };
+  const place = { day: state.day?.number ?? idle.mark.day, distance: state.car.distance };
+  return { mark: idle.mark, idle: idle.count, driven: isDriven(idle), place };
 }
 
 /** Whether `ghost` is dimmed: not away and no status for 0.5 s. */

@@ -84,7 +84,7 @@ State transitions of an entry: racing → (`out` at a missed sunrise | `busted` 
 |---|---|---|
 | `whose` | player number | the last one racing |
 | `kind` | `'pass' \| 'needs' \| 'stopped'` | `pass` on that player's own page; elsewhere `needs` while driven, else `stopped` |
-| `tenths` | integer ≥ 1 | `max(1, ceil((best.distance − mark.distance) / 72))` |
+| `tenths` | integer ≥ 1 | `max(1, ⌊best.distance / 72⌋ − ⌊from.distance / 72⌋)`: each as shown (rounded down to a tenth); `from` is the car's place on that player's own page, else the mark |
 | `seconds` | integer 1 to 30 | `ceil((1 800 − idle) / 60)` |
 
-Null unless the outcome is `closing` with a `best` that the last player's mark does not pass.
+Null unless the outcome is `closing` with a `best` that the last player's mark does not pass, nor, on their own page, the car's place.

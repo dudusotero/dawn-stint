@@ -60,9 +60,16 @@ describe('the missing line', () => {
     });
   });
 
-  it('rounds the km up to a tenth with a floor of 0.1, never rising while the player drives on', () => {
+  it('is the best’s shown km minus the player’s, both rounded down to a tenth, at least 0.1', () => {
     const entries = table(busted(390), null);
+    // 390 m shows 0.5 km; 30 m shows 0.0 km.
     expect(missingLine(entries, 1, cars(2, car(30)))?.tenths).toBe(5);
+    // The issue's case: a mark the standings show as 0.6 km, a page at 0.0 km reads 0.6, not 0.7.
+    const six = table(busted(490), null);
+    expect(missingLine(six, 1, cars(2, car(0)))?.tenths).toBe(6);
+    expect(missingLine(six, 1, cars(2, car(71.9)))?.tenths).toBe(6);
+    expect(missingLine(six, 1, cars(2, car(72)))?.tenths).toBe(5);
+    // Both in the same shown tenth: the floor.
     expect(missingLine(entries, 1, cars(2, car(389.9)))?.tenths).toBe(1);
     expect(missingLine(entries, 1, cars(2, car(390)))?.tenths).toBe(1);
     // A stopped mark on an earlier day with a distance beyond the best's.
@@ -70,11 +77,29 @@ describe('the missing line', () => {
     expect(missingLine(later, 1, cars(2, car(7250, 0, true, 1)))?.tenths).toBe(1);
     let previous = Infinity;
     for (let d = 0; d < 390; d += 0.7) {
-      const tenths = missingLine(entries, 1, cars(2, car(d)))!.tenths;
-      expect(tenths).toBeLessThanOrEqual(previous);
-      expect(previous - tenths).toBeLessThanOrEqual(previous === Infinity ? Infinity : 1);
-      previous = tenths;
+      const line = missingLine(entries, 1, cars(2, car(d)))!;
+      // Adds up on screen: what the scoreboard shows plus the line is what the standings show.
+      expect(line.tenths).toBe(Math.max(1, 5 - Math.floor(d / 72)));
+      expect(line.tenths).toBeLessThanOrEqual(previous);
+      expect(previous - line.tenths).toBeLessThanOrEqual(previous === Infinity ? Infinity : 1);
+      previous = line.tenths;
     }
+  });
+
+  it('counts from the car’s place on the last player’s own page, and goes once it is past the best', () => {
+    const entries = table(busted(390), null);
+    // Stopped 10 s: the mark stays at 150 m (0.2 km) while the car rolls on to 300 m (0.4 km).
+    const rolled: CarIdle = { ...car(150, 700, false), place: { day: 1, distance: 300 } };
+    expect(missingLine(entries, 2, cars(2, rolled))).toMatchObject({ kind: 'pass', tenths: 1 });
+    // The watchers keep the mark: "stopped driving", the rules' own number.
+    expect(missingLine(entries, 1, cars(2, rolled))).toMatchObject({ kind: 'stopped', tenths: 3 });
+    // The car past the best mark: no line on its own page (the win comes at the next command).
+    const past: CarIdle = { ...car(150, 700, false), place: { day: 1, distance: 400 } };
+    expect(missingLine(entries, 2, cars(2, past))).toBeNull();
+    expect(missingLine(entries, 1, cars(2, past))).toMatchObject({ kind: 'stopped' });
+    // A place on a later day is past the best whatever its distance.
+    const nextDay: CarIdle = { ...car(150, 700, false), place: { day: 2, distance: 380 } };
+    expect(missingLine(entries, 2, cars(2, nextDay))).toBeNull();
   });
 
   it('gives the seconds left as ceil((1800 − idle) / 60)', () => {
