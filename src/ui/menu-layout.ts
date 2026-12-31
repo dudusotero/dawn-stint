@@ -150,6 +150,11 @@ export const LINE_SHARE = 1.4;
  * trophy line (1.5, spec 011), each `LINE_SHARE` high, plus `PANEL_PAD_PX` above and below.
  */
 export const PANEL_LINES = 8 * LINE_SHARE;
+/**
+ * The gap between the reason or the tip and the rows in the stacked result, in text sizes
+ * (`.result-rows`' margin in style.css, #211).
+ */
+export const RESULT_GAP_LINES = 0.4;
 export const PANEL_PAD_PX = 12;
 /**
  * The widest result row in ems of the text typeface: "Recorde   12 dias · 104,3 km", 29 characters
@@ -457,6 +462,7 @@ function settledLayout(
     const innerWidth = panelWidth - 2 * RESULT_PAD_X;
     const linesAt = (px: number) =>
       PANEL_LINES +
+      RESULT_GAP_LINES +
       LINE_SHARE *
         (mostLines(LONGEST_REASONS, innerWidth, px) + mostLines(ALL_TIPS, innerWidth, px));
     const padFor = (rows: number) => (rows === 1 ? PANEL_PAD_PX - 2 : PANEL_PAD_PX);

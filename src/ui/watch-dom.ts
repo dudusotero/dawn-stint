@@ -170,6 +170,9 @@ export function createWatchDom(root: HTMLElement, handlers: WatchHandlers): Watc
       noticeReason.hidden = shown.texts.reason === '';
       noticeTip.hidden = !shown.tipShown || shown.texts.tip === '';
       place(notice, shown.rect);
+      // As high as its own text, the laid-out box its ceiling (#211): the wrap estimate is generous.
+      notice.style.height = 'auto';
+      notice.style.maxHeight = `${shown.rect.height}px`;
     },
     setBar(shown) {
       for (const node of bar) node.hidden = shown === null;
