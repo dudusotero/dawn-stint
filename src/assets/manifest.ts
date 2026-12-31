@@ -271,7 +271,8 @@ export type RaceSoundKey =
   | 'sound.siren'
   | 'sound.fine'
   | 'sound.canister'
-  | 'sound.canisterFull';
+  | 'sound.canisterFull'
+  | 'sound.closePass';
 
 /** Every race sound key, in a fixed order. */
 export const RACE_SOUND_KEYS: readonly RaceSoundKey[] = Object.freeze([
@@ -295,6 +296,8 @@ export const RACE_SOUND_KEYS: readonly RaceSoundKey[] = Object.freeze([
   'sound.canister',
   // The nitro tanks (spec 035): a canister passed over while both tanks are full.
   'sound.canisterFull',
+  // The close-pass chain (spec 052): a close pass's own sound, at five steps.
+  'sound.closePass',
 ]);
 
 /** Every sound reaches the game through one of these keys (constitution II). */

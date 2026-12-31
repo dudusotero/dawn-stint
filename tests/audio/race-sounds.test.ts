@@ -20,6 +20,7 @@ const LOOPS = RACE_SOUND_KEYS.filter(
       'sound.fine',
       'sound.canister',
       'sound.canisterFull',
+      'sound.closePass',
     ].includes(key),
 );
 /** The engine is a set of 8 loops and the flutter that plays them. */

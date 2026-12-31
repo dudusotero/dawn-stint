@@ -36,6 +36,17 @@ export function chainStepOf(link: number): number {
 }
 
 /**
+ * The highest link made on `tick`, or 0 when no close pass counted then: the chain's length when its
+ * last link is that tick, else the length of a chain a crash ended on that same tick right after it.
+ */
+export function linkOnTick(close: CloseState, tick: number): number {
+  if (close.last === null || close.last.tick !== tick) return 0;
+  if (close.chain.last === tick) return close.chain.length;
+  const ended = close.ended;
+  return ended !== null && ended.tick === tick && ended.by === 'crash' ? ended.length : 0;
+}
+
+/**
  * The chain after a tick (after `chargeClose`), in this order: the end by time, the tick's close
  * passes in id order, then the crash (spec 052 clarifications 1 to 3). The same object comes back
  * when nothing changes.

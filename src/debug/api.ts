@@ -1456,7 +1456,10 @@ export type RaceSoundKeySnapshot =
   | 'sound.ambience.dusk'
   | 'sound.ambience.night'
   | 'sound.siren'
-  | 'sound.fine';
+  | 'sound.fine'
+  | 'sound.canister'
+  | 'sound.canisterFull'
+  | 'sound.closePass';
 
 /** The race's sounds at the race's last tick (spec 012 FR-008). */
 export interface RaceSoundSnapshot {
@@ -1468,8 +1471,8 @@ export interface RaceSoundSnapshot {
     readonly gear: number;
     readonly load: number;
   };
-  /** The wind, with `swell` the close-pass level added now, before the volume (spec 039). */
-  readonly wind: VoiceSnapshot & { readonly swell: number };
+  /** The wind (spec 052: it no longer swells on a close pass). */
+  readonly wind: VoiceSnapshot;
   /** The louder of the two tyre sounds (the snow's when equal), and each of them (spec 018 FR-005). */
   readonly tyres: VoiceSnapshot & {
     readonly kind: 'asphalt' | 'shoulder' | 'snow' | 'none';
@@ -1501,9 +1504,9 @@ export interface RaceSoundSnapshot {
     readonly canisterFull: number;
     /** Nitros added by a radar's line (spec 036), played with `sound.canister`. */
     readonly radarNitro: number;
-    /** Ticks with close passes (spec 039), with no cue. */
+    /** Ticks with close passes (spec 039), each played with `sound.closePass` (spec 052). */
     readonly closePass: number;
-    /** Nitros added by close passes (spec 039), played with `sound.canister`. */
+    /** Nitros added by close passes (spec 039), played with `sound.canister` 9 ticks later. */
     readonly closeNitro: number;
   };
   readonly played: {
@@ -1514,7 +1517,20 @@ export interface RaceSoundSnapshot {
     readonly canister: number;
     readonly canisterFull: number;
     readonly radarNitro: number;
+    /** The fifth mark's collect cue, played 9 race ticks after its close pass (spec 052). */
     readonly closeNitro: number;
+    /** Close-pass sounds (spec 052). */
+    readonly closePass: number;
+  };
+  /** The last close-pass sound played since the race's first tick (spec 052 FR-008). */
+  readonly closeSound: {
+    readonly last: null | {
+      readonly tick: number;
+      readonly step: number;
+      readonly chain: number;
+      readonly level: number;
+    };
+    readonly played: number;
   };
   readonly lastEvent: null | {
     readonly kind:

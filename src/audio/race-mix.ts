@@ -5,12 +5,14 @@
  * and never changes it; nothing in the core imports it.
  */
 import { TOP_SPEED } from '../core/car';
+import { chainStepOf, linkOnTick } from '../core/close-chain';
 import { hasControl } from '../core/crash';
 import { DAY_TICKS, PHASE_STARTS, timeOfDay, type DayPhase } from '../core/day-clock';
 import { pursuitUnderWay } from '../core/police';
 import type { RaceState } from '../core/race';
 import { snowCover } from '../core/weather';
 import { fullPass } from '../ui/nitro-tanks';
+import { CLOSE_GAIN } from './close-sound';
 
 /** The tyres' sound on a clear road, and with the snow's. */
 export type DryTyreKind = 'asphalt' | 'shoulder' | 'none';
@@ -47,21 +49,16 @@ export const CUE_LEVELS = {
   canisterFull: 0.2,
   /** A radar's nitro (spec 036 FR-002): the collect cue itself. */
   radarNitro: COLLECT_LEVEL,
-  /** A fifth close pass's nitro (spec 039 FR-003): the collect cue itself. */
+  /** A fifth close pass's nitro (spec 039 FR-003): the collect cue itself, 9 ticks late (spec 052). */
   closeNitro: COLLECT_LEVEL,
+  /** A close pass's own sound (spec 052 FR-003): the recipe's own levels, a gain of 1. */
+  closePass: CLOSE_GAIN,
 } as const;
-/** A close pass's added wind level at its tick (spec 039 FR-005, the owner's 0.5). */
-export const SWELL_LEVEL = 0.5;
-/** The swell falls evenly to 0 over this many race ticks (0.3 s). */
-export const SWELL_TICKS = 18;
-
-/** The wind's added level from the last close pass on the state's tick (spec 039 FR-005). */
-export function swellOf(state: RaceState): number {
-  const last = state.close?.last ?? null;
-  if (last === null || state.result !== null) return 0;
-  const since = state.tick - last.tick;
-  return since >= 0 && since < SWELL_TICKS ? SWELL_LEVEL * (1 - since / SWELL_TICKS) : 0;
-}
+/**
+ * The fifth mark's collect cue starts this many race ticks (0.15 s) after the close pass's sound,
+ * so the two never distort together (spec 052 FR-003, issue #213).
+ */
+export const COLLECT_DELAY_TICKS = 9;
 /**
  * The siren's level at full (spec 026 FR-007): the lowest step of 0.05 at which the siren alone is
  * at least as loud at the output as the engine alone at top speed (tests/audio/siren.test.ts).
@@ -85,10 +82,8 @@ export interface SceneTick {
 }
 
 export interface RaceMix {
-  /** The wind's level, its close-pass swell included. */
+  /** The wind's level. */
   readonly wind: number;
-  /** The close-pass swell inside `wind` (spec 039 FR-005). */
-  readonly swell: number;
   /**
    * The snow's level and the clear road's sound, which trade places with the snow's cover (spec 018
    * FR-005); `kind` and `level` are those of the louder one, the snow's when equal.
@@ -124,6 +119,8 @@ export interface RaceEvents {
   readonly radarNitro: boolean;
   /** One or more close passes on the tick (spec 039 FR-001). */
   readonly closePass: boolean;
+  /** The step (semitones) of the tick's highest link of the chain (spec 052 FR-003); 0 with none. */
+  readonly closeStep: number;
   /** A fifth close pass added a nitro (spec 039 FR-003). */
   readonly closeNitro: boolean;
 }
@@ -248,7 +245,6 @@ export function raceMix(
     const { dayTick } = timeOfDay(state.tick + scene.k, dayOffset);
     return {
       wind: alive.wind * drive,
-      swell: 0,
       tyres: {
         ...alive.tyres,
         level: alive.tyres.level * drive,
@@ -266,7 +262,6 @@ export function raceMix(
   if (watched || state.result !== null) {
     return {
       wind: 0,
-      swell: 0,
       tyres: NO_TYRES,
       scrape: 0,
       siren: 0,
@@ -276,10 +271,8 @@ export function raceMix(
   const brake = state.lastCommand.brake && hasControl(state.crash, state.tick);
   const dryKind = dryTyreKind(speed, state.car.surface, brake);
   const windShare = speed <= WIND_DEAD_ZONE ? 0 : (speed - WIND_DEAD_ZONE) / (TOP_SPEED - 1);
-  const swell = swellOf(state);
   return {
-    wind: WIND_FULL * windShare * windShare + swell,
-    swell,
+    wind: WIND_FULL * windShare * windShare,
     tyres: tyreMix(dryKind, share, snowCover(state.weather, state.tick)),
     scrape: state.car.surface === 'barrier' && speed > 0 ? SCRAPE_FULL * (0.4 + 0.6 * share) : 0,
     siren: SIREN_LEVEL * sirenShare(state),
@@ -309,6 +302,8 @@ export function raceEvents(before: RaceState, after: RaceState): RaceEvents {
   const radarNitro = pass !== null && pass !== before.police.lastPass && pass.reward > 0;
   const closePass = (after.close?.passes ?? 0) > (before.close?.passes ?? 0);
   const closeNitro = (after.close?.nitros ?? 0) > (before.close?.nitros ?? 0);
+  const closeStep =
+    closePass && after.close !== null ? chainStepOf(linkOnTick(after.close, after.tick)) : 0;
   return {
     crash,
     barrier,
@@ -320,6 +315,7 @@ export function raceEvents(before: RaceState, after: RaceState): RaceEvents {
     canisterFull,
     radarNitro,
     closePass,
+    closeStep,
     closeNitro,
   };
 }

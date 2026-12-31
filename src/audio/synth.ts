@@ -11,7 +11,10 @@ import type { RaceSoundKey } from '../assets/manifest';
  * The race's sounds made here; the engine has its own module, `engine-sound.ts` (spec 020), and the
  * siren its own, `siren.ts` (spec 026), at its own rate.
  */
-export type SynthKey = Exclude<RaceSoundKey, 'sound.engine' | 'sound.siren' | 'sound.fine'>;
+export type SynthKey = Exclude<
+  RaceSoundKey,
+  'sound.engine' | 'sound.siren' | 'sound.fine' | 'sound.closePass'
+>;
 
 /** The sample rate the sounds are rendered at; the context resamples them. */
 export const SYNTH_RATE = 24000;
