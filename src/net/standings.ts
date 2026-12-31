@@ -40,6 +40,8 @@ export interface Entry {
   readonly n: number;
   /** The nickname at the start. */
   readonly nick: string;
+  /** The shown name at the start (spec 051 FR-007). */
+  readonly name: string;
   readonly end: End | null;
 }
 

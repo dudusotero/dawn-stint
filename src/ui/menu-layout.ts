@@ -61,6 +61,8 @@ export interface MenuLayout {
    * (the 280 to 331 px high landscape screens, spec 050 FR-004); absent where they are in the panel.
    */
   readonly side?: Rect;
+  /** Buttons whose label takes two lines here (the standings' beside column's invite, spec 051). */
+  readonly twoLine?: readonly ButtonId[];
 }
 
 /** The smallest a button gets, either way (FR-003). */
@@ -111,6 +113,8 @@ const LAST_THREE_EMS = [ACHIEVEMENTS_EM, OPTIONS_EM, LAST_ROW_EM];
 export const SHARE_EM = 12 * 0.68 + 2 * LABEL_PAD_EM;
 /** The same for "Correr de novo" (14 characters), beside Menu on a low landscape screen's result. */
 export const RACE_AGAIN_EM = 14 * 0.68 + 2 * LABEL_PAD_EM;
+/** The same for "Invite a friend" and "Chamar um amigo" (15 characters, spec 051 FR-001). */
+export const INVITE_EM = 15 * 0.68 + 2 * LABEL_PAD_EM;
 /** The same for "Menu", in that row with Share between them on the race of the day's. */
 const MENU_EM = 4 * 0.68 + 2 * LABEL_PAD_EM;
 /** The same for the longest car's name, "Early Riser" or "Hora Violeta" (12 characters). */
@@ -431,8 +435,15 @@ function settledLayout(
 
   if (screen === 'result' && online) {
     // The standings: Rematch and Menu side by side (spec 014), and the host's switch (spec 015).
-    const { panel, buttons, textPx, fontPx: font } = standingsLayout(width, height, open);
+    const {
+      panel,
+      buttons,
+      textPx,
+      fontPx: font,
+      inviteTwoLines,
+    } = standingsLayout(width, height, open);
     return {
+      ...(inviteTwoLines && { twoLine: ['invite'] as const }),
       logo: null,
       buttons,
       volume: null,
@@ -462,10 +473,11 @@ function settledLayout(
     const padFor = (rows: number) => (rows === 1 ? PANEL_PAD_PX - 2 : PANEL_PAD_PX);
     const stackedFits = (rows: number) =>
       roomOver(rows) >= linesAt(MIN_TEXT_PX) * MIN_TEXT_PX + 2 * padFor(rows);
-    const oldLow = landscape && roomOver(2) < PANEL_LINES * MIN_TEXT_PX + 2 * PANEL_PAD_PX;
-    const low = oldLow || (landscape && !stackedFits(2));
-    const stacked = !landscape || stackedFits(low ? 1 : 2);
-    const panelHeight = roomOver(low ? 1 : 2);
+    // Three rows (spec 051 FR-001): Race again, Invite a friend, then Menu or Share | Menu.
+    const oldLow = landscape && roomOver(3) < PANEL_LINES * MIN_TEXT_PX + 2 * PANEL_PAD_PX;
+    const low = oldLow || (landscape && !stackedFits(3));
+    const stacked = !landscape || stackedFits(low ? 1 : 3);
+    const panelHeight = roomOver(low ? 1 : 3);
     const top = margin + panelHeight + GAP_PX;
     // The low panel's padding is 2 px less above and below, so its lines fit at 280 px high.
     const panelPad = low ? PANEL_PAD_PX - 2 : PANEL_PAD_PX;
@@ -506,17 +518,26 @@ function settledLayout(
       }),
     };
     if (low) {
-      const ems = daily ? [RACE_AGAIN_EM, SHARE_EM, MENU_EM] : [RACE_AGAIN_EM, MENU_EM];
-      const { rects, px } = sharedRow(x, top, rowWidth, buttonHeight, ems, fontPx);
-      const [raceAgain, ...others] = rects as [Rect, ...Rect[]];
+      // One row of every button; wider than the panel where its labels need it (spec 051 R10).
+      const ems = daily
+        ? [RACE_AGAIN_EM, INVITE_EM, SHARE_EM, MENU_EM]
+        : [RACE_AGAIN_EM, INVITE_EM, MENU_EM];
+      const total = ems.reduce((sum, em) => sum + em, 0);
+      const fits = (w: number) => (w - (ems.length - 1) * GAP_PX) / total >= MIN_TEXT_PX;
+      const lowWidth = fits(rowWidth) ? rowWidth : Math.max(rowWidth, width - 2 * margin);
+      const { rects, px } = sharedRow(x, top, lowWidth, buttonHeight, ems, fontPx);
+      const [raceAgain, invite, ...others] = rects as [Rect, Rect, ...Rect[]];
       const menu = others.at(-1)!;
       return {
         ...texts,
-        buttons: daily ? { raceAgain, share: others[0]!, menu } : { raceAgain, menu },
+        buttons: daily
+          ? { raceAgain, invite, share: others[0]!, menu }
+          : { raceAgain, invite, menu },
         fontPx: px,
       };
     }
-    const secondY = top + buttonHeight + GAP_PX;
+    const inviteY = top + buttonHeight + GAP_PX;
+    const secondY = inviteY + buttonHeight + GAP_PX;
     const half = Math.max(
       Math.floor((columnWidth - GAP_PX) / 2),
       Math.ceil(MIN_TEXT_PX * SHARE_EM),
@@ -527,11 +548,13 @@ function settledLayout(
       buttons: daily
         ? {
             raceAgain: rect(x, top, Math.max(columnWidth, 2 * half + GAP_PX), buttonHeight),
+            invite: rect(x, inviteY, Math.max(columnWidth, 2 * half + GAP_PX), buttonHeight),
             share: rect(x, secondY, half, buttonHeight),
             menu: rect(x + half + GAP_PX, secondY, half, buttonHeight),
           }
         : {
             raceAgain: rect(x, top, columnWidth, buttonHeight),
+            invite: rect(x, inviteY, columnWidth, buttonHeight),
             menu: rect(x, secondY, columnWidth, buttonHeight),
           },
       fontPx,

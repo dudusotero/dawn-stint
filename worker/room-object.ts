@@ -104,6 +104,7 @@ export class Room {
       players: room.seats.map((s) => ({
         n: s.number,
         nick: s.nickname,
+        name: s.name,
         connected: s.connected,
         away: s.away,
         racing: s.racing,
@@ -113,7 +114,7 @@ export class Room {
       // Seat keys and last statuses stay here.
       race: room.race && {
         id: room.race.id,
-        entries: room.race.entries.map(({ n, nick, end }) => ({ n, nick, end })),
+        entries: room.race.entries.map(({ n, nick, name, end }) => ({ n, nick, name, end })),
       },
       open: room.open,
     };

@@ -16,7 +16,7 @@ const busted = (distance: number, day = 1): End => ({
 });
 const left: End = { kind: 'released', tick: 900, day: 1, distance: 800, overtakes: 0, own: false };
 const table = (...ends: (End | null)[]): Entry[] =>
-  ends.map((end, i) => ({ n: i + 1, nick: `P${i + 1}`, end }));
+  ends.map((end, i) => ({ n: i + 1, nick: `P${i + 1}`, name: `P${i + 1}`, end }));
 const car = (distance: number, idle = 0, driven = true, day = 1): CarIdle => ({
   mark: { day, distance },
   idle,

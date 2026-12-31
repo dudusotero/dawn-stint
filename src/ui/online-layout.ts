@@ -58,6 +58,10 @@ export const MAX_STANDINGS_PX = 760;
 /** The widest the beside form's buttons get, and the ems of the switch's label with its mark. */
 const MAX_BESIDE_BUTTON_PX = 200;
 const SWITCH_LABEL_EMS = 8.8;
+/** The longest line of the two-line invite, "Chamar um" (9 characters, spec 051 R10). */
+const INVITE_LINE_EMS = 9 * 0.68 + 0.5;
+/** "Invite a friend" and "Chamar um amigo" on one line (15 characters) with the label's padding. */
+const INVITE_EMS = 15 * 0.68 + 1;
 
 /**
  * The three forms (spec 047 research R9): the buttons `below` the panel with one-line rows; on a
@@ -74,9 +78,13 @@ export interface StandingsLayout {
   readonly buttons: {
     readonly rematch: Rect;
     readonly menu: Rect;
+    /** "Invite a friend", for every player (spec 051 FR-001). */
+    readonly invite: Rect;
     /** The room's switch, for its host only (spec 015). */
     readonly open?: Rect;
   };
+  /** The invite's label is on two lines ("Invite a / friend"): the beside form's column (spec 051 R10). */
+  readonly inviteTwoLines: boolean;
   /** The rows' text size (the heading is 1.5×). */
   readonly textPx: number;
   /** The buttons' label size. */
@@ -118,12 +126,17 @@ export function standingsLayout(
       width: r.width,
       height: r.height,
     });
-    const { rematch, menu, open } = inner.buttons;
+    const { rematch, menu, invite, open } = inner.buttons;
     return {
       ...inner,
       panel: at(inner.panel),
       message: at(inner.message),
-      buttons: { rematch: at(rematch), menu: at(menu), ...(open && { open: at(open) }) },
+      buttons: {
+        rematch: at(rematch),
+        menu: at(menu),
+        invite: at(invite),
+        ...(open && { open: at(open) }),
+      },
     };
   }
   const margin = Math.round(clamp(Math.min(width, height) * 0.04, 12, 32));
@@ -134,8 +147,11 @@ export function standingsLayout(
   const panelWidth = Math.min(width - 2 * margin, MAX_STANDINGS_PX);
   const left = Math.round((width - panelWidth) / 2);
   const top = height - margin - buttonHeight;
-  const stacked = withSwitch && !landscape;
-  const panelHeight = top - (stacked ? buttonHeight + GAP_PX : 0) - GAP_PX - margin;
+  // Spec 051 (research R10): on a landscape screen the invite is one more button of the bottom row
+  // (Rematch, Menu, Invite a friend and the host's switch); upright it takes a row of its own above
+  // that row, and the host's switch one above it.
+  const rowsAbove = landscape ? 0 : withSwitch ? 2 : 1;
+  const panelHeight = top - rowsAbove * (buttonHeight + GAP_PX) - GAP_PX - margin;
   const panel = { x: left, y: margin, width: panelWidth, height: panelHeight };
   const oneLine = textFor(panel, STANDINGS_LINES, STANDINGS_EMS);
   if (landscape && oneLine < MIN_ROW_PX) {
@@ -147,21 +163,44 @@ export function standingsLayout(
     MIN_ROW_PX,
     MAX_TEXT_PX,
   );
+  if (landscape) {
+    const count = withSwitch ? 4 : 3;
+    const cell = Math.min(
+      MAX_THIRD_PX,
+      Math.floor((width - 2 * margin - (count - 1) * GAP_PX) / count),
+    );
+    const first = Math.round((width - count * cell - (count - 1) * GAP_PX) / 2);
+    const at = (i: number): Rect => ({
+      x: first + i * (cell + GAP_PX),
+      y: top,
+      width: cell,
+      height: buttonHeight,
+    });
+    return {
+      form,
+      panel,
+      message: at(0),
+      buttons: { rematch: at(0), menu: at(1), invite: at(2), ...(withSwitch && { open: at(3) }) },
+      inviteTwoLines: false,
+      textPx,
+      fontPx: Math.min(buttonFont, Math.floor((cell - 8) / INVITE_EMS)),
+    };
+  }
   const half = Math.min(MAX_BUTTON_WIDTH_PX, Math.floor((panelWidth - GAP_PX) / 2));
-  const third = Math.min(MAX_THIRD_PX, Math.floor((width - 2 * margin - 2 * GAP_PX) / 3));
-  const side = withSwitch && !stacked;
-  const wide = side ? third : half;
-  const at = (x: number): Rect => ({ x, y: top, width: wide, height: buttonHeight });
-  const first = side ? Math.round((width - 3 * third - 2 * GAP_PX) / 2) : left;
-  const second = side ? first + third + GAP_PX : left + panelWidth - half;
-  const open = side
-    ? at(second + third + GAP_PX)
-    : { x: left, y: top - GAP_PX - buttonHeight, width: panelWidth, height: buttonHeight };
+  const at = (x: number): Rect => ({ x, y: top, width: half, height: buttonHeight });
+  const inviteY = top - GAP_PX - buttonHeight;
+  const row = (y: number): Rect => ({ x: left, y, width: panelWidth, height: buttonHeight });
   return {
     form,
     panel,
-    message: at(first),
-    buttons: { rematch: at(first), menu: at(second), ...(withSwitch && { open }) },
+    message: at(left),
+    buttons: {
+      rematch: at(left),
+      menu: at(left + panelWidth - half),
+      invite: row(inviteY),
+      ...(withSwitch && { open: row(inviteY - GAP_PX - buttonHeight) }),
+    },
+    inviteTwoLines: false,
     textPx,
     fontPx: buttonFont,
   };
@@ -170,8 +209,8 @@ export function standingsLayout(
 /**
  * The beside form (spec 047 research R9): the panel the whole height at the left, as wide as a
  * one-line row at 14 px needs and wider when there is room; the buttons in a column at its right,
- * bottom up Menu, Rematch (or the waiting text) and the host's switch, each 48 px high or more, their
- * labels sized so the switch's fits.
+ * bottom up Menu, Rematch (or the waiting text), Invite a friend (on two lines) and the host's
+ * switch, each 48 px high or more, their labels sized so the switch's fits.
  */
 function besideLayout(
   width: number,
@@ -196,12 +235,18 @@ function besideLayout(
     width: column,
     height: buttonHeight,
   });
-  const fontPx = Math.min(buttonFont, Math.floor((column - 8) / SWITCH_LABEL_EMS));
+  const fontPx = Math.min(
+    buttonFont,
+    Math.floor((column - 8) / SWITCH_LABEL_EMS),
+    Math.floor((column - 8) / INVITE_LINE_EMS),
+  );
   return {
     form: 'beside',
     panel,
     message: at(1),
-    buttons: { rematch: at(1), menu: at(0), ...(withSwitch && { open: at(2) }) },
+    buttons: { rematch: at(1), menu: at(0), invite: at(2), ...(withSwitch && { open: at(3) }) },
+    inviteTwoLines: true,
+
     textPx: clamp(textFor(panel, STANDINGS_LINES, STANDINGS_EMS), MIN_ROW_PX, MAX_TEXT_PX),
     fontPx,
   };

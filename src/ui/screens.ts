@@ -42,6 +42,8 @@ export type ButtonId =
   | 'back'
   | 'raceAgain'
   | 'share'
+  /** "Invite a friend" on the results and the standings (spec 051 FR-001). */
+  | 'invite'
   | 'rematch'
   | 'menu'
   | 'open'
@@ -151,6 +153,7 @@ export type MenuAction =
   | 'back'
   | 'raceAgain'
   | 'share'
+  | 'invite'
   | 'rematch'
   | 'menu'
   | 'open'
@@ -187,7 +190,7 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
   title: ['play', 'car', 'daily', 'together', 'achievements', 'options', 'language'],
   options: ['language', 'volumeDown', 'volumeUp', 'mute', 'effects', 'fullScreen', 'back'],
   race: [],
-  result: ['raceAgain', 'menu'],
+  result: ['raceAgain', 'invite', 'menu'],
   online: [],
   pause: ['resume', 'options', 'giveUp'],
   giveUp: ['back', 'giveUp'],
@@ -196,16 +199,16 @@ const BUTTONS: Readonly<Record<ScreenId, readonly ButtonId[]>> = {
 };
 
 /** The result of the race of the day (spec 043 FR-006). */
-const RESULT_DAILY: readonly ButtonId[] = ['raceAgain', 'share', 'menu'];
+const RESULT_DAILY: readonly ButtonId[] = ['raceAgain', 'invite', 'share', 'menu'];
 
 /**
  * An online race's result screen, with Rematch while it is offered (spec 014 FR-006) and the room's
  * switch for its host, last so that Rematch keeps the first highlight (spec 015 research R6).
  */
-const RESULT_ONLINE: readonly ButtonId[] = ['menu'];
-const RESULT_REMATCH: readonly ButtonId[] = ['rematch', 'menu'];
-const RESULT_OPEN: readonly ButtonId[] = ['menu', 'open'];
-const RESULT_REMATCH_OPEN: readonly ButtonId[] = ['rematch', 'menu', 'open'];
+const RESULT_ONLINE: readonly ButtonId[] = ['menu', 'invite'];
+const RESULT_REMATCH: readonly ButtonId[] = ['rematch', 'menu', 'invite'];
+const RESULT_OPEN: readonly ButtonId[] = ['menu', 'invite', 'open'];
+const RESULT_REMATCH_OPEN: readonly ButtonId[] = ['rematch', 'menu', 'invite', 'open'];
 
 /** The options screen with the touch controls on: the sides button before Back. */
 const OPTIONS_WITH_TOUCH: readonly ButtonId[] = [
@@ -239,6 +242,7 @@ const ACTION_OF: Readonly<Record<ButtonId, MenuAction>> = {
   back: 'back',
   raceAgain: 'raceAgain',
   share: 'share',
+  invite: 'invite',
   rematch: 'rematch',
   menu: 'menu',
   open: 'open',

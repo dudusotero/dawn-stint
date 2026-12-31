@@ -111,6 +111,15 @@ export interface Text {
   readonly roomHeading: string;
   readonly shareLink: string;
   readonly linkCopied: string;
+  /** The invite on the results and the standings (spec 051 FR-001), on one line and on two. */
+  readonly invite: string;
+  readonly inviteLines: string;
+  /** The message an invite sends; `{code}` and `{link}` (spec 051 FR-002). */
+  readonly inviteMessage: string;
+  /** The join view's draw button's accessible name (spec 051 FR-004). */
+  readonly drawNickname: string;
+  /** The lobby's line for a player alone in a room their page made again (spec 051 FR-003). */
+  readonly aloneAgain: string;
   readonly startRace: string;
   readonly leave: string;
   readonly hostMark: string;
@@ -321,6 +330,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     roomHeading: 'Room {code}',
     shareLink: 'Share the link',
     linkCopied: 'Link copied',
+    invite: 'Invite a friend',
+    inviteLines: 'Invite a\nfriend',
+    inviteMessage: 'Race me in Dawn Stint 🏁 Room {code}: {link}',
+    drawNickname: 'Draw another nickname',
+    aloneAgain: 'Nobody else is here yet: keep this page open or share the link',
     startRace: 'Start the race',
     leave: 'Leave',
     hostMark: 'host',
@@ -489,6 +503,11 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     roomHeading: 'Sala {code}',
     shareLink: 'Compartilhar o link',
     linkCopied: 'Link copiado',
+    invite: 'Chamar um amigo',
+    inviteLines: 'Chamar um\namigo',
+    inviteMessage: 'Corre comigo no Dawn Stint 🏁 Sala {code}: {link}',
+    drawNickname: 'Sortear outro apelido',
+    aloneAgain: 'Ainda não tem mais ninguém aqui: deixe esta página aberta ou mande o link',
     startRace: 'Largar',
     leave: 'Sair',
     hostMark: 'anfitrião',

@@ -121,6 +121,13 @@ body {
 }
 
 /* The car screen's arrows: the glyph alone fills its button. */
+/* The invite in the standings' narrow column takes two lines (spec 051 research R10). */
+.menu-button.is-two-line {
+  white-space: pre;
+  line-height: 1.05;
+  text-align: center;
+}
+
 .menu-button[data-button$='Car'] {
   font-size: calc(2 * var(--menu-font, 20px));
   line-height: 1;
@@ -1777,6 +1784,27 @@ body {
 #result.fade-in,
 #result-side.fade-in {
   animation: result-fade-in 300ms ease-out both;
+}
+
+#result.fade-out,
+#result-side.fade-out {
+  animation: result-fade-out 300ms ease-in both;
+}
+
+@keyframes result-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* "Cannot reach the room, trying again…" while an invite's room is being made (spec 051). */
+.result-status {
+  margin-top: 0.3em;
+  font-size: 0.9em;
+  color: #ffd4a3;
 }
 
 @keyframes result-fade-in {

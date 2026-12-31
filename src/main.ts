@@ -289,6 +289,18 @@ import { createCountDom, type CountDom } from './ui/count-dom';
 import { sizeClass, startLayout, type StartLayout } from './ui/start-layout';
 import { stepVolume, type Settings } from './ui/settings';
 import { ACHIEVEMENT_TEXT, TEXT } from './ui/text';
+import { drawFunny } from './net/funny';
+import {
+  afterSheet,
+  failedPath,
+  inviteText,
+  labelMsLeft,
+  needsShare,
+  pressedLabel,
+  type InviteFrom,
+  type InvitePath,
+  type InviteShare,
+} from './ui/invite';
 import { createTouchDom, type TouchDom } from './ui/touch-dom';
 import { blockInstallPrompt, createFullScreen, type FullScreen } from './ui/full-screen-dom';
 import { brakeRect, nitroRect, ringOverhang, type Rect, type TouchArea } from './ui/touch-layout';
@@ -2046,15 +2058,18 @@ function act(action: MenuAction): void {
       openTitle();
       return;
     case 'raceAgain':
+      stopInviting();
       // Straight onto the race camera, which is already on screen: no handover (FR-005). The race of
       // the day reads the date again: after midnight it is the new date's race (spec 043 FR-002).
       resultDom?.show(false);
       startRace(daily !== null);
       return;
     case 'share':
+    case 'invite':
       // The press already acted inside its gesture (`feed`).
       return;
     case 'menu':
+      stopInviting();
       resultDom?.show(false);
       // Menu after an online race leaves the room (spec 014 FR-006).
       if (onlineRace || screen.online) leaveOnline();
@@ -2188,7 +2203,11 @@ function feed(input: MenuInput): void {
     updateFullScreen();
   }
   // Also inside the gesture: a browser opens its share sheet or writes the clipboard only there.
-  if (step.cue === 'press' && screen.pressed?.button === 'share') shareDaily();
+  if (step.cue === 'press' && screen.pressed?.button === 'share') {
+    stopInviting();
+    shareDaily();
+  }
+  if (step.cue === 'press' && screen.pressed?.button === 'invite') pressInvite();
   if (step.action) act(step.action);
   // The first screen has no loop: draw the menu's change at once, also the title screen's first frame.
   if (fromFirst) menuDom?.update(screen, menuNow, reducedMotion);
@@ -2547,10 +2566,34 @@ let listOn = false;
 /** Why the last pick from the list was refused, or null. */
 let listMessage: string | null = null;
 const openRooms = createListSession();
-/** Codes tried for a new room (research R10). */
-let createTries = 0;
-/** The link was just copied: the lobby says so for a moment (ms of `performance.now()`). */
-let copiedAt = Number.NEGATIVE_INFINITY;
+/** The last invite's share (spec 051 FR-002, research R2). */
+let lastInvite: InviteShare | null = null;
+/**
+ * The room an invite from a race alone's result is making (spec 051 FR-003): the result stays until
+ * its welcome, then crossfades into its lobby.
+ */
+let inviting: { readonly code: string; readonly from: 'result' | 'daily' } | null = null;
+/** The join view a room's link opens on (spec 051 FR-004), or null. */
+let joinView: {
+  readonly code: string;
+  nickname: string;
+  source: 'saved' | 'funny' | 'typed';
+  /** One more at each draw, so the field takes the drawn nickname. */
+  draws: number;
+} | null = null;
+/** The nickname the form shows after a Join the room refused (it was never saved). */
+let formNickname: string | null = null;
+/** `performance.now()` of the crossfade from the result into the lobby, or null (research R3). */
+let inviteFadeAt: number | null = null;
+/** The lobby opens with Share highlighted: the invite reached nobody, or its code changed. */
+let lobbyShareFirst = false;
+/** `performance.now()` the page was hidden, or null while shown (spec 051 research R6). */
+let hiddenAt: number | null = null;
+/** The room's line as drawn last, for the snapshot (spec 051 FR-008). */
+let roomLine: { readonly kind: RoomLineKind; readonly text: string } | null = null;
+type RoomLineKind = 'alone' | 'waitPlayers' | 'waitHost' | 'none';
+/** The crossfade's length: the result's own fade (spec 051 FR-003). */
+const INVITE_FADE_MS = 300;
 
 /** Opens or closes the list of open rooms, connected only while it is on screen. */
 function showList(on: boolean): void {
@@ -2581,12 +2624,24 @@ const session = createSession({
   dropped: () => {
     backToOnline();
   },
+  seated: () => {
+    // A nickname nobody typed is saved only now, once the room seats the player (spec 051 FR-004).
+    saveNickname(session.nickname());
+    joinView = null;
+    formNickname = null;
+    if (inviting !== null) enterLobbyFromInvite();
+  },
   refused: (reason) => {
     const text = TEXT[settings.language];
-    if (reason === 'taken' && createTries < 5) {
-      createTries += 1;
-      session.connect(randomCode(), true, settings.nickname, settings.car);
+    if (inviting !== null) {
+      // The invite's room could not be made: the result stays as it was.
+      inviting = null;
       return;
+    }
+    if (joinView !== null) {
+      // Back to today's form with the nickname of the view, never saved (spec 051 FR-004).
+      formNickname = joinView.nickname;
+      joinView = null;
     }
     if (reason === 'replaced') {
       // Another tab took this seat: this page stops and says so (research R8).
@@ -2630,12 +2685,136 @@ function openOnline(code: string | null): void {
   onlineAlone = null;
   showList(false);
   feed({ kind: 'openOnline' });
-  if (code !== null && settings.nickname !== '') {
-    createTries = 0;
-    session.connect(code, false, settings.nickname, settings.car);
+  joinView = null;
+  formNickname = null;
+  if (code !== null && savedRoom() === code) {
+    // A reload holding a seat there rejoins at once, making the room again if it ended (FR-004).
+    const nickname = settings.nickname || drawFunny(settings.language, '', Math.random);
+    session.connect(code, false, nickname, settings.car, { remake: true });
+  } else if (code !== null) {
+    // A room's link opens on one button (spec 051 FR-004).
+    const saved = settings.nickname !== '';
+    joinView = {
+      code,
+      nickname: saved ? settings.nickname : drawFunny(settings.language, '', Math.random),
+      source: saved ? 'saved' : 'funny',
+      draws: 0,
+    };
   } else {
-    onlineDom?.showForm(settings.nickname, code ?? '', null);
+    onlineDom?.showForm(settings.nickname, '', null);
   }
+}
+
+/** The join view's Join: the room of the link, made again under its code if it is gone. */
+function joinFromLink(raw: string): void {
+  if (joinView === null) return;
+  const nickname = normalizeNickname(raw);
+  if (!isValidNickname(nickname)) return;
+  joinView.nickname = nickname;
+  onlineFormMessage = null;
+  session.connect(joinView.code, false, nickname, settings.car, { remake: true });
+}
+
+/**
+ * "Invite a friend" (spec 051 FR-001 to FR-003), inside the press's gesture: on the standings the
+ * room's message; after a race alone a private room under a code picked now, the message shared at
+ * once, and the result kept until the room answers.
+ */
+function pressInvite(): void {
+  if (screen.online) {
+    const code = session.room()?.code;
+    if (code) shareInvite('standings', code);
+    return;
+  }
+  if (inviting !== null) return;
+  const code = randomCode();
+  const from = daily !== null ? 'daily' : 'result';
+  const nickname = settings.nickname || drawFunny(settings.language, '', Math.random);
+  shareInvite(from, code);
+  inviting = { code, from };
+  onlineOpened = true;
+  onlineFormMessage = null;
+  onlineAlone = null;
+  joinView = null;
+  showList(false);
+  session.connect(code, true, nickname, settings.car);
+}
+
+/** Race again, Share or Menu on the result stops an invite still making its room (FR-003). */
+function stopInviting(): void {
+  if (inviting === null) return;
+  inviting = null;
+  session.leave();
+}
+
+/** The invite's room answered: one crossfade from the result into its lobby (research R3). */
+function enterLobbyFromInvite(): void {
+  const invite = inviting;
+  inviting = null;
+  if (invite === null || !stage) return;
+  lobbyShareFirst = needsShare(lastInvite) || session.code() !== invite.code;
+  // "Link copied" counts its 2 s from the lobby's arrival (FR-002).
+  const now = performance.now();
+  if (lastInvite?.path === 'copied') lastInvite.at = now;
+  const context = handoverCanvas.getContext('2d');
+  if (context && !reducedMotion) {
+    stage.copyTo(context);
+    handoverCanvas.style.opacity = '1';
+    handoverCanvas.hidden = false;
+    inviteFadeAt = now;
+    resultDom?.fadeOut();
+  } else {
+    resultDom?.show(false);
+  }
+  openTitle();
+  feed({ kind: 'openOnline' });
+  onlineDom?.enter(now, !reducedMotion);
+}
+
+/** The crossfade's picture on each frame, gone after its 300 ms. */
+function stepInviteFade(): void {
+  if (inviteFadeAt === null) return;
+  const share = (performance.now() - inviteFadeAt) / INVITE_FADE_MS;
+  handoverCanvas.style.opacity = String(Math.max(0, 1 - share));
+  if (share < 1) return;
+  inviteFadeAt = null;
+  if (playAt === null) handoverCanvas.hidden = true;
+}
+
+/**
+ * Sends the room's message (spec 051 FR-002, research R2) inside the press: the share sheet as one
+ * text; else, or when it fails other than by a cancel, the clipboard; "Not shared" when neither.
+ */
+function shareInvite(from: InviteFrom, code: string): void {
+  const text = inviteText(settings.language, code, roomLink(code));
+  const share: InviteShare = { from, code, text, path: 'pending', at: performance.now() };
+  lastInvite = share;
+  const settle = (path: InvitePath) => {
+    share.path = path;
+    share.at = performance.now();
+  };
+  const copy = (sheetError: unknown) => {
+    const clipboard = navigator.clipboard as Clipboard | undefined;
+    if (!clipboard) {
+      settle(failedPath(sheetError));
+      return;
+    }
+    clipboard.writeText(text).then(
+      () => settle('copied'),
+      () => settle(failedPath(sheetError)),
+    );
+  };
+  if (typeof navigator.share !== 'function') {
+    copy(null);
+    return;
+  }
+  navigator.share({ text }).then(
+    () => settle('sheet'),
+    (error: unknown) => {
+      if (afterSheet(error) === 'cancelled') settle('cancelled');
+      else copy(error);
+    },
+  );
 }
 
 /** Leaves the room and goes back to the title. */
@@ -2939,6 +3118,17 @@ function renderStandings(): void {
     const alone = rematchView(room.players, room.host, session.you()) === 'alone';
     message = alone ? text.waitAlone.replace('{code}', room.code) : text.waitRematch;
   }
+  roomLine = {
+    kind:
+      message === text.waitRematch
+        ? 'waitHost'
+        : message.startsWith(text.waitAlone.split('{code}')[0]!) &&
+            message !== '' &&
+            message !== text.unreachable
+          ? 'waitPlayers'
+          : 'none',
+    text: message,
+  };
   standingsDom.set({
     ...texts,
     rows: texts.rows.map((row) => ({ ...row, color: hexOf(playerColor(row.number)) })),
@@ -2983,7 +3173,8 @@ function hexOf(color: number): string {
 
 function nameOf(room: RoomView, number: number): string {
   const player = room.players.find((p) => p.n === number);
-  return shownNickname(player?.nick ?? '', number, session.you(), TEXT[settings.language].driver);
+  const driver = TEXT[settings.language].driver;
+  return shownNickname(player?.nick ?? '', number, session.you(), driver, player?.name);
 }
 
 /** Whether Start, or Rematch on the standings, is offered to this page. */
@@ -3050,11 +3241,22 @@ function renderOnline(now: number): void {
     return;
   }
   if (room === null || code === null) {
+    roomLine = null;
+    if (code === null && joinView !== null) {
+      onlineDom.showJoin({
+        code: joinView.code,
+        heading: text.roomHeading.replace('{code}', joinView.code),
+        nickname: joinView.nickname,
+        draws: joinView.draws,
+      });
+      return;
+    }
     if (code !== null && session.connection() !== 'closed' && onlineFormMessage === null) {
       onlineDom.showMessage(text.connecting);
       return;
     }
-    onlineDom.showForm(settings.nickname, code ?? flags.room ?? '', onlineFormMessage);
+    const nickname = formNickname ?? settings.nickname;
+    onlineDom.showForm(nickname, code ?? flags.room ?? '', onlineFormMessage);
     return;
   }
   const you = session.you();
@@ -3065,9 +3267,23 @@ function renderOnline(now: number): void {
   else if (room.phase !== 'lobby' && !mine?.racing)
     message = mine?.raced ? text.waitRacing : text.nextRace;
   else if (room.players.length < 2 || rematchView(room.players, room.host, you) === 'alone')
-    message = text.waitPlayers;
+    // A page that made its room again and is alone in it (spec 051 FR-003).
+    message = session.again() > 0 && room.players.length === 1 ? text.aloneAgain : text.waitPlayers;
   else if (room.host !== you) message = text.waitHost;
-  if (now - copiedAt < 2000) message = text.linkCopied;
+  roomLine = {
+    kind:
+      message === text.aloneAgain
+        ? 'alone'
+        : message === text.waitPlayers
+          ? 'waitPlayers'
+          : message === text.waitHost
+            ? 'waitHost'
+            : 'none',
+    text: message,
+  };
+  // The invite's confirmation, from the lobby's Share or from a result (spec 051 FR-002).
+  if (lastInvite !== null && lastInvite.from !== 'standings' && labelMsLeft(lastInvite, now) > 0)
+    message = lastInvite.path === 'copied' ? text.linkCopied : text.notShared;
   onlineDom.showLobby({
     heading: text.roomHeading.replace('{code}', room.code),
     link: roomLink(room.code),
@@ -3090,6 +3306,7 @@ function renderOnline(now: number): void {
     startOffered: startOffered(room),
     open: room.open,
     switchOffered: switchOffered(room),
+    shareFirst: lobbyShareFirst || needsShare(lastInvite),
   });
 }
 
@@ -3826,6 +4043,18 @@ const copiedMsLeft = (): number =>
 /** Share's label on each frame: "Copied" for 2 s after a copy, else "Share". */
 function updateShareLabel(): void {
   menuDom?.setShareLabel(shareLabel());
+  // The invite's label (spec 051 FR-001 to FR-003): "Connecting…" while its room is being made,
+  // "Copied" or "Not shared" for 2 s on the standings.
+  const text = TEXT[settings.language];
+  const now = performance.now();
+  if (inviting !== null) menuDom?.setInviteLabel(text.connecting, text.connecting);
+  else {
+    const standings = lastInvite?.from === 'standings' ? lastInvite : null;
+    const label = pressedLabel(standings, now, settings.language, text.invite);
+    menuDom?.setInviteLabel(label, label === text.invite ? text.inviteLines : label);
+  }
+  const unreachable = inviting !== null && session.connection() === 'closed';
+  resultDom?.setStatus(unreachable ? text.unreachable : '');
 }
 
 /** The snapshot's `daily` block (spec 043's debug contract). */
@@ -3889,9 +4118,9 @@ function raceTableSnapshot(room: RoomView | null): OnlineSnapshot['race'] {
     id,
     phase: outcome.phase,
     raced: room.players.find((p) => p.n === you)?.raced ?? false,
-    entries: entries.map(({ n, nick, end }) => ({
+    entries: entries.map(({ n, nick, name, end }) => ({
       number: n,
-      nickname: shownNickname(nick, n, you, TEXT[settings.language].driver),
+      nickname: shownNickname(nick, n, you, TEXT[settings.language].driver, name),
       color: hexOf(playerColor(n)),
       status:
         n === winner
@@ -4024,10 +4253,57 @@ function onlineSnapshot(): DebugSnapshot['online'] {
   const you = session.you();
   const view = onlineDom?.view() ?? { view: null, message: null, startOffered: false };
   const clock = session.raceClock(now);
+  const join = onlineDom?.joinView() ?? null;
+  const lineRect = standingsOn
+    ? (standingsDom?.view()?.messageRect ?? null)
+    : onlineDom?.lineRect();
+  const copiedLeft = lastInvite?.from === 'standings' ? 0 : labelMsLeft(lastInvite, now);
+  const check = session.check();
   return {
     connection: session.connection(),
     view: view.view,
     message: view.message,
+    join:
+      join && joinView
+        ? {
+            ...join,
+            code: joinView.code,
+            source: joinView.source,
+            joinRect: { ...join.joinRect },
+            drawRect: { ...join.drawRect },
+            backRect: { ...join.backRect },
+          }
+        : null,
+    remade: session.code() === null ? null : { code: session.code()!, again: session.again() },
+    line: roomLine && { ...roomLine, rect: lineRect ? { ...lineRect } : null },
+    copied:
+      copiedLeft > 0 && lastInvite
+        ? {
+            text: TEXT[settings.language][
+              lastInvite.path === 'copied' ? 'linkCopied' : 'notShared'
+            ],
+            msLeft: copiedLeft,
+          }
+        : null,
+    check: check && {
+      hiddenMs: check.hiddenMs,
+      looked: check.looked,
+      renewed: check.renewed,
+      msToRoom: check.msToRoom,
+    },
+    invite: lastInvite && {
+      from: lastInvite.from,
+      code: lastInvite.code,
+      text: lastInvite.text,
+      path: lastInvite.path,
+      copiedMsLeft: labelMsLeft(lastInvite, now),
+      highlightShare: lobbyShareFirst || needsShare(lastInvite),
+    },
+    inviting: inviting && {
+      code: inviting.code,
+      made: false,
+      unreachable: session.connection() === 'closed',
+    },
     room: room && {
       code: room.code,
       link: roomLink(room.code),
@@ -4039,6 +4315,8 @@ function onlineSnapshot(): DebugSnapshot['online'] {
       players: room.players.map((p) => ({
         number: p.n,
         nickname: nameOf(room, p.n),
+        name: p.name,
+        typed: p.nick,
         color: hexOf(playerColor(p.n)),
         host: p.n === room.host,
         connected: p.connected,
@@ -4090,6 +4368,16 @@ function onlineSnapshot(): DebugSnapshot['online'] {
 // research R5); shown again, it catches up on the room's clock before the player drives.
 document.addEventListener('visibilitychange', () => {
   session.setHidden(document.visibilityState === 'hidden', ownState());
+  // Shown again after 5 s or more in the lobby or on the standings: really in the room within 3 s,
+  // also behind a socket that looks open but is dead (spec 051 FR-003, research R6).
+  const now = performance.now();
+  if (document.visibilityState === 'hidden') hiddenAt ??= now;
+  else if (hiddenAt !== null) {
+    const hiddenMs = now - hiddenAt;
+    hiddenAt = null;
+    if (!ownRacing && watch === null && (screen.screen === 'online' || standingsOn))
+      session.renew(hiddenMs);
+  }
   openRooms.setHidden(document.visibilityState === 'hidden');
   // A single-player race waits on the pause screen, or on its first tick (spec 017 FR-006).
   if (isHidden()) {
@@ -4103,17 +4391,8 @@ document.addEventListener('visibilitychange', () => {
 function shareLink(): void {
   const code = session.room()?.code;
   if (!code) return;
-  const url = roomLink(code);
-  if (typeof navigator.share === 'function') {
-    navigator.share({ url, title: TEXT[settings.language].gameName }).catch(() => undefined);
-    return;
-  }
-  navigator.clipboard?.writeText(url).then(
-    () => {
-      copiedAt = performance.now();
-    },
-    () => undefined,
-  );
+  lobbyShareFirst = false;
+  shareInvite('lobby', code);
 }
 
 function createOnline(): OnlineDom {
@@ -4126,7 +4405,6 @@ function createOnline(): OnlineDom {
       if (nickname === null) return;
       onlineFormMessage = null;
       listMessage = null;
-      createTries = 0;
       // A pick from the list still under way would leave a held seat in that room, and an address
       // with another room's code would keep it.
       session.leave();
@@ -4141,7 +4419,6 @@ function createOnline(): OnlineDom {
         return;
       }
       onlineFormMessage = null;
-      createTries = 0;
       session.connect(code, false, nickname, settings.car);
     },
     openRooms: (raw) => {
@@ -4163,6 +4440,18 @@ function createOnline(): OnlineDom {
     setOpen: (open) => session.setOpen(open),
     back: () => leaveOnline(),
     share: shareLink,
+    joinLink: joinFromLink,
+    joinTyped: (raw) => {
+      if (joinView === null) return;
+      joinView.nickname = raw;
+      joinView.source = 'typed';
+    },
+    draw: () => {
+      if (joinView === null) return;
+      joinView.nickname = drawFunny(settings.language, joinView.nickname, Math.random);
+      joinView.source = 'funny';
+      joinView.draws += 1;
+    },
     start: startRoomRace,
     leave: () => leaveOnline(),
     say,
@@ -4245,6 +4534,7 @@ if (hasWebGL2()) {
           session.noteAwake(Date.now());
           feed({ kind: 'time', ms: elapsedMs });
           stepHandover();
+          stepInviteFade();
           afterSceneCheck();
           checkRaceEnd();
           updateOnline();

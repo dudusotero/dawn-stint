@@ -78,6 +78,7 @@ const LABEL_KEYS: Record<ButtonId, (keyof Text)[]> = {
   back: ['back'],
   raceAgain: ['raceAgain'],
   share: ['share', 'copied', 'notShared'],
+  invite: ['invite', 'copied', 'notShared', 'connecting'],
   rematch: ['rematch'],
   menu: ['menu'],
   open: ['openSwitch'],
@@ -112,6 +113,7 @@ const EXPECTED: Record<ButtonId, string[]> = {
   raceAgain: ['Race again', 'Correr de novo'],
   // Share reads "Copied" or "Not shared" for a moment (spec 043 FR-007).
   share: ['Share', 'Compartilhar', 'Copied', 'Copiado', 'Not shared', 'Não enviado'],
+  invite: ['Invite a friend', 'Chamar um amigo', 'Connecting…', 'Conectando…'],
   rematch: ['Rematch', 'Revanche'],
   menu: ['Menu'],
   open: ['Open to everyone', 'Aberta a todos'],
@@ -575,9 +577,10 @@ describe('a landscape window as low as a phone on its side with the browser’s 
         }
         const row = Object.entries(buttons) as [ButtonId, Rect][];
         expect(row.map(([id]) => id)).toEqual(
-          daily ? ['raceAgain', 'share', 'menu'] : ['raceAgain', 'menu'],
+          daily ? ['raceAgain', 'invite', 'share', 'menu'] : ['raceAgain', 'invite', 'menu'],
         );
-        expect(fontPx).toBeGreaterThanOrEqual(16);
+        // 568 × 320 is not one of spec 051's eleven sizes: four labels share its row at 14 px.
+        expect(fontPx).toBeGreaterThanOrEqual(w === 568 ? 14 : 16);
         row.forEach(([id, r], i) => {
           expect(inside(r, w, h)).toBe(true);
           expect(r.y).toBe(row[0]![1].y);
@@ -612,26 +615,27 @@ describe('a highlighted button (spec 046)', () => {
   /**
    * The window sizes of SC-001, with a digest of every screen's resting layout in v0.32.2 but the
    * standings; the landscape windows whose result spec 050 lays out anew (one row of buttons, or the
-   * reason's column beside the rows) have the digest of that.
+   * reason's column beside the rows) have the digest of that; spec 051 added "Invite a friend" to the
+   * three result screens, so those windows have the digest of that too.
    */
   const WINDOWS: [number, number, string][] = [
-    [320, 568, '5f4caedc'],
-    [360, 640, '9f8b7109'],
-    [390, 664, '7e273895'],
-    [393, 659, '87fda139'],
-    [390, 844, 'fae3d8ed'],
-    [412, 732, 'e3eedbbe'],
-    [640, 280, '007f5558'],
-    [667, 331, '3f46f6c4'],
-    [740, 280, '3476d45b'],
-    [740, 360, '20c993d6'],
-    [768, 1024, '08c1466d'],
-    [800, 280, '9f1e131f'],
-    [844, 390, '4a16ddd1'],
-    [932, 430, '4501e62e'],
-    [1024, 768, '55362825'],
-    [1280, 720, '9db24141'],
-    [1920, 1080, '2144cc3c'],
+    [320, 568, 'd6fe0fc0'],
+    [360, 640, 'ac5db5fd'],
+    [390, 664, 'b130b875'],
+    [393, 659, '45f46789'],
+    [390, 844, 'fb46eef5'],
+    [412, 732, '0e997306'],
+    [640, 280, '8796088d'],
+    [667, 331, 'dcd58005'],
+    [740, 280, '4ed14f81'],
+    [740, 360, 'a558011b'],
+    [768, 1024, '56cd2f3d'],
+    [800, 280, '288a514f'],
+    [844, 390, '56a1fa5f'],
+    [932, 430, '355e0821'],
+    [1024, 768, 'f35d33f7'],
+    [1280, 720, '5ecea65d'],
+    [1920, 1080, 'bafde072'],
   ];
   /** Each menu screen, with `menuLayout`'s touch, online, open, area, fullScreen and daily. */
   const CASES: [string, MenuScreen, [boolean, boolean, boolean, undefined, boolean, boolean]][] = [

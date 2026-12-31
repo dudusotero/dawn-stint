@@ -273,6 +273,7 @@ describe('the highlight on the menu screens', () => {
           back: 'back',
           raceAgain: 'raceAgain',
           share: 'share',
+          invite: 'invite',
           rematch: 'rematch',
           menu: 'menu',
           open: 'open',
@@ -414,7 +415,8 @@ describe('the result screen (spec 007 FR-005)', () => {
     const step = reduceScreen(race, { kind: 'raceEnded' });
     expect(step.state.screen).toBe('result');
     expect(step.state.highlighted).toBe('raceAgain');
-    expect(buttonsOf('result')).toEqual(['raceAgain', 'menu']);
+    // Spec 051: Invite between them, never the first highlight.
+    expect(buttonsOf('result')).toEqual(['raceAgain', 'invite', 'menu']);
     expect(reduceScreen(titleScreen(), { kind: 'raceEnded' }).state.screen).toBe('title');
   });
 
@@ -434,15 +436,22 @@ describe('the result screen (spec 007 FR-005)', () => {
     expect(result.highlighted).toBe('raceAgain');
     expect(buttonsOf('result', false, false, false, false, false, true)).toEqual([
       'raceAgain',
+      'invite',
       'share',
       'menu',
     ]);
     // Share keeps the screen; the next race started from the title has none.
-    const shared = run(result, [keyDown('ArrowDown'), keyDown('Enter'), time(5000)]);
+    const shared = run(result, [
+      keyDown('ArrowDown'),
+      keyUp('ArrowDown'),
+      keyDown('ArrowDown'),
+      keyDown('Enter'),
+      time(5000),
+    ]);
     expect([shared.state.screen, shared.state.highlighted]).toEqual(['result', 'share']);
     expect(shared.actions).toEqual(['share']);
     const usual = reduceScreen(result, { kind: 'daily', on: false }).state;
-    expect(run(usual, [keyDown('ArrowDown')]).state.highlighted).toBe('menu');
+    expect(run(usual, [keyDown('ArrowDown')]).state.highlighted).toBe('invite');
     // A tap still meant for the race does nothing on the result that has just opened.
     const opened = run(state, [{ kind: 'raceEnded' }]).state;
     const at = (ms: number) => run(opened, [time(opened.now + ms), ...tap('share')]).state.pressed;
@@ -454,6 +463,8 @@ describe('the result screen (spec 007 FR-005)', () => {
     expect(again.actions).toEqual(['raceAgain']);
     expect(again.state.screen).toBe('race');
     const menu = run(resultScreen(), [
+      keyDown('ArrowDown'),
+      keyUp('ArrowDown'),
       keyDown('ArrowDown'),
       keyUp('ArrowDown'),
       keyDown('Enter'),
@@ -540,7 +551,7 @@ describe('Play together (spec 013)', () => {
   it('the standings offer Rematch, which waits for the race’s start to open it (spec 014)', () => {
     const opened = onlineResult(true);
     const state = run(opened, [time(opened.now + ONLINE_RESULT_GUARD_MS)]).state;
-    expect(shown(state)).toEqual(['rematch', 'menu']);
+    expect(shown(state)).toEqual(['rematch', 'menu', 'invite']);
     expect(state.highlighted).toBe('rematch');
     const pressed = run(state, [keyDown('Enter'), time(state.now + 1000)]);
     expect(pressed.actions).toEqual(['rematch']);
@@ -557,9 +568,12 @@ describe('Play together (spec 013)', () => {
         [time(ONLINE_RESULT_GUARD_MS)],
       ).state;
     const alone = withSwitch(false);
-    expect([shown(alone), alone.highlighted]).toEqual([['menu', 'open'], 'menu']);
+    expect([shown(alone), alone.highlighted]).toEqual([['menu', 'invite', 'open'], 'menu']);
     const state = withSwitch(true);
-    expect([shown(state), state.highlighted]).toEqual([['rematch', 'menu', 'open'], 'rematch']);
+    expect([shown(state), state.highlighted]).toEqual([
+      ['rematch', 'menu', 'invite', 'open'],
+      'rematch',
+    ]);
     const tap = [pointer('down', 'open', 'touch', 3), pointer('up', 'open', 'touch', 3)];
     const pressed = run(state, [...tap, time(5000)]);
     expect([pressed.actions, pressed.state.screen]).toEqual([['open'], 'result']);
@@ -570,7 +584,7 @@ describe('Play together (spec 013)', () => {
 
   it('without Rematch only Menu is there, also where Rematch would be', () => {
     const state = onlineResult(false);
-    expect(shown(state)).toEqual(['menu']);
+    expect(shown(state)).toEqual(['menu', 'invite']);
     expect(state.highlighted).toBe('menu');
     const tap = run(state, [
       time(state.now + ONLINE_RESULT_GUARD_MS),

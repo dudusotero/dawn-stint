@@ -13,6 +13,7 @@ import { DAY_TICKS } from '../core/day-clock';
 import type { InputCommand, RaceState } from '../core/race';
 import type { RoadPath } from '../core/road-path';
 import { CODE_LENGTH, CODE_LETTERS, isRoomCode } from './room';
+import { nextTry, type Attempt } from './rejoin';
 import {
   NEVER_AWAKE,
   hear,
@@ -116,7 +117,30 @@ export interface SessionHooks {
   dropped(): void;
   /** Join refused, or the seat taken by another page. */
   refused(reason: JoinErrorCode | 'replaced'): void;
+  /** Seated in the room (every welcome): a nickname nobody typed is saved now (spec 051 FR-004). */
+  seated?(): void;
 }
+
+/** How a page asks to be in a room (spec 051 research R5). */
+export interface ConnectOptions {
+  /** A `no-room` answer makes the room again under the same code: a link's Join, a reload. */
+  readonly remake?: boolean;
+}
+
+/** The last check after the page was shown again (spec 051 FR-003, research R6). */
+export interface RenewCheck {
+  readonly hiddenMs: number;
+  /** Whether the old connection looked open. */
+  readonly looked: 'open' | 'closed';
+  readonly renewed: boolean;
+  /** Ms from the page being shown to the welcome, or null before it. */
+  msToRoom: number | null;
+  /** `performance.now()` of the page being shown. */
+  readonly at: number;
+}
+
+/** A page hidden this long and shown again in the lobby or on the standings renews its connection. */
+export const RENEW_AFTER_MS = 5000;
 
 interface SavedSeat {
   readonly dawnRoom: string;
@@ -169,8 +193,28 @@ export interface Session {
    * state, an away car's latest state, else the latest status; null with no word of them.
    */
   carIdle(n: number): CarIdle | null;
-  /** Opens the room `code` (`create` for a new one) with `nickname` and the player's car. */
-  connect(code: string, create: boolean, nickname: string, car: CarId): void;
+  /**
+   * Opens the room `code` (`create` for a new one, under a code the page picked) with `nickname` and
+   * the player's car. A `taken` create draws a new code; `remake` makes a gone room again.
+   */
+  connect(
+    code: string,
+    create: boolean,
+    nickname: string,
+    car: CarId,
+    options?: ConnectOptions,
+  ): void;
+  /** The nickname the page joined with. */
+  readonly nickname: () => string;
+  /** How many times this page made its room again since it entered it (spec 051 FR-003). */
+  readonly again: () => number;
+  /**
+   * The page was shown again after `hiddenMs` hidden, in the lobby or on the standings: a quiet new
+   * connection with the seat key, so a dead socket never keeps it out of its room (research R6).
+   */
+  renew(hiddenMs: number): void;
+  /** The last check after the page was shown again, or null. */
+  readonly check: () => RenewCheck | null;
   /** Leaves the room for good. */
   leave(): void;
   start(params: RaceParams): void;
@@ -227,6 +271,14 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   const told = new Set<string>();
   let left = false;
   let attempt = 0;
+  /** What this connection asks and what a refusal leads to (spec 051 research R5). */
+  let tries: Attempt = { create: false, remake: false, fresh: false, freshTries: 0 };
+  let remakes = 0;
+  /** A quiet renewal is under way: the screen keeps the room as it is (research R6). */
+  let quiet = false;
+  /** The socket a renewal replaces, closed at the new welcome. */
+  let stale: WebSocket | null = null;
+  let lastCheck: RenewCheck | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let nextStatus = 0;
   const ghosts = new Map<number, GhostState>();
@@ -397,6 +449,15 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     const fresh = message.race !== null && message.race.id !== race?.id;
     if (fresh) setRace(message.race, elapsed === null ? null : now - elapsed);
     attempt = 0;
+    // Seated: from now on a gone room is made again under this code (spec 051 FR-003).
+    tries = { create: false, remake: true, fresh: false, freshTries: 0 };
+    if (quiet) {
+      quiet = false;
+      stale?.close(CLOSE_LEFT);
+      stale = null;
+    }
+    if (lastCheck !== null && lastCheck.msToRoom === null)
+      lastCheck.msToRoom = performance.now() - lastCheck.at;
     you = message.you;
     connection = 'open';
     setRoom(message.room);
@@ -436,6 +497,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     switch (message.t) {
       case 'welcome':
         onWelcome(message, now);
+        hooks.seated?.();
         settle();
         hooks.changed();
         return;
@@ -487,19 +549,34 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       case 'm':
         if (isAwake(awake, Date.now())) said = hear(said, message.n, message.id, now);
         return;
-      case 'error':
-        left = true;
-        connection = 'closed';
-        hooks.refused(message.code);
+      case 'error': {
+        const next = nextTry(tries, message.code);
+        // The relay closes this socket: the next try, if any, takes a new one at once.
+        if (next.do === 'retry') {
+          tries = next.attempt;
+          if (next.again) remakes += 1;
+          open(tries.create);
+        } else if (next.do === 'newCode') {
+          tries = next.attempt;
+          code = randomCode();
+          seat = seatKeyFor(code);
+          open(true);
+        } else {
+          left = true;
+          quiet = false;
+          connection = 'closed';
+          hooks.refused(message.code);
+        }
         hooks.changed();
         return;
+      }
     }
   }
 
   function open(create: boolean): void {
     if (code === null || car === null) return;
     const hello = { t: 'hello', create, nick: nickname, seat, car, v: PROTOCOL_VERSION } as const;
-    connection = 'connecting';
+    if (!quiet) connection = 'connecting';
     const url = new URL(`relay/rooms/${code}`, base);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(url.toString());
@@ -523,14 +600,16 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         left = true;
         hooks.refused('replaced');
       } else {
+        quiet = false;
         connection = 'closed';
-        // A dropped connection comes back by itself to the same seat (FR-006).
+        // A dropped connection comes back by itself to the same seat (FR-006); a create that never
+        // got its welcome asks again for the room (spec 051 FR-003).
         if (!left) {
           const delay = RECONNECT_MS[Math.min(attempt, RECONNECT_MS.length - 1)] ?? 5000;
           attempt += 1;
           retry = setTimeout(() => {
             retry = null;
-            if (!left) open(false);
+            if (!left) open(tries.create);
           }, delay);
         }
       }
@@ -589,13 +668,18 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         driven: status.driven,
       };
     },
-    connect(next, create, name, chosen) {
+    connect(next, create, name, chosen, options = {}) {
       if (retry !== null) clearTimeout(retry);
       retry = null;
       socket?.close(CLOSE_LEFT);
       socket = null;
+      stale?.close(CLOSE_LEFT);
+      stale = null;
+      quiet = false;
       left = false;
       attempt = 0;
+      remakes = 0;
+      tries = { create, remake: options.remake ?? false, fresh: create, freshTries: 0 };
       code = next;
       nickname = name;
       car = chosen;
@@ -607,8 +691,37 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       open(create);
       hooks.changed();
     },
+    nickname: () => nickname,
+    again: () => remakes,
+    check: () => lastCheck,
+    renew(hiddenMs) {
+      if (code === null || left || hiddenMs < RENEW_AFTER_MS) return;
+      const looked = connection === 'open' && socket?.readyState === WebSocket.OPEN;
+      lastCheck = {
+        hiddenMs,
+        looked: looked ? 'open' : 'closed',
+        renewed: true,
+        msToRoom: null,
+        at: performance.now(),
+      };
+      if (retry !== null) {
+        // Already reconnecting: `setHidden` asked at once.
+        return;
+      }
+      if (!looked) {
+        if (connection !== 'connecting') open(tries.create);
+        return;
+      }
+      // The old socket may be dead with no close event: a new one with the seat key replaces it.
+      quiet = true;
+      stale = socket;
+      open(false);
+    },
     leave() {
       left = true;
+      quiet = false;
+      stale?.close(CLOSE_LEFT);
+      stale = null;
       if (retry !== null) clearTimeout(retry);
       retry = null;
       send({ t: 'leave' });

@@ -28,6 +28,8 @@ export interface StandingsView extends Omit<StandingsContent, 'rows'> {
   readonly rect: Rect;
   readonly textPx: number;
   readonly form: StandingsForm;
+  /** The waiting line as drawn, or null when none shows (spec 051 FR-008). */
+  readonly messageRect: Rect | null;
 }
 
 export interface StandingsDom {
@@ -141,6 +143,7 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
         rect: rectOf(box),
         textPx,
         form,
+        messageRect: message.hidden ? null : rectOf(message),
       };
     },
   };

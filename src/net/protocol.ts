@@ -70,9 +70,9 @@ export interface Status {
  * The protocol's version (spec 047 research R11): a page sends it in `hello`, and the relay refuses
  * a page of another version (opened before a release), which a reload brings up to date. 48 since
  * spec 048: the car's rules changed, and a page steps the others' away cars with its own rules. 49
- * since spec 049: the race starts at the press (no countdown, no `in`), rolling under its own count.
+ * since spec 049: the race starts at the press (no countdown, no `in`), rolling under its own count. 50 since spec 051: the room view and the table carry each player's shown name (`name`).
  */
-export const PROTOCOL_VERSION = 49;
+export const PROTOCOL_VERSION = 50;
 
 export interface RaceParams {
   readonly seed: number;
@@ -107,7 +107,10 @@ export type ClientMessage =
 
 export interface RoomPlayer {
   readonly n: number;
+  /** The nickname as typed. */
   readonly nick: string;
+  /** The name every page shows, "Ana 2" for a repeated nickname (spec 051 FR-007). */
+  readonly name: string;
   readonly connected: boolean;
   readonly away: boolean;
   readonly racing: boolean;
@@ -653,9 +656,10 @@ function tableFrom(value: unknown): RaceTable | null {
   const entries: Entry[] = [];
   for (const entry of value.entries as unknown[]) {
     if (!isRecord(entry) || !isInt(entry.n, 1, MAX_PLAYERS)) return null;
-    const { n, nick } = entry;
+    const { n, nick, name } = entry;
     if (entries.some((other) => other.n === n)) return null;
     if (typeof nick !== 'string' || !isValidNickname(nick)) return null;
+    if (typeof name !== 'string' || !isValidNickname(name)) return null;
     let end: End | null = null;
     if (entry.end !== null) {
       if (!isRecord(entry.end)) return null;
@@ -665,7 +669,7 @@ function tableFrom(value: unknown): RaceTable | null {
       if (told === null || typeof own !== 'boolean') return null;
       end = { ...told, own };
     }
-    entries.push({ n, nick, end });
+    entries.push({ n, nick, name, end });
   }
   return { id: value.id, entries };
 }
@@ -693,10 +697,11 @@ function roomFrom(value: unknown): RoomView | null {
   for (const p of players) {
     if (!isRecord(p) || !isInt(p.n, 1, 8) || typeof p.nick !== 'string') return null;
     if (!isValidNickname(p.nick)) return null;
+    if (typeof p.name !== 'string' || !isValidNickname(p.name)) return null;
     if (typeof p.connected !== 'boolean' || typeof p.away !== 'boolean') return null;
     if (typeof p.racing !== 'boolean' || typeof p.raced !== 'boolean') return null;
-    const { n, nick, connected, away, racing, raced } = p;
-    list.push({ n, nick, connected, away, racing, raced, car: carOr(p.car) });
+    const { n, nick, name, connected, away, racing, raced } = p;
+    list.push({ n, nick, name, connected, away, racing, raced, car: carOr(p.car) });
   }
   const race = value.race === null ? null : tableFrom(value.race);
   if (race === null && value.race !== null) return null;
