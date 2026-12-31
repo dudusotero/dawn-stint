@@ -298,11 +298,11 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
       hidden,
       1,
       2,
-      { kind: 'stopped', tick: 1800, day: 1, distance: 280, overtakes: 2 },
-      33_000,
+      { kind: 'stopped', tick: 2400, day: 1, distance: 280, overtakes: 2 },
+      45_000,
     );
-    expect(endOf(told, 2)).toMatchObject({ kind: 'stopped', tick: 1800, own: false });
-    expect(endOf(expire(told, 20_000 + AWAY_HOLD_MS), 2)).toMatchObject({ tick: 1800 });
+    expect(endOf(told, 2)).toMatchObject({ kind: 'stopped', tick: 2400, own: false });
+    expect(endOf(expire(told, 20_000 + AWAY_HOLD_MS), 2)).toMatchObject({ tick: 2400 });
     // With no status yet: the start day, 0 m and 0.
     expect(endOf(expire(lose(racing(3), 3, 5000), 5000 + SHOWN_HOLD_MS), 3)).toMatchObject({
       kind: 'stopped',
@@ -322,6 +322,29 @@ describe('the race’s table (spec 014 research R3, R8 to R11)', () => {
     expect(comeBack(proxy, 2)).toBeNull();
     expect(reportEnd(proxy, 2, 2, { ...STOPPED, tick: 1900 }, at + 2000)).toBe(proxy);
     expect(reportEnd(racing(3), 2, 2, { ...STOPPED, tick: 0 }, at)).toEqual(racing(3));
+  });
+
+  it('refuses a proxy’s stopped before the last status’s idle count allows it (spec 047)', () => {
+    const at = 3000 + 60_000;
+    const STOPPED: Report = { kind: 'stopped', tick: 0, day: 1, distance: 280, overtakes: 2 };
+    // Status at tick 600 with 200 idle ticks: no stop before 600 + 1800 − 200 = 2200.
+    const room = away(noteStatus(racing(3), 2, { ...status(600, 300, 280, 2), idle: 200 }), 2);
+    expect(reportEnd(room, 1, 2, { ...STOPPED, tick: 2199 }, at)).toBe(room);
+    expect(endOf(reportEnd(room, 1, 2, { ...STOPPED, tick: 2200 }, at), 2)).toMatchObject({
+      kind: 'stopped',
+      tick: 2200,
+      own: false,
+    });
+    // Other ends keep their own bounds; the player's own page is not held to it.
+    expect(endOf(reportEnd(room, 1, 2, OUT, SUNRISE), 2)).toMatchObject({ kind: 'out' });
+    const own = reportEnd(racing(3), 2, 2, { ...STOPPED, tick: 1800 }, at);
+    expect(endOf(own, 2)).toMatchObject({ kind: 'stopped', own: true });
+    // With no status heard, not before the race's own 1 800th tick.
+    const silent = away(racing(3), 2);
+    expect(reportEnd(silent, 1, 2, { ...STOPPED, tick: 1799 }, at)).toBe(silent);
+    expect(endOf(reportEnd(silent, 1, 2, { ...STOPPED, tick: 1800 }, at), 2)).toMatchObject({
+      tick: 1800,
+    });
   });
 
   it('Leave race ends a racing seat "Left" with the last status’s mark and overtakes (US1-6)', () => {

@@ -283,6 +283,7 @@ export class Room {
       elapsed: elapsedOf(next, now),
       race,
       away,
+      last: next.race?.entries.find((e) => e.n === joined.number)?.last ?? null,
     });
     // Where the others are, also one whose page is silent now (its connection dropped).
     for (const entry of next.race?.entries ?? []) {

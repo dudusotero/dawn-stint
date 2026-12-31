@@ -146,6 +146,11 @@ export type ServerMessage =
       readonly elapsed: number | null;
       readonly race: RaceStart | null;
       readonly away: Readonly<Record<string, unknown>>;
+      /**
+       * The seat's own last status in the race, or null (spec 047 FR-004): a page reloaded with no
+       * away state starts its idle count and mark from it, sent as a status's fields.
+       */
+      readonly last: Status | null;
     }
   /** `elapsed`: ms since the race's tick 0 by the relay's clock, null in the lobby. */
   | { readonly t: 'room'; readonly room: RoomView; readonly elapsed: number | null }
@@ -627,6 +632,9 @@ export function encodeServer(message: ServerMessage): string {
   if (message.t === 'p') return SIGN;
   if (message.t === 'm') return `["m",${message.n},${message.id}]`;
   if (message.t === 's') return JSON.stringify(['s', message.n, ...statusFields(message.status)]);
+  if (message.t === 'welcome') {
+    return JSON.stringify({ ...message, last: message.last && statusFields(message.last) });
+  }
   return JSON.stringify(message);
 }
 
@@ -726,7 +734,9 @@ export function parseServer(text: string): ServerMessage | null {
       if (elapsed === undefined) return null;
       const race = isRecord(data.race) ? raceStart(data.race) : null;
       if (data.race !== null && race === null) return null;
-      return { t: 'welcome', you: data.you, room, elapsed, race, away: data.away };
+      const last = Array.isArray(data.last) ? statusFrom(data.last) : null;
+      if (data.last !== null && last === null) return null;
+      return { t: 'welcome', you: data.you, room, elapsed, race, away: data.away, last };
     }
     case 'room': {
       const room = roomFrom(data.room);

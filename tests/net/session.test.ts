@@ -7,6 +7,7 @@ import {
   type RoomPlayer,
   type RoomView,
   type ServerMessage,
+  type Status,
 } from '../../src/net/protocol';
 import { NEUTRAL, createSession, type Session } from '../../src/net/session';
 import type { End, Entry } from '../../src/net/standings';
@@ -130,9 +131,14 @@ function page() {
       elapsed,
       race: { ...RACE, id },
       away,
+      last: null,
     });
   };
-  const welcome = (you: RoomPlayer, away: Record<string, unknown> = {}): void => {
+  const welcome = (
+    you: RoomPlayer,
+    away: Record<string, unknown> = {},
+    last: Status | null = null,
+  ): void => {
     FakeSocket.last.open();
     FakeSocket.last.receive({
       t: 'welcome',
@@ -149,6 +155,7 @@ function page() {
       elapsed: performance.now() - startedAt,
       race: RACE,
       away,
+      last,
     });
   };
   // Seated in the lobby, then the host starts.
@@ -160,6 +167,7 @@ function page() {
     elapsed: null,
     race: null,
     away: {},
+    last: null,
   });
   FakeSocket.last.receive({ t: 'start', in: 0, ...RACE });
   session.setPath(path);

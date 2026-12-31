@@ -26,7 +26,7 @@ import { isBetterResult, resultNow } from './core/days';
 import { IDLE_OUT_TICKS, WARN_TICKS, isDriven } from './core/idle';
 import { dailyEarned, dailySeed, dateKey, nextDaily, sameDate, type DailyDate } from './core/daily';
 import { placeAt, placeNow } from './core/places';
-import { createRace, stepRace, type RaceOptions, type RaceState } from './core/race';
+import { createRace, type RaceOptions, type RaceState } from './core/race';
 import { difficulty, roadDayAt } from './core/difficulty';
 import { PHASE_AT } from './core/lane-change';
 import { canistersBetween, nitroTicksLeft } from './core/nitro';
@@ -85,6 +85,7 @@ import { SHOW_MS, quickKey, type QuickId } from './net/quick';
 import { isValidNickname, normalizeNickname, shownNickname } from './net/nickname';
 import { isFull, listView } from './net/open-rooms';
 import { statusOf, type RaceParams, type RoomView, type Status } from './net/protocol';
+import { resumeOf, stepOnline, type Resume } from './net/resume';
 import { MAX_PLAYERS, isRoomCode } from './net/room';
 import {
   NEUTRAL,
@@ -2192,7 +2193,7 @@ const session = createSession({
     renderStandings();
   },
   started: (params) => startOnlineRace(params, null),
-  resumed: (params, _elapsed, own) => startOnlineRace(params, own),
+  resumed: (params, _elapsed, own, last) => startOnlineRace(params, own, last),
   ended: onOwnEnd,
   finished: openStandings,
   // Out of a race this page has no car in (a reload): straight to the watching view.
@@ -2351,16 +2352,23 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
 
 /**
  * This player's race in the room (FR-006), stepped on the room's clock; `own` is their car as the
- * others stepped it while the page was away.
+ * others stepped it while the page was away. A page that comes back with no away state (a reload)
+ * passes `last`, the seat's last status, even when null: its catch-up holds the idle count and the
+ * mark the room had (spec 047 FR-004).
  */
-function startOnlineRace(params: RaceParams, own: RaceState | null): void {
+function startOnlineRace(params: RaceParams, own: RaceState | null, last?: Status | null): void {
   const start = setUpOnlineRace(params);
   if (start === null) return;
   const race = own ?? start;
+  const clock = session.raceClock(performance.now());
+  const resume =
+    own === null && last !== undefined && clock !== null
+      ? resumeOf(start, Math.floor(clock), last)
+      : null;
   ownRacing = true;
   tracking = trackRace(race);
   session.noteOwn(race);
-  loop?.setDrive(onlineDrive(race, racePath));
+  loop?.setDrive(onlineDrive(race, racePath, resume));
   // A page already hidden gets no event for it: its car runs with no input from the first tick, or
   // nobody would step it and the race would never end (spec 014 research R7).
   if (document.visibilityState === 'hidden') session.setHidden(true, race);
@@ -2565,13 +2573,13 @@ function startRoomRace(): void {
 }
 
 /** The online race's drive: no input while the page is away, the room's clock, every tick heard. */
-function onlineDrive(state: RaceState, road: RoadPath): Drive {
+function onlineDrive(state: RaceState, road: RoadPath, resume: Resume | null = null): Drive {
   return {
     state,
     path: road,
     step: (current) => {
       const command = session.isAway() ? NEUTRAL : controls.command();
-      const next = stepRace(current, command, road);
+      const next = stepOnline(current, command, road, resume);
       raceTick(current, next);
       session.noteOwn(next);
       return next;

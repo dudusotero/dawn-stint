@@ -14,6 +14,7 @@ import {
   originAllowed,
   parseClient,
   parseServer,
+  type ServerMessage,
   type Status,
 } from '../../src/net/protocol';
 
@@ -496,12 +497,40 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     }
     expect(
       parseServer(
-        JSON.stringify({ t: 'welcome', you: 1, room, elapsed: null, race: null, away: {} }),
+        JSON.stringify({
+          t: 'welcome',
+          you: 1,
+          room,
+          elapsed: null,
+          race: null,
+          away: {},
+          last: null,
+        }),
       ),
     ).toMatchObject({ t: 'welcome', you: 1 });
     const race = { id: 1, seed: 5, target: null, day: null };
-    const welcome = { t: 'welcome', you: 1, room, elapsed: null, race, away: {} };
+    const welcome = { t: 'welcome', you: 1, room, elapsed: null, race, away: {}, last: null };
     expect(parseServer(JSON.stringify(welcome))).toEqual(welcome);
+    // The seat's own last status (spec 047 FR-004) travels as a status's fields; nothing else does.
+    const last = {
+      tick: 2099,
+      distance: 912.4,
+      offset: 1.25,
+      speed: 39.5,
+      heading: 0.0125,
+      left: 41,
+      crash: false,
+      overtakes: 19,
+      idle: 23,
+      driven: true,
+      markDay: 1,
+      markDistance: 907.57,
+    };
+    const withLast = { ...welcome, last } as ServerMessage;
+    expect(parseServer(encodeServer(withLast))).toEqual(withLast);
+    expect(parseServer(JSON.stringify({ ...welcome, last: undefined }))).toBeNull();
+    expect(parseServer(JSON.stringify({ ...welcome, last }))).toBeNull();
+    expect(parseServer(JSON.stringify({ ...welcome, last: [2099, 912.4] }))).toBeNull();
     expect(
       parseServer(JSON.stringify({ ...welcome, race: { ...race, id: undefined } })),
     ).toBeNull();

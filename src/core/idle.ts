@@ -82,3 +82,15 @@ export function secondsLeft(count: number): number {
 export function warningSeconds(count: number): number | null {
   return count < WARN_TICKS ? null : secondsLeft(count);
 }
+
+/**
+ * The idle state a page takes up again from what the room last heard of it (spec 047 FR-004): the
+ * count (below the end), whether the car was driven, and the mark. A mark past 0 m was driven.
+ */
+export function resumeIdle(count: number, driven: boolean, mark: Mark): IdleState {
+  return {
+    count: Math.max(0, Math.min(IDLE_OUT_TICKS - 1, count)),
+    ever: driven || mark.distance > 0,
+    mark,
+  };
+}

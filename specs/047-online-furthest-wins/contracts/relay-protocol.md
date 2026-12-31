@@ -11,13 +11,14 @@ Base: `specs/013-online-rooms-ghosts/contracts/relay-protocol.md` as changed by 
 | `["e",n,kind,tick,day,distance,overtakes]` | 7 elements: `kind` 0 out, 1 won, 2 busted, 3 stopped; `day` the mark's day, 1 to ⌊tick / 10 800⌋ + 1; `distance` the mark's; `stopped` on a tick after 0 | 100 bytes |
 | `{"t":"away","state":RaceState}` | the state may carry `idle`: exactly `{"count":0..1799,"ever":bool,"mark":{"day":1..⌊tick / 10 800⌋ + 1,"distance":reachable}}`, the distance 0 while `ever` is false; without `idle` it is accepted as before (a race alone's state has none), but a page builds an away car only from a state that has it | 8 192 bytes |
 
-`reportEnd`: `stopped` follows the tick rules of `out` and `busted` (own page any time; a proxy only for an away seat with no end, after that seat's last status tick); it is never taken back by `back`. `won` is still refused while two or more race.
+`reportEnd`: `stopped` follows the tick rules of `out` and `busted` (own page any time; a proxy only for an away seat with no end, after that seat's last status tick); it is never taken back by `back`. A proxy's `stopped` is also refused before the tick the last status allows, `last.tick + 1 800 − last.idle` (the race's first tick + 1 800 with no status), since the idle count grows by at most 1 a tick. `won` is still refused while two or more race.
 
 ## Relay → page
 
 | Message | Change |
 |---|---|
 | `["s",n,…]` | the status's 13 fields after `n` (14 elements) |
+| `{"t":"welcome",…,"last":[…]\|null}` | `last` added: the seat's own last status in the race as the status's 12 fields after `"s"`, or null (none heard, or no race). A page reloaded during the race with no away state rebuilds its car from the start and catches it up to the room's tick; that catch-up holds the idle state at `last`'s `idle`, `driven` and mark (it counts no idle tick and moves no mark, so it never ends `stopped`), the count goes on from there once caught up, and the mark never falls below `last`'s for the rest of the race (`src/net/resume.ts`) |
 | `Room.race.entries[].end` | gains `"day"` (the mark's day); `"kind"` may be `"stopped"`; `"overtakes"` is always an integer (a released or dropped seat takes its last status's, 0 with none) |
 
 Example:

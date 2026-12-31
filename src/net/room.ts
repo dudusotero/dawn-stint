@@ -6,6 +6,7 @@
  */
 import type { CarId } from '../assets/cars';
 import { DAY_TICKS } from '../core/day-clock';
+import { IDLE_OUT_TICKS } from '../core/idle';
 import {
   MAX_AWAY_TICK,
   MAX_OVERTAKES,
@@ -378,10 +379,16 @@ export function reportEnd(room: Room, from: number, n: number, end: Report, now:
     if (!seat.away || entry.end !== null) return room;
     const last = entry.last?.tick ?? 0;
     if (end.tick < last || (isCarEnd(end.kind) && end.tick === last)) return room;
+    // The idle count grows by at most 1 a tick: no car stops before the last status allows.
+    if (end.kind === 'stopped' && end.tick < earliestStop(race, entry.last)) return room;
   }
   const ended = updateEntry(room, n, { end: { ...end, own: from === n } });
   return update(ended, n, { racing: false, away: false, awayState: null });
 }
+
+/** The first tick a car can end `stopped` after its last status (its race's start with none). */
+const earliestStop = (race: RoomRace, last: Status | null): number =>
+  last === null ? startTickOf(race) + IDLE_OUT_TICKS : last.tick + IDLE_OUT_TICKS - last.idle;
 
 /** An end the rules give a car: out at a sunrise, busted (spec 026) or stopped driving (spec 047). */
 const isCarEnd = (kind: string): boolean => isOutKind(kind) || kind === 'stopped';

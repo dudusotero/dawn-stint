@@ -99,9 +99,10 @@ export interface SessionHooks {
   started(params: RaceParams, inMs: number): void;
   /**
    * Seated in a room whose race this player is still racing (a reload or a new connection):
-   * `elapsedMs` since tick 0, and the player's own away state if the relay kept one.
+   * `elapsedMs` since tick 0, the player's own away state if the relay kept one, and the seat's
+   * last status the relay heard (spec 047 FR-004).
    */
-  resumed(params: RaceParams, elapsedMs: number, own: RaceState | null): void;
+  resumed(params: RaceParams, elapsedMs: number, own: RaceState | null, last: Status | null): void;
   /**
    * This page's own race is over, by its own report (also while the socket is closed) or by the
    * room's table; once per race. After a `'won'` end only the standings are to come.
@@ -429,7 +430,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     // Back on the car the others have been stepping: catch up with no input, then drive.
     away = state !== null;
     comingBack = away;
-    hooks.resumed(message.race, elapsed, state);
+    hooks.resumed(message.race, elapsed, state, message.last);
   }
 
   function onMessage(message: ServerMessage): void {
