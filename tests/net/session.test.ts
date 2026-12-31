@@ -77,7 +77,7 @@ const RACING: Entry[] = [
 /** A page in seat 2 of a room of two, its race started; `frame` is one animation frame. */
 function page() {
   const path = createRoadPath(SEED);
-  let own: RaceState = createRace(SEED);
+  let own: RaceState = createRace(SEED, { idle: true });
   const startedAt = performance.now();
   const calls: string[] = [];
   const session: Session = createSession(
@@ -186,7 +186,10 @@ function page() {
     /** The own car jumps to `tick` (a day whose target is met), as if it had raced there. */
     jump(tick: number, met = true): void {
       const day = { ...own.day!, left: met ? 0 : 5, met };
-      own = { ...own, tick, day: { ...day, number: Math.floor(tick / DAY_TICKS) + 1 } };
+      const number = Math.floor(tick / DAY_TICKS) + 1;
+      // Driven there: the mark follows the car (spec 047).
+      const idle = { count: 0, ever: true, mark: { day: number, distance: own.car.distance } };
+      own = { ...own, tick, day: { ...day, number }, idle };
       session.noteOwn(own);
       vi.advanceTimersByTime(startedAt + (tick * 1000) / 60 - performance.now());
     },
@@ -300,6 +303,11 @@ describe('a connection back in the running race (spec 013 FR-006)', () => {
       heading: 0,
       left: 60,
       crash: false,
+      overtakes: 0,
+      idle: 0,
+      driven: true,
+      markDay: 1,
+      markDistance: 50,
     };
     FakeSocket.last.receive({ t: 's', n: 1, status });
     expect(p.session.ghosts().get(1)?.status).toEqual(status);
@@ -309,6 +317,7 @@ describe('a connection back in the running race (spec 013 FR-006)', () => {
 const out = (day: number, own: boolean, distance = 10): End => ({
   kind: 'out',
   tick: day * DAY_TICKS,
+  day,
   distance,
   overtakes: 0,
   own,
@@ -332,7 +341,9 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     p.frame();
     p.frame();
     p.frame();
-    expect(ends()).toMatchObject([['e', 2, 0, DAY_TICKS, expect.any(Number), 0]]);
+    expect(ends()).toMatchObject([
+      ['e', 2, 0, DAY_TICKS, expect.any(Number), expect.any(Number), 0],
+    ]);
     expect(p.calls).toEqual(['started', `ended out ${DAY_TICKS}`]);
     FakeSocket.last.drop();
     p.wait(1000);
@@ -349,9 +360,11 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     p.frame();
     p.frame();
     p.tell(withEnds(out(1, true), null));
-    expect(ends()).toMatchObject([['e', 2, 1, DAY_TICKS, expect.any(Number), 0]]);
+    expect(ends()).toMatchObject([
+      ['e', 2, 1, DAY_TICKS, expect.any(Number), expect.any(Number), 0],
+    ]);
     expect(p.calls).toEqual(['started', `ended won ${DAY_TICKS}`]);
-    const won: End = { kind: 'won', tick: DAY_TICKS, distance: 1, overtakes: 0, own: true };
+    const won: End = { kind: 'won', tick: DAY_TICKS, day: 2, distance: 1, overtakes: 0, own: true };
     p.tell(withEnds(out(1, true), won));
     p.tell(withEnds(out(1, true), won));
     p.frame();
@@ -367,7 +380,7 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     p.frame();
     p.frame();
     expect(ends().filter((e) => e[1] === 1)).toMatchObject([
-      ['e', 1, 0, DAY_TICKS, expect.any(Number), 0],
+      ['e', 1, 0, DAY_TICKS, expect.any(Number), expect.any(Number), 0],
     ]);
     p.tell([...withEnds(out(1, false), null), THIRD]);
     expect(p.session.ghosts().has(1)).toBe(false);
@@ -416,7 +429,7 @@ describe('the ends of a race (spec 014 research R2, R3, R7 to R9)', () => {
     for (const id of [1, 2]) {
       FakeSocket.last.receive({ t: 'start', in: 0, ...RACE, id });
       expect(p.session.isAway()).toBe(false);
-      p.session.setHidden(true, createRace(SEED));
+      p.session.setHidden(true, createRace(SEED, { idle: true }));
       expect(p.session.isAway()).toBe(true);
     }
     expect(FakeSocket.last.told().map((m) => m.t)).toEqual(['away', 'away']);

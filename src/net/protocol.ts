@@ -6,6 +6,7 @@
 import { carOr, type CarId } from '../assets/cars';
 import { NITRO_SPEED } from '../core/car';
 import { hasControl } from '../core/crash';
+import { IDLE_OUT_TICKS, isDriven } from '../core/idle';
 import { DAY_TICKS } from '../core/day-clock';
 import { CLOSE_PER_NITRO } from '../core/close-passes';
 import { CANISTERS_PER_DAY, NITRO_MAX, NITRO_TICKS } from '../core/nitro';
@@ -54,7 +55,22 @@ export interface Status {
   readonly left: number;
   /** A crash takes control away. */
   readonly crash: boolean;
+  /** The race's total overtakes (spec 005's count; spec 047 research R3). */
+  readonly overtakes: number;
+  /** Idle ticks in a row (spec 047): 0 to 1 800, the last only on the ending tick. */
+  readonly idle: number;
+  /** Someone drives the car: a command since the start and in the last 600 ticks. */
+  readonly driven: boolean;
+  /** The mark's day and metres (spec 047 FR-002). */
+  readonly markDay: number;
+  readonly markDistance: number;
 }
+
+/**
+ * The protocol's version (spec 047 research R11): a page sends it in `hello`, and the relay refuses
+ * a page of another version (opened before a release), which a reload brings up to date.
+ */
+export const PROTOCOL_VERSION = 47;
 
 export interface RaceParams {
   readonly seed: number;
@@ -70,6 +86,8 @@ export type ClientMessage =
       readonly seat: string;
       /** The player's car (spec 022), told once, here. */
       readonly car: CarId;
+      /** The page's protocol version (`PROTOCOL_VERSION`); 0 for a page that says none. */
+      readonly v: number;
     }
   | ({ readonly t: 'start' } & RaceParams)
   | { readonly t: 's'; readonly status: Status }
@@ -386,7 +404,22 @@ export function isAwayState(value: unknown, seed: number | null = null): value i
   if (!isTriple(traffic.laneSpeeds) || !isTriple(traffic.lanePhases)) return false;
   const weather = v.weather;
   if (!isRecord(weather) || weather.seed !== v.seed) return false;
+  if ('idle' in v && !isIdleState(v.idle, v.tick)) return false;
   return isDay(v.day) && v.result === null && isPoliceState(v.police);
+}
+
+/** The day a mark may have at `tick`: from 1 to the day under way at a top-speed start's pace. */
+const isMarkDay = (value: unknown, tick: number): value is number =>
+  isInt(value, 1, Math.floor(tick / DAY_TICKS) + 1);
+
+/** An online race's idle count and mark (spec 047): exactly its fields, a running race's count. */
+function isIdleState(value: unknown, tick: number): boolean {
+  if (!isRecord(value) || !keysAre(value, ['count', 'ever', 'mark'])) return false;
+  const { count, ever, mark } = value;
+  if (!isInt(count, 0, IDLE_OUT_TICKS - 1) || typeof ever !== 'boolean') return false;
+  if (!isRecord(mark) || !keysAre(mark, ['day', 'distance'])) return false;
+  if (!isMarkDay(mark.day, tick) || !isReachable(mark.distance, tick)) return false;
+  return ever || mark.distance === 0;
 }
 
 /** The status of a car in `state`. */
@@ -400,6 +433,11 @@ export function statusOf(state: RaceState): Status {
     heading: car.heading,
     left: state.day?.left ?? 0,
     crash: !hasControl(state.crash, tick),
+    overtakes: Math.min(MAX_OVERTAKES, state.overtakes.count),
+    idle: state.idle?.count ?? 0,
+    driven: state.idle ? isDriven(state.idle) : true,
+    markDay: state.idle?.mark.day ?? state.day?.number ?? 1,
+    markDistance: state.idle?.mark.distance ?? car.distance,
   };
 }
 
@@ -413,37 +451,63 @@ function statusFields(status: Status): (number | string)[] {
     round(status.heading, 4),
     status.left,
     status.crash ? 1 : 0,
+    status.overtakes,
+    status.idle,
+    status.driven ? 1 : 0,
+    status.markDay,
+    round(status.markDistance, 2),
   ];
 }
 
+/** The fields of a status message after its `"s"` (and the relay's `n`). */
+const STATUS_FIELDS = 12;
+
 function statusFrom(values: readonly unknown[]): Status | null {
+  if (values.length !== STATUS_FIELDS) return null;
   const [tick, distance, offset, speed, heading, left, crash] = values;
+  const [overtakes, idle, driven, markDay, markDistance] = values.slice(7);
   if (!isInt(tick, 0, MAX_AWAY_TICK) || !isReachable(distance, tick)) return null;
   if (!isWithin(offset, -MAX_AWAY_OFFSET, MAX_AWAY_OFFSET)) return null;
   if (!isWithin(speed, 0, MAX_AWAY_SPEED)) return null;
   if (!isWithin(heading, -MAX_AWAY_HEADING, MAX_AWAY_HEADING)) return null;
   if (!isInt(left, 0, 150) || (crash !== 0 && crash !== 1)) return null;
-  return { tick, distance, offset, speed, heading, left, crash: crash === 1 };
+  if (!isInt(overtakes, 0, MAX_OVERTAKES) || !isInt(idle, 0, IDLE_OUT_TICKS)) return null;
+  if ((driven !== 0 && driven !== 1) || !isMarkDay(markDay, tick)) return null;
+  if (!isReachable(markDistance, tick)) return null;
+  return {
+    tick,
+    distance,
+    offset,
+    speed,
+    heading,
+    left,
+    crash: crash === 1,
+    overtakes,
+    idle,
+    driven: driven === 1,
+    markDay,
+    markDistance,
+  };
 }
 
 /**
- * An end with every field checked (research R11), for the message `e` and for the table alike: a
- * tick of a race, a sunrise after the first for `'out'`, a tick after the first for `'busted'`
- * (spec 026), a distance reachable by it, and the overtakes missing only for a released seat.
+ * An end with every field checked (research R11, spec 047 research R4), for the message `e` and for
+ * the table alike: a tick of a race, a sunrise after the first for `'out'`, a tick after the first
+ * for `'busted'` (spec 026) and `'stopped'`, the mark's day from 1 to the day under way at that
+ * tick's pace, a distance reachable by it, and the overtakes.
  */
 function endFrom(
   kind: EndKind,
   tick: unknown,
+  day: unknown,
   distance: unknown,
   overtakes: unknown,
 ): Report | null {
   if (!isInt(tick, 0, MAX_AWAY_TICK) || !isReachable(distance, tick)) return null;
+  if (!isMarkDay(day, tick) || !isInt(overtakes, 0, MAX_OVERTAKES)) return null;
   if (kind === 'out' && (tick === 0 || tick % DAY_TICKS !== 0)) return null;
-  if (kind === 'busted' && tick === 0) return null;
-  if (kind === 'released') {
-    return overtakes === null ? { kind, tick, distance, overtakes: null } : null;
-  }
-  return isInt(overtakes, 0, MAX_OVERTAKES) ? { kind, tick, distance, overtakes } : null;
+  if ((kind === 'busted' || kind === 'stopped') && tick === 0) return null;
+  return { kind, tick, day, distance, overtakes };
 }
 
 function raceParams(value: Record<string, unknown>): RaceParams | null {
@@ -467,25 +531,32 @@ export function encodeClient(message: ClientMessage): string {
   if (message.t === 'm') return `["m",${message.id}]`;
   if (message.t === 's') return JSON.stringify(['s', ...statusFields(message.status)]);
   if (message.t === 'e') {
-    const { kind, tick, distance, overtakes } = message.end;
+    const { kind, tick, day, distance, overtakes } = message.end;
     return JSON.stringify([
       'e',
       message.n,
       endKindNumber(kind),
       tick,
+      day,
       round(distance, 2),
-      overtakes ?? 0,
+      overtakes,
     ]);
   }
   return JSON.stringify(message);
 }
 
-/** The `e` message's kind field: 0 out, 1 won, 2 busted (spec 026). */
-const END_KIND_NUMBERS = ['out', 'won', 'busted'] as const satisfies readonly EndKind[];
+/** The `e` message's kind field: 0 out, 1 won, 2 busted (spec 026), 3 stopped (spec 047). */
+export const END_KIND_NUMBERS = [
+  'out',
+  'won',
+  'busted',
+  'stopped',
+] as const satisfies readonly EndKind[];
 
 /** An end kind's number; a released seat, which no page reports, is sent as 0 as before spec 026. */
-function endKindNumber(kind: EndKind): number {
-  return kind === 'won' ? 1 : kind === 'busted' ? 2 : 0;
+export function endKindNumber(kind: EndKind): number {
+  const index = (END_KIND_NUMBERS as readonly EndKind[]).indexOf(kind);
+  return index < 0 ? 0 : index;
 }
 
 function limitOf(text: string): number {
@@ -509,26 +580,32 @@ export function parseClient(text: string): ClientMessage | null {
   }
   if (Array.isArray(data)) {
     if (data[0] === 'e') {
-      const [, n, kind, tick, distance, overtakes] = data as unknown[];
-      if (data.length !== 6 || !isInt(n, 1, MAX_PLAYERS) || !isInt(kind, 0, 2)) return null;
-      const end = endFrom(END_KIND_NUMBERS[kind]!, tick, distance, overtakes);
+      const [, n, kind, tick, day, distance, overtakes] = data as unknown[];
+      if (data.length !== 7 || !isInt(n, 1, MAX_PLAYERS)) return null;
+      if (!isInt(kind, 0, END_KIND_NUMBERS.length - 1)) return null;
+      const end = endFrom(END_KIND_NUMBERS[kind]!, tick, day, distance, overtakes);
       return end && { t: 'e', n, end };
     }
-    if (data.length !== 8 || data[0] !== 's') return null;
+    if (data.length !== STATUS_FIELDS + 1 || data[0] !== 's') return null;
     const status = statusFrom(data.slice(1));
     return status && { t: 's', status };
   }
   if (!isRecord(data)) return null;
   switch (data.t) {
     case 'hello': {
-      // A page from before spec 022 says no car: it joins, drawn as the first one.
+      // A page from before spec 022 says no car: it joins, drawn as the first one. A page from
+      // before spec 047 says no version: it reads as 0, which the relay refuses.
       const keys = ['t', 'create', 'nick', 'seat'];
-      if (!keysAre(data, 'car' in data ? [...keys, 'car'] : keys)) return null;
+      if ('car' in data) keys.push('car');
+      if ('v' in data) keys.push('v');
+      if (!keysAre(data, keys)) return null;
       const { create, nick, seat } = data;
       if (typeof create !== 'boolean' || typeof nick !== 'string' || typeof seat !== 'string')
         return null;
       if (!SEAT_KEY.test(seat)) return null;
-      return { t: 'hello', create, nick, seat, car: carOr(data.car) };
+      const v = 'v' in data ? data.v : 0;
+      if (!isInt(v, 0, 0x7fffffff)) return null;
+      return { t: 'hello', create, nick, seat, car: carOr(data.car), v };
     }
     case 'start': {
       if (!keysAre(data, ['t', 'seed', 'target', 'day'])) return null;
@@ -553,6 +630,8 @@ export function encodeServer(message: ServerMessage): string {
   return JSON.stringify(message);
 }
 
+const END_KINDS: readonly unknown[] = ['out', 'busted', 'stopped', 'won', 'released'];
+
 /**
  * The race table, or null when anything in it is out of shape: the page then drops the whole
  * message, since a table cut short would give it other standings than the others'.
@@ -569,9 +648,9 @@ function tableFrom(value: unknown): RaceTable | null {
     let end: End | null = null;
     if (entry.end !== null) {
       if (!isRecord(entry.end)) return null;
-      const { kind, tick, distance, overtakes, own } = entry.end;
-      if (kind !== 'out' && kind !== 'busted' && kind !== 'won' && kind !== 'released') return null;
-      const told = endFrom(kind, tick, distance, overtakes);
+      const { kind, tick, day, distance, overtakes, own } = entry.end;
+      if (!END_KINDS.includes(kind as EndKind)) return null;
+      const told = endFrom(kind as EndKind, tick, day, distance, overtakes);
       if (told === null || typeof own !== 'boolean') return null;
       end = { ...told, own };
     }
@@ -634,7 +713,7 @@ export function parseServer(text: string): ServerMessage | null {
     return null;
   }
   if (Array.isArray(data)) {
-    if (data.length !== 9 || data[0] !== 's' || !isInt(data[1], 1, 8)) return null;
+    if (data.length !== STATUS_FIELDS + 2 || data[0] !== 's' || !isInt(data[1], 1, 8)) return null;
     const status = statusFrom(data.slice(2));
     return status && { t: 's', n: data[1], status };
   }

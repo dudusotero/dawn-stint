@@ -26,6 +26,7 @@ import {
 } from '../src/net/protocol';
 import {
   COUNTDOWN_MS,
+  acceptsHello,
   advance,
   comeBack,
   createRoom,
@@ -230,6 +231,13 @@ export class Room {
   }
 
   private onHello(session: Session, hello: Extract<ClientMessage, { t: 'hello' }>): void {
+    // A page of another protocol version (a tab opened before a release) gets "no room" and stops
+    // trying; a reload brings the new version (spec 047 research R11).
+    if (!acceptsHello(hello)) {
+      this.send(session, { t: 'error', code: 'no-room' });
+      this.close(session, CLOSE_PROTOCOL);
+      return;
+    }
     // A room whose last player left has ended: a new one starts fresh under the same code.
     const room = this.room === null || this.room.seats.length === 0 ? null : this.room;
     if (room === null && this.room !== null) this.room = createRoom(this.room.code);

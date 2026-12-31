@@ -29,6 +29,7 @@ import {
 import {
   CLOSE_LEFT,
   CLOSE_REPLACED,
+  PROTOCOL_VERSION,
   STATUS_PER_SECOND,
   byteLength,
   encodeClient,
@@ -42,6 +43,8 @@ import {
   type ServerMessage,
   type Status,
 } from './protocol';
+import { isDriven } from '../core/idle';
+import type { CarIdle } from './closing';
 import {
   NO_CORRECTION,
   STALE_MS,
@@ -160,6 +163,11 @@ export interface Session {
   readonly entries: () => readonly Entry[] | null;
   /** This page is hidden in its race (its car runs with no input). */
   readonly isAway: () => boolean;
+  /**
+   * What this page knows of player `n`'s idle count and mark (spec 047 research R7): its own car's
+   * state, an away car's latest state, else the latest status; null with no word of them.
+   */
+  carIdle(n: number): CarIdle | null;
   /** Opens the room `code` (`create` for a new one) with `nickname` and the player's car. */
   connect(code: string, create: boolean, nickname: string, car: CarId): void;
   /** Leaves the room for good. */
@@ -490,7 +498,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
 
   function open(create: boolean): void {
     if (code === null || car === null) return;
-    const hello = { t: 'hello', create, nick: nickname, seat, car } as const;
+    const hello = { t: 'hello', create, nick: nickname, seat, car, v: PROTOCOL_VERSION } as const;
     connection = 'connecting';
     const url = new URL(`relay/rooms/${code}`, base);
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -569,6 +577,18 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     ghosts: () => ghosts,
     entries: table,
     isAway: () => away,
+    carIdle(n) {
+      if (n === you && kept !== null) return idleOfState(kept.latest);
+      const ghost = ghosts.get(n);
+      if (ghost?.kept) return idleOfState(ghost.kept.latest);
+      const status = ghost?.status;
+      if (!status) return null;
+      return {
+        mark: { day: status.markDay, distance: status.markDistance },
+        idle: status.idle,
+        driven: status.driven,
+      };
+    },
     connect(next, create, name, chosen) {
       if (retry !== null) clearTimeout(retry);
       retry = null;
@@ -694,6 +714,19 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       return { sent, received, statusRate: recent.length / 2, maxStatusBytes };
     },
   };
+}
+
+/** A state's idle count and mark as the missing line reads them (the car's own with none). */
+function idleOfState(state: RaceState): CarIdle {
+  const { idle } = state;
+  if (!idle) {
+    return {
+      mark: { day: state.day?.number ?? 1, distance: state.car.distance },
+      idle: 0,
+      driven: true,
+    };
+  }
+  return { mark: idle.mark, idle: idle.count, driven: isDriven(idle) };
 }
 
 /** Whether `ghost` is dimmed: not away and no status for 0.5 s. */

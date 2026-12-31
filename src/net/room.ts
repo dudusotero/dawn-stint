@@ -6,13 +6,33 @@
  */
 import type { CarId } from '../assets/cars';
 import { DAY_TICKS } from '../core/day-clock';
-import { MAX_AWAY_TICK, isReachable, type Status } from './protocol';
-import type { Entry, Report } from './standings';
+import {
+  MAX_AWAY_TICK,
+  MAX_OVERTAKES,
+  PROTOCOL_VERSION,
+  isReachable,
+  type Status,
+} from './protocol';
+import type { EndKind, Entry, Report } from './standings';
 
 export const MAX_PLAYERS = 8;
-/** A lost seat is held this long while its player races (two race days), else `LOBBY_HOLD_MS`. */
-export const RACE_HOLD_MS = 360_000;
+/**
+ * A racing seat lost with no away state (a page dropped while shown) is held this long, then goes
+ * out (spec 047 FR-004): the 30 s a player may go without a command.
+ */
+export const SHOWN_HOLD_MS = 30_000;
+/**
+ * A racing seat lost while away is held this long: the pages carrying its car report its end by
+ * the idle rule at most 30 s after its last command, which came before it hid.
+ */
+export const AWAY_HOLD_MS = 40_000;
 export const LOBBY_HOLD_MS = 15_000;
+/**
+ * What a racing seat released after its connection was lost becomes (the owner's decision of
+ * 2026-12-30): out "stopped driving" with its last status's mark. The one switch, should the owner
+ * choose "Left" (`'released'`: no mark, below everyone) instead.
+ */
+export const LOST_SEAT_END: EndKind = 'stopped';
 export const COUNTDOWN_MS = 3000;
 /** Room codes: 4 letters without I and O. */
 export const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -203,34 +223,54 @@ export function lose(room: Room, number: number, now: number): Room {
 }
 
 /**
- * The end of a racing player whose seat is released at `now`: out on that day, at the last distance
- * received, kept within what the pages accept (research R11): rounded down, never past the bound.
+ * The end of a racing player whose seat is released at `now` (spec 047 FR-004): `kind` at the
+ * room's tick with the mark (day and metres) and the overtakes of their last status, or the race's
+ * start day, 0 m and 0 with none, kept within what the pages accept (research R11): rounded down,
+ * never past the bound. A seat that already ended keeps its end.
  */
-function release(room: Room, number: number, now: number): Room {
+function release(room: Room, number: number, now: number, kind: EndKind): Room {
   const entry = room.race?.entries.find((e) => e.n === number);
   if (room.race === null || !entry || entry.end !== null) return room;
-  const tick = roomTick(room.race, now);
-  const last = entry.last?.distance ?? 0;
-  const distance = isReachable(last, tick) ? Math.floor(last * 100) / 100 : 0;
-  const end = { kind: 'released', tick, distance, overtakes: null, own: false } as const;
+  const first = startTickOf(room.race);
+  // A car end is never on the race's first tick (the pages refuse it there).
+  const tick = Math.max(roomTick(room.race, now), kind === 'released' ? first : first + 1);
+  const last = entry.last;
+  const metres = last?.markDistance ?? 0;
+  const distance = isReachable(metres, tick) ? Math.floor(metres * 100) / 100 : 0;
+  const startDay = room.race.day ?? 1;
+  const day = Math.min(Math.floor(tick / DAY_TICKS) + 1, Math.max(1, last?.markDay ?? startDay));
+  const overtakes = Math.min(MAX_OVERTAKES, last?.overtakes ?? 0);
+  const end = { kind, tick, day, distance, overtakes, own: false };
   return updateEntry(room, number, { end });
 }
 
-/** Seat `number` leaves the room at `now`; the host passes on at once. */
-export function leave(room: Room, number: number, now: number): Room {
+/** Seat `number` leaves the room at `now` (Leave race: "Left"); the host passes on at once. */
+export function leave(room: Room, number: number, now: number, kind: EndKind = 'released'): Room {
   const seat = room.seats.find((s) => s.number === number);
-  const released = seat?.racing ? release(room, number, now) : room;
+  const released = seat?.racing ? release(room, number, now, kind) : room;
   return withHost({ ...released, seats: room.seats.filter((s) => s.number !== number) });
 }
 
-/** Releases every lost seat whose hold has run out at `now`. */
+/** The hold of a lost seat: 30 s racing and shown, 40 s racing and away, else the lobby's 15 s. */
+export function holdOf(seat: Seat): number {
+  if (!seat.racing) return LOBBY_HOLD_MS;
+  return seat.away ? AWAY_HOLD_MS : SHOWN_HOLD_MS;
+}
+
+/** Releases every lost seat whose hold has run out at `now`; a racing one goes out `LOST_SEAT_END`. */
 export function expire(room: Room, now: number): Room {
   let next = room;
   for (const seat of room.seats) {
-    const hold = seat.racing ? RACE_HOLD_MS : LOBBY_HOLD_MS;
-    if (seat.lostAt !== null && now - seat.lostAt >= hold) next = leave(next, seat.number, now);
+    if (seat.lostAt !== null && now - seat.lostAt >= holdOf(seat)) {
+      next = leave(next, seat.number, now, LOST_SEAT_END);
+    }
   }
   return next;
+}
+
+/** Whether the relay takes a page's `hello`: only from a page of this protocol version (spec 047 R11). */
+export function acceptsHello(hello: { readonly v: number }): boolean {
+  return hello.v === PROTOCOL_VERSION;
 }
 
 /** A room with no seat has ended. */
@@ -331,19 +371,21 @@ export function reportEnd(room: Room, from: number, n: number, end: Report, now:
   const entry = race?.entries.find((e) => e.n === n);
   if (race === null || !seat?.raced || !entry || !isTimely(race, end.tick, now)) return room;
   if (end.kind === 'released' || (end.kind === 'won' && isOpen(race))) return room;
-  if (isOutKind(end.kind) && end.tick <= startTickOf(race)) return room;
+  if (isCarEnd(end.kind) && end.tick <= startTickOf(race)) return room;
   if (from === n) {
     if (entry.end !== null && !(isProxyOut(entry) && isOpen(race))) return room;
   } else {
     if (!seat.away || entry.end !== null) return room;
     const last = entry.last?.tick ?? 0;
-    if (end.tick < last || (isOutKind(end.kind) && end.tick === last)) return room;
+    if (end.tick < last || (isCarEnd(end.kind) && end.tick === last)) return room;
   }
   const ended = updateEntry(room, n, { end: { ...end, own: from === n } });
   return update(ended, n, { racing: false, away: false, awayState: null });
 }
 
-/** An end the rules give a car: out at a sunrise, or busted by the police (spec 026). */
+/** An end the rules give a car: out at a sunrise, busted (spec 026) or stopped driving (spec 047). */
+const isCarEnd = (kind: string): boolean => isOutKind(kind) || kind === 'stopped';
+/** The car ends a player's own page may take back from a proxy: never `stopped` (spec 047 R5). */
 const isOutKind = (kind: string): boolean => kind === 'out' || kind === 'busted';
 const isProxyOut = (entry: RaceEntry): boolean =>
   entry.end !== null && isOutKind(entry.end.kind) && !entry.end.own;

@@ -19,7 +19,7 @@ import {
   newCorrection,
   stepAwayCar,
 } from '../../src/net/ghost';
-import { keep } from '../../src/net/standings';
+import { keep, type Kept } from '../../src/net/standings';
 import { layoutMarkers, markerText } from '../../src/net/markers';
 import type { CarId } from '../../src/assets/cars';
 import { playerColor } from '../../src/assets/palette';
@@ -33,6 +33,11 @@ const status = {
   heading: 0.1,
   left: 10,
   crash: false,
+  overtakes: 0,
+  idle: 0,
+  driven: true,
+  markDay: 1,
+  markDistance: 1000,
 };
 
 describe('the ghost (spec 013 FR-004, SC-001)', () => {
@@ -191,7 +196,7 @@ const sent = (state: RaceState): RaceState => JSON.parse(JSON.stringify(state)) 
 
 describe('away states (spec 013 FR-007)', () => {
   it('take the traffic, the weather and the target from the room’s race, not the message', () => {
-    const honest = createRace(7);
+    const honest = createRace(7, { idle: true });
     const params = { seed: 7, target: null, day: null };
     const crafted = {
       ...sent(honest),
@@ -215,7 +220,7 @@ describe('away states (spec 013 FR-007)', () => {
 
   it('keep the close passes: marks, open stretches and the last pass (spec 039 FR-008)', () => {
     const path = createRoadPath(21);
-    let state = createRace(21, { closeMarks: 3 });
+    let state = createRace(21, { closeMarks: 3, idle: true });
     // Seed 21 passes a van close at 462: at 461 its stretch is open.
     while (state.tick < 461) state = stepRace(state, { steer: 0, brake: false }, path);
     expect(state.close?.open.length).toBeGreaterThan(0);
@@ -231,7 +236,7 @@ describe('away states (spec 013 FR-007)', () => {
     const tick = MAX_AWAY_TICK - 600;
     const huge = 0x7fffffff;
     const crafted = {
-      ...sent(createRace(7)),
+      ...sent(createRace(7, { idle: true })),
       tick,
       car: {
         distance: (tick * 40) / 60 + 100,
@@ -274,6 +279,7 @@ describe('away states (spec 013 FR-007)', () => {
       const path = createRoadPath(params.seed);
       let state = createRace(params.seed, {
         path,
+        idle: true,
         ...(params.target !== null && { target: params.target }),
         ...(params.day !== null && { startDay: params.day }),
       });
@@ -303,7 +309,7 @@ describe('away states (spec 013 FR-007)', () => {
   it('accept a car at top speed all the way to the 100th day', () => {
     for (const day of [1, 20, 50, 99]) {
       const tick = day * 10_800 + 5;
-      const base = createRace(7);
+      const base = createRace(7, { idle: true });
       const state = {
         ...base,
         tick,
@@ -324,10 +330,54 @@ describe('away states (spec 013 FR-007)', () => {
   });
 });
 
+describe('the idle count of an away car (spec 047 FR-004, SC-002)', () => {
+  const params = { seed: 3, target: null, day: null };
+  const HELD = { steer: 0, brake: false, held: true };
+  const NONE = { steer: 0, brake: false };
+
+  it('refuses a state without the idle count (a race alone’s) and keeps it otherwise', () => {
+    expect(awayRace(sent(createRace(3)), params)).toBeNull();
+    const online = createRace(3, { idle: true });
+    expect(awayRace(sent(online), params)?.idle).toEqual(online.idle);
+  });
+
+  it('a hidden car carried on by another page stops its mark and goes out on the same tick (US2-8)', () => {
+    const path = createRoadPath(3);
+    let own = createRace(3, { idle: true, path });
+    // Driven to tick 300, then hidden 10 s later (tick 900) with no command since.
+    while (own.tick < 900) own = stepRace(own, own.tick < 300 ? HELD : NONE, path);
+    const proxyPath = createRoadPath(3);
+    let proxy: Kept | null = keep(null, awayRace(sent(own), params)!);
+    while (own.result === null) own = stepRace(own, NONE, path);
+    for (let tick = 900; proxy && proxy.latest.result === null; tick += 600) {
+      proxy = stepAwayCar(proxy, tick, proxyPath);
+    }
+    expect(own.result).toMatchObject({ reason: 'stopped', endTick: 300 + 1800 });
+    expect(proxy!.latest.result).toEqual(own.result);
+    expect(proxy!.latest.idle).toEqual(own.idle);
+    expect(own.idle!.mark.distance).toBeLessThan(own.car.distance);
+  });
+
+  it('a car hidden 10 s after its last command and back 15 s later races on, its mark caught up (US2-7)', () => {
+    const path = createRoadPath(3);
+    let own = createRace(3, { idle: true, path });
+    while (own.tick < 900) own = stepRace(own, own.tick < 300 ? HELD : NONE, path);
+    let proxy: Kept | null = keep(null, awayRace(sent(own), params)!);
+    const proxyPath = createRoadPath(3);
+    proxy = stepAwayCar(stepAwayCar(proxy, 1800, proxyPath)!, 1800, proxyPath);
+    const back = awayRace(sent(proxy!.latest), params)!;
+    expect(back.result).toBeNull();
+    expect(back.idle?.count).toBe(1500);
+    const driven = stepRace(back, HELD, path);
+    expect(driven.result).toBeNull();
+    expect(driven.idle?.mark.distance).toBe(driven.car.distance);
+  });
+});
+
 describe('away cars', () => {
   it('steps an away car at most AWAY_STEPS_PER_FRAME ticks a frame', () => {
     const path = createRoadPath(7);
-    const car = keep(null, createRace(7));
+    const car = keep(null, createRace(7, { idle: true }));
     const once = stepAwayCar(car, 1_000_000, path);
     expect(once?.latest.tick).toBe(AWAY_STEPS_PER_FRAME);
     const twice = once && stepAwayCar(once, AWAY_STEPS_PER_FRAME + 10, path);
@@ -336,7 +386,7 @@ describe('away cars', () => {
 
   it('keeps every sunrise a car passes while it catches up (spec 014 R4)', () => {
     const path = createRoadPath(7);
-    const base = createRace(7);
+    const base = createRace(7, { idle: true });
     const met = { ...base.day!, left: 0, met: true };
     const tick = 2 * DAY_TICKS - 5;
     let kept = keep(null, { ...base, tick, day: { ...met, number: 2 } });
@@ -349,7 +399,7 @@ describe('away cars', () => {
 
   it('drops an away car the rules throw on', () => {
     const path = createRoadPath(7);
-    const broken = { ...createRace(7), crash: undefined } as unknown as RaceState;
+    const broken = { ...createRace(7, { idle: true }), crash: undefined } as unknown as RaceState;
     expect(stepAwayCar(keep(null, broken), 10, path)).toBeNull();
   });
 });
@@ -358,7 +408,7 @@ describe('the surplus in an away state (spec 041 FR-007, SC-006)', () => {
   const params = { seed: 21, target: 1, day: null };
   const path = createRoadPath(21);
   // Seed 21 with ?target=1 meets its target at 462 with no key; the surplus is given 9 here.
-  let met = createRace(21, { target: 1 });
+  let met = createRace(21, { target: 1, idle: true });
   while (met.tick < 470) met = stepRace(met, { steer: 0, brake: false }, path);
   const state: RaceState = {
     ...met,
