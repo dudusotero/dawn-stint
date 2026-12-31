@@ -538,7 +538,8 @@ body {
  * The result screen's texts (spec 007 FR-005): a panel placed at the menu layout's rect, its box
  * centred in it on the menu's indigo, the rows as label and value.
  */
-#result {
+#result,
+#result-side {
   position: fixed;
   display: flex;
   align-items: center;
@@ -551,7 +552,9 @@ body {
 }
 
 #result[hidden],
-#result [hidden] {
+#result [hidden],
+#result-side[hidden],
+#result-side [hidden] {
   display: none;
 }
 
@@ -590,6 +593,17 @@ body {
 .result-rows dd {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+/* Why the race ended and one tip (spec 050 FR-003), wrapped inside the panel. */
+.result-reason,
+.result-tip {
+  font-weight: 600;
+  white-space: normal;
+}
+
+.result-tip {
+  color: #ffd4a3;
 }
 
 .result-new-best {
@@ -1597,6 +1611,19 @@ body {
   color: #f2f3f5;
   background: linear-gradient(to top, #ff6b5e 0 3px, transparent 3px), rgba(29, 37, 80, 0.88);
   clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  /* The pursuit's seconds change in place, in a box sized for "15" (spec 050 FR-002). */
+  font-variant-numeric: tabular-nums;
+}
+
+/* The pursuit notice enters over 200 ms, as spec 047's warning does; never with Reduce effects. */
+.fine-notice.is-entering {
+  animation: fine-notice-enter 200ms linear;
+}
+
+@keyframes fine-notice-enter {
+  from {
+    opacity: 0;
+  }
 }
 
 /* The word of a close pass beside the car (spec 039 FR-004), placed by src/ui/close-word-layout.ts. */
@@ -1727,7 +1754,8 @@ body {
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }
 
-#result.fade-in {
+#result.fade-in,
+#result-side.fade-in {
   animation: result-fade-in 300ms ease-out both;
 }
 

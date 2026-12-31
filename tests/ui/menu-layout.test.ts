@@ -377,7 +377,9 @@ describe('the best line and the result screen (spec 007 FR-005 to FR-007)', () =
     const panel = layout.panel!;
     const { raceAgain, menu } = layout.buttons;
     expect(panel.y + panel.height).toBeLessThanOrEqual(raceAgain!.y);
-    expect(menu!.y).toBeGreaterThan(raceAgain!.y);
+    // Spec 050 FR-004: 844 × 390 takes one row of buttons, so the reason and the tip fit the panel.
+    if (w === 844) expect(menu!.y).toBe(raceAgain!.y);
+    else expect(menu!.y).toBeGreaterThan(raceAgain!.y);
     expect(layout.textPx).toBeGreaterThanOrEqual(16);
     expect(layout.textPx * 9.1 + 24).toBeLessThanOrEqual(panel.height);
     expect(LONGEST_ROW.length * TEXT_EM * layout.textPx + 24).toBeLessThanOrEqual(panel.width);
@@ -398,8 +400,13 @@ describe('the best line and the result screen (spec 007 FR-005 to FR-007)', () =
     },
   );
 
-  // 568 × 320 is a low window: its three buttons share a row, checked with the others below.
-  it.each([...SIZES.filter(([, h]) => h !== 320), [360, 560], [740, 360]])(
+  // 568 × 320 is a low window: its three buttons share a row, checked with the others below; so are
+  // the landscape windows whose panel needs one row for spec 050's reason and tip.
+  const twoRows = ([w, h]: readonly number[]) => {
+    const { raceAgain, menu } = menuLayout('result', w!, h!).buttons;
+    return menu!.y > raceAgain!.y;
+  };
+  it.each([...SIZES.filter(([, h]) => h !== 320), [360, 560], [740, 360]].filter(twoRows))(
     'has Share beside Menu under Race again in the race of the day at %d × %d (spec 043 FR-006)',
     (w, h) => {
       const usual = menuLayout('result', w, h);
@@ -579,17 +586,20 @@ describe('a landscape window as low as a phone on its side with the browser’s 
           if (i > 0) expect(r.x - row[i - 1]![1].x - row[i - 1]![1].width).toBeGreaterThan(8);
           for (const label of labelsOf(id)) expect(fits(label, r, fontPx), label).toBe(true);
         });
+        // The row spans the panel and, on the lowest screens, the reason's column (spec 050).
         const last = row.at(-1)![1];
-        expect(Math.abs(last.x + last.width - panel!.x - panel!.width)).toBeLessThanOrEqual(1);
+        const end = layout.side ?? panel!;
+        expect(Math.abs(last.x + last.width - end.x - end.width)).toBeLessThanOrEqual(1);
       }
     },
   );
 
   it('keeps the two rows of the result’s buttons where the texts have their room', () => {
+    // Spec 050: 740 × 360 and 844 × 390 take one row for the reason and the tip.
     for (const [w, h] of [
-      [740, 360],
-      [844, 390],
       [1280, 720],
+      [1024, 768],
+      [390, 664],
     ] as const) {
       const { panel, buttons } = menuLayout('result', w, h);
       expect(buttons.menu!.y).toBeGreaterThan(buttons.raceAgain!.y);
@@ -599,7 +609,11 @@ describe('a landscape window as low as a phone on its side with the browser’s 
 });
 
 describe('a highlighted button (spec 046)', () => {
-  /** The window sizes of SC-001, with a digest of every screen's resting layout in v0.32.2 but the standings. */
+  /**
+   * The window sizes of SC-001, with a digest of every screen's resting layout in v0.32.2 but the
+   * standings; the landscape windows whose result spec 050 lays out anew (one row of buttons, or the
+   * reason's column beside the rows) have the digest of that.
+   */
   const WINDOWS: [number, number, string][] = [
     [320, 568, '5f4caedc'],
     [360, 640, '9f8b7109'],
@@ -607,14 +621,14 @@ describe('a highlighted button (spec 046)', () => {
     [393, 659, '87fda139'],
     [390, 844, 'fae3d8ed'],
     [412, 732, 'e3eedbbe'],
-    [640, 280, 'b457ffc0'],
-    [667, 331, 'cb7b443d'],
-    [740, 280, '9d6062ba'],
-    [740, 360, '647ca9b1'],
+    [640, 280, '007f5558'],
+    [667, 331, '3f46f6c4'],
+    [740, 280, '3476d45b'],
+    [740, 360, '20c993d6'],
     [768, 1024, '08c1466d'],
-    [800, 280, '7c578c60'],
-    [844, 390, '0d071d25'],
-    [932, 430, 'ed753a0e'],
+    [800, 280, '9f1e131f'],
+    [844, 390, '4a16ddd1'],
+    [932, 430, '4501e62e'],
     [1024, 768, '55362825'],
     [1280, 720, '9db24141'],
     [1920, 1080, '2144cc3c'],

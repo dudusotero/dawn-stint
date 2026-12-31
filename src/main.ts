@@ -200,7 +200,17 @@ import {
 import { CAPTION_PX, captionLayout } from './ui/arrest-layout';
 import { createArrestDom, type ArrestDom } from './ui/arrest-dom';
 import { captionOpacity } from './render/arrest';
-import { fineLayout, policeNotice } from './ui/fine-layout';
+import { fineLayout, fineSpot, noticeEntering, policeNotices } from './ui/fine-layout';
+import {
+  NO_CRASHES,
+  countCrashes,
+  endReason,
+  endTip,
+  newBestFlag,
+  reasonText,
+  tipText,
+  type CrashDay,
+} from './ui/end-reason';
 import {
   SIGN_FACE_COLOUR,
   SIGN_TEXT,
@@ -326,6 +336,8 @@ let tipsDue = false;
 let tipsDone: readonly TipId[] = [];
 /** The tips of the race this page drives, stepped in `raceTick`, or null with none. */
 let tips: TipsState | null = null;
+/** The crashes on the race day under way of the race this page drives (spec 050 FR-003). */
+let crashDay: CrashDay = NO_CRASHES;
 /** This page sent a quick message (spec 049 FR-003): the quick messages tip is done. */
 let quickSent = false;
 
@@ -808,13 +820,55 @@ function policeSnapshot(drawn: Stage): DebugSnapshot['police'] {
  * gives whichever notice holds the place, `getaway` only spec 028's.
  */
 function policeNoticeSnapshot(kind: 'fine' | 'getaway'): DebugSnapshot['fineNotice'] {
-  const view = fineDom?.view() ?? null;
   const state = loop?.state();
-  if (!view || !state) return null;
-  const shown = policeNotice(state.police, state.result, state.tick);
-  if (shown === null || (kind === 'getaway' && shown.kind !== kind)) return null;
+  if (!state || !fineDom) return null;
+  const { main, second } = policeNotices(state.police, state.result, state.tick);
+  // During a pursuit the fine notice stands in the second place (spec 050 FR-001).
+  const chased = main?.kind === 'pursuit';
+  const shown = chased ? (kind === 'fine' ? second : null) : main;
+  const view = chased ? fineDom.secondView() : fineDom.view();
+  if (!view || shown === null || (kind === 'getaway' && shown.kind !== kind)) return null;
   const { text, rect, px } = view;
-  return { kind: shown.kind, text, rect: { ...rect }, ticksLeft: shown.ticksLeft, px };
+  return {
+    kind: shown.kind as 'fine' | 'ok' | 'getaway',
+    text,
+    rect: { ...rect },
+    ticksLeft: shown.ticksLeft,
+    px,
+  };
+}
+
+/** The result's reason as drawn (spec 050 contracts/debug-api.md). */
+function resultReasonSnapshot(rect: Rect | null): NonNullable<DebugSnapshot['result']>['reason'] {
+  const state = loop?.state();
+  const reason = state ? endReason(state) : null;
+  if (reason === null || rect === null) return null;
+  return { kind: reason.kind, text: reasonText(reason, settings.language), rect };
+}
+
+/** The pursuit notice and its getaway as drawn (spec 050 contracts/debug-api.md). */
+function pursuitNoticeSnapshot(): DebugSnapshot['pursuitNotice'] {
+  const state = loop?.state();
+  const view = fineDom?.view() ?? null;
+  if (!state || !view || watch !== null) return null;
+  const { main, second } = policeNotices(state.police, state.result, state.tick);
+  if (main === null || (main.kind !== 'pursuit' && main.kind !== 'getaway')) return null;
+  const drawnSecond = fineDom?.secondView() ?? null;
+  return {
+    kind: main.kind,
+    text: view.text,
+    seconds: main.kind === 'pursuit' ? (main as { seconds: number }).seconds : null,
+    ticksLeft: main.ticksLeft,
+    rect: { ...view.rect },
+    px: view.px,
+    opacity: view.opacity,
+    entering: view.entering,
+    second:
+      second !== null && drawnSecond !== null
+        ? { kind: second.kind, text: drawnSecond.text, rect: { ...drawnSecond.rect } }
+        : null,
+    secondWaits: second !== null && secondWaits,
+  };
 }
 
 let stage: Stage | undefined;
@@ -856,8 +910,11 @@ let photoFor: object | null = null;
 let photoStale = true;
 /** The fine whose photo has no room anywhere: the written notice stands in its stead (spec 038 FR-005). */
 let photoNone: object | null = null;
-/** The written notice of a fine shows (spec 038 FR-006: the strips keep clear of it). */
-let fineNoticeOn = false;
+/**
+ * Which place holds the fine's written notice (spec 038 FR-006: the strips keep clear of it): the
+ * main one, or the second one during a pursuit (spec 050 FR-001).
+ */
+let fineNoticeIn: 'main' | 'second' | null = null;
 /** The photo shows: an achievement's notice waits for it (spec 037 plan D12). */
 let photoOn = false;
 /** The sun's and the moon's discs on screen, rewritten in place. */
@@ -1073,6 +1130,7 @@ function startRace(dailyOn = false): void {
   lastFullPass = null;
   awards = NO_AWARDS;
   tips = createTips(tipsDone, next);
+  crashDay = NO_CRASHES;
   loop.setDrive(raceDrive(next, racePath, controls, raceTick));
   startDay();
   stage.setPath(racePath);
@@ -1095,6 +1153,7 @@ function raceTick(before: RaceState, after: RaceState): void {
   // The ghost's record of this try (spec 043 FR-003): places, never keys.
   if (daily !== null && !daily.ended) record(daily.recorder, after.car, after.tick);
   if (fullPass(before, after)) lastFullPass = after.tick;
+  crashDay = countCrashes(crashDay, before, after);
   if (tips !== null) {
     const inputs = { due: tipsDue, online: onlineRace, watching: watch !== null, quickSent };
     tips = stepTips(tips, before, after, after.lastCommand, inputs);
@@ -1142,6 +1201,8 @@ function awardSky(): boolean {
 /** The touch buttons the race's notice keeps clear of. */
 function awardAvoid(): Box[] {
   const avoid: Box[] = [];
+  // The pursuit's notice holds its place (spec 050 R5).
+  if (chaseRect !== undefined && chaseRect.width > 0) avoid.push(chaseRect);
   const brake = brakeBox();
   if (brake) avoid.push(toRect(brake));
   const buttons = [touchArea.pause, onlineRace ? raceQuick?.view().button : null];
@@ -1194,6 +1255,25 @@ function updateAward(): void {
 
 /** The fine notice's box for its `width`, beside the scoreboard (spec 026 FR-006). */
 function fineRect(width: number): Box {
+  const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
+  // The pursuit's notice goes first; an achievement's notice keeps clear of it (spec 050 R5).
+  const award = chaseRect !== undefined ? null : (awardDom?.rect() ?? null);
+  return fineLayout(touchArea, width, raceSweep, board, fineAvoid(), award);
+}
+
+/** The second place's box for a fine notice during a pursuit, clear of the main one, or null (R4). */
+function secondRect(width: number, main: Box | null): Box | null {
+  const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
+  const avoid = main ? [...fineAvoid(), main] : fineAvoid();
+  return fineSpot(touchArea, width, raceSweep, board, avoid, awardDom?.rect() ?? null);
+}
+
+/**
+ * What the notices beside the scoreboard keep clear of besides the sweep, the board and an award:
+ * the brake and nitro buttons, the pause or Menu and quick messages buttons, the photo, and a first
+ * race's tip with its check (spec 050 FR-001).
+ */
+function fineAvoid(): Box[] {
   const avoid: Box[] = [];
   const brake = brakeBox();
   if (brake) avoid.push(toRect(brake));
@@ -1201,9 +1281,17 @@ function fineRect(width: number): Box {
   for (const button of buttons) if (touchOn && button) avoid.push(button);
   // The photo of the fine keeps its place (spec 037 FR-006).
   if (photoOn && photoPlace) avoid.push(photoPlace.rect);
-  const board = scoreboard ? toRect(scoreboard.view().rect) : raceSweep;
-  return fineLayout(touchArea, width, raceSweep, board, avoid, awardDom?.rect() ?? null);
+  const tip = tipsDom?.view()?.rect;
+  if (tip) avoid.push(tip);
+  return avoid;
 }
+
+/** The pursuit's (or its getaway's) notice as drawn on the frame before, else undefined. */
+let chaseRect: Box | undefined;
+/** The pursuit whose notice has entered (its fade played), or null. */
+let enteredPursuit: number | null = null;
+/** A fine notice due during a pursuit found no clear second place this frame. */
+let secondWaits = false;
 
 /** The sign's text shows while its board is this near, metres ahead of the car's centre. */
 const SIGN_LABEL_AHEAD = 60;
@@ -1261,7 +1349,8 @@ function updateCloseWord(): void {
     if (onlineRace) closeAvoid.push(boxOf(raceQuick?.view().button));
   }
   if (photoOn && photoPlace) closeAvoid.push(boxOf(photoPlace.rect));
-  if (fineNoticeOn) closeAvoid.push(boxOf(fineDom?.view()?.rect));
+  // Every notice beside the scoreboard, the pursuit's and the second place's too (spec 050).
+  closeAvoid.push(boxOf(fineDom?.view()?.rect), boxOf(fineDom?.secondView()?.rect));
   closeWordLayout(
     {
       width: window.innerWidth,
@@ -1323,21 +1412,61 @@ function updatePolice(): void {
   // The photo in the sky takes the warning's place from the fine's tick (spec 038 FR-003).
   updateRadarSign(own && !(photoOn && photoPlace?.where === 'sky') ? state : undefined);
   // The fine itself shows as the photo (spec 037 FR-005), or as the written notice where the photo
-  // has no room (spec 038 FR-005); "Radar: OK" and the getaway keep the place.
-  const shown = own ? policeNotice(state.police, state.result, state.tick) : null;
+  // has no room (spec 038 FR-005); "Radar: OK" and the getaway keep the place. During the player's
+  // own pursuit its countdown holds the place and a fine notice takes a second one (spec 050 FR-001).
+  const notices = own ? policeNotices(state.police, state.result, state.tick) : null;
+  const shown = notices?.main ?? null;
   const fine = own ? state.police.lastFine : null;
+  const fineText = (): string =>
+    fine !== null && photoNone === fine ? photoTexts(fine, settings.language).notice : '';
   const noticeText =
     shown === null
       ? ''
-      : shown.kind === 'fine'
-        ? fine !== null && photoNone === fine
-          ? photoTexts(fine, settings.language).notice
-          : ''
-        : shown.kind === 'ok'
-          ? text.radarOk
-          : text.gotAway;
-  fineNoticeOn = shown?.kind === 'fine' && noticeText !== '';
-  fineDom?.set(noticeText, fineRect, shown?.kind === 'ok');
+      : shown.kind === 'pursuit'
+        ? text.pursuitNotice.replace('{s}', String((shown as { seconds: number }).seconds))
+        : shown.kind === 'fine'
+          ? fineText()
+          : shown.kind === 'ok'
+            ? text.radarOk
+            : text.gotAway;
+  const second = notices?.second ?? null;
+  const secondText = second === null ? '' : second.kind === 'fine' ? fineText() : text.radarOk;
+  fineNoticeIn =
+    shown?.kind === 'fine' && noticeText !== ''
+      ? 'main'
+      : second?.kind === 'fine' && secondText !== ''
+        ? 'second'
+        : null;
+  // The pursuit's box keeps one width for every second and for the getaway after it (research R2).
+  const chase = shown?.kind === 'pursuit' || shown?.kind === 'getaway';
+  const boxWidth = chase
+    ? Math.max(
+        fineDom?.measure(text.pursuitNotice.replace('{s}', '15')) ?? 0,
+        fineDom?.measure(text.gotAway) ?? 0,
+      )
+    : null;
+  const pursuitStart = shown?.kind === 'pursuit' ? (state!.police.pursuit?.start ?? null) : null;
+  const entering = noticeEntering(
+    pursuitStart !== null && pursuitStart !== enteredPursuit,
+    settings.reduceEffects,
+  );
+  if (pursuitStart !== null) enteredPursuit = pursuitStart;
+  else if (!chase) enteredPursuit = null;
+  if (!chase) chaseRect = undefined;
+  else chaseRect ??= { x: 0, y: 0, width: 0, height: 0 };
+  fineDom?.set(noticeText, fineRect, shown?.kind === 'ok', boxWidth, entering);
+  const mainRect = noticeText === '' ? null : (fineDom?.view()?.rect ?? null);
+  chaseRect = chase && mainRect ? mainRect : undefined;
+  secondWaits = false;
+  fineDom?.setSecond(
+    secondText,
+    (width) => {
+      const place = secondRect(width, mainRect);
+      secondWaits = place === null;
+      return place;
+    },
+    second?.kind === 'ok',
+  );
   // The camera's flash keeps clear of the scoreboard (spec 031 FR-004).
   stage.setFlashAvoid(scoreboard?.isShown() ? scoreboard.view().rect : null);
   updateCaption(onRace);
@@ -1705,17 +1834,23 @@ function showBest(): void {
 
 /** The result screen's texts for the race that ended. */
 function showResult(): void {
-  const ended = loop?.state()?.result;
-  if (!resultDom || !ended || !best) return;
+  const state = loop?.state();
+  const ended = state?.result;
+  if (!resultDom || !state || !ended || !best) return;
   const text = TEXT[settings.language];
+  // Why it ended and one tip (spec 050 FR-003).
+  const reason = endReason(state);
+  const tip = endTip(state, crashDay);
   resultDom.set({
     // A race busted by the police says so (spec 026 FR-002).
     heading: ended.reason === 'busted' ? text.busted : text.raceOver,
+    reason: reason ? reasonText(reason, settings.language) : '',
+    tip: tip ? tipText(tip, settings.language) : '',
     // The race of the day shows the day's best and its own mark (spec 043 FR-006).
     rows: resultRows(ended, best, settings.language, dailyEnd?.best ?? null),
     newBest: dailyEnd?.beat ? text.newBestOfDay : newBest ? text.newBest : '',
   });
-  const { panel, textPx, panelPad } = menuLayout(
+  const { panel, textPx, panelPad, side } = menuLayout(
     'result',
     window.innerWidth,
     window.innerHeight,
@@ -1726,13 +1861,16 @@ function showResult(): void {
     false,
     screen.daily,
   );
-  if (panel) resultDom.layout(panel, textPx, panelPad ?? PANEL_PAD_PX);
+  if (panel) resultDom.layout(panel, textPx, panelPad ?? PANEL_PAD_PX, side);
 }
 
-/** Saves the result as the best when it beats it (spec 007 FR-006); says nothing when it does not. */
+/**
+ * Saves the result as the best when it beats it (spec 007 FR-006), the first one too; "New best!"
+ * only when a best was there to beat (spec 050 FR-005).
+ */
 function saveIfBest(result: BestResult): void {
   if (!isBetterResult(result, best)) return;
-  newBest = true;
+  newBest = newBestFlag(best, result);
   best = result;
   saveBest(storage, best);
   earn(earnedByDays(best.days));
@@ -2523,6 +2661,7 @@ function setUpOnlineRace(params: RaceParams): RaceState | null {
   const race = createRace(raceSeed, options);
   raceStart = race;
   tips = createTips(tipsDone, race);
+  crashDay = NO_CRASHES;
   // A room's race is never a race of the day (spec 043 FR-002).
   daily = null;
   dailyEnd = null;
@@ -2967,7 +3106,12 @@ function markerAvoid(): Box[] {
  * of the fine or the written notice in its stead (spec 038 FR-006), and the Menu button with touch on.
  */
 function stripsAvoid(): Box[] {
-  const notice = fineNoticeOn ? (fineDom?.view() ?? null) : null;
+  const notice =
+    fineNoticeIn === 'main'
+      ? (fineDom?.view() ?? null)
+      : fineNoticeIn === 'second'
+        ? (fineDom?.secondView() ?? null)
+        : null;
   const brake = brakeBox();
   return stripAvoidList({
     board: scoreboard?.isShown() ? toRect(scoreboard.view().rect) : null,
@@ -4441,6 +4585,18 @@ if (flags.debug) {
               rows: view.rows,
               newBest,
               newBestText: view.newBest,
+              reason: resultReasonSnapshot(view.reasonRect),
+              tip: {
+                id: (() => {
+                  const state = loop?.state();
+                  return state ? endTip(state, crashDay) : null;
+                })(),
+                text: view.tip,
+                rect: view.tipRect,
+                leftOut: view.tipLeftOut,
+              },
+              form: view.form,
+              crashesLastDay: crashDay.count,
               rect: view.rect,
               daily: screen.daily,
             };
@@ -4485,6 +4641,7 @@ if (flags.debug) {
       trail: stage.trail(),
       police: policeSnapshot(stage),
       fineNotice: policeNoticeSnapshot('fine'),
+      pursuitNotice: pursuitNoticeSnapshot(),
       getaway: policeNoticeSnapshot('getaway'),
       radarBeam: stage.police().radarBeam,
       radarSign: radarSignSnapshot(),

@@ -57,6 +57,13 @@ export const GOAL_EMS = 7.3;
 /** A display line's height, and the italic's room on each side, as shares of the size. */
 export const DISPLAY_LINE = 1.1;
 export const DISPLAY_PAD = 0.08;
+/**
+ * The room preferred over the tip, the count and the goal at the top of the safe area (spec 050's
+ * extra task): their search starts this far down, and finds the nearest clear place, higher too,
+ * where it does not fit.
+ */
+export const TOP_GAP_PX = 8;
+
 /** The steps from the preferred sizes to the least. */
 const SIZE_STEPS = 4;
 
@@ -230,7 +237,10 @@ function placeGroup(
 ): { count: Rect; goal: Rect; tip: Rect | null } | null {
   const n = displayBox(NUMBER_EMS, numberPx);
   const g = displayBox(GOAL_EMS, goalPx);
-  const nearTop = (size: Size) => ({ x: centreX(area), y: area.safe.top + size.height / 2 });
+  const nearTop = (size: Size) => ({
+    x: centreX(area),
+    y: area.safe.top + TOP_GAP_PX + size.height / 2,
+  });
   const withTip = (count: Rect, goal: Rect, tip: Rect | null) =>
     tipSize !== null && tip === null ? null : { count, goal, tip };
   switch (arrangement) {
@@ -432,7 +442,7 @@ function layoutIn(area: StartArea, show: StartShow, keepTip: Rect | null): Start
         area,
         base,
         size,
-        { x: centreX(area), y: top + size.height / 2 },
+        { x: centreX(area), y: top + TOP_GAP_PX + size.height / 2 },
         keepTip,
       );
       if (tip !== null) {

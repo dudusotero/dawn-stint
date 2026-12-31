@@ -35,7 +35,8 @@ import { brakeRect, nitroRect, plainArea, type Box } from '../../src/ui/touch-la
 import screens from './fixtures/online-lines-screens.json';
 
 type Screen = (typeof screens)['1280x720'];
-const SIZES = Object.keys(screens);
+/** Spec 047's and spec 049's nine sizes (spec 050 added 740 × 280 and 640 × 280 to the fixture). */
+const SIZES = Object.keys(screens).filter((size) => size !== '740x280' && size !== '640x280');
 const MODES = ['keys', 'touch-left', 'touch-right'] as const;
 type Mode = (typeof MODES)[number];
 const TIPS: readonly TipId[] = ['steer', 'brake', 'nitro', 'quick'];

@@ -14,6 +14,7 @@
  * name between its two arrows, over Back, there too.
  */
 
+import { ALL_TIPS, LONGEST_REASONS, mostLines, wrapLines } from './end-reason';
 import { achievementsLayout } from './achievements-layout';
 import { linePxFor, MIN_LINE_PX } from './full-screen';
 import { highlightRise } from './menu-anim';
@@ -55,6 +56,11 @@ export interface MenuLayout {
   readonly linePx: number;
   /** The result panel's padding above and below its texts, CSS px (spec 044); 12 when absent. */
   readonly panelPad?: number;
+  /**
+   * The result's reason and tip in a column beside the rows, where the panel has no height for them
+   * (the 280 to 331 px high landscape screens, spec 050 FR-004); absent where they are in the panel.
+   */
+  readonly side?: Rect;
 }
 
 /** The smallest a button gets, either way (FR-003). */
@@ -150,8 +156,36 @@ export const PANEL_PAD_PX = 12;
  * at 0.6 em, so the rows' size also follows the panel's width.
  */
 export const ROW_EMS = 29 * 0.6;
+/** The result box's padding beside its texts, CSS px (`.result-box` in style.css). */
+export const RESULT_PAD_X = 16;
 /** The best line and the result panel may be wider than the landscape column, up to this. */
 export const WIDE_TEXT_PX = 420;
+
+/**
+ * The reason and the tip in the column beside the rows (spec 050 FR-004): the largest size from
+ * the rows' own down to 16 px at which both fit its height, else the reason alone at the rows' size
+ * (the tip left out).
+ */
+export function resultSide(
+  side: Rect,
+  pad: number,
+  textPx: number,
+  reason: string,
+  tip: string,
+): { readonly px: number; readonly tipShown: boolean } {
+  const width = side.width - 2 * RESULT_PAD_X;
+  const height = side.height - 2 * pad;
+  const fits = (px: number, withTip: boolean) =>
+    LINE_SHARE * px * (wrapLines(reason, width, px) + (withTip ? wrapLines(tip, width, px) : 0)) <=
+    height;
+  for (let px = textPx; px >= MIN_TEXT_PX; px--) {
+    if (fits(px, true)) return { px, tipShown: tip !== '' };
+  }
+  for (let px = textPx; px >= MIN_TEXT_PX; px--) {
+    if (fits(px, false)) return { px, tipShown: false };
+  }
+  return { px: MIN_TEXT_PX, tipShown: false };
+}
 
 /** What the pause's screens keep inside of and under (spec 017 FR-004). */
 export interface RaceArea {
@@ -287,6 +321,7 @@ export function shiftLayout(layout: MenuLayout, dx: number, dy: number): MenuLay
     volume: or(layout.volume),
     best: or(layout.best),
     panel: or(layout.panel),
+    ...(layout.side && { side: moved(layout.side, dx, dy) }),
   };
 }
 
@@ -415,34 +450,64 @@ function settledLayout(
     // landscape window leaves the texts less than they need (a phone on its side with the browser's
     // bar), all the buttons share a row as wide as the panel.
     const roomOver = (rows: number) => bottom - margin - rows * (buttonHeight + GAP_PX);
-    const low = landscape && roomOver(2) < PANEL_LINES * MIN_TEXT_PX + 2 * PANEL_PAD_PX;
+    const panelWidth = wideWidth;
+    // The reason and the tip (spec 050 FR-004, research R8): stacked in the panel wherever the
+    // longest of either language fits there at 16 px or more, the buttons in one row if two leave
+    // too little; else (the lowest screens) in a column beside the rows.
+    const innerWidth = panelWidth - 2 * RESULT_PAD_X;
+    const linesAt = (px: number) =>
+      PANEL_LINES +
+      LINE_SHARE *
+        (mostLines(LONGEST_REASONS, innerWidth, px) + mostLines(ALL_TIPS, innerWidth, px));
+    const padFor = (rows: number) => (rows === 1 ? PANEL_PAD_PX - 2 : PANEL_PAD_PX);
+    const stackedFits = (rows: number) =>
+      roomOver(rows) >= linesAt(MIN_TEXT_PX) * MIN_TEXT_PX + 2 * padFor(rows);
+    const oldLow = landscape && roomOver(2) < PANEL_LINES * MIN_TEXT_PX + 2 * PANEL_PAD_PX;
+    const low = oldLow || (landscape && !stackedFits(2));
+    const stacked = !landscape || stackedFits(low ? 1 : 2);
     const panelHeight = roomOver(low ? 1 : 2);
     const top = margin + panelHeight + GAP_PX;
-    const panelWidth = wideWidth;
     // The low panel's padding is 2 px less above and below, so its lines fit at 280 px high.
     const panelPad = low ? PANEL_PAD_PX - 2 : PANEL_PAD_PX;
-    const textPx = clamp(
-      Math.floor(
-        Math.min(
-          (panelHeight - 2 * panelPad) / PANEL_LINES,
-          (panelWidth - 2 * PANEL_PAD_PX) / ROW_EMS,
-        ),
-      ),
+    const widthPx = (panelWidth - 2 * PANEL_PAD_PX) / ROW_EMS;
+    let textPx = clamp(
+      Math.floor(Math.min((panelHeight - 2 * panelPad) / PANEL_LINES, widthPx)),
       MIN_TEXT_PX,
       MAX_TEXT_PX,
     );
+    if (stacked) {
+      textPx = MIN_TEXT_PX;
+      for (let px = MAX_TEXT_PX; px > MIN_TEXT_PX; px--) {
+        if (px <= widthPx && linesAt(px) * px + 2 * panelPad <= panelHeight) {
+          textPx = px;
+          break;
+        }
+      }
+    }
+    // Beside the rows: the panel as wide as its rows, the column to the safe area's edge.
+    const rowsWidth = Math.ceil(ROW_EMS * textPx) + 2 * RESULT_PAD_X;
+    const rowWidth = stacked ? panelWidth : width - 2 * margin;
+    const textsWidth = stacked ? panelWidth : Math.min(panelWidth, rowsWidth);
     const texts = {
       logo: null,
       volume: null,
       best: null,
-      panel: rect(wideX, margin, panelWidth, panelHeight),
+      panel: rect(wideX, margin, textsWidth, panelHeight),
       textPx,
       linePx: MIN_LINE_PX,
       panelPad,
+      ...(!stacked && {
+        side: rect(
+          wideX + textsWidth + GAP_PX,
+          margin,
+          rowWidth - textsWidth - GAP_PX,
+          panelHeight,
+        ),
+      }),
     };
     if (low) {
       const ems = daily ? [RACE_AGAIN_EM, SHARE_EM, MENU_EM] : [RACE_AGAIN_EM, MENU_EM];
-      const { rects, px } = sharedRow(x, top, panelWidth, buttonHeight, ems, fontPx);
+      const { rects, px } = sharedRow(x, top, rowWidth, buttonHeight, ems, fontPx);
       const [raceAgain, ...others] = rects as [Rect, ...Rect[]];
       const menu = others.at(-1)!;
       return {
