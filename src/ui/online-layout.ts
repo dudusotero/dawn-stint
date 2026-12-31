@@ -16,6 +16,7 @@ import {
   PANEL_PAD_PX,
   type Rect,
 } from './menu-layout';
+import { wrapLines } from './end-reason';
 import { QUICK_COUNT } from '../net/quick';
 import { nearDisc, type Disc } from './radar-sign-layout';
 import { EDGE, SWEEP_MARGIN, type Box, type Viewport } from './scoreboard-layout';
@@ -247,32 +248,88 @@ export function rowsLayout(
 
 export const NOTICE_HEIGHT_PX = 100;
 export const MAX_NOTICE_PX = 400;
+/** The out notice's text size and line height (`.out-notice` in style.css). */
+export const NOTICE_TEXT_PX = 17;
+export const NOTICE_LINE_PX = Math.ceil(NOTICE_TEXT_PX * 1.3);
+/** Its padding beside the reason and the tip, which wrap inside it. */
+export const NOTICE_PAD_X = 12;
+
+/** The reason and the tip under the out notice's texts (spec 050 FR-006). */
+export interface NoticeExtra {
+  readonly reason: string;
+  readonly tip: string;
+  /** The touch buttons and the messages, which the notice keeps clear of. */
+  readonly avoid: readonly Rect[];
+}
 
 /**
  * The out notice under the horizon (FR-002): on a portrait screen under the rows; on a landscape one
  * in the middle, but right of the widest rows, so that a message on one neither meets nor moves it.
+ * With `extra` it grows by the reason's and the tip's lines (spec 050 FR-006); the tip is left out
+ * where the box with it would reach the safe area's bottom or a rectangle of `extra.avoid`.
  */
 export function noticeLayout(
   viewport: Viewport,
   horizonY: number,
   rows: Rect | null,
   safe: Box = whole(viewport),
-): Rect {
+  extra: NoticeExtra | null = null,
+): Rect & { readonly tipShown: boolean } {
   const landscape = viewport.width >= viewport.height;
   const edge = Math.round(safe.left) + EDGE;
   const right = Math.round(safe.right) - EDGE;
   const left = landscape ? edge + MAX_ROWS_PX + SWEEP_MARGIN : edge;
   const width = Math.min(MAX_NOTICE_PX, right - left);
-  return {
-    x: Math.max(left, Math.round((safe.left + safe.right - width) / 2)),
-    y:
-      landscape || rows === null
-        ? Math.round(Math.max(horizonY, safe.top)) + UNDER_HORIZON_PX
-        : rows.y + rows.height + SWEEP_MARGIN,
-    width,
-    height: NOTICE_HEIGHT_PX,
+  const x = Math.max(left, Math.round((safe.left + safe.right - width) / 2));
+  const y =
+    landscape || rows === null
+      ? Math.round(Math.max(horizonY, safe.top)) + UNDER_HORIZON_PX
+      : rows.y + rows.height + SWEEP_MARGIN;
+  if (extra === null) return { x, y, width, height: NOTICE_HEIGHT_PX, tipShown: false };
+  const linesIn = (text: string, w: number) =>
+    wrapLines(text, w - 2 * NOTICE_PAD_X, NOTICE_TEXT_PX);
+  const sized = (bx: number, w: number, withTip: boolean) => ({
+    x: bx,
+    y,
+    width: w,
+    height:
+      NOTICE_HEIGHT_PX +
+      (w < NOTICE_ONE_LINE_PX ? 1 : 0) * NOTICE_LINE_PX +
+      (linesIn(extra.reason, w) + (withTip ? linesIn(extra.tip, w) : 0)) * NOTICE_LINE_PX,
+  });
+  // A button in the box's way (the messages button beside the rows on an upright phone) narrows it
+  // to the side away from the button, so the reason never stands over it.
+  const dodge = (withTip: boolean) => {
+    let lo = x;
+    let hi = x + width;
+    for (let pass = 0; pass < 3; pass += 1) {
+      const box = sized(lo, hi - lo, withTip);
+      const hit = extra.avoid.filter((r) => overlaps(box, r, SWEEP_MARGIN));
+      if (hit.length === 0) return box;
+      for (const r of hit) {
+        if (r.x + r.width / 2 < (lo + hi) / 2) lo = Math.max(lo, r.x + r.width + SWEEP_MARGIN);
+        else hi = Math.min(hi, r.x - SWEEP_MARGIN);
+      }
+      if (hi - lo < NOTICE_MIN_PX) return null;
+    }
+    const box = sized(lo, hi - lo, withTip);
+    return extra.avoid.some((r) => overlaps(box, r, SWEEP_MARGIN)) ? null : box;
   };
+  const fits = (box: Rect | null): box is Rect =>
+    box !== null && box.y + box.height <= safe.bottom - EDGE;
+  const withTip = extra.tip !== '' ? dodge(true) : null;
+  if (fits(withTip)) return { ...withTip, tipShown: true };
+  const plain = dodge(false) ?? sized(x, width, false);
+  return { ...plain, tipShown: false };
 }
+
+/** The narrowest the out notice gets beside a button. */
+const NOTICE_MIN_PX = 240;
+/**
+ * Below this width the days and the distance take two lines ("Dias completos: 9" over "Distância:
+ * 72,0 km", `.out-notice-line` wraps), and the box grows by one line.
+ */
+export const NOTICE_ONE_LINE_PX = 280;
 
 export interface WatchLayout {
   /** "Watching Ana", over the buttons. */
@@ -694,7 +751,7 @@ interface LineForms {
 
 /**
  * The largest text from `most` down to `least` px whose box has a clear place: on one line, else on
- * two; clear of `soft` too where any size allows, before a place over it.
+ * two; for each, clear of `soft` too where any size allows, before a place over it.
  */
 function largestClear(
   area: LinesArea,
@@ -714,8 +771,10 @@ function largestClear(
         : [[...area.avoid, ...soft], area.avoid];
   const shapes: [number, 1 | 2][] = [[forms.one, 1]];
   if (forms.two !== null) shapes.push([forms.two, 2]);
-  for (const avoid of lists) {
-    for (const [ems, lines] of shapes) {
+  // One line wherever one has a clear place, two only where it has none (spec 050 FR-007); within
+  // each, clear of `soft` first.
+  for (const [ems, lines] of shapes) {
+    for (const avoid of lists) {
       for (let fontPx = most; fontPx >= least; fontPx--) {
         const size = lineBox(ems, fontPx, lines);
         const rect = clearSpot(size, region, avoid, prefer(size));
@@ -765,6 +824,8 @@ export const MISSING_TWO_LINE_EMS = 12.2;
 
 /**
  * The missing-km line: under the players' rows where that is clear, else the nearest clear place;
+ * `ems` and `two` are its text's own widths on one line and at its best split on two (spec 050
+ * FR-007: the box as wide as its text plus its padding), by default the widest any name gives;
  * 18 px down to 14 px on one line, else on two. Null where there is no clear place even then. On the
  * last player's own page (`own`) it never stands over the car (`area.soft`): with no place clear of
  * it the line is not shown, since that player is driving to win.
@@ -774,8 +835,9 @@ export function missingLineLayout(
   rows: Rect,
   ems = MISSING_LINE_EMS,
   own = false,
+  two: number | null = Math.min(ems, MISSING_TWO_LINE_EMS),
 ): LineLayout | null {
-  const forms = { one: ems, two: Math.min(ems, MISSING_TWO_LINE_EMS) };
+  const forms = { one: ems, two };
   const prefer = (size: { width: number; height: number }) => ({
     x: rows.x + size.width / 2,
     y: rows.y + rows.height + SPOT_CLEAR_PX + size.height / 2,

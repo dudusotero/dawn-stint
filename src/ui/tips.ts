@@ -85,6 +85,20 @@ export function createTips(done: readonly TipId[], race: RaceState): TipsState {
 const isDone = (tips: TipsState, id: TipId): boolean => tips.done.includes(id);
 
 /**
+ * The player's own pursuit is under way (ticks `start` to `end − 1` of a race still on): the nitro
+ * and quick messages tips are not due then (spec 050 FR-002, refining spec 049 FR-003 and FR-004).
+ */
+export function pursuing(race: RaceState): boolean {
+  const pursuit = race.police.pursuit;
+  return (
+    race.result === null &&
+    pursuit !== null &&
+    race.tick >= pursuit.start &&
+    race.tick < pursuit.end
+  );
+}
+
+/**
  * True when a vehicle ahead whose footprint overlaps the car's across, slower than the car, would be
  * reached within `BRAKE_TIP_TICKS` at the present closing speed (bumper gap ÷ closing speed).
  */
@@ -140,6 +154,13 @@ export function stepTips(
     return { ...tips, done, shown: null, stepped: null, quickTicks, steered };
   }
 
+  // A pursuit drops a nitro or quick messages tip on screen at once, with no check; it is due again
+  // from the pursuit's end by its own rule (spec 050 FR-002). Before the control rule: a pursuit
+  // starts on a crash tick, which also takes control away.
+  const chased = pursuing(after);
+  if (chased && shown !== null && shown.checkFrom === null) {
+    if (shown.id === 'nitro' || shown.id === 'quick') shown = null;
+  }
   const control = hasControl(after.crash, tick);
   // The quick messages tip goes after its ticks on screen, without a check (nothing was done).
   if (shown?.id === 'quick' && shown.checkFrom === null && control && !done.includes('quick')) {
@@ -177,7 +198,7 @@ export function stepTips(
 
   // 5. Else, on a free screen: steering, a tip stepped back, the nitro, the quick messages.
   if (shown === null) {
-    const next = nextTip(state, after, inputs, stepped);
+    const next = nextTip(state, after, inputs, chased ? null : stepped, chased);
     if (next !== null) {
       if (next === stepped) stepped = null;
       shown = { id: next, since: tick, checkFrom: null, lane };
@@ -191,8 +212,10 @@ function nextTip(
   race: RaceState,
   inputs: TipInputs,
   stepped: 'nitro' | 'quick' | null,
+  chased = false,
 ): TipId | null {
   if (!isDone(tips, 'steer')) return 'steer';
+  if (chased) return null;
   if (stepped !== null) return stepped;
   const nitro = race.nitro;
   if (

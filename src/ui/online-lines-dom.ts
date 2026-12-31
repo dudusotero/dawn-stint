@@ -27,6 +27,11 @@ export interface OnlineLinesDom {
   setLine(text: string, key: string, layout: () => LineLayout | null, reduced: boolean): void;
   /** The warning's place now, to keep the line clear of it, or null. */
   warningRect(): Rect | null;
+  /**
+   * The width of `text` in ems of the lines' typeface: on one line, and on two at its best split (the
+   * space whose wider half is narrowest), null for one word (spec 050 FR-007).
+   */
+  measure(text: string): { readonly one: number; readonly two: number | null };
   view(): { readonly warning: OnlineLineView | null; readonly line: OnlineLineView | null };
 }
 
@@ -48,6 +53,34 @@ export function createOnlineLinesDom(root: HTMLElement): OnlineLinesDom {
   warning.element.setAttribute('role', 'status');
   warning.element.setAttribute('aria-live', 'polite');
   const line = make('online-missing');
+  // A ruler in the lines' typeface at 100 px, for widths in ems (spec 050 FR-007).
+  const ruler = document.createElement('span');
+  ruler.setAttribute('aria-hidden', 'true');
+  Object.assign(ruler.style, {
+    position: 'fixed',
+    left: '0',
+    top: '0',
+    visibility: 'hidden',
+    whiteSpace: 'nowrap',
+    fontFamily: "'Barlow Condensed', system-ui, sans-serif",
+    fontWeight: '600',
+    fontSize: '100px',
+    pointerEvents: 'none',
+  });
+  root.append(ruler);
+  const known = new Map<string, number>();
+  const emsOf = (text: string): number => {
+    const cached = known.get(text);
+    if (cached !== undefined) return cached;
+    ruler.textContent = text;
+    const ems = Math.ceil(ruler.getBoundingClientRect().width) / 100;
+    // A font still loading measures with the fallback: kept only once the fonts are in.
+    if (document.fonts?.status === 'loaded') {
+      if (known.size > 200) known.clear();
+      known.set(text, ems);
+    }
+    return ems;
+  };
 
   const set = (
     item: Line,
@@ -98,6 +131,16 @@ export function createOnlineLinesDom(root: HTMLElement): OnlineLinesDom {
     },
     setLine(text, key, layout, reduced) {
       set(line, text, key, layout, reduced, true);
+    },
+    measure(text) {
+      const one = emsOf(text);
+      const words = text.split(' ');
+      let two: number | null = null;
+      for (let i = 1; i < words.length; i++) {
+        const wider = Math.max(emsOf(words.slice(0, i).join(' ')), emsOf(words.slice(i).join(' ')));
+        if (two === null || wider < two) two = wider;
+      }
+      return { one, two };
     },
     warningRect() {
       return warning.shown && warning.place ? warning.place.rect : null;

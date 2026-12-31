@@ -459,3 +459,62 @@ describe('the tips as the player has the controls (FR-003)', () => {
     expect(tipContent('quick', 'touch', 'pt', 'left').text).toBe('Mensagens rápidas');
   });
 });
+
+/**
+ * Spec 050 FR-002, SC-001 and US1 scenario 7: during the player's own pursuit the nitro and quick
+ * messages tips are not due; one on screen goes on the hit tick with no check and comes back from
+ * the pursuit's end; the quick tip's ticks on screen do not grow; steering and braking keep theirs.
+ */
+describe('the tips during a pursuit (spec 050 FR-002)', () => {
+  const base = createRace(3, { idle: true });
+  const NO_KEY: InputCommand = { steer: 0, brake: false };
+  const online: TipInputs = { due: true, online: true, watching: false, quickSent: false };
+  /** A race at `tick` with 5 overtakes made, a nitro kept and, from `start`, a pursuit. */
+  const at = (tick: number, start: number | null): RaceState => ({
+    ...base,
+    tick,
+    overtakes: { ...base.overtakes, passes: 5 },
+    police: {
+      ...base.police,
+      pursuit: start === null ? null : { vehicleId: 9, start, end: start + 900 },
+    },
+  });
+  const step = (tips: TipsState, tick: number, start: number | null, inputs = online) =>
+    stepTips(tips, at(tick - 1, start), at(tick, start), NO_KEY, inputs);
+
+  it('drops the nitro tip on the hit tick and brings it back from the end', () => {
+    let tips: TipsState = { ...createTips(['steer', 'brake'], base), startLane: 1 };
+    tips = step(tips, 400, null);
+    expect(tips.shown?.id).toBe('nitro');
+    tips = step(tips, 401, 401);
+    expect(tips.shown).toBeNull();
+    for (let tick = 402; tick < 1301; tick += 50) {
+      tips = step(tips, tick, 401);
+      expect(tips.shown).toBeNull();
+    }
+    tips = step(tips, 1301, 401);
+    expect(tips.shown?.id).toBe('nitro');
+    expect(tips.shown?.checkFrom).toBeNull();
+  });
+
+  it('keeps the quick messages tip and its ticks off during the pursuit', () => {
+    let tips: TipsState = { ...createTips(['steer', 'brake', 'nitro'], base), startLane: 1 };
+    tips = step(tips, 400, null);
+    expect(tips.shown?.id).toBe('quick');
+    tips = step(tips, 401, null);
+    const counted = tips.quickTicks;
+    tips = step(tips, 402, 402);
+    expect(tips.shown).toBeNull();
+    for (let tick = 403; tick < 1302; tick++) tips = step(tips, tick, 402);
+    expect(tips.quickTicks).toBe(counted);
+    expect(tips.shown).toBeNull();
+    tips = step(tips, 1302, 402);
+    expect(tips.shown?.id).toBe('quick');
+  });
+
+  it('leaves the steer tip due', () => {
+    let tips: TipsState = createTips([], base);
+    tips = step(tips, 401, 401);
+    expect(tips.shown?.id).toBe('steer');
+  });
+});

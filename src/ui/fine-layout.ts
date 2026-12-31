@@ -90,6 +90,61 @@ export function policeNotice(
   return newest && { kind: newest.kind, ticksLeft: newest.ticksLeft };
 }
 
+/** The whole seconds left of a pursuit at the drawn `tick`: 15 from `start`, 1 to `end − 1`. */
+export function pursuitSeconds(pursuit: Pursuit, tick: number): number {
+  return Math.ceil((pursuit.end - tick) / 60);
+}
+
+/** The main place's notice: the pursuit's countdown, or spec 028's newest. */
+export type MainNotice =
+  | { readonly kind: 'pursuit'; readonly seconds: number; readonly ticksLeft: number }
+  | { readonly kind: PoliceNoticeKind; readonly ticksLeft: number };
+
+/** What the two places hold at the drawn `tick` (spec 050 research R1, data-model PoliceNotices). */
+export interface PoliceNotices {
+  readonly main: MainNotice | null;
+  /** A fine's notice or "Radar: OK" during a pursuit, in a place of its own. */
+  readonly second: { readonly kind: 'fine' | 'ok'; readonly ticksLeft: number } | null;
+}
+
+/**
+ * The notices at the drawn `tick` (spec 050 FR-001): during the player's own pursuit, from `start`
+ * to `end − 1` on a race still on, "Police! Don't crash: {s}" in the main place and the newest fine
+ * notice or "Radar: OK" in the second; else spec 028's newest in the main place alone.
+ */
+export function policeNotices(
+  police: NoticeSource,
+  result: { readonly endTick: number } | null,
+  tick: number,
+): PoliceNotices {
+  const pursuit = police.pursuit;
+  const on = result === null || result.endTick > tick;
+  if (pursuit !== null && on && tick >= pursuit.start && tick < pursuit.end) {
+    const fineLeft = fineTicksLeft(police.lastFine, tick);
+    const okLeft = okTicksLeft(police.lastPass, tick);
+    const fineSince = fineLeft > 0 ? (police.lastFine as Fine).tick : -1;
+    const okSince = okLeft > 0 ? (police.lastPass as TrapPass).tick : -1;
+    const second =
+      fineLeft === 0 && okLeft === 0
+        ? null
+        : fineSince >= okSince
+          ? { kind: 'fine' as const, ticksLeft: fineLeft }
+          : { kind: 'ok' as const, ticksLeft: okLeft };
+    const main = {
+      kind: 'pursuit' as const,
+      seconds: pursuitSeconds(pursuit, tick),
+      ticksLeft: pursuit.end - tick,
+    };
+    return { main, second };
+  }
+  return { main: policeNotice(police, result, tick), second: null };
+}
+
+/** The pursuit notice fades in on its first frame, never with Reduce effects (research R3). */
+export function noticeEntering(firstFrame: boolean, reduced: boolean): boolean {
+  return firstFrame && !reduced;
+}
+
 const overlaps = (a: Rect, b: Rect): boolean =>
   a.x < b.x + b.width + SWEEP_MARGIN &&
   b.x < a.x + a.width + SWEEP_MARGIN &&
@@ -110,6 +165,38 @@ export function fineLayout(
   avoid: readonly Rect[],
   award: Rect | null,
 ): Rect {
+  return (
+    fineSpot(area, width, sweep, board, avoid, award) ??
+    fallback(area, width, board, Math.round(board.y - SWEEP_MARGIN - FINE_HEIGHT_PX))
+  );
+}
+
+/** Above the board, clamped to the screen: where no place is clear (a screen smaller than any phone). */
+function fallback(area: TouchArea, width: number, board: Rect, above: number): Rect {
+  const { safe } = area;
+  const left = safe.left + EDGE;
+  const right = safe.right - EDGE;
+  const wide = Math.min(width, right - left);
+  const top = Math.max(area.horizonY + UNDER_HORIZON_PX, safe.top + EDGE);
+  const bottom = safe.bottom - EDGE;
+  const x = Math.round(Math.max(left, Math.min(right - wide, board.x)));
+  return {
+    x,
+    y: Math.max(top, Math.min(bottom - FINE_HEIGHT_PX, above)),
+    width: wide,
+    height: FINE_HEIGHT_PX,
+  };
+}
+
+/** `fineLayout`'s search alone: the first clear place, or null where there is none (spec 050 R4). */
+export function fineSpot(
+  area: TouchArea,
+  width: number,
+  sweep: Rect,
+  board: Rect,
+  avoid: readonly Rect[],
+  award: Rect | null,
+): Rect | null {
   const { safe } = area;
   const left = safe.left + EDGE;
   const right = safe.right - EDGE;
@@ -135,6 +222,9 @@ export function fineLayout(
   const step = height + SWEEP_MARGIN;
   const rows = [0, 1, 2].flatMap((k) => [above - k * step, under + k * step]);
   if (award) rows.push(award.y - SWEEP_MARGIN - height, award.y + award.height + SWEEP_MARGIN);
+  // Then further up, to the horizon line: on the small upright phones the only room left beside
+  // the board is over the road far ahead, above the car's sweep (spec 050 FR-001).
+  for (let k = 3; above - k * step >= top; k++) rows.push(above - k * step);
   // Against the board's edges or its middle, else beside a touch button.
   const beside = avoid.flatMap((r) => [r.x + r.width + SWEEP_MARGIN, r.x - SWEEP_MARGIN - wide]);
   const xs = [board.x, board.x + board.width - wide, middle, ...beside];
@@ -149,5 +239,5 @@ export function fineLayout(
     const place = at(x, middleY);
     if (fits(place)) return place;
   }
-  return at(board.x, Math.max(top, Math.min(bottom - height, above)));
+  return null;
 }

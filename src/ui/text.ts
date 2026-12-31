@@ -208,6 +208,20 @@ export interface Text {
   readonly radarPlate: string;
   /** The notice of a clean end of a pursuit, in the fine notice's place (spec 028 FR-004). */
   readonly gotAway: string;
+  /** During the player's own pursuit, {s} the whole seconds left (spec 050 FR-001). */
+  readonly pursuitNotice: string;
+  /** The result's reason line (spec 050 FR-003). */
+  readonly reasonPursuit: string;
+  readonly reasonOfficer: string;
+  /** {n} overtakes left on day {d}; the singular for 1. */
+  readonly reasonTarget: string;
+  readonly reasonTargetOne: string;
+  /** The result's tip, the first that applies (spec 050 FR-003). */
+  readonly endTipPursuit: string;
+  readonly endTipTrap: string;
+  readonly endTipCrashes: string;
+  readonly endTipNitro: string;
+  readonly endTipClose: string;
   /** The watching view's label, and the names of its two arrow buttons (FR-003). */
   readonly watching: string;
   readonly previousPlayer: string;
@@ -373,6 +387,17 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     limit: '120',
     radarPlate: 'Radar',
     gotAway: 'You got away!',
+    pursuitNotice: "Police! Don't crash: {s}",
+    reasonPursuit: 'You crashed with the police behind you',
+    reasonOfficer: 'You ran into the officer at the speed trap',
+    reasonTarget: '{n} overtakes were missing on day {d}',
+    reasonTargetOne: '1 overtake was missing on day {d}',
+    endTipPursuit:
+      'Hitting a police car starts a pursuit. Slow down and go 15 s without a crash, and it gives up.',
+    endTipTrap: 'Officers stand on the right shoulder: pass them on the road.',
+    endTipCrashes: 'Each crash slows you down for 3 s. Brake a little before changing lanes.',
+    endTipNitro: 'You finished with a full nitro. Use it on a clear road.',
+    endTipClose: 'Passing close fills the nitro.',
     watching: 'Watching {nickname}',
     previousPlayer: 'Previous player',
     nextPlayer: 'Next player',
@@ -530,6 +555,18 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     limit: '120',
     radarPlate: 'Radar',
     gotAway: 'Escapou!',
+    pursuitNotice: 'Polícia! Não bata: {s}',
+    reasonPursuit: 'Você bateu com a polícia atrás',
+    reasonOfficer: 'Você atropelou o policial do radar',
+    reasonTarget: 'Faltaram {n} ultrapassagens no dia {d}',
+    reasonTargetOne: 'Faltou 1 ultrapassagem no dia {d}',
+    endTipPursuit:
+      'Bater em uma viatura começa a perseguição. Vá mais devagar e fique 15 s sem bater: ela desiste.',
+    endTipTrap: 'O policial fica no acostamento da direita: passe pela pista.',
+    endTipCrashes:
+      'Cada batida deixa o carro lento por 3 s. Freie um pouco antes de trocar de faixa.',
+    endTipNitro: 'Você terminou com nitro cheio. Use com a pista livre.',
+    endTipClose: 'Passar raspando enche o nitro.',
     watching: 'Assistindo {nickname}',
     previousPlayer: 'Jogador anterior',
     nextPlayer: 'Próximo jogador',
