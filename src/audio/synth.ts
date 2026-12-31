@@ -19,7 +19,7 @@ export const SYNTH_RATE = 24000;
 const TAU = Math.PI * 2;
 
 /** A small deterministic noise source: an integer hash stepped per sample, from −1 to 1. */
-function noise(seed: number): () => number {
+export function noise(seed: number): () => number {
   let state = seed >>> 0 || 1;
   return () => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;

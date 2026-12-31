@@ -65,6 +65,17 @@ function drive(): { checkpoints: RaceState[]; race: RaceState } {
   return { checkpoints, race: JSON.parse(JSON.stringify(race)) as RaceState };
 }
 
+/** The run without spec 052's chain fields in `close`, which `main` before spec 052 did not have. */
+function withoutChain(value: { checkpoints: RaceState[]; race: RaceState }): unknown {
+  return JSON.parse(JSON.stringify(value), (key, entry: unknown) => {
+    if (key === 'close' && entry !== null && typeof entry === 'object') {
+      const { chain: _chain, ended: _ended, ...rest } = entry as Record<string, unknown>;
+      return rest;
+    }
+    return entry;
+  });
+}
+
 describe('the places leave the race unchanged (spec 042 SC-002)', () => {
   const run = drive();
   const { race, checkpoints } = run;
@@ -76,7 +87,8 @@ describe('the places leave the race unchanged (spec 042 SC-002)', () => {
         `${JSON.stringify(run)}\n`,
       );
     }
-    expect(run).toEqual(fixture);
+    // The close-pass chain (spec 052) came after the fixture: it is compared without it.
+    expect(withoutChain(run)).toEqual(withoutChain(fixture as typeof run));
   });
 
   it('drove through traffic, a radar and canisters', () => {

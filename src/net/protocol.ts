@@ -73,7 +73,7 @@ export interface Status {
  * since spec 049: the race starts at the press (no countdown, no `in`), rolling under its own count. 50 since spec 051: the room view and the table carry each player's shown name (`name`). 51 since
  * spec 051's second slice: anyone's rematch, the room view carrying the rematch count (`rematch`).
  */
-export const PROTOCOL_VERSION = 51;
+export const PROTOCOL_VERSION = 52;
 
 export interface RaceParams {
   readonly seed: number;
@@ -382,13 +382,31 @@ const MAX_CLOSE_GAP = 20;
 const isVehicleId = (value: unknown): value is number => isInt(value, -0x7fffffff, 0x7fffffff);
 
 /** The close passes part of a race (spec 039 FR-008): exactly its fields, the stretches sorted by id. */
+/** The close-pass chain running now (spec 052): exactly `length` and `last`, `last` null iff 0. */
+function isChainNow(value: unknown, passes: number): boolean {
+  if (!isRecord(value) || !keysAre(value, ['length', 'last'])) return false;
+  if (!isInt(value.length, 0, passes)) return false;
+  return value.length === 0 ? value.last === null : isTick(value.last);
+}
+
+/** The last chain that ended (spec 052): null or exactly `length`, `tick` and `by`. */
+function isEndedChain(value: unknown, passes: number): boolean {
+  if (value === null) return true;
+  if (!isRecord(value) || !keysAre(value, ['length', 'tick', 'by'])) return false;
+  return (
+    isInt(value.length, 1, passes) &&
+    isTick(value.tick) &&
+    (value.by === 'time' || value.by === 'crash')
+  );
+}
+
 function isCloseState(value: unknown): boolean {
-  if (!isRecord(value) || !keysAre(value, ['marks', 'open', 'last', 'passes', 'nitros'])) {
-    return false;
-  }
+  const keys = ['marks', 'open', 'last', 'passes', 'nitros', 'chain', 'ended'];
+  if (!isRecord(value) || !keysAre(value, keys)) return false;
   const { marks, open, last, passes, nitros } = value;
   if (!isInt(marks, 0, CLOSE_PER_NITRO - 1) || !isCount(passes) || !isCount(nitros)) return false;
   if (nitros > passes) return false;
+  if (!isChainNow(value.chain, passes) || !isEndedChain(value.ended, passes)) return false;
   if (!Array.isArray(open) || open.length > MAX_CLOSE_OPEN) return false;
   let previous = -Infinity;
   for (const entry of open as unknown[]) {

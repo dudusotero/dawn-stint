@@ -153,7 +153,15 @@ describe('charging (FR-002)', () => {
 
   test('a race with no target has no marks', () => {
     expect(createRace(1, { target: false, traffic: false }).close).toBeNull();
-    expect(createRace(1).close).toEqual({ marks: 0, open: [], last: null, passes: 0, nitros: 0 });
+    expect(createRace(1).close).toEqual({
+      marks: 0,
+      open: [],
+      last: null,
+      passes: 0,
+      nitros: 0,
+      chain: { length: 0, last: null },
+      ended: null,
+    });
     expect(createRace(1, { closeMarks: 4 }).close?.marks).toBe(4);
   });
 });
