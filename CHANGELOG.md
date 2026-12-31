@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.38.0
+
+Close passes now chain: each one in a row plays a higher sound and the word grows, and a new achievement asks for six in a row (#213; PRs #235 and #236, spec PR #229, spec 052).
+
+### What you can see
+
+- **Close passes in a row.** Close passes made at most 4 s apart form a chain. A crash outside protection, or 4 s without a close pass, ends it. The chain gives nothing by itself: the marks and nitros still come from the close passes as before.
+- **Every close pass has its own sound.** A new code-made sound plays on each close pass and rises along the chain (0, 2, 4, 7 and 9 semitones, the 9 for every later link), in place of the wind's swell. The fifth mark's collect sound follows 9 ticks later.
+- **The word grows along the chain.** "Close! ×n" / "Fino! ×n" grows from 20 px by 2 px a link up to 28 px (stays at 20 px with Reduce effects, and steps down where its size has no clear place).
+- **A chain of 3 or more that ends by time shows its total**: "{n} in a row" / "{n} seguidos", at 16 px for 1 s beside the car.
+- **New achievement, "Thread the needle":** 6 close passes in a row, up to 4 s between them. It is the 31st achievement. The owner decided it stays at 6 and 4 s, to be adjusted after playing the preview. The achievements list takes a third column where the room is 1070 px or wider.
+- **The first tap on Play no longer stalls the page.** The race sounds are built ahead, one at a time from the title screen, instead of all at once on the first Play. With the CPU six times slower, the longest task at the first Play falls from 1,220 ms to 133 ms. The sounds are identical and no audio starts before the first tap.
+- **Online relay:** the online protocol goes to 52 and the relay's check of a player's saved race state changed, so it deploys with the pages. Online rooms under way when it is published may end, and tabs opened before the publish must be reloaded to play online (a page of an older version is refused with the "no room" message). Nothing new is saved.
+
+### Under the hood
+
+- `PROTOCOL_VERSION` is 52. Only `src/net/protocol.ts` changed in the net code and `worker/` is untouched: a player's away state now carries the chain (`chain` with `length` and `last`, `ended` with `length`, `tick` and `by`), checked key by key.
+- `src/core/close-chain.ts` is new and pure (`CHAIN_TICKS` 240, `CHAIN_STEPS`, `NEEDLE_NEEDED` 6, `chainStep`, `linkOnTick`); `RaceState.close` gains `chain` and `ended`, stepped right after the close-pass charge on every tick.
+- `src/audio/close-sound.ts` renders the owner's chosen sample C once per step; `src/audio/race-samples.ts` renders the race's sounds ahead of the first race, one per task, and the engine loops of the saved car after them.
+- `docs/game-design.md`, the README and `CLAUDE.md` are updated for spec 052; the full plan and the balance measurements are in `specs/052-close-pass-chain`.
+
 ## v0.37.0
 
 Online rooms get easier to start and to repeat: invite a friend in one tap, a one-button join, a room link that never dies, and a rematch anyone can ask for (#212; PRs #230 and #232, spec PR #226, spec 051).
