@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.36.0
+
+The end of a race says why: a pursuit shows a counting-down notice, and the result names the reason with a tip for the next race (#211; PRs #227 and #231, spec PRs #223, spec 050).
+
+### What you can see
+
+- **A pursuit starts with a notice.** "Police! Don't crash: 15" counts down the seconds of the pursuit. The first race's steer and brake tips may show beside it; the nitro and quick-message tips wait until the pursuit ends. On the small upright phones (360 × 640, 390 × 664 and 393 × 659), where no place beside the scoreboard is clear, the notice stands in the sky, centred and 8 px under the top, instead of over the road. The radar warning, the fine's photo, an achievement's notice and the tips go under it, and nothing overlaps. "You got away!" is centred in its box.
+- **The result says why the race ended.** The panel names the reason (a crash with the police behind you, running into the officer at the speed trap, or how many overtakes were missing on which day) and gives one tip for the next race. "New best!" shows only when a best is beaten.
+- **An online player who is out sees why.** The out notice shows the reason and a tip for 8 s (4 s without a tip), clear of the last-player line and narrowed away from the messages button on upright phones. It delays an online achievement notice and the touch Menu for up to 8 s (Esc still works).
+- **The online out notice is as high as its text,** and the label of a player who is watching moves to the sky, off the scoreboard, where it would meet it on an upright screen (also at 412 × 732).
+- **The result's list has a small gap** between the reason or tip and the number rows.
+- **The tip box sits 8 px below the top** of the safe area where a place is free; the count and the day's goal keep the same margin.
+
+### Under the hood
+
+- Presentation and layout only: no change under `src/core`, to saved data, the relay or the online protocol.
+- The reason and the tip are the pure `src/ui/end-reason.ts` (`endReason`, `endTip`, `newBestFlag`, `wrapLines`), laid out by `menu-layout.ts` and `noticeLayout`; the pursuit notice's place is `mainNoticePlace` and `secondNoticePlace` in `fine-layout.ts`, placed in a fixed order each frame (notice, photo, second notice, radar warning, tip, achievement); the debug snapshot gains `pursuitNotice`, `result.reason`, `result.tip` and `result.form`.
+
 ## v0.35.0
 
 The first race teaches itself: it starts rolling with a "3, 2, 1, Go!" count, the first races show tips, and the first days are gentler (#210; PR #224, spec PRs #221 and #222, spec 049).
