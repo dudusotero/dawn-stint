@@ -50,7 +50,7 @@ description: "Task list for spec 050, the end of a race says why"
 - [x] T018 [US3] `noticeTexts` in `src/ui/format.ts` gains `reason` and `tip`; `src/ui/watch-dom.ts` draws them; `noticeLayout` in `src/ui/online-layout.ts` grows with them and leaves the tip out where the box would reach a touch button, the messages or the safe area's bottom (research R10; data-model.md "Out notice")
 - [x] T019 [US3] `src/main.ts`: `onOwnEnd` keeps the own state's reason and tip; the notice's length 8 000 ms with a tip, 4 000 without, from its first frame; the snapshot's `online.notice` additions (research R10)
 - [x] T020 [US3] The last-player line: waits for the arrest scene, avoids the out notice, and takes a box of its measured text (`src/ui/online-lines-dom.ts`, `missingLineLayout` in `src/ui/online-layout.ts`, `updateLines` in `src/main.ts`); snapshot `missingLine.lines` and `waitsForScene` (research R11)
-- [ ] T021 [P] [US3] Tests in `tests/ui/online-lines.test.ts` and `tests/ui/online-layout.test.ts`: "Ana needs 0.5 km more to win" one line at 390 × 664 and 360 × 640, width = text + padding; the notice's length rule (8 000 with tip, 4 000 without, standings first); the out notice with reason and tip clear of the rows and touch buttons at the eleven sizes (SC-002, SC-004, US3-1 to US3-3)
+- [x] T021 [P] [US3] Tests in `tests/ui/online-lines.test.ts` and `tests/ui/online-layout.test.ts`: "Ana needs 0.5 km more to win" one line at 390 × 664 and 360 × 640, width = text + padding; the notice's length rule (8 000 with tip, 4 000 without, standings first); the out notice with reason and tip clear of the rows and touch buttons at the eleven sizes (SC-002, SC-004, US3-1 to US3-3)
 
 ## Phase 6: Polish & Cross-Cutting
 

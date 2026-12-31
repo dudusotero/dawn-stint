@@ -6,6 +6,9 @@ import {
   daysText,
   distanceText,
   missingLineText,
+  NOTICE_MS,
+  NOTICE_TIP_MS,
+  noticeLength,
   noticeTexts,
   playerRows,
   resultRows,
@@ -373,6 +376,18 @@ describe('the scoreboard of every player (spec 014 FR-004, spec 047 FR-006)', ()
     expect(noticeTexts({ ...stopped, day: 3 }, false, 'pt').text).toBe('Parou de dirigir no dia 3');
     // Spec 050 FR-006: a player who stopped driving gets no reason line and no tip.
     expect(noticeTexts(stopped, false, 'en', 'x', 'y')).toMatchObject({ reason: '', tip: '' });
+  });
+
+  it('stays 8 s with a tip and 4 s without (spec 050 FR-006, US3-1)', () => {
+    const withTip = noticeTexts(out(2, 7200), false, 'en', 'A reason', 'A tip');
+    expect(noticeLength(withTip)).toBe(NOTICE_TIP_MS);
+    expect(NOTICE_TIP_MS).toBe(8000);
+    expect(noticeLength(noticeTexts(out(2, 7200), false, 'en', 'A reason'))).toBe(NOTICE_MS);
+    expect(NOTICE_MS).toBe(4000);
+    // A player who stopped driving has no tip, so spec 047's 4 s.
+    expect(
+      noticeLength(noticeTexts({ ...out(2, 7200), kind: 'stopped' }, false, 'en', 'x', 'y')),
+    ).toBe(NOTICE_MS);
   });
 
   it('carries the reason and the tip of a bust or a missed target (spec 050 FR-006, US3-2)', () => {

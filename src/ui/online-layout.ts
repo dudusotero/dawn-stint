@@ -286,19 +286,50 @@ export function noticeLayout(
       ? Math.round(Math.max(horizonY, safe.top)) + UNDER_HORIZON_PX
       : rows.y + rows.height + SWEEP_MARGIN;
   if (extra === null) return { x, y, width, height: NOTICE_HEIGHT_PX, tipShown: false };
-  const inner = width - 2 * NOTICE_PAD_X;
-  const lines = (text: string) => wrapLines(text, inner, NOTICE_TEXT_PX);
-  const reasonHeight = lines(extra.reason) * NOTICE_LINE_PX;
-  const withTip = NOTICE_HEIGHT_PX + reasonHeight + lines(extra.tip) * NOTICE_LINE_PX;
-  const box = { x, y, width, height: withTip };
-  const clear =
-    extra.tip !== '' &&
-    y + withTip <= safe.bottom - EDGE &&
-    extra.avoid.every((r) => !overlaps(box, r, SWEEP_MARGIN));
-  return clear
-    ? { ...box, tipShown: true }
-    : { x, y, width, height: NOTICE_HEIGHT_PX + reasonHeight, tipShown: false };
+  const linesIn = (text: string, w: number) =>
+    wrapLines(text, w - 2 * NOTICE_PAD_X, NOTICE_TEXT_PX);
+  const sized = (bx: number, w: number, withTip: boolean) => ({
+    x: bx,
+    y,
+    width: w,
+    height:
+      NOTICE_HEIGHT_PX +
+      (w < NOTICE_ONE_LINE_PX ? 1 : 0) * NOTICE_LINE_PX +
+      (linesIn(extra.reason, w) + (withTip ? linesIn(extra.tip, w) : 0)) * NOTICE_LINE_PX,
+  });
+  // A button in the box's way (the messages button beside the rows on an upright phone) narrows it
+  // to the side away from the button, so the reason never stands over it.
+  const dodge = (withTip: boolean) => {
+    let lo = x;
+    let hi = x + width;
+    for (let pass = 0; pass < 3; pass += 1) {
+      const box = sized(lo, hi - lo, withTip);
+      const hit = extra.avoid.filter((r) => overlaps(box, r, SWEEP_MARGIN));
+      if (hit.length === 0) return box;
+      for (const r of hit) {
+        if (r.x + r.width / 2 < (lo + hi) / 2) lo = Math.max(lo, r.x + r.width + SWEEP_MARGIN);
+        else hi = Math.min(hi, r.x - SWEEP_MARGIN);
+      }
+      if (hi - lo < NOTICE_MIN_PX) return null;
+    }
+    const box = sized(lo, hi - lo, withTip);
+    return extra.avoid.some((r) => overlaps(box, r, SWEEP_MARGIN)) ? null : box;
+  };
+  const fits = (box: Rect | null): box is Rect =>
+    box !== null && box.y + box.height <= safe.bottom - EDGE;
+  const withTip = extra.tip !== '' ? dodge(true) : null;
+  if (fits(withTip)) return { ...withTip, tipShown: true };
+  const plain = dodge(false) ?? sized(x, width, false);
+  return { ...plain, tipShown: false };
 }
+
+/** The narrowest the out notice gets beside a button. */
+const NOTICE_MIN_PX = 240;
+/**
+ * Below this width the days and the distance take two lines ("Dias completos: 9" over "Distância:
+ * 72,0 km", `.out-notice-line` wraps), and the box grows by one line.
+ */
+export const NOTICE_ONE_LINE_PX = 280;
 
 export interface WatchLayout {
   /** "Watching Ana", over the buttons. */
