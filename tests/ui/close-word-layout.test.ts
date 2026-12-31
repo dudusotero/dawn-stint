@@ -228,6 +228,58 @@ describe('the word of a close pass (SC-003)', () => {
   });
 });
 
+describe('a word keeps the place it was born at while that is clear (spec 052 FR-004)', () => {
+  const free: CloseWordInput = {
+    width: 800,
+    height: 400,
+    safe: { left: 0, top: 0, right: 800, bottom: 400 },
+    horizonY: 100,
+    car: { left: 360, top: 200, right: 420, bottom: 260 },
+    side: 'left',
+    word: { width: 80, height: 24 },
+    sizes: sizesFrom(28),
+    road: [],
+    avoid: [],
+    id: 900,
+  };
+  /** A box over the whole left of the car, and one that leaves room only for the smallest size. */
+  const leftWall: Box = { left: 200, top: 180, right: 356, bottom: 300 };
+  const rightWall: Box = { left: 424, top: 180, right: 700, bottom: 300 };
+  const at = (out: ReturnType<typeof createCloseWordLayout>) => [out.side, out.px, out.left];
+
+  it('stays on the side it took when the passed side clears up, and follows the car', () => {
+    const out = createCloseWordLayout();
+    closeWordLayout({ ...free, avoid: [leftWall] }, out);
+    expect(at(out)).toEqual(['right', 28, 426]);
+    closeWordLayout({ ...free, car: { ...free.car, right: 430 } }, out);
+    expect(at(out)).toEqual(['right', 28, 436]);
+  });
+
+  it('keeps its size when a larger one gets room again', () => {
+    const out = createCloseWordLayout();
+    const tight: Box = { left: 0, top: 180, right: 266, bottom: 300 };
+    closeWordLayout({ ...free, avoid: [tight, rightWall] }, out);
+    expect(at(out)).toEqual(['left', 20, 274]);
+    closeWordLayout(free, out);
+    expect(at(out)).toEqual(['left', 20, 274]);
+  });
+
+  it('moves when its place is no longer clear, and a new word chooses afresh', () => {
+    const out = createCloseWordLayout();
+    closeWordLayout(free, out);
+    expect(out.side).toBe('left');
+    closeWordLayout({ ...free, avoid: [leftWall] }, out);
+    expect(out.side).toBe('right');
+    closeWordLayout({ ...free, id: 960 }, out);
+    expect(out.side).toBe('left');
+    // With no room at all it is hidden, and the next frame searches again.
+    closeWordLayout({ ...free, id: 960, avoid: [leftWall, rightWall] }, out);
+    expect(out.shown).toBe(false);
+    closeWordLayout({ ...free, id: 960 }, out);
+    expect(at(out)).toEqual(['left', 28, 242]);
+  });
+});
+
 describe('the marks in the slot of "FULL" (FR-003, plan D6)', () => {
   it.each(SIZES)(
     'are narrower than "FULL" / "CHEIO", so the slot is the word’s width, at %s',

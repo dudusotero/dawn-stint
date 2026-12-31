@@ -1433,17 +1433,13 @@ function updateCloseWord(): void {
     settings.reduceEffects,
     ended,
   );
-  closePlace.shown = false;
-  closePlace.side = null;
   closeShows = closeLook.shown ? 'word' : totalLook.shown ? 'total' : null;
   const side = closeShows === 'word' ? closeLook.side : totalLook.side;
-  if (!own || closeShows === null || side === null) {
+  const car = own && side !== null ? stage.carRect(stage.nitro().distance, state.car.offset) : null;
+  if (!own || side === null || car === null) {
     closeShows = null;
-    closeWordDom.place(null, 0);
-    return;
-  }
-  const car = stage.carRect(stage.nitro().distance, state.car.offset);
-  if (car === null) {
+    closePlace.shown = false;
+    closePlace.side = null;
     closeWordDom.place(null, 0);
     return;
   }
@@ -1473,6 +1469,8 @@ function updateCloseWord(): void {
       sizes: closeShows === 'word' ? sizesFrom(closeLook.px) : TOTAL_SIZES,
       road: stage.roadAheadBands(),
       avoid: closeAvoid,
+      // One number per word and per total, so each keeps the place it was born at while it is clear.
+      id: closeShows === 'word' ? (state.close?.last?.tick ?? 0) : -(state.close?.ended?.tick ?? 0),
     },
     closePlace,
   );
