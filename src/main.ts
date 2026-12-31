@@ -290,6 +290,7 @@ import { sizeClass, startLayout, type StartLayout } from './ui/start-layout';
 import { stepVolume, type Settings } from './ui/settings';
 import { ACHIEVEMENT_TEXT, TEXT } from './ui/text';
 import { drawFunny } from './net/funny';
+import { drawAgain, openJoin, typedIn, type JoinState } from './ui/join-view';
 import {
   afterSheet,
   failedPath,
@@ -2574,13 +2575,7 @@ let lastInvite: InviteShare | null = null;
  */
 let inviting: { readonly code: string; readonly from: 'result' | 'daily' } | null = null;
 /** The join view a room's link opens on (spec 051 FR-004), or null. */
-let joinView: {
-  readonly code: string;
-  nickname: string;
-  source: 'saved' | 'funny' | 'typed';
-  /** One more at each draw, so the field takes the drawn nickname. */
-  draws: number;
-} | null = null;
+let joinView: JoinState | null = null;
 /** The nickname the form shows after a Join the room refused (it was never saved). */
 let formNickname: string | null = null;
 /** `performance.now()` of the crossfade from the result into the lobby, or null (research R3). */
@@ -2693,13 +2688,7 @@ function openOnline(code: string | null): void {
     session.connect(code, false, nickname, settings.car, { remake: true });
   } else if (code !== null) {
     // A room's link opens on one button (spec 051 FR-004).
-    const saved = settings.nickname !== '';
-    joinView = {
-      code,
-      nickname: saved ? settings.nickname : drawFunny(settings.language, '', Math.random),
-      source: saved ? 'saved' : 'funny',
-      draws: 0,
-    };
+    joinView = openJoin(code, settings.nickname, settings.language, Math.random);
   } else {
     onlineDom?.showForm(settings.nickname, '', null);
   }
@@ -2710,7 +2699,7 @@ function joinFromLink(raw: string): void {
   if (joinView === null) return;
   const nickname = normalizeNickname(raw);
   if (!isValidNickname(nickname)) return;
-  joinView.nickname = nickname;
+  joinView = { ...joinView, nickname };
   onlineFormMessage = null;
   session.connect(joinView.code, false, nickname, settings.car, { remake: true });
 }
@@ -2771,6 +2760,11 @@ function enterLobbyFromInvite(): void {
   onlineDom?.enter(now, !reducedMotion);
 }
 
+/** Whether `share` was this room's invite from its lobby or from a result, not the standings. */
+function fromHere(share: InviteShare | null, code: string): boolean {
+  return share !== null && share.from !== 'standings' && share.code === code;
+}
+
 /** The crossfade's picture on each frame, gone after its 300 ms. */
 function stepInviteFade(): void {
   if (inviteFadeAt === null) return;
@@ -2820,6 +2814,8 @@ function shareInvite(from: InviteFrom, code: string): void {
 /** Leaves the room and goes back to the title. */
 function leaveOnline(): void {
   session.leave();
+  joinView = null;
+  lobbyShareFirst = false;
   showList(false);
   onlineAlone = null;
   endOnlineRace();
@@ -3113,22 +3109,14 @@ function renderStandings(): void {
   feed({ kind: 'open', offered: withSwitch });
   menuDom?.setSwitch(room.open);
   let message = '';
+  let kind: RoomLineKind = 'none';
   if (session.connection() !== 'open') message = text.unreachable;
   else if (!offered) {
     const alone = rematchView(room.players, room.host, session.you()) === 'alone';
     message = alone ? text.waitAlone.replace('{code}', room.code) : text.waitRematch;
+    kind = alone ? 'waitPlayers' : 'waitHost';
   }
-  roomLine = {
-    kind:
-      message === text.waitRematch
-        ? 'waitHost'
-        : message.startsWith(text.waitAlone.split('{code}')[0]!) &&
-            message !== '' &&
-            message !== text.unreachable
-          ? 'waitPlayers'
-          : 'none',
-    text: message,
-  };
+  roomLine = { kind, text: message };
   standingsDom.set({
     ...texts,
     rows: texts.rows.map((row) => ({ ...row, color: hexOf(playerColor(row.number)) })),
@@ -3282,8 +3270,8 @@ function renderOnline(now: number): void {
     text: message,
   };
   // The invite's confirmation, from the lobby's Share or from a result (spec 051 FR-002).
-  if (lastInvite !== null && lastInvite.from !== 'standings' && labelMsLeft(lastInvite, now) > 0)
-    message = lastInvite.path === 'copied' ? text.linkCopied : text.notShared;
+  if (fromHere(lastInvite, room.code) && labelMsLeft(lastInvite, now) > 0)
+    message = lastInvite?.path === 'copied' ? text.linkCopied : text.notShared;
   onlineDom.showLobby({
     heading: text.roomHeading.replace('{code}', room.code),
     link: roomLink(room.code),
@@ -3306,7 +3294,7 @@ function renderOnline(now: number): void {
     startOffered: startOffered(room),
     open: room.open,
     switchOffered: switchOffered(room),
-    shareFirst: lobbyShareFirst || needsShare(lastInvite),
+    shareFirst: lobbyShareFirst || (fromHere(lastInvite, room.code) && needsShare(lastInvite)),
   });
 }
 
@@ -4442,15 +4430,10 @@ function createOnline(): OnlineDom {
     share: shareLink,
     joinLink: joinFromLink,
     joinTyped: (raw) => {
-      if (joinView === null) return;
-      joinView.nickname = raw;
-      joinView.source = 'typed';
+      if (joinView !== null) joinView = typedIn(joinView, raw);
     },
     draw: () => {
-      if (joinView === null) return;
-      joinView.nickname = drawFunny(settings.language, joinView.nickname, Math.random);
-      joinView.source = 'funny';
-      joinView.draws += 1;
+      if (joinView !== null) joinView = drawAgain(joinView, settings.language, Math.random);
     },
     start: startRoomRace,
     leave: () => leaveOnline(),
