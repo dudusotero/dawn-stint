@@ -10,6 +10,7 @@ import {
 } from 'three';
 import { createRng, nextFloat } from '../core/rng';
 import { applyBend, type BendUniforms } from './bend';
+import { FLAKE_COUNT, flakesDrawn } from './weather-look';
 
 /**
  * The snowflakes (spec 009 FR-003, FR-006, FR-008, research R8): one `Points` object of
@@ -17,10 +18,9 @@ import { applyBend, type BendUniforms } from './bend';
  * share is drawn (none outside the snow, spec 018 FR-003), so nothing is created or compiled when
  * the snow comes. Each draw rewrites the drawn flakes' places in place around the car: fixed seeded
  * shares along, across and up, wrapped with the car's distance and the drawn time, so the first
- * flakes are spread as evenly as all of them. Reduce effects draws half. Presentation only
- * (constitution III).
+ * flakes are spread as evenly as all of them. Reduce effects draws none (spec 053 FR-006,
+ * `flakesDrawn`). Presentation only (constitution III).
  */
-export const FLAKE_COUNT = 400;
 const FLAKE_SEED = 0x5a0f_1a4e;
 /** The box the flakes fall in, metres around the car: behind and ahead along the road, each side, up. */
 const BOX = Object.freeze({ behind: 10, ahead: 40, side: 12, height: 10 });
@@ -48,7 +48,7 @@ export interface Snowfall {
     seconds: number,
     share: number,
   ): void;
-  /** Draws at most `FLAKE_COUNT` flakes, or half with Reduce effects. */
+  /** Draws at most `FLAKE_COUNT` flakes, or none with Reduce effects (spec 053). */
   setReduced(on: boolean): void;
   /** The flakes drawn now: 0 while none fall. */
   drawn(): number;
@@ -95,11 +95,11 @@ export function createSnowfall(uniforms: BendUniforms): Snowfall {
   const points = new Points(geometry, material);
   points.name = 'snowflakes';
   points.frustumCulled = false;
-  let most = FLAKE_COUNT;
+  let reduced = false;
   let shareNow = 0;
   let count = 0;
   function recount(): void {
-    count = Math.round(shareNow * most);
+    count = flakesDrawn(shareNow, reduced);
     geometry.setDrawRange(0, count);
   }
   recount();
@@ -136,7 +136,7 @@ export function createSnowfall(uniforms: BendUniforms): Snowfall {
       positions.needsUpdate = true;
     },
     setReduced(on) {
-      most = on ? FLAKE_COUNT / 2 : FLAKE_COUNT;
+      reduced = on;
       recount();
     },
     drawn: () => count,

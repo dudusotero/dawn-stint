@@ -258,6 +258,8 @@ export interface Text {
   readonly car: string;
   readonly previousCar: string;
   readonly nextCar: string;
+  /** The car screen's line under the name (spec 053 FR-007). */
+  readonly carNote: string;
   /** The menu during an online race (spec 023): its line, Continue, Leave race and the question. */
   readonly raceGoesOn: string;
   readonly continueRace: string;
@@ -440,6 +442,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     car: 'Car',
     previousCar: 'Previous car',
     nextCar: 'Next car',
+    carNote: 'Only the look and the engine sound change',
     raceGoesOn: 'The race goes on',
     continueRace: 'Continue',
     leaveRace: 'Leave race',
@@ -619,6 +622,7 @@ export const TEXT: Readonly<Record<Language, Text>> = {
     car: 'Carro',
     previousCar: 'Carro anterior',
     nextCar: 'Próximo carro',
+    carNote: 'Muda só o visual e o som do motor',
     raceGoesOn: 'A corrida continua',
     continueRace: 'Continuar',
     leaveRace: 'Sair da corrida',

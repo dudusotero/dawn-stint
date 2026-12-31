@@ -13,6 +13,19 @@ import {
 } from 'three';
 import { createRng, nextFloat } from '../core/rng';
 import { backdropLayout, type BackdropLayout, type DiscPlace } from './backdrop-layout';
+import { closedTones, mixRgb, ridgeColour, type FrontPhase } from './closed-sky';
+import {
+  FRONT_LAYERS,
+  layerOffset,
+  layerTop,
+  outlineOf,
+  startTop,
+  stripLeft,
+  sunCover,
+  sunStrength,
+  highestTop,
+  type LayerName,
+} from './cloud-front';
 import type { Rgb, SkyState } from './day-sky';
 import { LAMP_COLOURS } from './lamps';
 import {
@@ -56,9 +69,48 @@ const LAMP_SIDES = 12;
 
 const CLEAR: BackdropWeather = Object.freeze({ fog: 0, fogColor: { r: 0, g: 0, b: 0 }, snow: 0 });
 
-/** The snow's mountains (sRGB) and how far they whiten at most. */
-const SNOW_RIDGE: Rgb = Object.freeze({ r: 0.86, g: 0.89, b: 0.93 });
-const SNOW_RIDGE_MIX = 0.7;
+/** The front of clouds over the backdrop (spec 053): none on the menu and with no weather. */
+export interface BackdropFront {
+  readonly phase: FrontPhase;
+  /** The closed share, 0..1. */
+  readonly share: number;
+  /** Seconds of the day drawn, for the hour's closed tone and the ridge's snow. */
+  readonly seconds: number;
+  /** Seconds since the day's close started, for the drift. */
+  readonly closeSeconds: number;
+  /** Reduce effects: no drift. */
+  readonly reduced: boolean;
+}
+
+const NO_FRONT: BackdropFront = Object.freeze({
+  phase: 'none',
+  share: 0,
+  seconds: 0,
+  closeSeconds: 0,
+  reduced: false,
+});
+
+/** The front as last drawn, for the debug view. */
+export interface FrontDrawn {
+  readonly phase: FrontPhase;
+  readonly shown: boolean;
+  readonly drift: boolean;
+  readonly layers: readonly {
+    readonly name: LayerName;
+    readonly top: number;
+    readonly offset: number;
+    readonly opacity: number;
+    readonly color: Rgb;
+  }[];
+  readonly firstTop: number;
+  readonly ridgeTop: number;
+  /** The sun disc's strength (its opacity) and the far layer's cover of it. */
+  readonly sunStrength: number;
+  readonly sunCovered: number;
+}
+
+/** Each outline's highest point, a share of the mountains' strip. */
+const highest = (outline: Outline): number => Math.max(...outline.map(([, h]) => h));
 
 /**
  * The screen-space backdrop drawn before the 3D scene (spec 001 research R3, spec 004 research R4,
@@ -84,7 +136,10 @@ export interface Backdrop {
     weather?: BackdropWeather,
     outlines?: OutlineShares,
     lights?: BackdropLights,
+    front?: BackdropFront,
   ): BackdropLayout;
+  /** The front of clouds and the sun's disc as last drawn (spec 053). */
+  front(): FrontDrawn;
   /**
    * The places' lights as last drawn: the skyline windows' glow and the lighthouse lamp's strength
    * (0 when hidden).
@@ -205,8 +260,29 @@ export function createBackdrop(): Backdrop {
   // Every outline is drawn on the first frame, so its geometry is uploaded at load.
   let primed = false;
 
+  // The front (spec 053): three strips of cloud built here, in band units (x along the strip from
+  // its left end, y from the outline's mean), white vertices tinted by each layer's material, so
+  // they share the outlines' program. Drawn on the first frame at opacity 0, then only while the
+  // front shows. The sun's disc goes between the far layer and the two nearer ones.
+  const cloudGeometries = FRONT_LAYERS.map((layer) => cloudGeometry(layer));
+  const cloudMaterials = FRONT_LAYERS.map(() => backdropMaterial({ vertexColors: true }));
+  const clouds = FRONT_LAYERS.map(
+    (_, i) => new Mesh(cloudGeometries[i], cloudMaterials[i] as MeshBasicMaterial),
+  );
+  let frontNow: FrontDrawn = {
+    phase: 'none',
+    shown: false,
+    drift: true,
+    layers: [],
+    firstTop: Number.NaN,
+    ridgeTop: 0,
+    sunStrength: 1,
+    sunCovered: 0,
+  };
+
   const silhouettes = [mountains, desert, coast, city];
-  const layers = [sky, stars, moon, sun, ...silhouettes];
+  const [far, middle, near] = clouds as unknown as [Mesh, Mesh, Mesh];
+  const layers = [sky, stars, moon, far, sun, middle, near, ...silhouettes];
   layers.forEach((layer, order) => {
     layer.renderOrder = order;
     layer.frustumCulled = false;
@@ -257,6 +333,7 @@ export function createBackdrop(): Backdrop {
     weather: BackdropWeather = CLEAR,
     outlines: OutlineShares = MOUNTAINS_ONLY,
     lights: BackdropLights = DARK,
+    closedFront: BackdropFront = NO_FRONT,
   ): BackdropLayout {
     const layout = backdropLayout(horizonShare, aspect, state);
     const { fog, fogColor } = weather;
@@ -293,7 +370,12 @@ export function createBackdrop(): Backdrop {
     sunMaterial.color.copy(SUN).lerp(fogLinear, fog);
     moonMaterial.color.copy(MOON).lerp(fogLinear, fog);
 
-    const snowy = fogged(state.colors.mountains, weather.snow * SNOW_RIDGE_MIX, SNOW_RIDGE);
+    const snowy = ridgeColour(
+      state.colors.mountains,
+      weather.snow,
+      closedFront.seconds,
+      closedFront.share,
+    );
     const ridge = fogged(snowy, fog, fogColor);
     mountainMaterial.color.setRGB(ridge.r, ridge.g, ridge.b, SRGBColorSpace);
     const strip = layout.mountains.base - layout.mountains.peak;
@@ -308,6 +390,7 @@ export function createBackdrop(): Backdrop {
       mesh.position.set(0, 1 - layout.mountains.base, 0);
       mesh.scale.set(1, Math.max(share, 1e-3) * strip, 1);
     }
+    drawFront(horizonShare, aspect, layout, closedFront);
     primed = true;
 
     // The skyline's windows (the owner's 0.85 of the night share, hidden by the fog) and the
@@ -365,12 +448,84 @@ export function createBackdrop(): Backdrop {
       outlineMaterial,
     ];
     for (const material of materials) material.dispose();
+    for (const geometry of cloudGeometries) geometry.dispose();
+    for (const material of cloudMaterials) material.dispose();
+  }
+
+  /** Places, tints and shows the front's three strips, and pales the sun behind the far one. */
+  function drawFront(
+    horizonShare: number,
+    aspect: number,
+    layout: BackdropLayout,
+    f: BackdropFront,
+  ): void {
+    const shown = f.phase !== 'none';
+    const tones = closedTones(f.seconds);
+    const offsets = FRONT_LAYERS.map((layer) => layerOffset(layer, f.closeSeconds, f.reduced));
+    const drawn: FrontDrawn['layers'][number][] = [];
+    FRONT_LAYERS.forEach((layer, i) => {
+      const mesh = clouds[i] as Mesh;
+      const material = cloudMaterials[i] as MeshBasicMaterial;
+      const offset = offsets[i] ?? 0;
+      const top = shown ? layerTop(layer, f.phase, f.share) : startTop(layer);
+      mesh.visible = shown || !primed;
+      mesh.position.set(
+        (stripLeft(offset) * horizonShare) / aspect,
+        1 - horizonShare + top * horizonShare,
+        0,
+      );
+      mesh.scale.set(horizonShare / aspect, horizonShare, 1);
+      const tint = mixRgb(tones.top, tones.horizon, layer.tone);
+      material.color.setRGB(tint.r, tint.g, tint.b, SRGBColorSpace);
+      material.opacity = shown ? layer.opacity : 0;
+      drawn.push({
+        name: layer.name,
+        top: shown ? top : Number.NaN,
+        offset,
+        opacity: material.opacity,
+        color: tint,
+      });
+    });
+    const strip = (layout.mountains.base - layout.mountains.peak) / horizonShare;
+    const ridgeTop =
+      strip *
+      Math.max(
+        shares.mountains,
+        shares.desert * DESERT_TOP,
+        shares.coast * COAST_TOP,
+        shares.city * CITY_TOP,
+      );
+    const disc = layout.sun;
+    const covered = shown
+      ? sunCover(
+          {
+            x: (disc.x * aspect) / horizonShare,
+            y: (horizonShare - disc.y) / horizonShare,
+            r: disc.radius / horizonShare,
+          },
+          f.phase,
+          f.share,
+          offsets[0] ?? 0,
+        )
+      : 0;
+    sunMaterial.opacity = sunStrength(covered);
+    frontNow = {
+      phase: f.phase,
+      shown,
+      drift: !f.reduced,
+      layers: drawn,
+      firstTop: highestTop(aspect / horizonShare, f.phase, f.share, offsets),
+      ridgeTop,
+      sunStrength: sunMaterial.opacity,
+      sunCovered: covered,
+    };
   }
 
   return {
     scene,
     camera,
     update,
+    front: () => frontNow,
     outlineShares: () => shares,
     placeLights: () => ({ windows: windowsNow, lighthouse: lampNow }),
     starsBehind,
@@ -383,6 +538,33 @@ export function createBackdrop(): Backdrop {
     starCount: () => Math.min(STAR_COUNT, starGeometry.drawRange.count),
     dispose,
   };
+}
+
+const DESERT_TOP = highest(DESERT_OUTLINE);
+const COAST_TOP = highest(COAST_OUTLINE);
+const CITY_TOP = highest(CITY_OUTLINE);
+
+/**
+ * A cloud strip (spec 053): a band of vertex pairs, the outline's top and the underside, every
+ * radius / 4 along the strip, in band units relative to the outline's mean; white vertex colours.
+ */
+function cloudGeometry(layer: (typeof FRONT_LAYERS)[number]): BufferGeometry {
+  const { step, tops, under } = outlineOf(layer);
+  const n = tops.length;
+  const positions = new Float32Array(n * 2 * 3);
+  const index: number[] = [];
+  for (let i = 0; i < n; i++) {
+    positions.set([i * step, tops[i] ?? 0, 0, i * step, under[i] ?? 0, 0], i * 6);
+    if (i < n - 1) {
+      const a = i * 2;
+      index.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new BufferAttribute(new Float32Array(n * 2 * 3).fill(1), 3));
+  geometry.setIndex(index);
+  return geometry;
 }
 
 /**

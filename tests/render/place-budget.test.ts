@@ -5,7 +5,9 @@
  * ribbon, which also carries the city's pavements, shows with a shore or a pavement in the window,
  * the sea's with a shore; at night the street lamps' pools are one more; while two outlines cross on
  * the horizon there is one more (the skyline's windows and the lighthouse's lamp are in their
- * outlines' own meshes).
+ * outlines' own meshes). The budget is measured with spec 053's front of clouds hidden: its three
+ * strips are drawn only while the sky closes, is closed or opens, all in the backdrop's pass, and
+ * are counted by `frontMeshesShown` in tests/render/cloud-front.test.ts.
  */
 import { describe, expect, it } from 'vitest';
 import { ASSETS } from '../../src/assets/manifest';

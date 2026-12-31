@@ -63,6 +63,10 @@ export interface MenuLayout {
   readonly side?: Rect;
   /** Buttons whose label takes two lines here (the standings' beside column's invite, spec 051). */
   readonly twoLine?: readonly ButtonId[];
+  /** The car screen's line under the name (spec 053 FR-007); absent elsewhere. */
+  readonly note?: Rect;
+  /** Its font size, CSS px: at least `MIN_LINE_PX`, at most the name's. */
+  readonly notePx?: number;
 }
 
 /** The smallest a button gets, either way (FR-003). */
@@ -122,6 +126,9 @@ export const CAR_NAME_EM = 12 * 0.68 + 2 * LABEL_PAD_EM;
 /** The smallest and largest text of the car's name (spec 022 FR-002). */
 export const MIN_NAME_PX = 20;
 export const MAX_NAME_PX = 28;
+/** The car screen's line (spec 053 FR-007): its longer text's characters, and a character's em. */
+export const NOTE_CHARS = 41;
+export const NOTE_EM = 0.6;
 /** The title's two columns end at this share of a landscape screen, left of the car (spec 021). */
 export const TITLE_PAIR_SHARE = 0.56;
 
@@ -331,6 +338,7 @@ export function shiftLayout(layout: MenuLayout, dx: number, dy: number): MenuLay
     best: or(layout.best),
     panel: or(layout.panel),
     ...(layout.side && { side: moved(layout.side, dx, dy) }),
+    ...(layout.note && { note: moved(layout.note, dx, dy) }),
   };
 }
 
@@ -400,7 +408,10 @@ function settledLayout(
   // The car screen does too, for the car's name between its arrows.
   const wanted = {
     options: volumeColumn,
-    car: Math.ceil(CAR_NAME_EM * MIN_NAME_PX) + 2 * (square + GAP_PX),
+    car: Math.max(
+      Math.ceil(CAR_NAME_EM * MIN_NAME_PX) + 2 * (square + GAP_PX),
+      Math.ceil(NOTE_CHARS * NOTE_EM * MIN_LINE_PX),
+    ),
   };
   const landscapeColumn = Math.max(
     Math.floor(width * 0.4) - margin,
@@ -569,10 +580,16 @@ function settledLayout(
   }
 
   if (screen === 'car') {
-    const nameY = bottom - 2 * buttonHeight - GAP_PX;
     const nameX = x + square + GAP_PX;
     const nameWidth = columnWidth - 2 * (square + GAP_PX);
+    const namePx = clamp(Math.floor(nameWidth / CAR_NAME_EM), MIN_NAME_PX, MAX_NAME_PX);
+    // The line under the name (spec 053 FR-007): the rows above Back move up by its height.
+    const notePx = clamp(Math.floor(columnWidth / (NOTE_CHARS * NOTE_EM)), MIN_LINE_PX, namePx);
+    const noteHeight = Math.ceil(notePx * LINE_SHARE);
+    const nameY = bottom - 2 * buttonHeight - 2 * GAP_PX - noteHeight;
     return {
+      note: rect(x, nameY + buttonHeight + GAP_PX, columnWidth, noteHeight),
+      notePx,
       logo: null,
       buttons: {
         previousCar: rect(x, nameY, square, buttonHeight),
@@ -583,7 +600,7 @@ function settledLayout(
       fontPx,
       best: null,
       panel: rect(nameX, nameY, nameWidth, buttonHeight),
-      textPx: clamp(Math.floor(nameWidth / CAR_NAME_EM), MIN_NAME_PX, MAX_NAME_PX),
+      textPx: namePx,
       linePx: MIN_LINE_PX,
     };
   }
@@ -768,10 +785,10 @@ function settledLayout(
  * its width; Infinity with nothing there. The highlight's lift and tilt keep inside it (spec 046).
  */
 export function roomAbove(layout: MenuLayout, id: ButtonId): number {
-  const { logo, best, panel, volume, buttons } = layout;
+  const { logo, best, panel, volume, buttons, note = null } = layout;
   const own = buttons[id];
   if (own === undefined) return Number.POSITIVE_INFINITY;
-  const above = [logo, best, panel, volume, ...Object.values(buttons)].filter(
+  const above = [logo, best, panel, volume, note, ...Object.values(buttons)].filter(
     (r): r is Rect =>
       r !== null && r.y + r.height <= own.y && r.x < own.x + own.width && own.x < r.x + r.width,
   );

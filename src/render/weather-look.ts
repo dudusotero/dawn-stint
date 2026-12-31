@@ -31,6 +31,13 @@ export const FOG_CLEAR = 15;
 export const FOG_HIDDEN = 25;
 /** The fog's colour (sRGB), the same in the scene and over the horizon: a dim blue grey haze. */
 export const FOG_COLOR = Object.freeze({ r: 0.23, g: 0.25, b: 0.29 });
+/** The snowflakes in the scene (spec 009), of which the snow's share is drawn. */
+export const FLAKE_COUNT = 400;
+/**
+ * The share of the flakes Reduce effects draws: none (spec 053 FR-006, the owner's choice; was half
+ * before). The one number to change if that choice changes.
+ */
+export const REDUCED_FLAKE_SHARE = 0;
 /** The distances ahead the debug view reports, metres. */
 const REPORTED_AHEAD = Object.freeze(Array.from({ length: 12 }, (_, i) => (i + 1) * 10));
 
@@ -53,6 +60,11 @@ export const NO_FOG: FogLook = Object.freeze({ amount: 0 });
 
 const within = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value));
+
+/** How many flakes are drawn at a snow share (0..1), with or without Reduce effects. */
+export function flakesDrawn(share: number, reduced: boolean): number {
+  return Math.round(FLAKE_COUNT * (reduced ? REDUCED_FLAKE_SHARE : 1) * share);
+}
 
 /** Whether the ground at a cover counts as white. */
 export function whiteAt(cover: number): boolean {

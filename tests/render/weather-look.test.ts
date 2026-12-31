@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { DAY_TICKS } from '../../src/core/day-clock';
 import { dayStretches, snowCover, stretchTicks, weatherPlan } from '../../src/core/weather';
 import {
+  FLAKE_COUNT,
   NO_FOG,
   NO_SNOW,
+  REDUCED_FLAKE_SHARE,
+  flakesDrawn,
   coverAhead,
   coversAhead,
   farCover,
@@ -125,5 +128,16 @@ describe('the fog as drawn (spec 018 FR-004)', () => {
 
   it('draws no weather without a plan', () => {
     expect(weatherLookAt(null, fog.startTick)).toEqual({ snow: NO_SNOW, fog: NO_FOG });
+  });
+});
+
+describe('the flakes drawn (spec 053 FR-006)', () => {
+  it('draws none with Reduce effects, and the snow’s share of 400 without', () => {
+    expect(FLAKE_COUNT).toBe(400);
+    expect(REDUCED_FLAKE_SHARE).toBe(0);
+    for (const share of [0, 0.1, 0.5, 0.75, 1]) {
+      expect(flakesDrawn(share, true)).toBe(0);
+      expect(flakesDrawn(share, false)).toBe(Math.round(400 * share));
+    }
   });
 });

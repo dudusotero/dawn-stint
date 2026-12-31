@@ -2321,3 +2321,14 @@ body {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* The car screen's line under the name (spec 053 FR-007): one line, never cut, in the menu's small text. */
+.menu-note {
+  font-family: 'Barlow Condensed', system-ui, sans-serif;
+  font-weight: 600;
+  font-style: normal;
+  letter-spacing: 0.02em;
+  color: #f2f3f5;
+  text-shadow: 0 1px 3px rgba(29, 37, 80, 0.8);
+  overflow: hidden;
+}

@@ -10,6 +10,7 @@ import {
 } from '../../src/ui/menu-anim';
 import { CAR_NAME, TEXT, LANGUAGES, type Text } from '../../src/ui/text';
 import type { ButtonId } from '../../src/ui/screens';
+import { MIN_LINE_PX } from '../../src/ui/full-screen';
 import {
   GAP_PX,
   hitTest,
@@ -17,6 +18,8 @@ import {
   menuLayout,
   MIN_BUTTON_PX,
   MIN_LOGO_PX,
+  NOTE_CHARS,
+  NOTE_EM,
   PANEL_LINES,
   PANEL_PAD_PX,
   roomAbove,
@@ -316,6 +319,65 @@ describe('the car screen (spec 022 FR-002)', () => {
         expect(name.length * EM_PER_CHAR * textPx, name).toBeLessThanOrEqual(panel!.width);
     },
   );
+});
+
+describe('the car screen line (spec 053 FR-007, SC-004)', () => {
+  const ELEVEN: [number, number][] = [
+    [1280, 720],
+    [844, 390],
+    [800, 280],
+    [740, 280],
+    [640, 280],
+    [667, 331],
+    [390, 664],
+    [393, 659],
+    [360, 640],
+    [412, 732],
+    [390, 844],
+  ];
+  const inside = (r: Rect, w: number, h: number) =>
+    r.x >= 0 && r.y >= 0 && r.x + r.width <= w && r.y + r.height <= h;
+  const apart = (a: Rect, b: Rect) =>
+    a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+  it.each(ELEVEN)(
+    'fits on one line under the name, clear of the arrows and Back, at %d × %d',
+    (w, h) => {
+      const layout = menuLayout('car', w, h);
+      const { note, notePx, panel, buttons, textPx } = layout;
+      expect(notePx).toBeGreaterThanOrEqual(MIN_LINE_PX);
+      expect(notePx).toBeLessThanOrEqual(textPx);
+      for (const language of LANGUAGES) {
+        const line = TEXT[language].carNote;
+        expect(line.length * NOTE_EM * notePx!, line).toBeLessThanOrEqual(note!.width);
+        expect(line.length).toBeLessThanOrEqual(NOTE_CHARS);
+      }
+      expect(inside(note!, w, h)).toBe(true);
+      for (const other of [panel!, buttons.previousCar!, buttons.nextCar!, buttons.back!])
+        expect(apart(note!, other)).toBe(true);
+      // Under the name row and above Back, inside the column the buttons keep clear of the car.
+      expect(note!.y).toBeGreaterThanOrEqual(panel!.y + panel!.height);
+      expect(note!.y + note!.height).toBeLessThanOrEqual(buttons.back!.y);
+      expect(note!.x).toBe(buttons.back!.x);
+      expect(note!.width).toBe(buttons.back!.width);
+    },
+  );
+
+  it('is inside the safe area', () => {
+    const area = {
+      safe: { left: 44, top: 20, right: 800, bottom: 360 },
+      horizonY: 100,
+    };
+    const { note } = menuLayout('car', 844, 390, false, false, false, area);
+    expect(note!.x).toBeGreaterThanOrEqual(44);
+    expect(note!.y + note!.height).toBeLessThanOrEqual(360);
+    expect(note!.x + note!.width).toBeLessThanOrEqual(800);
+  });
+
+  it('is only on the car screen', () => {
+    expect(menuLayout('title', 1280, 720).note).toBeUndefined();
+    expect(menuLayout('options', 390, 844).note).toBeUndefined();
+  });
 });
 
 describe('the options screen with touch (spec 006)', () => {
@@ -626,26 +688,28 @@ describe('a highlighted button (spec 046)', () => {
    * standings; the landscape windows whose result spec 050 lays out anew (one row of buttons, or the
    * reason's column beside the rows) have the digest of that; spec 051 added "Invite a friend" to the
    * three result screens, so those windows have the digest of that too; spec 052 added the 31st
-   * achievement and its third column on wide screens, so every digest is that of the list with them.
+   * achievement and its third column on wide screens, so every digest is that of the list with them;
+   * spec 053 lays the car screen out anew (its line under the name), so it is left out and every
+   * digest is that of `main` before spec 053 without it.
    */
   const WINDOWS: [number, number, string][] = [
-    [320, 568, 'd6fe0fc0'],
-    [360, 640, 'ac5db5fd'],
-    [390, 664, 'b130b875'],
-    [393, 659, '45f46789'],
-    [390, 844, 'fb46eef5'],
-    [412, 732, '0e997306'],
-    [640, 280, '8796088d'],
-    [667, 331, 'dcd58005'],
-    [740, 280, '4ed14f81'],
-    [740, 360, 'a558011b'],
-    [768, 1024, '56cd2f3d'],
-    [800, 280, '288a514f'],
-    [844, 390, '56a1fa5f'],
-    [932, 430, '64a8cda1'],
-    [1024, 768, 'c78a67c3'],
-    [1280, 720, '212aa016'],
-    [1920, 1080, '55ac471b'],
+    [320, 568, 'ff29486a'],
+    [360, 640, '575f14f7'],
+    [390, 664, '658ca231'],
+    [393, 659, 'c02dbf04'],
+    [390, 844, '6cb1771a'],
+    [412, 732, '5e0ecaef'],
+    [640, 280, 'c5a3cad7'],
+    [667, 331, '41d0752c'],
+    [740, 280, 'dfd46795'],
+    [740, 360, '08651579'],
+    [768, 1024, 'b9e40282'],
+    [800, 280, '23dc7c52'],
+    [844, 390, 'fb0b2fc6'],
+    [932, 430, '43eb6bbe'],
+    [1024, 768, 'dd0a6f08'],
+    [1280, 720, '7e7e9050'],
+    [1920, 1080, 'c3a9944e'],
   ];
   /** Each menu screen, with `menuLayout`'s touch, online, open, area, fullScreen and daily. */
   const CASES: [string, MenuScreen, [boolean, boolean, boolean, undefined, boolean, boolean]][] = [
@@ -687,8 +751,8 @@ describe('a highlighted button (spec 046)', () => {
     'stays 2 px clear of what is above it and over nothing on every screen at %d × %d',
     (w, h) => {
       for (const layout of layouts(w, h)) {
-        const { buttons, panel, volume, logo, best } = layout;
-        const drawn = Object.entries({ ...buttons, panel, volume, logo, best });
+        const { buttons, panel, volume, logo, best, note } = layout;
+        const drawn = Object.entries({ ...buttons, panel, volume, logo, best, note });
         for (const [id, r] of buttonsIn(layout)) {
           const lit = litBox(layout, id);
           for (const [other, o] of drawn) {
@@ -717,9 +781,10 @@ describe('a highlighted button (spec 046)', () => {
   it.each(WINDOWS)('changes nothing at rest at %d × %d (FR-004)', (w, h, digest) => {
     // The achievements' list is its own layout's; v0.32.2 did not repeat it as the menu's panel.
     const list = achievementsLayout(w, h, { left: 0, top: 0, right: w, bottom: h });
-    // Spec 047 lays the standings out anew (tests/ui/online-layout.test.ts), so they are left out.
+    // Spec 047 lays the standings out anew (tests/ui/online-layout.test.ts), and spec 053 the car
+    // screen (its line under the name, tested below), so they are left out.
     const rest = layouts(w, h)
-      .filter((l) => !l.name.includes('standings'))
+      .filter((l) => !l.name.includes('standings') && !l.name.startsWith('car'))
       .map((l) => (l.name === 'achievements' ? { ...l, panel: null } : l));
     // FNV-1a over the layouts as text.
     let hash = 0x811c9dc5;
