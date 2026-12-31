@@ -573,7 +573,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
         if (!found[kind]) continue;
         events[kind] += 1;
         lastEvent = { kind, tick: after.tick };
-        if (kind === 'barrier') continue;
+        // A watched race plays no cue (spec 014 FR-002, spec 052 FR-003).
+        if (kind === 'barrier' || watched) continue;
         if (kind === 'closeNitro') {
           collectDue = after.tick + COLLECT_DELAY_TICKS;
           continue;

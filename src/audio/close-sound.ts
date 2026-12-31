@@ -18,15 +18,17 @@ export const CLOSE_RATE = 44100;
 /** The whole sound's gain (FR-003): 1, never below 0.9. */
 export const CLOSE_GAIN = 1;
 /**
- * Each step's noise seed, chosen for low peaks (FR-003), by step in semitones: the seeds of
- * `noise()` (`synth.ts`) whose sound keeps the race under full scale at every offset.
+ * Each step's noise seed, by step in semitones, chosen for low peaks (FR-003): of the seeds 1 to 300
+ * of `noise()` (`synth.ts`), the one whose sound kept the race at top speed lowest at 700 offsets
+ * with each engine and the delayed collect cue (worst peaks 0.957, 0.960, 0.986, 0.995 and 0.997 at
+ * a gain of 1; the spec's reference seeds 67, 208, 203, 380 and 294 reached 1.05).
  */
 export const CLOSE_SEEDS: Readonly<Record<number, number>> = {
-  0: 67,
-  2: 208,
-  4: 203,
-  7: 380,
-  9: 294,
+  0: 62,
+  2: 36,
+  4: 254,
+  7: 130,
+  9: 93,
 };
 
 const TAU = Math.PI * 2;
