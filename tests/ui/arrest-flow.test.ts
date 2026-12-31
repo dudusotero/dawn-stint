@@ -204,7 +204,7 @@ describe('the arrest scene in the loop (FR-005, SC-003)', () => {
     const racing = { ...createScreenState(0), screen: 'race' as const };
     const tapped = reduceScreen(racing, { kind: 'raceEnded', tap: true }).state;
     expect([tapped.screen, tapped.tapGuard]).toEqual(['result', true]);
-    // A pointer press on its first button within 400 ms does nothing.
+    // A pointer press on its first button within 400 ms does nothing (and within 700 ms, any press).
     const early = reduceScreen({ ...tapped, now: tapped.openedAt + 100 }, {
       kind: 'pointer',
       phase: 'down',
@@ -214,7 +214,7 @@ describe('the arrest scene in the loop (FR-005, SC-003)', () => {
     expect([early.pressed, early.armed]).toEqual([null, null]);
     // And after the guard it is a press as on any result screen.
     const later = reduceScreen(
-      { ...tapped, now: tapped.openedAt + 500 },
+      { ...tapped, now: tapped.openedAt + 800 },
       {
         kind: 'pointer',
         phase: 'down',

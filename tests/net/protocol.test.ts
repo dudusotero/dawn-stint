@@ -40,15 +40,17 @@ const TAIL = ',0,0,1,1,0]';
 const TABLE = {
   id: 1,
   entries: [
-    { n: 1, nick: 'Ana', end: null },
+    { n: 1, nick: 'Ana', name: 'Ana', end: null },
     {
       n: 2,
       nick: 'Bia',
+      name: 'Bia',
       end: { kind: 'out', tick: 10800, day: 1, distance: 1, overtakes: 0, own: true },
     },
     {
       n: 3,
       nick: 'Caio',
+      name: 'Caio 2',
       end: { kind: 'released', tick: 0, day: 1, distance: 0, overtakes: 0, own: false },
     },
   ],
@@ -148,7 +150,16 @@ describe('a race’s ends (spec 014 research R11)', () => {
       parseServer(
         JSON.stringify({
           t: 'room',
-          room: { code: 'ABCD', phase: 'race', host: 1, seed: 1, players: [], race, open: false },
+          room: {
+            code: 'ABCD',
+            phase: 'race',
+            host: 1,
+            seed: 1,
+            players: [],
+            race,
+            open: false,
+            rematch: null,
+          },
           elapsed: 1,
         }),
       );
@@ -239,7 +250,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       create: false,
       nick: 'Ana',
       seat: 'abcdefghijklmnop',
-      v: 49,
+      v: 50,
     } as const;
     for (const car of CAR_IDS)
       expect(parseClient(encodeClient({ ...hello, car }))).toEqual({ ...hello, car });
@@ -255,23 +266,39 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       car: 'heavyweight',
       v: 0,
     });
-    expect(parseClient(JSON.stringify({ ...hello, v: '49' }))).toBeNull();
-    // The relay refuses another version (spec 049: 49), the parse only reads it.
-    expect(parseClient(JSON.stringify({ ...hello, car: 'earlyRiser', v: 48 }))).toMatchObject({
-      v: 48,
+    expect(parseClient(JSON.stringify({ ...hello, v: '50' }))).toBeNull();
+    // The relay refuses another version (spec 051: 50), the parse only reads it.
+    expect(parseClient(JSON.stringify({ ...hello, car: 'earlyRiser', v: 49 }))).toMatchObject({
+      v: 49,
     });
-    expect(acceptsHello({ v: 48 })).toBe(false);
+    expect(acceptsHello({ v: 49 })).toBe(false);
     expect(acceptsHello({ v: PROTOCOL_VERSION })).toBe(true);
-    expect(PROTOCOL_VERSION).toBe(49);
+    expect(PROTOCOL_VERSION).toBe(51);
     expect(parseClient(JSON.stringify({ ...hello, car: 'heavyweight', color: 1 }))).toBeNull();
     expect(parseClient(JSON.stringify({ ...hello, color: 1 }))).toBeNull();
   });
 
   it('the room’s list gives each player’s car, the first one from an older relay', () => {
-    const player = { n: 1, nick: 'Ana', connected: true, away: false, racing: false, raced: false };
+    const player = {
+      n: 1,
+      nick: 'Ana',
+      name: 'Ana',
+      connected: true,
+      away: false,
+      racing: false,
+      raced: false,
+    };
     const carOf = (extra: object) => {
       const players = [{ ...player, ...extra }];
-      const room = { code: 'ABCD', phase: 'lobby', host: 1, seed: null, race: null, open: false };
+      const room = {
+        code: 'ABCD',
+        phase: 'lobby',
+        host: 1,
+        seed: null,
+        race: null,
+        open: false,
+        rematch: null,
+      };
       const text = JSON.stringify({ t: 'room', room: { ...room, players }, elapsed: null });
       const message = parseServer(text);
       return message?.t === 'room' ? message.room.players[0]?.car : undefined;
@@ -484,6 +511,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
         {
           n: 1,
           nick: 'Ana',
+          name: 'Ana',
           car: 'earlyRiser',
           connected: true,
           away: false,
@@ -493,6 +521,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       ],
       race: TABLE,
       open: true,
+      rematch: null,
     };
     expect(
       parseServer(JSON.stringify({ t: 'room', room: { ...room, open: 1 }, elapsed: null })),

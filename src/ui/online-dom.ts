@@ -11,10 +11,13 @@ import type { QuickId } from '../net/quick';
 import { MAX_GHOSTS } from '../render/ghosts';
 import { clampLabel } from './online-layout';
 import { createQuickChoice, onPress, type QuickChoiceView } from './quick-dom';
+import { QUICK_OPEN_GUARD_MS, lobbyButtonsMoved, lobbySideBySide } from './lobby-layout';
+import { createCountLine, type CountLineView } from './count-line-dom';
+import { COUNT_MARKS, countLine, REMATCH_SECONDS } from './room-line';
 import type { Viewport } from './scoreboard-layout';
-import { TEXT, type Language } from './text';
+import { lobbyLineShown, lobbyLineTexts, TEXT, type Language } from './text';
 
-export type OnlineView = 'nickname' | 'rooms' | 'lobby' | 'message';
+export type OnlineView = 'nickname' | 'rooms' | 'lobby' | 'message' | 'join';
 
 export interface OnlineHandlers {
   create(nickname: string): void;
@@ -36,6 +39,31 @@ export interface OnlineHandlers {
   typed(nickname: string): void;
   /** Whether the nickname field is valid now. */
   validate(nickname: string): boolean;
+  /** The join view's Join, with the field's nickname (spec 051 FR-004). */
+  joinLink(nickname: string): void;
+  /** The player typed in the join view's field. */
+  joinTyped(nickname: string): void;
+  /** The join view's draw button: another funny nickname. */
+  draw(): void;
+}
+
+/** The join view a room's link opens on (spec 051 FR-004). */
+export interface JoinModel {
+  readonly code: string;
+  readonly heading: string;
+  readonly nickname: string;
+  /** One more at each draw: the field then takes `nickname`. */
+  readonly draws: number;
+}
+
+/** The join view as drawn, for the snapshot. */
+export interface JoinView {
+  readonly nickname: string;
+  readonly focused: 'join' | 'draw' | 'field' | 'back' | null;
+  readonly valid: boolean;
+  readonly joinRect: Box;
+  readonly drawRect: Box;
+  readonly backRect: Box;
 }
 
 export interface LobbyPlayer {
@@ -53,11 +81,21 @@ export interface LobbyModel {
   readonly link: string;
   readonly players: readonly LobbyPlayer[];
   readonly message: string;
+  /** The rematch count drawn in the line's place, or null (spec 051 FR-005). */
+  readonly count?: CountLineView | null;
+  /** Reduce effects: the count's marks enter at once. */
+  readonly reduced?: boolean;
   readonly startOffered: boolean;
+  /** The button's label: the host's Start, or a guest's Rematch while a count runs (spec 051). */
+  readonly startLabel?: 'start' | 'rematch';
+  /** A ready guest's Rematch: shown pressed, it does nothing more. */
+  readonly startPressed?: boolean;
   /** The room is open to everyone. */
   readonly open: boolean;
   /** This page is the host's: it has the switch. */
   readonly switchOffered: boolean;
+  /** "Share the link" is highlighted and takes the focus: the invite reached nobody (spec 051). */
+  readonly shareFirst?: boolean;
 }
 
 export interface RoomEntry {
@@ -106,6 +144,15 @@ export interface OnlineDom {
   showRooms(model: RoomsModel): void;
   showLobby(model: LobbyModel): void;
   showMessage(text: string): void;
+  showJoin(model: JoinModel): void;
+  /** The lobby arrives from an invite at `now`: fading in, its presses guarded (spec 051 R3, R4). */
+  enter(now: number, fade: boolean): void;
+  /** The join view as drawn, or null. */
+  joinView(): JoinView | null;
+  /** The lobby's line as drawn, or null when none shows. */
+  lineRect(): Box | null;
+  /** The rematch count's marks as drawn in the lobby (spec 051 FR-008). */
+  countMarks(): { number: number; rect: Box }[];
   hide(): void;
   setLabels(labels: readonly (Label | null)[], viewport: Viewport, horizonY: number): void;
   setMarkers(markers: readonly (Marker | null)[]): void;
@@ -122,6 +169,14 @@ export interface OnlineDom {
   /** Where player `number`'s quick message is drawn, null where it is not. */
   saysRects(number: number): Readonly<Record<'line' | 'label' | 'marker', Box | null>>;
 }
+
+/** The draw button's die, drawn in code (spec 051 FR-004). */
+const DIE_SVG =
+  '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">' +
+  '<rect x="3" y="3" width="18" height="18" rx="4" fill="none" stroke="currentColor" stroke-width="2"/>' +
+  '<circle cx="8" cy="8" r="1.6" fill="currentColor"/><circle cx="16" cy="8" r="1.6" fill="currentColor"/>' +
+  '<circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="8" cy="16" r="1.6" fill="currentColor"/>' +
+  '<circle cx="16" cy="16" r="1.6" fill="currentColor"/></svg>';
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -188,14 +243,28 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   root.hidden = true;
   /** `performance.now()` of the last time the lobby's choice opened or closed. */
   let quickMovedAt = Number.NEGATIVE_INFINITY;
+  /** `performance.now()` the lobby's choice last opened, and whether the press under way is ignored. */
+  let quickOpenedAt = Number.NEGATIVE_INFINITY;
+  let quickPressIgnored = false;
+  /** `performance.now()` the lobby arrived from an invite, or the join view opened (spec 051 R4). */
+  let enteredAt = Number.NEGATIVE_INFINITY;
+  let joinOpenedAt = Number.NEGATIVE_INFINITY;
+  /**
+   * `performance.now()` the lobby's line got or lost its text (it takes no room while empty), or
+   * Start came or went, so Start and Leave moved (the owner's point of 2026-12-31 on issue #212).
+   */
+  let lineMovedAt = Number.NEGATIVE_INFINITY;
   // Not the messages, so a quick pick counts, nor their button, so they close and open at once.
   guardPresses(
     root,
     (button, startedAt) =>
-      startedAt - quickMovedAt < LOBBY_GUARD_MS &&
-      lobby.contains(button) &&
-      button !== quickButton &&
-      !quick.root.contains(button),
+      (startedAt - quickMovedAt < LOBBY_GUARD_MS &&
+        lobby.contains(button) &&
+        button !== quickButton &&
+        !quick.root.contains(button)) ||
+      (startedAt - enteredAt < LOBBY_GUARD_MS && lobby.contains(button)) ||
+      (startedAt - lineMovedAt < LOBBY_GUARD_MS && (button === start || button === leave)) ||
+      (startedAt - joinOpenedAt < LOBBY_GUARD_MS && button === joinButton),
   );
   const panel = element('div', 'online-panel', root);
 
@@ -245,17 +314,22 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
 
   // The lobby.
   const lobby = element('div', 'online-lobby', panel);
-  const lobbyHeading = element('h2', 'online-heading', lobby);
-  const linkRow = element('div', 'online-row', lobby);
+  // Two columns on a phone held sideways (issue #212): the room, its link, its switch and the
+  // messages at the left; the players, the line, Start and Leave at the right. Elsewhere both
+  // wrappers are `display: contents` and `order` keeps one column (`style.css`).
+  const roomSide = element('div', 'online-side online-side-room', lobby);
+  const playersSide = element('div', 'online-side online-side-players', lobby);
+  const lobbyHeading = element('h2', 'online-heading', roomSide);
+  const linkRow = element('div', 'online-row', roomSide);
   const link = element('input', 'online-input online-link', linkRow);
   link.readOnly = true;
   const share = element('button', 'online-button', linkRow);
   share.type = 'button';
-  const state = element('p', 'online-state', lobby);
-  const openSwitch = element('button', 'online-button online-secondary is-switch', lobby);
+  const state = element('p', 'online-state', roomSide);
+  const openSwitch = element('button', 'online-button online-secondary is-switch', roomSide);
   openSwitch.type = 'button';
   openSwitch.setAttribute('role', 'switch');
-  const list = element('ol', 'online-players', lobby);
+  const list = element('ol', 'online-players', playersSide);
   const rows = Array.from({ length: 8 }, () => {
     const li = element('li', 'online-player', list);
     const swatch = element('span', 'online-swatch', li);
@@ -263,14 +337,49 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     const marks = element('span', 'online-marks', li);
     return { li, swatch, name, marks, number: 0 };
   });
-  const quickButton = element('button', 'online-button online-secondary', lobby);
+  const quickButton = element('button', 'online-button online-secondary online-quick', roomSide);
   quickButton.type = 'button';
-  const quick = createQuickChoice(lobby, (id) => handlers.say(id));
-  const lobbyMessage = element('p', 'online-message', lobby);
-  const start = element('button', 'online-button online-start', lobby);
+  const quick = createQuickChoice(roomSide, (id) => {
+    if (quickPressIgnored) quickPressIgnored = false;
+    else handlers.say(id);
+  });
+  // The lobby's line keeps the height of its longest text while it shows one (issue #212's point 2):
+  // every text it can show stands invisible in the same grid cell, so nothing moves when one gives
+  // way to another; with no text it is hidden and takes no room.
+  const lobbyMessage = element('p', 'online-message online-reserved', playersSide);
+  const lobbyReserve = element('span', 'online-reserve', lobbyMessage);
+  lobbyReserve.setAttribute('aria-hidden', 'true');
+  // The line's text, or the rematch count with its marks (spec 051 FR-005).
+  const lobbyCount = createCountLine('online-reserved-text');
+  lobbyMessage.append(lobbyCount.element);
+  const actions = element('div', 'online-actions', playersSide);
+  const start = element('button', 'online-button online-start', actions);
   start.type = 'button';
-  const leave = element('button', 'online-button online-secondary', lobby);
+  const leave = element('button', 'online-button online-secondary online-leave', actions);
   leave.type = 'button';
+
+  // The join view (spec 051 FR-004): the room, a nickname drawn or saved, one large Join, Back.
+  const joinForm = element('form', 'online-join', panel);
+  joinForm.noValidate = true;
+  const joinHeading = element('h2', 'online-heading', joinForm);
+  const joinLabel = element('label', 'online-label', joinForm);
+  const joinText = element('span', '', joinLabel);
+  const joinRow = element('div', 'online-row', joinForm);
+  const joinInput = element('input', 'online-input', joinRow);
+  joinInput.setAttribute('autocomplete', 'nickname');
+  joinInput.maxLength = 24;
+  joinInput.spellcheck = false;
+  joinLabel.htmlFor = 'online-join-nickname';
+  joinInput.id = 'online-join-nickname';
+  const drawButton = element('button', 'online-button online-draw', joinRow);
+  drawButton.type = 'button';
+  drawButton.innerHTML = DIE_SVG;
+  const joinHint = element('p', 'online-hint', joinForm);
+  const joinButton = element('button', 'online-button online-start online-join-button', joinForm);
+  joinButton.type = 'submit';
+  const joinBack = element('button', 'online-button online-secondary', joinForm);
+  joinBack.type = 'button';
+  let joinDraws = -1;
 
   // A message alone (another tab took the seat).
   const messageBox = element('div', 'online-alone', panel);
@@ -306,6 +415,22 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     openRooms.disabled = !ok;
     join.disabled = !ok || codeInput.value.trim().length !== 4;
   }
+  function validateJoin(): void {
+    const ok = handlers.validate(joinInput.value);
+    joinHint.classList.toggle('is-wrong', !ok);
+    joinHint.hidden = ok;
+    joinButton.disabled = !ok;
+  }
+  joinInput.addEventListener('input', () => {
+    handlers.joinTyped(joinInput.value);
+    validateJoin();
+  });
+  drawButton.addEventListener('click', () => handlers.draw());
+  joinForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (!joinButton.disabled) handlers.joinLink(joinInput.value);
+  });
+  joinBack.addEventListener('click', () => handlers.back());
   nickInput.addEventListener('input', () => {
     handlers.typed(nickInput.value);
     validate();
@@ -329,15 +454,30 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   messageBack.addEventListener('click', () => handlers.back());
   share.addEventListener('click', () => handlers.share());
   start.addEventListener('click', () => {
-    if (!start.disabled) handlers.start();
+    if (!start.disabled && !start.classList.contains('is-pressed')) handlers.start();
   });
   leave.addEventListener('click', () => handlers.leave());
   link.addEventListener('focus', () => link.select());
   onPress(quickButton, () => openQuick(quick.root.hidden !== false));
+  // A press on the list starting in its first moments does nothing in the two columns (issue #212):
+  // the list opens where the column's other rows were, under the second tap of a double tap.
+  quick.root.addEventListener(
+    'pointerdown',
+    (event) => {
+      const at = event.timeStamp;
+      quickPressIgnored =
+        lobbySideBySide(window.innerWidth, window.innerHeight) &&
+        at >= quickOpenedAt &&
+        at - quickOpenedAt < QUICK_OPEN_GUARD_MS;
+    },
+    true,
+  );
+  quick.root.addEventListener('keydown', () => (quickPressIgnored = false), true);
 
   function openQuick(open: boolean): void {
     // A pick by keyboard leaves the focus on the button, not on a message gone.
     if (!open && quick.root.contains(document.activeElement)) quickButton.focus();
+    if (open && quick.root.hidden) quickOpenedAt = performance.now();
     if (quick.root.hidden === open) quickMovedAt = performance.now();
     quick.root.hidden = !open;
     quickButton.setAttribute('aria-expanded', String(open));
@@ -372,6 +512,30 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     setText(leave, text.leave);
     setText(messageBack, text.menu);
     setText(quickButton, text.messages);
+    setText(joinText, text.nickname);
+    setText(joinHint, text.nicknameHint);
+    setText(joinButton, text.join);
+    setText(joinBack, text.back);
+    // The count with the longest name, "15" and its 8 marks is one of the texts the line keeps room for.
+    const longest = createCountLine('');
+    longest.set(
+      {
+        text: '',
+        count: countLine(text, 'W'.repeat(12), REMATCH_SECONDS),
+        marks: Array.from({ length: COUNT_MARKS }, (_, i) => ({ number: i + 1, color: '' })),
+      },
+      true,
+    );
+    lobbyReserve.replaceChildren(
+      ...lobbyLineTexts(text).map((line) => {
+        const span = document.createElement('span');
+        span.textContent = line;
+        return span;
+      }),
+      longest.element,
+    );
+    drawButton.setAttribute('aria-label', text.drawNickname);
+    drawButton.title = text.drawNickname;
     quick.setLanguage(language);
   }
 
@@ -382,6 +546,8 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     rooms.hidden = view !== 'rooms';
     lobby.hidden = view !== 'lobby';
     messageBox.hidden = view !== 'message';
+    joinForm.hidden = view !== 'join';
+    if (view !== 'lobby') root.classList.remove('fade-in');
   }
 
   function roomButton(code: string): HTMLButtonElement {
@@ -456,20 +622,82 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         if (row.swatch.style.background !== player.color)
           row.swatch.style.background = player.color;
       });
-      setText(lobbyMessage, model.message);
-      lobbyMessage.hidden = model.message === '';
+      lobbyCount.set(
+        { text: model.message, count: model.count?.count ?? null, marks: model.count?.marks ?? [] },
+        model.reduced === true,
+      );
+      // With nothing to say the line takes no room; with a text it keeps its longest one's height.
+      const lineShown = lobbyLineShown(model.message);
+      const moved = lobbyButtonsMoved(
+        { lineShown: !lobbyMessage.hidden, startShown: !start.hidden },
+        { lineShown, startShown: model.startOffered },
+      );
+      if (moved && !first) lineMovedAt = performance.now();
+      lobbyMessage.hidden = !lineShown;
       message = model.message === '' ? null : model.message;
       setText(state, TEXT[language][model.open ? 'roomOpen' : 'roomPrivate']);
       openSwitch.setAttribute('aria-checked', String(model.open));
       openSwitch.hidden = !model.switchOffered;
       start.hidden = !model.startOffered;
       start.disabled = !model.startOffered;
+      setText(start, TEXT[language][model.startLabel === 'rematch' ? 'rematch' : 'startRace']);
+      const pressed = model.startPressed === true;
+      if (start.classList.contains('is-pressed') !== pressed) {
+        start.classList.toggle('is-pressed', pressed);
+        start.setAttribute('aria-pressed', String(pressed));
+      }
       offered = model.startOffered;
+      const shareFirst = model.shareFirst === true;
+      const lit = share.classList.contains('is-highlighted');
+      share.classList.toggle('is-highlighted', shareFirst);
       show('lobby');
+      // Share takes the focus when the invite reached nobody (spec 051 FR-002, FR-003).
+      if (shareFirst && !lit) share.focus({ preventScroll: true });
       if (!first) return;
       openQuick(false);
-      (model.startOffered ? start : share).focus();
+      (model.startOffered && !shareFirst ? start : share).focus();
     },
+    showJoin(model) {
+      const first = shown !== 'join';
+      setText(joinHeading, model.heading);
+      if (first || model.draws !== joinDraws) joinInput.value = model.nickname;
+      joinDraws = model.draws;
+      message = null;
+      show('join');
+      validateJoin();
+      if (!first) return;
+      joinOpenedAt = performance.now();
+      // Join holds the focus, the field none, so no phone raises its keyboard over it.
+      joinButton.focus({ preventScroll: true });
+    },
+    enter(now, fade) {
+      enteredAt = now;
+      root.classList.toggle('fade-in', fade);
+    },
+    joinView() {
+      if (shown !== 'join') return null;
+      const active = document.activeElement;
+      const focused =
+        active === joinButton
+          ? 'join'
+          : active === drawButton
+            ? 'draw'
+            : active === joinInput
+              ? 'field'
+              : active === joinBack
+                ? 'back'
+                : null;
+      return {
+        nickname: joinInput.value,
+        focused,
+        valid: !joinButton.disabled,
+        joinRect: rectOf(joinButton),
+        drawRect: rectOf(drawButton),
+        backRect: rectOf(joinBack),
+      };
+    },
+    lineRect: () => (shown === 'lobby' && !lobbyMessage.hidden ? rectOf(lobbyMessage) : null),
+    countMarks: () => (shown === 'lobby' && !lobbyMessage.hidden ? lobbyCount.marks() : []),
     showMessage(text) {
       setText(messageText, text);
       message = text;

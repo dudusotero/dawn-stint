@@ -83,7 +83,7 @@ On the standings, the host presses Rematch and everyone in the room, including p
 **Acceptance Scenarios**:
 
 1. **Given** the standings and two or more connected players in the room, **When** the host presses Rematch ("Rematch" / "Revanche"), **Then** every page in the room, on the standings or in the lobby, shows spec 013's 3-second countdown and the new race starts on every page with a new seed. *Replaced by spec 049 FR-006: Rematch begins the race at once under the race's own count; there is no wall-clock countdown.*
-2. **Given** the standings, **When** a player who is not the host reads them, **Then** they see "Waiting for the host" / "Aguardando o anfitrião" instead of Rematch; **When** the host is alone in the room, **Then** Rematch is not offered and the host sees "Waiting for players · room {code}" / "Aguardando jogadores · sala {code}".
+2. **Given** the standings, **When** a player who is not the host reads them, **Then** they see "Waiting for the host" / "Aguardando o anfitrião" instead of Rematch; **When** the host is alone in the room, **Then** Rematch is not offered and the host sees "Waiting for players · room {code}" / "Aguardando jogadores · sala {code}". *Replaced by spec 051 FR-001, FR-005: Rematch shows to every player with 2 or more connected, and in "Waiting for the host"'s place the standings say who joined the room or show the rematch count.*
 3. **Given** the standings or the watching view, **When** a player presses Menu (or Esc), **Then** they leave the room for the title screen, and they keep their place in the standings of the race they took part in.
 
 ### Edge Cases

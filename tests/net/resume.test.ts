@@ -32,8 +32,8 @@ const LAST: Status = {
 };
 /** Two players still racing: this page is player 2. */
 const RACING: Entry[] = [
-  { n: 1, nick: 'Ana', end: null },
-  { n: 2, nick: 'Bia', end: null },
+  { n: 1, nick: 'Ana', name: 'Ana', end: null },
+  { n: 2, nick: 'Bia', name: 'Bia', end: null },
 ];
 /** The room's tick at the reload's welcome. */
 const ROOM_TICK = 2104;

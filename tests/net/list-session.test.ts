@@ -81,3 +81,28 @@ describe('the page’s connection to the list (spec 015 research R5)', () => {
     expect(list.state()).toBe('open');
   });
 });
+
+describe('a list connection that hangs (issue #212, the owner’s point of 2026-12-31)', () => {
+  it('is given up after 5 s with no answer and tried again', () => {
+    const list = createListSession('http://127.0.0.1/', new EventTarget());
+    list.open();
+    const first = FakeSocket.last;
+    vi.advanceTimersByTime(4999);
+    expect([list.state(), first.closed]).toEqual(['connecting', false]);
+    vi.advanceTimersByTime(1);
+    expect([list.state(), first.closed]).toEqual(['failed', true]);
+    vi.advanceTimersByTime(1000);
+    expect(FakeSocket.all).toHaveLength(2);
+    FakeSocket.last.receive([['ABCD', 2]]);
+    expect(list.state()).toBe('open');
+  });
+
+  it('keeps a connection that answered within the limit', () => {
+    const list = createListSession('http://127.0.0.1/', new EventTarget());
+    list.open();
+    vi.advanceTimersByTime(4000);
+    FakeSocket.last.receive([['ABCD', 2]]);
+    vi.advanceTimersByTime(60_000);
+    expect([list.state(), FakeSocket.all.length]).toEqual(['open', 1]);
+  });
+});
