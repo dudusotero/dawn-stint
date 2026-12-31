@@ -2,12 +2,12 @@
 
 ## v0.39.1
 
-The arrest scene no longer draws any vehicle through your car or the police car (#240; PR #245, spec 054).
+In the arrest scene, vehicles no longer drive through your car or the police car (#240; PR #245, spec 054).
 
 ### What you can see
 
-- **No vehicle is drawn through the cars in the arrest scene.** A vehicle ahead that your car or the police car runs into is pushed on, then goes on at its own speed; a vehicle coming from behind brakes (its brake lamps on) and goes round; a vehicle beside a car keeps to its own side; and the parked trap car is pushed the same way, then slows to a stop and stays. Every scene still ends with the police car 6 to 8 m behind. Measured on 252 day-1 arrests and 47 day-2 officer busts, the cars and every moved vehicle stay within the per-tick limits and no moved vehicle is drawn into another.
-- **The scene picks its way with the traffic in view.** The car may wait up to 2 s in its lane or take the other shoulder, so it never crosses into a vehicle. A car hit from behind on the busting tick rolls on at its faster speed.
+- **Vehicles react to both cars in the arrest scene.** A vehicle ahead that your car or the police car runs into is pushed on, then goes on at its own speed; a vehicle coming from behind brakes (its brake lamps on) and goes round; a vehicle beside a car keeps to its own side; and the parked trap car is pushed the same way, then slows to a stop and stays. Every scene still ends with the police car 6 to 8 m behind. Measured on 252 day-1 arrests and 47 day-2 officer busts: after a crash ahead or beside, or into the officer, no vehicle is drawn through either car (128 of those 187 arrests showed one before). After a hit from behind, 46 of 112 arrests still show a brief overlap, 41 of them for a tenth of a second or less and the longest for 0.35 s; before, all 112 did.
+- **The scene picks its way with the traffic in view.** The car may wait up to 2 s in its lane or take the other shoulder, so it crosses only where its way is free. A car hit from behind on the busting tick rolls on at its faster speed.
 - **A tap or key mid-scene still fades the result in**, and online the busted page still goes on to watch with the real traffic.
 - **Online relay:** nothing changed in the relay or the online protocol (it stays at 52), so rooms under way are not affected and no reload is needed to play online. Nothing new is saved.
 
