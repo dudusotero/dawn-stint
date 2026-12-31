@@ -52,3 +52,31 @@ export function typedIn(state: JoinState, raw: string): JoinState {
 export function canJoin(state: JoinState): boolean {
   return isValidNickname(normalizeNickname(state.nickname));
 }
+
+/**
+ * The join view's heights in px, as `style.css` lays it out (measured on the build): the panel's
+ * padding, each row and the gap between rows. Below `JOIN_COMPACT_BELOW` px of window height (a
+ * phone held sideways) the gaps and the heading shrink and the field's label is for screen readers
+ * only, so the view fits whole, the hint of a wrong nickname included (SC-004). Change both together.
+ */
+export const JOIN_SIZES = {
+  full: { padding: 32, heading: 35, label: 22, row: 48, hint: 18, join: 56, back: 48, gap: 10 },
+  compact: { padding: 32, heading: 28, label: 0, row: 48, hint: 18, join: 56, back: 48, gap: 4 },
+} as const;
+/** `@media (max-height: 340px)` in `style.css`. */
+export const JOIN_COMPACT_BELOW = 340;
+
+/** The join view's panel height at a window `height` px high, with or without the hint shown. */
+export function joinViewHeight(height: number, hint: boolean): number {
+  const sizes = height <= JOIN_COMPACT_BELOW ? JOIN_SIZES.compact : JOIN_SIZES.full;
+  const rows = [
+    sizes.heading,
+    sizes.label,
+    sizes.row,
+    hint ? sizes.hint : 0,
+    sizes.join,
+    sizes.back,
+  ];
+  const shown = rows.filter((px) => px > 0);
+  return sizes.padding + shown.reduce((a, b) => a + b, 0) + (shown.length - 1) * sizes.gap;
+}

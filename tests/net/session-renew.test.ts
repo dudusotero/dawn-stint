@@ -166,6 +166,17 @@ describe('the tries of a page (spec 051 research R5)', () => {
     expect(FakeSocket.last.hello()).toMatchObject({ create: true, nick: 'Lead Foot' });
   });
 
+  it('asks to create again when shown during a create with no welcome yet (review of PR #230)', () => {
+    const { session, refused } = page();
+    session.connect('NUSM', true, 'Lead Foot', 'earlyRiser');
+    FakeSocket.last.drop();
+    session.setHidden(true, null);
+    session.setHidden(false, null);
+    FakeSocket.last.open();
+    expect(FakeSocket.last.hello()).toMatchObject({ create: true, nick: 'Lead Foot' });
+    expect(refused).toEqual([]);
+  });
+
   it('draws a new code for a taken invite, with the nickname it was given', () => {
     const { session } = page();
     session.connect('NUSM', true, 'Lead Foot', 'earlyRiser');

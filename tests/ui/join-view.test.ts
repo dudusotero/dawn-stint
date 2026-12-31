@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { FUNNY_NICKNAMES } from '../../src/net/funny';
-import { JOIN_FOCUS, canJoin, drawAgain, openJoin, typedIn } from '../../src/ui/join-view';
-import { TEXT } from '../../src/ui/text';
+import {
+  JOIN_FOCUS,
+  canJoin,
+  drawAgain,
+  joinViewHeight,
+  openJoin,
+  typedIn,
+} from '../../src/ui/join-view';
+import { LANGUAGES, TEXT } from '../../src/ui/text';
 
 describe('the join view (spec 051 FR-004, SC-001)', () => {
   it('opens with a funny nickname on a new device and the saved one elsewhere, Join focused', () => {
@@ -48,5 +55,47 @@ describe('the join view (spec 051 FR-004, SC-001)', () => {
       'Ainda não tem mais ninguém aqui: deixe esta página aberta ou mande o link',
     ]);
     expect([TEXT.en.connecting, TEXT.pt.connecting]).toEqual(['Connecting…', 'Conectando…']);
+  });
+});
+
+describe('the join view fits whole at the eleven sizes (spec 051 SC-004, review of PR #230)', () => {
+  const SIZES: [number, number][] = [
+    [1280, 720],
+    [844, 390],
+    [800, 280],
+    [740, 280],
+    [640, 280],
+    [667, 331],
+    [390, 664],
+    [393, 659],
+    [360, 640],
+    [412, 732],
+    [390, 844],
+  ];
+  /** The online screen's 12 px padding on each side; the panel is at most 420 px wide. */
+  const room = (w: number, h: number) => ({ width: Math.min(420, w - 24), height: h - 24 });
+  /** Barlow Condensed averages under 0.45 em a character (the hint keeps one line at 360 px on the build). */
+  const EM_PER_CHAR = 0.45;
+
+  it.each(SIZES)('at %d × %d, in both languages, with and without the hint', (w, h) => {
+    const panel = room(w, h);
+    for (const hint of [false, true])
+      expect(joinViewHeight(h, hint)).toBeLessThanOrEqual(panel.height);
+    for (const language of LANGUAGES) {
+      const text = TEXT[language];
+      const inner = panel.width - 36;
+      // The heading and the hint each keep to one line, as the heights count them.
+      expect(
+        [...text.roomHeading.replace('{code}', 'WWWW')].length * EM_PER_CHAR * 18 * 1.6,
+      ).toBeLessThanOrEqual(inner);
+      expect([...text.nicknameHint].length * EM_PER_CHAR * 18 * 0.85).toBeLessThanOrEqual(inner);
+    }
+  });
+
+  it('matches the build’s measures: 281 and 309 px, 224 and 246 px sideways', () => {
+    expect(joinViewHeight(664, false)).toBe(281);
+    expect(joinViewHeight(664, true)).toBe(309);
+    expect(joinViewHeight(280, false)).toBe(224);
+    expect(joinViewHeight(280, true)).toBe(246);
   });
 });

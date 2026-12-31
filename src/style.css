@@ -1198,7 +1198,13 @@ body {
   gap: 10px;
 }
 
-.online-heading {
+/* The join view on a phone held sideways (spec 051 SC-004): smaller gaps and heading, no visible label. */
+@media (max-height: 340px) {
+  .online-join {
+    gap: 4px;
+  }
+
+  .online-join .online-heading {
     font-size: 1.3em;
   }
 

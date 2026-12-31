@@ -803,7 +803,8 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         if (retry !== null) {
           clearTimeout(retry);
           retry = null;
-          open(false);
+          // A create still without its welcome asks to create again, never a plain join.
+          open(tries.create);
         }
         return;
       }
