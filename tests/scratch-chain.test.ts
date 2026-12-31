@@ -16,9 +16,13 @@ it('search', () => {
       race = stepRace(race, { steer: 0, brake: false }, path);
       const c = race.close!;
       if (c.passes > b.close!.passes) links.push(race.tick);
-      if (c.chain.length > best) { best = c.chain.length; at = race.tick; }
+      if (c.chain.length > best) {
+        best = c.chain.length;
+        at = race.tick;
+      }
     }
-    if (best >= Number(process.env.MIN ?? 2)) out.push(`seed ${seed}: chain ${best} at ${at} links ${links.join(',')}`);
+    if (best >= Number(process.env.MIN ?? 2))
+      out.push(`seed ${seed}: chain ${best} at ${at} links ${links.join(',')}`);
   }
   console.log(out.join('\n'));
 }, 3_600_000);

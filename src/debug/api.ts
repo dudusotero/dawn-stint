@@ -200,6 +200,14 @@ export interface RaceSnapshot {
     };
     readonly passes: number;
     readonly nitros: number;
+    /** The chain running now (spec 052): length 0 and last null with no chain. */
+    readonly chain: { readonly length: number; readonly last: number | null };
+    /** The last chain that ended (spec 052). */
+    readonly ended: null | {
+      readonly length: number;
+      readonly tick: number;
+      readonly by: 'time' | 'crash';
+    };
   };
   /** The canisters from 20 m behind the car to 300 m ahead (spec 033); empty on the title drive. */
   readonly canisters: readonly {
@@ -1816,6 +1824,19 @@ export interface DebugSnapshot {
     readonly text: string;
     readonly side: 'left' | 'right' | null;
     readonly passedSide: 'left' | 'right' | null;
+    readonly rect: CssRect | null;
+    readonly px: number;
+    /** The chain number the word shows: 1 for "Close!", n for "Close! ×n"; 0 while hidden (spec 052). */
+    readonly chain: number;
+    readonly ticksLeft: number;
+    readonly opacity: number;
+  };
+  /** The total of a chain of 3 or more ended by time, in the word's place (spec 052 contract). */
+  readonly closeTotal?: {
+    readonly shown: boolean;
+    readonly text: string;
+    readonly chain: number;
+    readonly side: 'left' | 'right' | null;
     readonly rect: CssRect | null;
     readonly px: number;
     readonly ticksLeft: number;

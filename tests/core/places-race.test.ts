@@ -69,7 +69,9 @@ function drive(): { checkpoints: RaceState[]; race: RaceState } {
 function withoutChain(value: unknown): unknown {
   return JSON.parse(JSON.stringify(value), (key, entry: unknown) => {
     if (key === 'close' && entry !== null && typeof entry === 'object') {
-      const { chain: _chain, ended: _ended, ...rest } = entry as Record<string, unknown>;
+      const rest = { ...(entry as Record<string, unknown>) };
+      delete rest.chain;
+      delete rest.ended;
       return rest;
     }
     return entry;

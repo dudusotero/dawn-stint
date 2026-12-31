@@ -407,8 +407,10 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     expect(
       isAwayState({ ...good, close: { ...close, ended: { length: 4, tick: 9, by: 'crash' } } }, 7),
     ).toBe(true);
-    const { chain: _chain, ...noChain } = close;
-    const { ended: _ended, ...noEnded } = close;
+    const noChain: Record<string, unknown> = { ...close };
+    delete noChain.chain;
+    const noEnded: Record<string, unknown> = { ...close };
+    delete noEnded.ended;
     for (const bad of [
       noChain,
       noEnded,

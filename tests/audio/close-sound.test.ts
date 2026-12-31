@@ -5,12 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { EngineKey } from '../../src/assets/manifest';
-import {
-  CLOSE_GAIN,
-  CLOSE_RATE,
-  CLOSE_SEEDS,
-  renderCloseStep,
-} from '../../src/audio/close-sound';
+import { CLOSE_GAIN, CLOSE_RATE, CLOSE_SEEDS, renderCloseStep } from '../../src/audio/close-sound';
 import {
   COLLECT_DELAY_TICKS,
   CUE_LEVELS,
@@ -50,12 +45,6 @@ function stateAt(k: number, kind: Kind): RaceState {
   if (k < PASS_TICK || kind === 'plain') return base;
   if (kind === 'pass') return { ...base, close: chained(1, PASS_TICK) };
   return { ...base, nitro: { ...createNitro(), lastTaken: 3 } };
-}
-
-function peak(x: ArrayLike<number>): number {
-  let most = 0;
-  for (let i = 0; i < x.length; i++) most = Math.max(most, Math.abs(x[i]!));
-  return most;
 }
 
 /** `x` at `from` Hz resampled to the context's rate, as the stand-in's sources play it. */
@@ -197,7 +186,10 @@ describe('playing it (FR-003)', () => {
     let worst = 0;
     for (const engine of ENGINES) {
       // The engine and the wind at top speed, 4 s after settling.
-      const bed = record(Array.from({ length: 6 * 60 }, (_, k) => raceAt(k, 40)), { engine }).all;
+      const bed = record(
+        Array.from({ length: 6 * 60 }, (_, k) => raceAt(k, 40)),
+        { engine },
+      ).all;
       const start = Math.round(1 * RATE);
       const room = bed.length - start - sounds[0]!.length - delay - cue.length;
       for (const sound of sounds) {
@@ -205,7 +197,8 @@ describe('playing it (FR-003)', () => {
           const at = start + Math.floor((o * room) / 700);
           for (let i = 0; i < sound.length + delay + cue.length; i++) {
             const s = i < sound.length ? CLOSE_GAIN * sound[i]! : 0;
-            const c = i >= delay && i - delay < cue.length ? CUE_LEVELS.closeNitro * cue[i - delay]! : 0;
+            const c =
+              i >= delay && i - delay < cue.length ? CUE_LEVELS.closeNitro * cue[i - delay]! : 0;
             const alone = Math.abs(bed[at + i]! + s);
             const both = Math.abs(bed[at + i]! + s + c);
             if (alone > worst) worst = alone;

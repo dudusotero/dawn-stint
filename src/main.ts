@@ -169,8 +169,14 @@ import {
 import { createAwardDom, type AwardDom } from './ui/award-dom';
 import { createFineDom, type FineDom } from './ui/fine-dom';
 import { createCloseWordDom, type CloseWordDom } from './ui/close-word-dom';
-import { closeWordLayout, createCloseWordLayout } from './ui/close-word-layout';
-import { closeWordLook, createCloseWordLook } from './render/close-look';
+import { closeWordLayout, createCloseWordLayout, sizesFrom } from './ui/close-word-layout';
+import {
+  TOTAL_PX,
+  closeTotalLook,
+  closeWordLook,
+  createCloseTotalLook,
+  createCloseWordLook,
+} from './render/close-look';
 import { gapAcross } from './core/close-passes';
 import { createRadarSignDom, type RadarSignDom } from './ui/radar-sign-dom';
 import {
@@ -702,6 +708,8 @@ function raceSnapshot(state: RaceState, paused: boolean, road: RoadPath): RaceSn
       ...state.close,
       open: state.close.open.map((stretch) => ({ ...stretch })),
       last: state.close.last && { ...state.close.last },
+      chain: { ...state.close.chain },
+      ended: state.close.ended && { ...state.close.ended },
     },
     status: state.result === null ? 'running' : 'ended',
     result: state.result && { ...state.result },
@@ -1374,6 +1382,27 @@ function nitroLookSnapshot(view: Stage): DebugSnapshot['nitro'] {
 // The word of a close pass (spec 039 FR-004): its look and place, written in place each frame.
 const closeLook = createCloseWordLook();
 const closePlace = createCloseWordLayout();
+// The chain's total (spec 052 FR-005) in the word's element, and which of the two it shows now.
+const totalLook = createCloseTotalLook();
+const TOTAL_SIZES: readonly number[] = [TOTAL_PX];
+let closeShows: 'word' | 'total' | null = null;
+/** The text drawn, made again only when its kind, number or language changes. */
+const closeText = { key: '', text: '' };
+
+function closeTextFor(kind: 'word' | 'total', n: number): string {
+  const key = `${settings.language}:${kind}:${n}`;
+  if (key !== closeText.key) {
+    const text = TEXT[settings.language];
+    closeText.key = key;
+    closeText.text =
+      kind === 'total'
+        ? text.closeTotal.replace('{n}', String(n))
+        : n >= 2
+          ? text.closeChain.replace('{n}', String(n))
+          : text.closeWord;
+  }
+  return closeText.text;
+}
 const closeAvoid: (CssBox | null)[] = [];
 const boxOf = (r: Rect | null | undefined): CssBox | null =>
   r ? { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height } : null;
@@ -1382,21 +1411,34 @@ const boxOf = (r: Rect | null | undefined): CssBox | null =>
  * The word at the car on each frame (spec 039 FR-004, FR-006, plan D9, D10, D17): the player's own
  * race only, never while watching, gone at once once the race ended; beside the car on the passed
  * side, clear of the road ahead, the board, the touch buttons, the photo and the written notice.
+ * Spec 052 (FR-004 to FR-006): the word carries the chain's ×n at its size, stepping down where it
+ * has no place; with no word, a chain of 3 or more that ended by time shows its total there.
  */
 function updateCloseWord(): void {
   if (!stage || !loop || !closeWordDom) return;
   const state = loop.state();
   const own = raceShown() && state !== undefined && watch === null;
+  const ended = !own || state.result !== null;
   closeWordLook(
     closeLook,
     own ? state.close : null,
     own ? state.tick : 0,
     settings.reduceEffects,
-    !own || state.result !== null,
+    ended,
+  );
+  closeTotalLook(
+    totalLook,
+    own ? state.close : null,
+    own ? state.tick : 0,
+    settings.reduceEffects,
+    ended,
   );
   closePlace.shown = false;
   closePlace.side = null;
-  if (!own || !closeLook.shown || closeLook.side === null) {
+  closeShows = closeLook.shown ? 'word' : totalLook.shown ? 'total' : null;
+  const side = closeShows === 'word' ? closeLook.side : totalLook.side;
+  if (!own || closeShows === null || side === null) {
+    closeShows = null;
     closeWordDom.place(null, 0);
     return;
   }
@@ -1422,19 +1464,26 @@ function updateCloseWord(): void {
       safe: touchArea.safe,
       horizonY: touchArea.horizonY,
       car,
-      side: closeLook.side,
-      word: closeWordDom.size(TEXT[settings.language].closeWord),
+      side,
+      word: closeWordDom.size(
+        closeShows === 'word'
+          ? closeTextFor('word', closeLook.chain)
+          : closeTextFor('total', totalLook.chain),
+      ),
+      sizes: closeShows === 'word' ? sizesFrom(closeLook.px) : TOTAL_SIZES,
       road: stage.roadAheadBands(),
       avoid: closeAvoid,
     },
     closePlace,
   );
-  closeWordDom.place(closePlace.shown ? closePlace : null, closeLook.opacity);
+  const opacity = closeShows === 'word' ? closeLook.opacity : totalLook.opacity;
+  closeWordDom.place(closePlace.shown ? closePlace : null, opacity, closePlace.px);
 }
 
 /** The snapshot's `closeWord` block (spec 039 contract). */
 function closeWordSnapshot(): DebugSnapshot['closeWord'] {
-  const drawn = closeWordDom?.view() ?? null;
+  const shown = closeWordDom?.view() ?? null;
+  const drawn = closeShows === 'word' ? shown : null;
   return {
     shown: drawn !== null,
     text: drawn?.text ?? '',
@@ -1447,7 +1496,28 @@ function closeWordSnapshot(): DebugSnapshot['closeWord'] {
       bottom: drawn.rect.y + drawn.rect.height,
     },
     px: drawn?.px ?? 0,
+    chain: drawn !== null ? closeLook.chain : 0,
     ticksLeft: closeLook.ticksLeft,
+    opacity: drawn?.opacity ?? 0,
+  };
+}
+
+/** The snapshot's `closeTotal` block (spec 052 contract). */
+function closeTotalSnapshot(): DebugSnapshot['closeTotal'] {
+  const drawn = closeShows === 'total' ? (closeWordDom?.view() ?? null) : null;
+  return {
+    shown: drawn !== null,
+    text: drawn?.text ?? '',
+    chain: drawn !== null ? totalLook.chain : 0,
+    side: drawn !== null ? closePlace.side : null,
+    rect: drawn && {
+      left: drawn.rect.x,
+      top: drawn.rect.y,
+      right: drawn.rect.x + drawn.rect.width,
+      bottom: drawn.rect.y + drawn.rect.height,
+    },
+    px: TOTAL_PX,
+    ticksLeft: drawn !== null ? totalLook.ticksLeft : 0,
     opacity: drawn?.opacity ?? 0,
   };
 }
@@ -5209,6 +5279,7 @@ if (flags.debug) {
       radarSign: radarSignSnapshot(),
       photo: photoSnapshot(),
       closeWord: closeWordSnapshot(),
+      closeTotal: closeTotalSnapshot(),
       closeStreak: stage.closeStreak(),
     };
   };
