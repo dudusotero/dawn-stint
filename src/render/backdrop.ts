@@ -102,7 +102,8 @@ export interface FrontDrawn {
     readonly opacity: number;
     readonly color: Rgb;
   }[];
-  readonly firstTop: number;
+  /** The highest top over the screen's width, worked out only when asked (the debug view). */
+  readonly firstTop: () => number;
   readonly ridgeTop: number;
   /** The sun disc's strength (its opacity) and the far layer's cover of it. */
   readonly sunStrength: number;
@@ -274,7 +275,7 @@ export function createBackdrop(): Backdrop {
     shown: false,
     drift: true,
     layers: [],
-    firstTop: Number.NaN,
+    firstTop: () => Number.NaN,
     ridgeTop: 0,
     sunStrength: 1,
     sunCovered: 0,
@@ -509,12 +510,13 @@ export function createBackdrop(): Backdrop {
         )
       : 0;
     sunMaterial.opacity = sunStrength(covered);
+    const width = aspect / horizonShare;
     frontNow = {
       phase: f.phase,
       shown,
       drift: !f.reduced,
       layers: drawn,
-      firstTop: highestTop(aspect / horizonShare, f.phase, f.share, offsets),
+      firstTop: () => highestTop(width, f.phase, f.share, offsets),
       ridgeTop,
       sunStrength: sunMaterial.opacity,
       sunCovered: covered,

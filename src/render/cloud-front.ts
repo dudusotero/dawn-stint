@@ -80,10 +80,10 @@ export const START_LEFT = -0.5;
  */
 export const LONGEST_FRONT_S = 59;
 /**
- * The strips' length: a screen up to 3.6 times as wide as high (band heights at the race's horizon)
+ * The strips' length: a screen up to 4.8 times as wide as high (band heights at the race's horizon)
  * plus the near layer's drift over the longest front, and a margin.
  */
-export const STRIP_LENGTH = 24;
+export const STRIP_LENGTH = 30;
 /** The sun's disc strength once wholly behind the far layer. */
 export const SUN_COVERED = 0.4;
 /** The underside's two waves: heights in band units and their wave numbers. */

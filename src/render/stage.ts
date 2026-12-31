@@ -2268,7 +2268,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
           opacity: layer.opacity,
           color: rgb(layer.color),
         })),
-        firstTop: finite(front.firstTop),
+        firstTop: finite(front.firstTop()),
         ridgeTop: front.ridgeTop,
       },
       sun: {
