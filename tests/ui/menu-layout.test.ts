@@ -249,31 +249,35 @@ describe('the title and the list of achievements (spec 021 FR-007)', () => {
     expect(rowsOf(740, 360)).toBe(3);
   });
 
-  it.each([[1280, 720, 2]])(
-    'shows every row, the heading and Back at once at %d × %d',
-    (width, height, columns) => {
-      const safe = { left: 0, top: 0, right: width, bottom: height };
-      const layout = achievementsLayout(width, height, safe);
-      const { heading, list, back, rowPx, namePx, conditionPx } = layout;
-      expect(layout.columns).toBe(columns);
-      expect(list.height).toBeGreaterThanOrEqual(Math.ceil(ACHIEVEMENTS.length / columns) * rowPx);
-      // Snug rows (spec 052 FR-007) set both line heights to 1.1; tight ones are 1.15 and 1.2.
-      const lines = layout.snug ? [1.1, 1.1] : [1.15, 1.2];
-      expect(rowPx).toBeGreaterThanOrEqual(namePx * lines[0]! + conditionPx * lines[1]!);
-      // The 31 achievements of spec 052 at 1280 × 720 take snug rows of 33.0 px or more.
-      expect(ACHIEVEMENTS).toHaveLength(31);
-      expect(rowPx).toBeGreaterThanOrEqual(33);
-      expect(Math.min(namePx - 16, conditionPx - 14)).toBeGreaterThanOrEqual(0);
-      for (const r of [heading, list, back]) {
-        expect(Math.min(r.x, r.y)).toBeGreaterThanOrEqual(0);
-        expect(r.x + r.width).toBeLessThanOrEqual(width);
-        expect(r.y + r.height).toBeLessThanOrEqual(height);
-      }
-      expect(heading.y + heading.height).toBeLessThanOrEqual(list.y);
-      expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
-      expect(menuLayout('achievements', width, height).buttons).toEqual({ back });
-    },
-  );
+  // Three columns where the screen is wide enough (spec 052 FR-007): also in a laptop's browser window.
+  it.each([
+    [1280, 720, 3],
+    [1280, 580, 3],
+    [1366, 650, 3],
+    [1180, 820, 3],
+    [1024, 768, 2],
+  ])('shows every row, the heading and Back at once at %d × %d', (width, height, columns) => {
+    const safe = { left: 0, top: 0, right: width, bottom: height };
+    const layout = achievementsLayout(width, height, safe);
+    const { heading, list, back, rowPx, namePx, conditionPx } = layout;
+    expect(layout.columns).toBe(columns);
+    expect(list.height).toBeGreaterThanOrEqual(Math.ceil(ACHIEVEMENTS.length / columns) * rowPx);
+    expect(rowPx).toBeGreaterThanOrEqual(namePx * 1.15 + conditionPx * 1.2);
+    expect(ACHIEVEMENTS).toHaveLength(31);
+    // Each column keeps the longest condition on one line: 282 px at 14 px, 302 px at 15 px, beside
+    // a trophy of 36 px, inside 12 px on both sides and between the columns.
+    const column = (list.width - 24 - 12 * (columns - 1)) / columns;
+    expect(column - 36).toBeGreaterThanOrEqual(conditionPx > 14 ? 302 : 282);
+    expect(Math.min(namePx - 16, conditionPx - 14)).toBeGreaterThanOrEqual(0);
+    for (const r of [heading, list, back]) {
+      expect(Math.min(r.x, r.y)).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width).toBeLessThanOrEqual(width);
+      expect(r.y + r.height).toBeLessThanOrEqual(height);
+    }
+    expect(heading.y + heading.height).toBeLessThanOrEqual(list.y);
+    expect(list.y + list.height).toBeLessThanOrEqual(back.y - litRise(back));
+    expect(menuLayout('achievements', width, height).buttons).toEqual({ back });
+  });
 
   // Thirteen rows since spec 041 (rows of at least 40 px): a tall phone scrolls them too.
   it.each([
@@ -625,23 +629,23 @@ describe('a highlighted button (spec 046)', () => {
    * achievement and the list's `snug` flag, so every digest is that of the list with them.
    */
   const WINDOWS: [number, number, string][] = [
-    [320, 568, '769f019e'],
-    [360, 640, '311c7255'],
-    [390, 664, 'aacd0503'],
-    [393, 659, '5c5d1a1f'],
-    [390, 844, '41c4efef'],
-    [412, 732, 'b34cc4ce'],
-    [640, 280, '8b86e3bf'],
-    [667, 331, 'c3a6b577'],
-    [740, 280, '8e5f83d9'],
-    [740, 360, 'c24cabe1'],
-    [768, 1024, 'b1fe1753'],
-    [800, 280, '4118d1d7'],
-    [844, 390, '9f5b2b65'],
-    [932, 430, '8ed1959d'],
-    [1024, 768, '877e9fcf'],
-    [1280, 720, '769eecbd'],
-    [1920, 1080, '114db926'],
+    [320, 568, 'd6fe0fc0'],
+    [360, 640, 'ac5db5fd'],
+    [390, 664, 'b130b875'],
+    [393, 659, '45f46789'],
+    [390, 844, 'fb46eef5'],
+    [412, 732, '0e997306'],
+    [640, 280, '8796088d'],
+    [667, 331, 'dcd58005'],
+    [740, 280, '4ed14f81'],
+    [740, 360, 'a558011b'],
+    [768, 1024, '56cd2f3d'],
+    [800, 280, '288a514f'],
+    [844, 390, '56a1fa5f'],
+    [932, 430, '64a8cda1'],
+    [1024, 768, 'c78a67c3'],
+    [1280, 720, '212aa016'],
+    [1920, 1080, '55ac471b'],
   ];
   /** Each menu screen, with `menuLayout`'s touch, online, open, area, fullScreen and daily. */
   const CASES: [string, MenuScreen, [boolean, boolean, boolean, undefined, boolean, boolean]][] = [
