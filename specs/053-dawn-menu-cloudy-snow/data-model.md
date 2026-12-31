@@ -63,7 +63,7 @@ Validation (SC-002): share 1 wherever `snowCover > 0`; share 0 wherever the fog'
 | `rise(u)` / `leave(u)` | `1 − (1 − u)^RISE_POWER` / `u²` (with a power of 2 the far layer moved 0.011 band per 1/60 s on a 5 s close, over FR-005's 0.01; 1.6 gives 0.0088, and at a quarter of the close the far layer's highest top is at 0.56 band) |
 | `layerTop(layer, phase, share)` | closing `startTop + (rest − startTop) × rise(min(1, share/done))`; closed `rest`; opening `rest + (GONE − rest) × leave(min(1, (1 − share)/done))`; none: hidden |
 | `layerOffset(layer, closeSeconds, reduced)` | `reduced ? 0 : −drift × closeSeconds` (never positive) |
-| `outlineOf(layer)` | built once: max of a row of circles, sampled every `radius/4`; `STRIP_LENGTH` (24 band heights) long from `START_LEFT` (−0.5) |
+| `outlineOf(layer)` | built once: max of a row of circles, sampled every `radius/4`; `STRIP_LENGTH` (30 band heights, so a window up to 4.8 times as wide as high never sees the right end at the end of the longest front; 24 covered 3.8) long from `START_LEFT` (−0.5) |
 | `coverAt(layer, x, height, phase, share, offset)` | whether the layer's body covers a point (band units) |
 | `sunCover(disc, phase, share, offset)` | 0 to 1, the share of the disc under the far layer (its top outline across the disc while closing or closed, its underside while opening) |
 | `SUN_COVERED` | 0.4 (disc strength at full cover) |
