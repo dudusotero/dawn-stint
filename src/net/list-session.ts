@@ -6,6 +6,8 @@
 import { parseList, type ListState, type OpenRoom } from './open-rooms';
 
 const RETRY_MS = [1000, 2000, 4000, 5000] as const;
+/** A new connection with no answer for this long is given up and tried again. */
+const CONNECT_LIMIT_MS = 5000;
 
 export interface ListSession {
   /** The list is on screen. */
@@ -27,6 +29,7 @@ export function createListSession(
 ): ListSession {
   let socket: WebSocket | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
+  let limit: ReturnType<typeof setTimeout> | null = null;
   let attempt = 0;
   let wanted = false;
   let hidden = false;
@@ -37,6 +40,8 @@ export function createListSession(
   function drop(): void {
     if (retry !== null) clearTimeout(retry);
     retry = null;
+    if (limit !== null) clearTimeout(limit);
+    limit = null;
     const old = socket;
     socket = null;
     old?.close();
@@ -49,10 +54,13 @@ export function createListSession(
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(url.toString());
     socket = ws;
+    limit = setTimeout(fail, CONNECT_LIMIT_MS);
     ws.addEventListener('message', (event) => {
       if (socket !== ws || typeof event.data !== 'string') return;
       const list = parseList(event.data);
       if (list === null) return;
+      if (limit !== null) clearTimeout(limit);
+      limit = null;
       attempt = 0;
       state = 'open';
       rooms = list;

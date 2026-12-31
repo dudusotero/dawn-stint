@@ -79,6 +79,9 @@ const RECONNECT_MS = [1000, 2000, 4000, 5000] as const;
  */
 const CAUGHT_UP_TICKS = 6;
 
+/** A new connection with no word from the relay for this long is given up and tried again. */
+const CONNECT_LIMIT_MS = 5000;
+
 export type Connection = 'idle' | 'connecting' | 'open' | 'closed' | 'replaced';
 
 export interface GhostState {
@@ -287,6 +290,8 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
   let stale: WebSocket | null = null;
   let lastCheck: RenewCheck | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null;
+  let limit: ReturnType<typeof setTimeout> | null = null;
+  let openedAt = 0;
   let nextStatus = 0;
   const ghosts = new Map<number, GhostState>();
   let sent = 0;
@@ -595,6 +600,12 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
     const ws = new WebSocket(url.toString());
     socket = ws;
+    openedAt = performance.now();
+    // A phone's network can leave a new connection with no answer and no close event for minutes.
+    if (limit !== null) clearTimeout(limit);
+    limit = setTimeout(() => {
+      if (socket === ws) dropped(ws);
+    }, CONNECT_LIMIT_MS);
     ws.addEventListener('open', () => {
       if (socket !== ws) return;
       told.clear();
@@ -602,6 +613,8 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     });
     ws.addEventListener('message', (event) => {
       if (socket !== ws || typeof event.data !== 'string') return;
+      if (limit !== null) clearTimeout(limit);
+      limit = null;
       received += 1;
       const message = parseServer(event.data);
       if (message) onMessage(message);
@@ -613,22 +626,32 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
         connection = 'replaced';
         left = true;
         hooks.refused('replaced');
-      } else {
-        quiet = false;
-        connection = 'closed';
-        // A dropped connection comes back by itself to the same seat (FR-006); a create that never
-        // got its welcome asks again for the room (spec 051 FR-003).
-        if (!left) {
-          const delay = RECONNECT_MS[Math.min(attempt, RECONNECT_MS.length - 1)] ?? 5000;
-          attempt += 1;
-          retry = setTimeout(() => {
-            retry = null;
-            if (!left) open(tries.create);
-          }, delay);
-        }
-      }
-      hooks.changed();
+        hooks.changed();
+      } else again();
     });
+  }
+
+  /** The connection is gone: it comes back by itself to the same seat (FR-006); a create that never
+   * got its welcome asks again for the room (spec 051 FR-003). */
+  function again(): void {
+    quiet = false;
+    connection = 'closed';
+    if (!left) {
+      const delay = RECONNECT_MS[Math.min(attempt, RECONNECT_MS.length - 1)] ?? 5000;
+      attempt += 1;
+      retry = setTimeout(() => {
+        retry = null;
+        if (!left) open(tries.create);
+      }, delay);
+    }
+    hooks.changed();
+  }
+
+  /** A connection with no answer is given up, as if it had closed. */
+  function dropped(ws: WebSocket): void {
+    socket = null;
+    ws.close();
+    again();
   }
 
   function raceClock(now: number): number | null {
@@ -688,6 +711,8 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     connect(next, create, name, chosen, options = {}) {
       if (retry !== null) clearTimeout(retry);
       retry = null;
+      if (limit !== null) clearTimeout(limit);
+      limit = null;
       socket?.close(CLOSE_LEFT);
       socket = null;
       stale?.close(CLOSE_LEFT);
@@ -727,6 +752,10 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       }
       if (!looked) {
         if (connection !== 'connecting') open(tries.create);
+        else if (performance.now() - openedAt > 2000) {
+          socket?.close();
+          open(tries.create);
+        }
         return;
       }
       // The old socket may be dead with no close event: a new one with the seat key replaces it.
@@ -741,6 +770,8 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
       stale = null;
       if (retry !== null) clearTimeout(retry);
       retry = null;
+      if (limit !== null) clearTimeout(limit);
+      limit = null;
       send({ t: 'leave' });
       socket?.close(CLOSE_LEFT);
       socket = null;

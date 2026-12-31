@@ -4226,7 +4226,7 @@ function updateShareLabel(): void {
     const label = pressedLabel(standings, now, settings.language, text.invite);
     menuDom?.setInviteLabel(label, label === text.invite ? text.inviteLines : label);
   }
-  const unreachable = inviting !== null && session.connection() === 'closed';
+  const unreachable = inviting !== null && session.failures() > 0;
   resultDom?.setStatus(unreachable ? text.unreachable : '');
 }
 
@@ -4572,7 +4572,11 @@ document.addEventListener('visibilitychange', () => {
   else if (hiddenAt !== null) {
     const hiddenMs = now - hiddenAt;
     hiddenAt = null;
-    if (!ownRacing && watch === null && (screen.screen === 'online' || standingsOn))
+    if (
+      !ownRacing &&
+      watch === null &&
+      (screen.screen === 'online' || standingsOn || inviting !== null)
+    )
       session.renew(hiddenMs);
   }
   openRooms.setHidden(document.visibilityState === 'hidden');
