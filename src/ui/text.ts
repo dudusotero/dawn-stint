@@ -770,6 +770,23 @@ export const ACHIEVEMENT_TEXT: Readonly<
  * The language of a first visit: Portuguese when the browser's first language is Portuguese,
  * English for every other one.
  */
+/**
+ * Every text the lobby's line can show (`main.ts`'s `showOnline`), so the line keeps the height of
+ * the longest one (spec 051, issue #212's point 2).
+ */
+export function lobbyLineTexts(text: Text): readonly string[] {
+  return [
+    text.unreachable,
+    text.waitRacing,
+    text.nextRace,
+    text.aloneAgain,
+    text.waitPlayers,
+    text.waitHost,
+    text.linkCopied,
+    text.notShared,
+  ];
+}
+
 export function pickLanguage(browserLanguages: readonly string[]): Language {
   const first = browserLanguages[0]?.toLowerCase() ?? '';
   return first === 'pt' || first.startsWith('pt-') ? 'pt' : 'en';

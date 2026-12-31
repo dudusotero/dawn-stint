@@ -293,11 +293,13 @@ import { drawFunny } from './net/funny';
 import { drawAgain, openJoin, typedIn, type JoinState } from './ui/join-view';
 import {
   afterSheet,
+  aloneAfter,
   failedPath,
   inviteText,
   labelMsLeft,
   needsShare,
   pressedLabel,
+  wasSent,
   type InviteFrom,
   type InvitePath,
   type InviteShare,
@@ -2569,6 +2571,8 @@ let listMessage: string | null = null;
 const openRooms = createListSession();
 /** The last invite's share (spec 051 FR-002, research R2). */
 let lastInvite: InviteShare | null = null;
+/** The code of the last room an invite went out for (copied, or taken by the sheet), or null. */
+let invitedCode: string | null = null;
 /**
  * The room an invite from a race alone's result is making (spec 051 FR-003): the result stays until
  * its welcome, then crossfades into its lobby.
@@ -2786,6 +2790,7 @@ function shareInvite(from: InviteFrom, code: string): void {
   const settle = (path: InvitePath) => {
     share.path = path;
     share.at = performance.now();
+    if (wasSent(path)) invitedCode = code;
   };
   const copy = (sheetError: unknown) => {
     const clipboard = navigator.clipboard as Clipboard | undefined;
@@ -3255,8 +3260,11 @@ function renderOnline(now: number): void {
   else if (room.phase !== 'lobby' && !mine?.racing)
     message = mine?.raced ? text.waitRacing : text.nextRace;
   else if (room.players.length < 2 || rematchView(room.players, room.host, you) === 'alone')
-    // A page that made its room again and is alone in it (spec 051 FR-003).
-    message = session.again() > 0 && room.players.length === 1 ? text.aloneAgain : text.waitPlayers;
+    // Alone in a room this page made again, or once its invite went out (spec 051 FR-003).
+    message =
+      room.players.length === 1 && aloneAfter(session.again() > 0, invitedCode, room.code)
+        ? text.aloneAgain
+        : text.waitPlayers;
   else if (room.host !== you) message = text.waitHost;
   roomLine = {
     kind:

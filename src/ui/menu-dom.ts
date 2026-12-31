@@ -6,7 +6,7 @@
  * the screen machine (`screens.ts`) decides what is on top, highlighted and pressed, and presses are
  * read on `window` and hit-tested on the layout (`src/input/menu-input.ts`), never on these elements.
  */
-import { buttonPose, highlightShare, LEAVE_MS, type ButtonPose } from './menu-anim';
+import { buttonPose, highlightShare, LEAVE_MS, menuLeaving, type ButtonPose } from './menu-anim';
 import {
   menuLayout,
   type MenuLayout,
@@ -237,6 +237,10 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   let inviteLabels = { one: '', two: '' };
   let twoLine: ReadonlySet<ButtonId> = new Set();
   let fullScreenShown = { label: '', line: false, checked: null as boolean | null };
+  /** The menu is leaving (`menuLeaving`): its layout and labels stand until it is gone. */
+  let leaving = false;
+  /** The share button's label to write once the menu no longer leaves. */
+  let shareLabel: string | null = null;
 
   /** The buttons of the screen drawn now, in their order, without those it does not show. */
   function buttonsOfShown(): Map<ButtonId, Item> {
@@ -327,7 +331,12 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   function update(state: ScreenState, nowMs: number, reducedMotion: boolean): void {
     const sinceOpen = nowMs - state.openedAt;
     let leavingMs: number | null = null;
-    if (
+    leaving = menuLeaving(state.screen, shown);
+    writeInvite();
+    writeShare();
+    if (leaving) {
+      // Stands as it was: the new screen's buttons and labels wait until this one is gone.
+    } else if (
       state.online !== online ||
       state.open !== open ||
       state.daily !== daily ||
@@ -340,7 +349,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       if (placed !== null) layout(placed, size.width, size.height);
       if (shown !== null) show(shown);
     }
-    if (state.rematch !== rematch) {
+    if (!leaving && state.rematch !== rematch) {
       rematch = state.rematch;
       if (shown !== null) show(shown);
     }
@@ -350,6 +359,8 @@ export function createMenuDom(root: HTMLElement): MenuDom {
       if (sinceOpen >= LEAVE_MS) {
         setHighlighted(null);
         show(null);
+        leaving = false;
+        update(state, nowMs, reducedMotion);
         return;
       }
       leavingMs = Math.max(0, sinceOpen);
@@ -411,6 +422,7 @@ export function createMenuDom(root: HTMLElement): MenuDom {
   }
 
   function writeInvite(): void {
+    if (leaving) return;
     for (const ofScreen of buttons.values()) {
       const button = ofScreen.get('invite');
       if (!button) continue;
@@ -421,16 +433,21 @@ export function createMenuDom(root: HTMLElement): MenuDom {
     }
   }
 
+  // Both labels are written by `update`, once it knows whether the menu leaves.
   function setInviteLabel(one: string, two: string): void {
-    if (inviteLabels.one === one && inviteLabels.two === two) return;
     inviteLabels = { one, two };
-    writeInvite();
   }
 
   function setShareLabel(label: string): void {
+    shareLabel = label;
+  }
+
+  function writeShare(): void {
+    if (leaving || shareLabel === null) return;
     for (const ofScreen of buttons.values()) {
       const button = ofScreen.get('share');
-      if (button && button.element.textContent !== label) button.element.textContent = label;
+      if (button && button.element.textContent !== shareLabel)
+        button.element.textContent = shareLabel;
     }
   }
 

@@ -1,32 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import { FUNNY_NICKNAMES, drawFunny } from '../../src/net/funny';
+import { shownName } from '../../src/net/names';
 import { isOffensive, isValidNickname, normalizeNickname } from '../../src/net/nickname';
 
 describe('the funny nicknames (spec 051 FR-006, SC-001)', () => {
   it('are exactly the owner’s 24', () => {
     expect(FUNNY_NICKNAMES.pt).toEqual([
-      'Pé de Chumbo',
+      'Pé Pesado',
       'Sem Freio',
       'Zé Nitro',
-      'Rei da Curva',
+      'Dá Licença',
       'Pisa Fundo',
       'Fura Fila',
       'Vó Veloz',
-      'Tia do Turbo',
+      'Tia Turbo',
       'Roda Presa',
-      'Dona Buzina',
+      'Buzinaço',
       'Quase Bati',
-      'Só no Vácuo',
+      'No Vácuo',
     ]);
     expect(FUNNY_NICKNAMES.en).toEqual([
       'Lead Foot',
       'No Brakes',
       'Nitro Nan',
-      'Late Braker',
-      'Loose Wheel',
+      'Big Skid',
+      'Flat Tyre',
       'Honk Honk',
-      'Fast Granny',
-      'Apex Hunter',
+      'Turbo Gran',
+      'Apex Ace',
       'Tyre Smoke',
       'Wrong Lane',
       'Almost Hit',
@@ -39,6 +40,18 @@ describe('the funny nicknames (spec 051 FR-006, SC-001)', () => {
       expect(normalizeNickname(name), name).toBe(name);
       expect(isValidNickname(name), name).toBe(true);
       expect(isOffensive(name), name).toBe(false);
+    }
+  });
+
+  it('each has at most 10 characters, so a repeated one is numbered and never cut', () => {
+    for (const name of [...FUNNY_NICKNAMES.pt, ...FUNNY_NICKNAMES.en]) {
+      expect([...name].length, name).toBeLessThanOrEqual(10);
+      const present = [name];
+      for (let k = 2; k <= 8; k += 1) {
+        const shown = shownName(name, present);
+        expect(shown, name).toBe(`${name} ${k}`);
+        present.push(shown);
+      }
     }
   });
 

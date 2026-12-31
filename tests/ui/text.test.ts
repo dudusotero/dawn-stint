@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { QUICK_COUNT } from '../../src/net/quick';
-import { LANGUAGES, QUICK_TEXT, TEXT, pickLanguage } from '../../src/ui/text';
+import { LANGUAGES, QUICK_TEXT, TEXT, lobbyLineTexts, pickLanguage } from '../../src/ui/text';
 
 describe('pickLanguage', () => {
   it('picks Portuguese when the first browser language is Portuguese', () => {
@@ -105,4 +105,24 @@ describe('spec 051 slice 1 strings', () => {
       expect((TEXT.pt as unknown as Record<string, string>)[key]).toBe(want.pt);
     });
   }
+});
+
+describe('the lobby line’s texts (spec 051, issue #212 point 2)', () => {
+  it('hold every text the line can show, so it keeps the height of the longest', () => {
+    for (const language of LANGUAGES) {
+      const text = TEXT[language];
+      expect(lobbyLineTexts(text)).toEqual(
+        expect.arrayContaining([
+          text.aloneAgain,
+          text.waitPlayers,
+          text.waitHost,
+          text.linkCopied,
+          text.notShared,
+          text.unreachable,
+          text.waitRacing,
+          text.nextRace,
+        ]),
+      );
+    }
+  });
 });

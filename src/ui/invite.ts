@@ -47,6 +47,19 @@ export function labelMsLeft(share: InviteShare | null, now: number): number {
 const isShown = (path: InvitePath): boolean =>
   path === 'copied' || path === 'failed' || path === 'refused';
 
+/** Whether `path` is an invite that went out: the clipboard took it, or the share sheet did. */
+export function wasSent(path: InvitePath): boolean {
+  return path === 'copied' || path === 'sheet';
+}
+
+/**
+ * Whether a player alone in their room reads "Nobody else is here yet…" rather than "Share the
+ * link…" (spec 051 FR-003): their page made the room again, or an invite of this room went out.
+ */
+export function aloneAfter(remade: boolean, sentTo: string | null, code: string): boolean {
+  return remade || sentTo === code;
+}
+
 /** Whether the lobby's Share is to be highlighted after `share`: nothing reached anyone. */
 export function needsShare(share: InviteShare | null): boolean {
   return share !== null && (share.path === 'failed' || share.path === 'refused');

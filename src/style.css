@@ -1199,6 +1199,21 @@ body {
 }
 
 .online-heading {
+    font-size: 1.3em;
+  }
+
+  /* The field's label stays for screen readers only, so the hint of a wrong nickname fits too. */
+  .online-join .online-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.online-heading {
   margin: 0;
   font-weight: 800;
   font-style: italic;
@@ -1374,6 +1389,24 @@ body {
 .online-message {
   margin: 0;
   color: #ffc98f;
+}
+
+/* The lobby's line: its texts in one grid cell, only the shown one visible (spec 051, the owner’s point 2). */
+.online-reserved {
+  display: grid;
+}
+
+.online-reserved > *,
+.online-reserve > * {
+  grid-area: 1 / 1;
+}
+
+.online-reserve {
+  display: contents;
+}
+
+.online-reserve > * {
+  visibility: hidden;
 }
 
 .online-players {

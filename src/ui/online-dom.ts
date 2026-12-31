@@ -12,7 +12,7 @@ import { MAX_GHOSTS } from '../render/ghosts';
 import { clampLabel } from './online-layout';
 import { createQuickChoice, onPress, type QuickChoiceView } from './quick-dom';
 import type { Viewport } from './scoreboard-layout';
-import { TEXT, type Language } from './text';
+import { lobbyLineTexts, TEXT, type Language } from './text';
 
 export type OnlineView = 'nickname' | 'rooms' | 'lobby' | 'message' | 'join';
 
@@ -313,7 +313,12 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
   const quickButton = element('button', 'online-button online-secondary', lobby);
   quickButton.type = 'button';
   const quick = createQuickChoice(lobby, (id) => handlers.say(id));
-  const lobbyMessage = element('p', 'online-message', lobby);
+  // The lobby's line keeps the height of its longest text (issue #212's point 2): every text it can
+  // show stands invisible in the same grid cell, so nothing moves when one gives way to another.
+  const lobbyMessage = element('p', 'online-message online-reserved', lobby);
+  const lobbyReserve = element('span', 'online-reserve', lobbyMessage);
+  lobbyReserve.setAttribute('aria-hidden', 'true');
+  const lobbyLine = element('span', 'online-reserved-text', lobbyMessage);
   const start = element('button', 'online-button online-start', lobby);
   start.type = 'button';
   const leave = element('button', 'online-button online-secondary', lobby);
@@ -462,6 +467,13 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
     setText(joinHint, text.nicknameHint);
     setText(joinButton, text.join);
     setText(joinBack, text.back);
+    lobbyReserve.replaceChildren(
+      ...lobbyLineTexts(text).map((line) => {
+        const span = document.createElement('span');
+        span.textContent = line;
+        return span;
+      }),
+    );
     drawButton.setAttribute('aria-label', text.drawNickname);
     drawButton.title = text.drawNickname;
     quick.setLanguage(language);
@@ -550,8 +562,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         if (row.swatch.style.background !== player.color)
           row.swatch.style.background = player.color;
       });
-      setText(lobbyMessage, model.message);
-      lobbyMessage.hidden = model.message === '';
+      setText(lobbyLine, model.message);
       message = model.message === '' ? null : model.message;
       setText(state, TEXT[language][model.open ? 'roomOpen' : 'roomPrivate']);
       openSwitch.setAttribute('aria-checked', String(model.open));
@@ -608,7 +619,7 @@ export function createOnlineDom(parent: HTMLElement, handlers: OnlineHandlers): 
         backRect: rectOf(joinBack),
       };
     },
-    lineRect: () => (shown === 'lobby' && !lobbyMessage.hidden ? rectOf(lobbyMessage) : null),
+    lineRect: () => (shown === 'lobby' && message !== null ? rectOf(lobbyMessage) : null),
     showMessage(text) {
       setText(messageText, text);
       message = text;

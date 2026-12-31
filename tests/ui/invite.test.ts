@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   INVITE_LABEL_MS,
   afterSheet,
+  aloneAfter,
   failedPath,
   inviteText,
   labelMsLeft,
   needsShare,
   pressedLabel,
+  wasSent,
   type InviteShare,
 } from '../../src/ui/invite';
 import { TEXT } from '../../src/ui/text';
@@ -56,5 +58,19 @@ describe('the invite (spec 051 FR-001, FR-002, SC-001)', () => {
     for (const path of ['sheet', 'copied', 'cancelled', 'pending'] as const)
       expect(needsShare(share(path))).toBe(false);
     expect(needsShare(null)).toBe(false);
+  });
+
+  it('an invite went out when the clipboard or the share sheet took it (issue #212, point 3)', () => {
+    for (const path of ['copied', 'sheet'] as const) expect(wasSent(path)).toBe(true);
+    for (const path of ['pending', 'cancelled', 'failed', 'refused'] as const)
+      expect(wasSent(path)).toBe(false);
+  });
+
+  it('a player alone reads the alone line once the room was made again or its invite went out', () => {
+    expect(aloneAfter(false, null, 'NUSM')).toBe(false);
+    expect(aloneAfter(true, null, 'NUSM')).toBe(true);
+    expect(aloneAfter(false, 'NUSM', 'NUSM')).toBe(true);
+    // An invite of another room does not count.
+    expect(aloneAfter(false, 'KQWZ', 'NUSM')).toBe(false);
   });
 });
