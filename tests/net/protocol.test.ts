@@ -423,6 +423,9 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       { ...close, ended: { length: 9, tick: 9, by: 'time' } },
       { ...close, ended: { length: 2, tick: 9, by: 'police' } },
       { ...close, ended: { length: 2, tick: 9 } },
+      // A chain's link or end is a tick of the race, never the -1 before its first.
+      { ...close, chain: { length: 2, last: -1 } },
+      { ...close, ended: { length: 2, tick: -1, by: 'crash' } },
     ]) {
       expect(isAwayState({ ...good, close: bad }, 7)).toBe(false);
     }

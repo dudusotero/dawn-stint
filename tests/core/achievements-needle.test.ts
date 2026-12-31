@@ -47,6 +47,34 @@ describe('Thread the needle', () => {
     expect(earned(at(500, 6), at(600, 7))).not.toContain('threadTheNeedle');
   });
 
+  it('is earned when the 6th link and a crash come on the same tick (the links first)', () => {
+    const before = at(500, 5);
+    const close = before.close!;
+    const crashed = (length: number): RaceState => ({
+      ...before,
+      tick: 600,
+      close: {
+        ...close,
+        passes: length,
+        last: { tick: 600, vehicleId: 9, side: 'right', lit: 1 },
+        chain: { length: 0, last: null },
+        ended: { length, tick: 600, by: 'crash' },
+      },
+    });
+    expect(earned(before, crashed(6))).toContain('threadTheNeedle');
+    // A crash with no link on the tick ends a chain of 5 and earns nothing.
+    const plain: RaceState = {
+      ...before,
+      tick: 600,
+      close: {
+        ...close,
+        chain: { length: 0, last: null },
+        ended: { length: 5, tick: 600, by: 'crash' },
+      },
+    };
+    expect(earned(before, plain)).not.toContain('threadTheNeedle');
+  });
+
   it('is not earned when a chain of 5 ends', () => {
     expect(earned(at(500, 5), at(741, 0, 5))).not.toContain('threadTheNeedle');
   });
