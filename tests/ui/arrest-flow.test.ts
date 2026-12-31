@@ -8,6 +8,7 @@ import { trackRace, trackTick, type AchievementId } from '../../src/core/achieve
 import { isBetterResult, type RaceResult } from '../../src/core/days';
 import { createRace, stepRace, type RaceState } from '../../src/core/race';
 import { createRoadPath } from '../../src/core/road-path';
+import { trafficBetween } from '../../src/core/traffic';
 import { createLoop, raceDrive } from '../../src/loop';
 import { SCENE_TICKS } from '../../src/render/arrest';
 import type { CarPose } from '../../src/render/stage';
@@ -330,5 +331,86 @@ describe('the skipping pointer (FR-006)', () => {
     expect(skipPointerUp(s, 9, 1000, false)).toBe(false);
     expect(skipPointerUp(s, 7, 1005, false)).toBe(true);
     expect(skipClick(s, 1010, 1)).toBe(true);
+  });
+});
+
+describe('the vehicles the scene moves (spec 054 SC-003, FR-007)', () => {
+  /** The moved vehicles of the last pose drawn, as text. */
+  const movedNow = (poses: CarPose[]) => JSON.stringify(poses.at(-1)!.arrest?.moved ?? null);
+
+  it('frame 0 draws every vehicle at its rule place; the race and the rules’ traffic stay the bust’s', () => {
+    const { loop, poses } = busted(true);
+    const race = loop.state()!;
+    const frozen = JSON.stringify(race);
+    const scene = loop.arrest()!;
+    expect(scene.traffic).not.toBeNull();
+    expect(scene.traffic!.movedCount).toBe(0);
+    const rules = JSON.stringify(
+      trafficBetween(
+        race.traffic!,
+        race.tick + 60,
+        race.car.distance - 50,
+        race.car.distance + 200,
+      ),
+    );
+    let moved = 0;
+    for (let k = 1; k <= scene.length; k++) {
+      loop.step(1);
+      expect(JSON.stringify(loop.state())).toBe(frozen);
+      moved = Math.max(moved, poses.at(-1)!.arrest?.moved.length ?? 0);
+    }
+    expect(moved).toBeGreaterThan(0);
+    expect(
+      JSON.stringify(
+        trafficBetween(
+          race.traffic!,
+          race.tick + 60,
+          race.car.distance - 50,
+          race.car.distance + 200,
+        ),
+      ),
+    ).toBe(rules);
+  });
+
+  for (const skipAt of [30, 'stop'] as const) {
+    it(`a skip at ${skipAt} keeps every moved vehicle where it was on every later frame`, () => {
+      const { loop, poses } = busted(true);
+      const scene = loop.arrest()!;
+      const at = skipAt === 'stop' ? scene.stop : skipAt;
+      loop.step(at);
+      loop.skipArrest();
+      loop.step(1);
+      const kept = movedNow(poses);
+      for (let i = 0; i < 20; i++) {
+        loop.step(1);
+        expect(movedNow(poses)).toBe(kept);
+      }
+      expect(poses.at(-1)!.tick).toBe(scene.bustTick + at);
+    });
+  }
+
+  it('the same bust plays the same scene: nothing of it depends on the drawing (Reduce effects included)', () => {
+    const scenes = [0, 1].map(() => {
+      const { loop, poses } = busted(true);
+      const scene = loop.arrest()!;
+      const frames: string[] = [];
+      for (let k = 1; k <= scene.length; k++) {
+        loop.step(1);
+        frames.push(movedNow(poses));
+      }
+      return JSON.stringify({ plan: [scene.side, scene.wait, scene.stop], frames });
+    });
+    expect(scenes[0]).toBe(scenes[1]);
+  });
+
+  it('a new drive (watching, online) drops the scene and everything it moved', () => {
+    const { loop } = busted(true);
+    loop.step(60);
+    expect(loop.arrest()).not.toBeNull();
+    const path = createRoadPath(20);
+    loop.setDrive(
+      raceDrive(createRace(20, { path }), path, { command: () => ({ steer: 0, brake: false }) }),
+    );
+    expect(loop.arrest()).toBeNull();
   });
 });

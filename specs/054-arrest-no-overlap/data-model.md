@@ -7,6 +7,7 @@ All of it is presentation state on the busted player's page, beside the ended ra
 | Field | Type | Rule |
 |---|---|---|
 | `today` | boolean | True only for spec 028's scene: own shoulder, `wait` 0, police car wholly behind, and that scene ends as spec 030 FR-001 sets |
+| `linear` | boolean | Spec 028's pursuer logic: the car's speed falls evenly to `stop` with the police car behind (also with the other shoulder or a wait) |
 | `stop` | integer 120 to 240 | The scene tick the car stops; at least `wait + ⌈1.5·Δ/0.2⌉` (Δ = metres from the car's offset at the bust to the chosen shoulder's 6.5 m) |
 | `length` | integer | `stop + 60`, at most 300 |
 | `rise` | number | Spec 030's bump for a roll past, 0 otherwise |
@@ -26,7 +27,9 @@ The drawn traffic of the scene's ticks 0 to 300, read once from the core at the 
 | `place`, `offset`, `speed` | `Float64Array(count × 301)` | The rules' place, `vehicleOffset` and speed at bust tick + k; NaN place when absent |
 | `parked` | per vehicle boolean | True for a trap car (rule speed 0) |
 
-## MovedVehicle (in `ArrestState.moved`)
+## MovedVehicle (`movedVehicles(ArrestState.traffic)`)
+
+As built, the moved state lives in `TrafficState` (`src/render/arrest-traffic.ts`) as typed arrays indexed like `SceneTraffic` (`kind`, `round`, `pushed`, `braking`, `d`, `a`, `previousD`, `previousA`, `v`) with the moved indices in `order`, so a tick allocates nothing; `movedVehicles` gives the records below for the snapshot.
 
 | Field | Type | Rule |
 |---|---|---|
@@ -42,4 +45,4 @@ Transitions: a vehicle becomes moved the first tick a rule of plan D4 applies to
 
 ## ArrestState (extended)
 
-Adds `traffic: SceneTraffic` and `moved: MovedVehicle[]` (capacity fixed at the bust). `side` now comes from the plan. Everything else is as in spec 030.
+Adds `traffic: TrafficState | null` (the `SceneTraffic` read at the bust and what the scene did to it, sized at the bust). `side` now comes from the plan. Everything else is as in spec 030.

@@ -318,12 +318,22 @@ export interface PursuerPose {
   readonly flashes: boolean;
 }
 
+/** A vehicle the arrest scene moved (spec 054), as drawn: metres off its rule place and offset. */
+export interface MovedDraw {
+  readonly id: number;
+  readonly along: number;
+  readonly across: number;
+  readonly braking: boolean;
+}
+
 /** The arrest scene as drawn (spec 028): its fractional tick, the bust's tick, the aim, the car's speed. */
 export interface ArrestPose {
   readonly k: number;
   readonly bustTick: number;
   readonly aim: number;
   readonly speed: number;
+  /** The vehicles the scene moved (spec 054), drawn off their rule places. */
+  readonly moved: readonly MovedDraw[];
 }
 
 /** The police as last drawn (spec 026 contract), in CSS px. */
@@ -1010,6 +1020,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     pursuit: null as Pursuit | null,
     outOfRace: [] as readonly number[],
     pursuer: null as PursuerPose | null,
+    arrest: null as ArrestPose | null,
   };
   // The police drawn beside the traffic (spec 026), rewritten by every draw.
   let policeDraw: PoliceDraw | null = null;
@@ -1076,6 +1087,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     pose.pursuit = next.pursuit ?? null;
     pose.outOfRace = next.outOfRace ?? [];
     pose.pursuer = next.pursuer ?? null;
+    pose.arrest = next.arrest ?? null;
     const samples = sampleCentreLine(
       path,
       pose.distance,
@@ -1493,6 +1505,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       },
       trap: trap ? trapVehicle(trap) : null,
       outOfRace: carShown ? pose.outOfRace : [],
+      moved: (carShown ? pose.arrest?.moved : null) ?? [],
     };
   }
 
@@ -1572,7 +1585,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     for (let i = 0; i < drawn.length; i++) {
       const p = places[i];
       if (!p) break;
-      // No rule slows traffic, so its brake lamps stay off (FR-005).
+      // No rule slows traffic (FR-005): its brake lamps light only where the arrest scene makes it
+      // brake (spec 054 FR-006).
       lamps.add(
         p.x,
         p.z,
@@ -1581,7 +1595,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         p.width,
         p.height,
         nightNow,
-        brakeLightsOn(false, true),
+        brakeLightsOn(p.braking, true),
         false,
       );
       if (p.signal !== null) {
@@ -1595,7 +1609,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const { pursuer, trap } = vehicles.police();
     for (const p of [pursuer, trap]) {
       if (p === null) continue;
-      lamps.add(p.x, p.z, p.yaw, p.length, p.width, p.height, nightNow, false, true);
+      lamps.add(p.x, p.z, p.yaw, p.length, p.width, p.height, nightNow, p.braking, true);
       if (p.lightBar === 'red' || p.lightBar === 'blue') {
         lamps.lightBar(p.x, p.z, p.yaw, p.length, p.width, p.height, p.lightBar);
       }
@@ -1679,7 +1693,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
         inBeam,
         shown: !inBeam && nightNow >= 0.5 ? 'lamps' : 'full',
         tailLights: nightNow,
-        brakeLamps: false,
+        brakeLamps: p?.braking ?? false,
         fogHidden,
       };
     });

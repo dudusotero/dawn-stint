@@ -41,8 +41,14 @@ describe('the arrest scene (spec 028 SC-003, US2 scenario 1; spec 030 US1 scenar
       expect([race.tick, race.result?.reason]).toEqual([bust, 'busted']);
       const frozen = JSON.stringify(race);
       const from = bustCar(race);
-      const { scene, broken } = playScene(race, pursuer);
+      // Spec 028's scene as such: without the traffic, which may send the car to the other
+      // shoulder (spec 054 FR-005; seed 20 takes the left one, a vehicle being on its right).
+      const { scene, broken } = playScene(race, pursuer && structuredClone(pursuer), false);
       expect(broken).toBeNull();
+      const drawn = playScene(race, pursuer && structuredClone(pursuer));
+      expect(drawn.broken).toBeNull();
+      expect(endsBehind(drawn.scene)).toBe(true);
+      expect(drawn.measure.over).toBe(0);
       expect([scene.today, scene.stop, scene.length, scene.k]).toEqual([
         true,
         SCENE_STOP,

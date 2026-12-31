@@ -34,6 +34,7 @@ import { footprintScale, modelIndex } from './vehicle-fit';
 import { trafficLean, wheelRevs } from './lively';
 import { shakeAt } from './shake';
 import type { LightBar } from './police-look';
+import type { MovedDraw } from './stage';
 import { centreWheels, partsOf, poseParts, wheelRadius, type CarParts } from './wheels';
 
 /** A vehicle of the last draw, with what was drawn of it. */
@@ -52,6 +53,10 @@ export interface DrawnVehicle {
   readonly lateralAccel: number;
   /** Its place across the road as drawn, metres (spec 025). */
   readonly offset: number;
+  /** Its place along the road as drawn, metres (spec 054: off its rule place when the arrest scene moved it). */
+  readonly place: number;
+  /** Its brake lamps lit: only while the arrest scene makes it brake (spec 054 FR-006). */
+  readonly braking: boolean;
   /** Its turn signal as drawn, or null (spec 025). */
   readonly signal: { readonly side: 'left' | 'right'; readonly lit: boolean } | null;
   /** A police car's light bar now: the lit half, or dark; null for a vehicle with none (spec 026). */
@@ -75,6 +80,8 @@ export interface PlacedVehicle {
   readonly lit: boolean;
   /** Its light bar now, or null for a vehicle with none (spec 026). */
   readonly lightBar: LightBar | null;
+  /** Its brake lamps lit (spec 054 FR-006). */
+  readonly braking: boolean;
 }
 
 /**
@@ -102,6 +109,8 @@ export interface PoliceDraw {
   readonly trap: Vehicle | null;
   /** The ids out of the player's own race (spec 028 FR-002): drawn only as the pursuer. */
   readonly outOfRace: readonly number[];
+  /** The vehicles the arrest scene moved (spec 054), drawn off their rule places; none otherwise. */
+  readonly moved?: readonly MovedDraw[];
 }
 
 /** The pursuer and the trap car as drawn by the last `update`, or null when not drawn. */
@@ -245,6 +254,17 @@ function materialsOf(mesh: Mesh): readonly Material[] {
  * texture: the key light's shadow map covers only the player's car, so the vehicles cast none there
  * and have their shadow wherever they are drawn. Presentation only: it reads the core's traffic.
  */
+/** The arrest scene's move of vehicle `id`, or null. */
+function movedOf(moved: readonly MovedDraw[], id: number): MovedDraw | null {
+  for (const m of moved) if (m.id === id) return m;
+  return null;
+}
+
+/** A vehicle at its moved place and offset (spec 054). */
+function shifted(vehicle: Vehicle, move: MovedDraw): Vehicle {
+  return { ...vehicle, place: vehicle.place + move.along, offset: vehicle.offset + move.across };
+}
+
 export function createVehicles(uniforms: BendUniforms): Vehicles {
   const group = new Group();
   const models: Record<VehicleKind, (Model | null)[]> = {
@@ -268,6 +288,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     signal: 'left' | 'right' | null;
     lit: boolean;
     lightBar: LightBar | null;
+    braking: boolean;
     lean: number;
     accel: number;
   }[] = [];
@@ -285,6 +306,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     signal: null,
     lit: false,
     lightBar: null,
+    braking: false,
     lean: 0,
     accel: 0,
   });
@@ -395,6 +417,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     place: Place,
     lightBar: LightBar | null,
     own: { readonly lean: number; readonly shake: number } | null = null,
+    braking = false,
   ): boolean {
     if (model.used >= model.clones.length) return false;
     if (!pointAt(currentSamples, vehicle.place, point)) return false;
@@ -426,6 +449,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     place.signal = change?.signal ?? null;
     place.lit = change?.lit ?? false;
     place.lightBar = lightBar;
+    place.braking = braking;
     place.lean = lean;
     place.accel = accel;
     return true;
@@ -455,8 +479,13 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
             distance + TRAFFIC_DRAW_WINDOW.ahead,
           );
     const out = police?.outOfRace ?? [];
-    for (const vehicle of vehicles) {
-      if (out.length > 0 && out.includes(vehicle.id)) continue;
+    const moved = police?.moved ?? [];
+    for (const ruled of vehicles) {
+      if (out.length > 0 && out.includes(ruled.id)) continue;
+      // A vehicle the arrest scene moved is drawn off its rule place (spec 054 plan D8).
+      const shift = moved.length > 0 ? movedOf(moved, ruled.id) : null;
+      const vehicle = shift === null ? ruled : shifted(ruled, shift);
+      const braking = shift?.braking ?? false;
       const list = models[vehicle.kind];
       const model = list[modelIndex(vehicle.id, list.length)];
       if (!model || model.used >= VEHICLE_POOL_PER_MODEL) continue;
@@ -467,7 +496,7 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
         : police?.flashingId === vehicle.id
           ? police.colour
           : 'dark';
-      if (!placeClone(model, vehicle, path, place, lightBar)) continue;
+      if (!placeClone(model, vehicle, path, place, lightBar, null, braking)) continue;
       placedCount += 1;
       drawn.push({
         id: vehicle.id,
@@ -480,6 +509,8 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
         lean: place.lean,
         lateralAccel: place.accel,
         offset: place.offset,
+        place: vehicle.place,
+        braking,
         signal: place.signal === null ? null : { side: place.signal, lit: place.lit },
         lightBar,
       });
@@ -501,9 +532,11 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     // officer (spec 031 FR-007), is drawn only as the pursuer (spec 028 FR-002).
     const trapPursues = police?.trap && police.pursuer?.id === police.trap.id;
     if (policeModel && police?.trap && !out.includes(police.trap.id) && !trapPursues) {
-      const trap = police.trap;
+      const shift = moved.length > 0 ? movedOf(moved, police.trap.id) : null;
+      const trap = shift === null ? police.trap : shifted(police.trap, shift);
       const bar = police.flashingId === trap.id ? police.colour : 'dark';
-      if (placeClone(policeModel, trap, path, trapPlace, bar)) trapDrawn = trapPlace;
+      const braking = shift?.braking ?? false;
+      if (placeClone(policeModel, trap, path, trapPlace, bar, null, braking)) trapDrawn = trapPlace;
     }
     drawnPolice = { pursuer: pursuerDrawn, trap: trapDrawn };
     for (const list of Object.values(models)) {
