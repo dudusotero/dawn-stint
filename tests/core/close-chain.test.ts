@@ -181,3 +181,25 @@ describe('seeded races (SC-001)', () => {
     expect(on.close?.chain).toEqual({ length: 2, last: 1615 });
   });
 });
+
+describe('quick addresses, no key held (spec 052 plan D17)', () => {
+  test.each([
+    [104, 1, [1892, 2118, 2145]],
+    [11, 2, [13010, 13056, 13105]],
+    [547, 3, [23672, 23833, 23898]],
+  ] as const)('seed %i from day %i: a chain of 3 at %j, then "3 in a row"', (seed, day, ticks) => {
+    const path = createRoadPath(seed);
+    let race = createRace(seed, { ...(day > 1 && { startDay: day, path }) });
+    const last = ticks[ticks.length - 1]!;
+    const seen: number[] = [];
+    while (race.tick < last + 241) {
+      if (race.result !== null) throw new Error(`the race ended at ${race.tick}`);
+      const before = race.close!.passes;
+      race = stepRace(race, NONE, path);
+      if (race.close!.passes > before) seen.push(race.tick);
+      if (race.tick === last) expect(race.close?.chain).toEqual({ length: 3, last });
+    }
+    expect(seen).toEqual(expect.arrayContaining([...ticks]));
+    expect(race.close?.ended).toEqual({ length: 3, tick: last + 241, by: 'time' });
+  });
+});
