@@ -1180,6 +1180,13 @@ export interface OnlineSnapshot {
     readonly days: string;
     readonly distance: string;
     readonly newBest: string;
+    /** Why the player is out and the tip as drawn (spec 050 FR-006); '' for none. */
+    readonly reason: string;
+    readonly tip: string;
+    /** A tip applies but had no room (the four lowest sizes). */
+    readonly tipLeftOut: boolean;
+    /** 8 000 with a tip, else 4 000; `msLeft` counts down from it. */
+    readonly lengthMs: number;
     readonly msLeft: number;
     readonly rect: RectSnapshot;
   };
@@ -1518,6 +1525,9 @@ export interface DebugSnapshot {
     readonly rect: RectSnapshot;
     readonly px: number;
     readonly opacity: number;
+    /** Spec 050 FR-007: its lines, and true while the arrest scene holds it back on this page. */
+    readonly lines: 1 | 2;
+    readonly waitsForScene: boolean;
   };
   /**
    * Seed of the race on top or of the last race (`?seed=<n>`, else picked at load for the first

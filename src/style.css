@@ -808,6 +808,24 @@ body {
   column-gap: 1em;
 }
 
+/* Why the player is out and one tip (spec 050 FR-006), wrapped inside the notice. */
+.out-notice-reason,
+.out-notice-tip {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0 12px;
+  white-space: normal;
+  text-align: center;
+}
+
+.out-notice-tip {
+  color: #ffd4a3;
+}
+
+.out-notice [hidden] {
+  display: none;
+}
+
 .watch-label {
   overflow: hidden;
   text-align: center;

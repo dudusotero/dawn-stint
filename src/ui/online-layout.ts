@@ -16,6 +16,7 @@ import {
   PANEL_PAD_PX,
   type Rect,
 } from './menu-layout';
+import { wrapLines } from './end-reason';
 import { QUICK_COUNT } from '../net/quick';
 import { nearDisc, type Disc } from './radar-sign-layout';
 import { EDGE, SWEEP_MARGIN, type Box, type Viewport } from './scoreboard-layout';
@@ -247,31 +248,56 @@ export function rowsLayout(
 
 export const NOTICE_HEIGHT_PX = 100;
 export const MAX_NOTICE_PX = 400;
+/** The out notice's text size and line height (`.out-notice` in style.css). */
+export const NOTICE_TEXT_PX = 17;
+export const NOTICE_LINE_PX = Math.ceil(NOTICE_TEXT_PX * 1.3);
+/** Its padding beside the reason and the tip, which wrap inside it. */
+export const NOTICE_PAD_X = 12;
+
+/** The reason and the tip under the out notice's texts (spec 050 FR-006). */
+export interface NoticeExtra {
+  readonly reason: string;
+  readonly tip: string;
+  /** The touch buttons and the messages, which the notice keeps clear of. */
+  readonly avoid: readonly Rect[];
+}
 
 /**
  * The out notice under the horizon (FR-002): on a portrait screen under the rows; on a landscape one
  * in the middle, but right of the widest rows, so that a message on one neither meets nor moves it.
+ * With `extra` it grows by the reason's and the tip's lines (spec 050 FR-006); the tip is left out
+ * where the box with it would reach the safe area's bottom or a rectangle of `extra.avoid`.
  */
 export function noticeLayout(
   viewport: Viewport,
   horizonY: number,
   rows: Rect | null,
   safe: Box = whole(viewport),
-): Rect {
+  extra: NoticeExtra | null = null,
+): Rect & { readonly tipShown: boolean } {
   const landscape = viewport.width >= viewport.height;
   const edge = Math.round(safe.left) + EDGE;
   const right = Math.round(safe.right) - EDGE;
   const left = landscape ? edge + MAX_ROWS_PX + SWEEP_MARGIN : edge;
   const width = Math.min(MAX_NOTICE_PX, right - left);
-  return {
-    x: Math.max(left, Math.round((safe.left + safe.right - width) / 2)),
-    y:
-      landscape || rows === null
-        ? Math.round(Math.max(horizonY, safe.top)) + UNDER_HORIZON_PX
-        : rows.y + rows.height + SWEEP_MARGIN,
-    width,
-    height: NOTICE_HEIGHT_PX,
-  };
+  const x = Math.max(left, Math.round((safe.left + safe.right - width) / 2));
+  const y =
+    landscape || rows === null
+      ? Math.round(Math.max(horizonY, safe.top)) + UNDER_HORIZON_PX
+      : rows.y + rows.height + SWEEP_MARGIN;
+  if (extra === null) return { x, y, width, height: NOTICE_HEIGHT_PX, tipShown: false };
+  const inner = width - 2 * NOTICE_PAD_X;
+  const lines = (text: string) => wrapLines(text, inner, NOTICE_TEXT_PX);
+  const reasonHeight = lines(extra.reason) * NOTICE_LINE_PX;
+  const withTip = NOTICE_HEIGHT_PX + reasonHeight + lines(extra.tip) * NOTICE_LINE_PX;
+  const box = { x, y, width, height: withTip };
+  const clear =
+    extra.tip !== '' &&
+    y + withTip <= safe.bottom - EDGE &&
+    extra.avoid.every((r) => !overlaps(box, r, SWEEP_MARGIN));
+  return clear
+    ? { ...box, tipShown: true }
+    : { x, y, width, height: NOTICE_HEIGHT_PX + reasonHeight, tipShown: false };
 }
 
 export interface WatchLayout {
@@ -694,7 +720,7 @@ interface LineForms {
 
 /**
  * The largest text from `most` down to `least` px whose box has a clear place: on one line, else on
- * two; clear of `soft` too where any size allows, before a place over it.
+ * two; for each, clear of `soft` too where any size allows, before a place over it.
  */
 function largestClear(
   area: LinesArea,
@@ -714,8 +740,10 @@ function largestClear(
         : [[...area.avoid, ...soft], area.avoid];
   const shapes: [number, 1 | 2][] = [[forms.one, 1]];
   if (forms.two !== null) shapes.push([forms.two, 2]);
-  for (const avoid of lists) {
-    for (const [ems, lines] of shapes) {
+  // One line wherever one has a clear place, two only where it has none (spec 050 FR-007); within
+  // each, clear of `soft` first.
+  for (const [ems, lines] of shapes) {
+    for (const avoid of lists) {
       for (let fontPx = most; fontPx >= least; fontPx--) {
         const size = lineBox(ems, fontPx, lines);
         const rect = clearSpot(size, region, avoid, prefer(size));
@@ -765,6 +793,8 @@ export const MISSING_TWO_LINE_EMS = 12.2;
 
 /**
  * The missing-km line: under the players' rows where that is clear, else the nearest clear place;
+ * `ems` and `two` are its text's own widths on one line and at its best split on two (spec 050
+ * FR-007: the box as wide as its text plus its padding), by default the widest any name gives;
  * 18 px down to 14 px on one line, else on two. Null where there is no clear place even then. On the
  * last player's own page (`own`) it never stands over the car (`area.soft`): with no place clear of
  * it the line is not shown, since that player is driving to win.
@@ -774,8 +804,9 @@ export function missingLineLayout(
   rows: Rect,
   ems = MISSING_LINE_EMS,
   own = false,
+  two: number | null = Math.min(ems, MISSING_TWO_LINE_EMS),
 ): LineLayout | null {
-  const forms = { one: ems, two: Math.min(ems, MISSING_TWO_LINE_EMS) };
+  const forms = { one: ems, two };
   const prefer = (size: { width: number; height: number }) => ({
     x: rows.x + size.width / 2,
     y: rows.y + rows.height + SPOT_CLEAR_PX + size.height / 2,

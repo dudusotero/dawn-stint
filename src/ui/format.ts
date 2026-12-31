@@ -507,11 +507,36 @@ export interface NoticeTexts {
   readonly distance: string;
   /** "New best!" when this result set it, else ''. */
   readonly newBest: string;
+  /** Why the player is out (spec 050 FR-006), '' for a player who stopped driving. */
+  readonly reason: string;
+  /** The tip for that race, '' when none applies. */
+  readonly tip: string;
 }
 
-export function noticeTexts(end: End, newBest: boolean, language: Language): NoticeTexts {
+/** The out notice's length (spec 014's 4 s), and with a tip 8 s (spec 050 FR-006), from its first frame. */
+export const NOTICE_MS = 4000;
+export const NOTICE_TIP_MS = 8000;
+/** How long the out notice of `texts` stays; the standings end it earlier (`stopWatching`). */
+export function noticeLength(texts: NoticeTexts): number {
+  return texts.tip !== '' ? NOTICE_TIP_MS : NOTICE_MS;
+}
+
+/**
+ * The out notice's texts; `reason` and `tip` are spec 050's for the player's own race, and a player
+ * who stopped driving keeps spec 047's notice with neither.
+ */
+export function noticeTexts(
+  end: End,
+  newBest: boolean,
+  language: Language,
+  reason = '',
+  tip = '',
+): NoticeTexts {
   const text = TEXT[language];
+  const stopped = end.kind === 'stopped';
   return {
+    reason: stopped ? '' : reason,
+    tip: stopped ? '' : tip,
     text: (end.kind === 'busted'
       ? text.bustedNotice
       : end.kind === 'stopped'

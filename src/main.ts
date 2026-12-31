@@ -210,6 +210,8 @@ import {
   reasonText,
   tipText,
   type CrashDay,
+  type EndReason,
+  type EndTipId,
 } from './ui/end-reason';
 import {
   SIGN_FACE_COLOUR,
@@ -225,6 +227,8 @@ import {
   bestLine,
   missingLineText,
   noticeTexts,
+  NOTICE_MS,
+  noticeLength,
   playerRows,
   stillThereText,
   quickText,
@@ -239,7 +243,6 @@ import {
   MIN_ROW_PX,
   MAX_ROWS_PX,
   MISSING_LINE_EMS,
-  PASS_LINE_EMS,
   menuButtonLayout,
   missingLineLayout,
   stillThereLayout,
@@ -576,6 +579,8 @@ function linesSnapshot(): Pick<DebugSnapshot, 'stillThere' | 'missingLine'> {
       rect: drawn.line ? rectOf(drawn.line.rect) : { x: 0, y: 0, width: 0, height: 0 },
       px: drawn.line?.px ?? 0,
       opacity: drawn.line?.opacity ?? 0,
+      lines: drawn.line?.lines ?? 1,
+      waitsForScene: lineWaits,
     },
   };
 }
@@ -2487,9 +2492,22 @@ let raceStart: RaceState | null = null;
  * car as drawn last, for the moment before a new status of theirs arrives.
  */
 let watch: { number: number | null; seen: Status | null } | null = null;
-/** The out notice and when it goes (`performance.now()`), or null (FR-002). */
-let notice: { readonly texts: NoticeTexts; readonly until: number } | null = null;
-const NOTICE_MS = 4000;
+/** The last-player line is due but waits for the arrest scene on this page (spec 050 FR-007). */
+let lineWaits = false;
+/**
+ * The out notice, how long it shows and when it goes (`performance.now()`, set on its first frame),
+ * or null (FR-002).
+ */
+let notice: {
+  readonly texts: NoticeTexts;
+  readonly lengthMs: number;
+  until: number | null;
+} | null = null;
+/** Why this page's own online race ended and its tip, read from its state at the end (spec 050). */
+let ownWhy: { readonly reason: EndReason | null; readonly tip: EndTipId | null } = {
+  reason: null,
+  tip: null,
+};
 let watchDom: WatchDom | undefined;
 /** `performance.now()` of this frame: the watched car and the ghosts are placed for the same moment. */
 let frameNow = 0;
@@ -2500,7 +2518,11 @@ let shownRows: { readonly rows: readonly ShownRow[]; readonly tick: number } = {
 };
 /** The rows' box on screen, or null with none. */
 let shownRowsBox: Box | null = null;
-let shownNotice: { readonly texts: NoticeTexts; readonly rect: Box } | null = null;
+let shownNotice: {
+  readonly texts: NoticeTexts;
+  readonly rect: Box;
+  readonly tipShown: boolean;
+} | null = null;
 let shownWatch: {
   readonly number: number;
   readonly nickname: string;
@@ -2740,6 +2762,12 @@ const ownState = (): RaceState | null => (ownRacing ? (loop?.state() ?? null) : 
  */
 function onOwnEnd(end: End): void {
   menuInput({ kind: 'close' });
+  // Read before anything moves the drive: the own race's end state (spec 050 FR-006).
+  const own = ownRacing ? (loop?.state() ?? null) : null;
+  ownWhy =
+    own !== null && own.result !== null
+      ? { reason: endReason(own), tip: endTip(own, crashDay) }
+      : { reason: null, tip: null };
   ownRacing = false;
   ownEnd = end;
   saveOwnEnd(end);
@@ -2759,10 +2787,12 @@ function onOwnEnd(end: End): void {
 /** The out notice, then the watching view (spec 014 FR-002). */
 function watchAfterEnd(end: End): void {
   startWatching();
-  notice = {
-    texts: noticeTexts(end, newBest, settings.language),
-    until: performance.now() + NOTICE_MS,
-  };
+  const { language } = settings;
+  const reason = ownWhy.reason ? reasonText(ownWhy.reason, language) : '';
+  const tip = ownWhy.tip ? tipText(ownWhy.tip, language) : '';
+  const texts = noticeTexts(end, newBest, language, reason, tip);
+  // 8 s with a tip, or until the standings show (spec 050 FR-006).
+  notice = { texts, lengthMs: noticeLength(texts), until: null };
 }
 
 /** The race on screen stays as it is: an ended race's clock must not step it for ever. */
@@ -3346,11 +3376,19 @@ function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: 
   shownRowsBox = rowsBox;
   rowsStale = false;
 
-  if (notice && frameNow >= notice.until) notice = null;
-  shownNotice = notice && {
-    texts: notice.texts,
-    rect: noticeLayout(viewport, horizonY, rowsBox, touchArea.safe),
-  };
+  // Timed from its first frame (spec 014's 4 s, 8 s with a tip, spec 050 FR-006).
+  if (notice && notice.until === null) notice.until = frameNow + notice.lengthMs;
+  if (notice && notice.until !== null && frameNow >= notice.until) notice = null;
+  if (notice) {
+    const { tipShown, ...rect } = noticeLayout(viewport, horizonY, rowsBox, touchArea.safe, {
+      reason: notice.texts.reason,
+      tip: notice.texts.tip,
+      avoid: noticeAvoid(),
+    });
+    shownNotice = { texts: notice.texts, rect, tipShown };
+  } else {
+    shownNotice = null;
+  }
   watchDom.setNotice(shownNotice);
 
   shownWatch = null;
@@ -3383,6 +3421,18 @@ function updateWatch(cars: ReadonlyMap<number, PlacedCar>, tick: number, start: 
     ...(shownNotice ? [shownNotice.rect] : []),
     ...(shownWatch ? Object.values(shownWatch.layout) : []),
   ];
+}
+
+/** What the out notice keeps clear of: the touch buttons and the messages (spec 050 FR-006). */
+function noticeAvoid(): Box[] {
+  const avoid: Box[] = [];
+  const brake = brakeRect(touchArea);
+  if (touchOn) avoid.push(brake, nitroRect(touchArea));
+  if (touchOn && touchArea.pause) avoid.push(touchArea.pause);
+  const quick = raceQuick?.view();
+  if (quick?.button) avoid.push(quick.button);
+  if (quick?.choice) avoid.push(quick.choice.rect);
+  return avoid;
 }
 
 /** No room's race on top: no rows, notice or watching view. */
@@ -3475,19 +3525,34 @@ function updateLines(state: RaceState): void {
   const line = missingLine(entries, session.you(), cars);
   const room = session.room();
   const lineText = line && room ? missingLineText(line, nameOf(room, line.whose), language) : '';
+  // On a busted page the line waits for the arrest scene (spec 050 FR-007).
+  lineWaits = lineText !== '' && sceneNow() !== null;
   shownLine = line && lineText !== '' ? { line, text: lineText } : null;
   const warningRect = onlineLinesDom.warningRect();
-  const ems = line?.kind === 'pass' ? PASS_LINE_EMS : MISSING_LINE_EMS;
+  // The box as wide as its own text (spec 050 FR-007).
+  const forms = lineText === '' ? null : onlineLinesDom.measure(lineText);
+  const outNotice = shownNotice?.rect ?? null;
   onlineLinesDom.setLine(
-    lineText,
-    `${common}|${keyOf(warningRect)}|${ems}`,
+    lineWaits ? '' : lineText,
+    `${common}|${keyOf(warningRect)}|${keyOf(outNotice)}|${forms?.one}|${forms?.two}`,
     () =>
       missingLineLayout(
-        { viewport, horizonY, avoid: [...avoidNow(), ...(warningRect ? [warningRect] : [])], soft },
+        {
+          viewport,
+          horizonY,
+          // Clear of the out notice too (spec 050, the reviewer's note).
+          avoid: [
+            ...avoidNow(),
+            ...(warningRect ? [warningRect] : []),
+            ...(outNotice ? [outNotice] : []),
+          ],
+          soft,
+        },
         shownRowsBox ?? rows,
-        ems,
+        forms?.one ?? MISSING_LINE_EMS,
         // While the player drives to win (no warning), never over their car.
         line?.kind === 'pass' && warningRect === null,
+        forms?.two ?? null,
       ),
     reduceEffects,
   );
@@ -3891,7 +3956,10 @@ function watchSnapshot(now: number): Pick<OnlineSnapshot, 'rows' | 'watching' | 
     },
     notice: shownNotice && {
       ...shownNotice.texts,
-      msLeft: Math.max(0, (notice?.until ?? now) - now),
+      tip: shownNotice.tipShown ? shownNotice.texts.tip : '',
+      tipLeftOut: shownNotice.texts.tip !== '' && !shownNotice.tipShown,
+      lengthMs: notice?.lengthMs ?? NOTICE_MS,
+      msLeft: Math.max(0, (notice?.until ?? now + (notice?.lengthMs ?? 0)) - now),
       rect: { ...shownNotice.rect },
     },
   };

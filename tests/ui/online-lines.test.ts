@@ -201,3 +201,30 @@ describe('the missing-km line (spec 047 FR-009, SC-003)', () => {
     expect(line.rect.y).toBeLessThan(scene.rows.y + scene.rows.height + SPOT_CLEAR_PX + 4);
   });
 });
+
+/**
+ * Spec 050 FR-007, SC-004 and US3 scenario 3: the last-player line in a box of its own text's
+ * size, one line where one has a clear place, as a busted page watching sees it after the scene.
+ * The widths are those of the real typeface, rounded up (`online-lines-dom.ts` measures them).
+ */
+describe('the last-player line sized by its own text (spec 050 FR-007)', () => {
+  const TEXTS = [
+    { text: 'Ana needs 0.5 km more to win', one: 11.6, two: 6.2 },
+    { text: 'Ana precisa de mais 0,5 km para vencer', one: 14.9, two: 7.6 },
+  ];
+  const cases = ['390x664', '360x640'].flatMap((size) =>
+    MODES.flatMap((mode) => TEXTS.map((t) => ({ size, mode, ...t }))),
+  );
+  it.each(cases)('is one line as wide as "$text" at $size, $mode', (c) => {
+    const scene = sceneAt(c.size, c.mode);
+    const viewport = { width: scene.w, height: scene.h };
+    const area = { viewport, horizonY: scene.horizon, avoid: scene.watching, soft: [scene.sweep] };
+    const line = missingLineLayout(area, scene.rows, c.one, false, c.two);
+    expectClear(line, scene, scene.watching, MISSING_LINE_MIN_PX);
+    expect(line!.lines).toBe(1);
+    // The text's width plus 8 px of padding on each side.
+    expect(Math.abs(line!.rect.width - (Math.ceil(c.one * line!.fontPx) + 16))).toBeLessThanOrEqual(
+      1,
+    );
+  });
+});
