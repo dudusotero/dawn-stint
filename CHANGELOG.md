@@ -2,7 +2,7 @@
 
 ## v0.37.0
 
-Online rooms get easier to start and to repeat: invite a friend in one tap, a one-button join, a room link that never dies, and a rematch anyone can ask for (#212; PRs #230 and #232, spec PRs #226 and #229, spec 051).
+Online rooms get easier to start and to repeat: invite a friend in one tap, a one-button join, a room link that never dies, and a rematch anyone can ask for (#212; PRs #230 and #232, spec PR #226, spec 051).
 
 ### What you can see
 
@@ -10,6 +10,7 @@ Online rooms get easier to start and to repeat: invite a friend in one tap, a on
 - **A link opens a one-button join.** The view shows the room code, a nickname (your saved one or a funny one, with a button that draws another) and a large Join that is focused on open.
 - **The room link never dies.** If the room is gone, it is made again under the same code when someone with a seat, or someone who presses Join from the link, comes back. A page shown again after another app is back in its room within 3 s. A connection that hangs is given up after 5 s and tried again instead of staying on "Connecting…".
 - **Repeated nicknames are numbered** for everyone ("Ana", "Ana 2").
+- **A phone that fell asleep holds nobody's race.** A player who is racing, connected and has sent nothing for 35 s is put out of the race as "Stopped driving", with their last mark, and keeps their seat, so a page that wakes finds the standings.
 - **Anyone can ask for the rematch.** "Rematch" shows to every player once two or more are connected. The host's press starts the race at once. A guest's press marks them ready and starts a 15 s count that every page shows ("Ana wants a rematch: 15"). The race starts when everyone connected is ready or when the count ends, so a host who went away no longer holds the room. A player who leaves takes their request along.
 - **"Ana joined the room"** / "2 players joined the room" shows on the standings in place of "Waiting for the host", and in the lobby while the host has not started.
 - **New achievement, "Best of three":** race 3 times in the same room. It is the 30th achievement.
