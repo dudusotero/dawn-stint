@@ -182,6 +182,8 @@ export interface Session {
   readonly room: () => RoomView | null;
   readonly you: () => number | null;
   readonly code: () => string | null;
+  /** Failed tries since the last connect or welcome: above 0, the room cannot be reached yet. */
+  readonly failures: () => number;
   readonly race: () => RaceStart | null;
   readonly ghosts: () => ReadonlyMap<number, GhostState>;
   /** The table of the room's current or last race as last received, or null. */
@@ -652,6 +654,7 @@ export function createSession(hooks: SessionHooks, base: string = document.baseU
     room: () => room,
     you: () => you,
     code: () => code,
+    failures: () => attempt,
     race: () => race,
     ghosts: () => ghosts,
     entries: table,

@@ -297,6 +297,7 @@ import { stepVolume, type Settings } from './ui/settings';
 import { ACHIEVEMENT_TEXT, TEXT } from './ui/text';
 import { drawFunny } from './net/funny';
 import { drawAgain, openJoin, typedIn, type JoinState } from './ui/join-view';
+import { pendingView } from './ui/online-pending';
 import {
   afterSheet,
   aloneAfter,
@@ -3307,7 +3308,14 @@ function renderOnline(now: number): void {
   }
   if (room === null || code === null) {
     roomLine = null;
-    if (code === null && joinView !== null) {
+    const pending = pendingView({
+      code,
+      joinView: joinView !== null,
+      connection: session.connection(),
+      failures: session.failures(),
+      refusal: onlineFormMessage,
+    });
+    if (pending === 'join' && joinView !== null) {
       onlineDom.showJoin({
         code: joinView.code,
         heading: text.roomHeading.replace('{code}', joinView.code),
@@ -3316,8 +3324,8 @@ function renderOnline(now: number): void {
       });
       return;
     }
-    if (code !== null && session.connection() !== 'closed' && onlineFormMessage === null) {
-      onlineDom.showMessage(text.connecting);
+    if (pending === 'connecting' || pending === 'unreachable') {
+      onlineDom.showMessage(pending === 'connecting' ? text.connecting : text.unreachable);
       return;
     }
     const nickname = formNickname ?? settings.nickname;
