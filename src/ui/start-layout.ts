@@ -5,7 +5,10 @@
  * scoreboard, the touch buttons, the notice). Nearest the top centre first, so the sky above the
  * horizon line is taken where it has room and the side of the road where it has not; sizes step down
  * from the class's preferred size to its minimum; where the count, the goal and a tip cannot all be
- * placed, the count and the goal take the place and the tip waits. Pure: CSS px in, rectangles out.
+ * placed, the count and the goal take the place and the tip waits. A tip shown alone (spec 056)
+ * keeps 8 px from both sides of the safe area wherever a size or shape allows, stays at its place and
+ * size while that place is clear, and when it is taken goes to a place well clear of the sun and the
+ * moon, so it moves once rather than 4 px at a time. Pure: CSS px in, rectangles out.
  */
 import type { Rect } from './menu-layout';
 import { SPOT_CLEAR_PX, clearGroup, clearSpot } from './online-layout';
@@ -63,6 +66,13 @@ export const DISPLAY_PAD = 0.08;
  * at most 16 px under the one found without it (`underTop`), else keeps spec 049's place.
  */
 export const TOP_GAP_PX = 8;
+/** The room kept beside a tip shown alone, on both sides of the safe area (spec 056 FR-005). */
+export const SIDE_GAP_PX = 8;
+/**
+ * A tip whose place is taken first looks for a place this much clearer of the sun and the moon, px
+ * (then half and a quarter of it), so it does not follow them 4 px at a time (spec 056 FR-007).
+ */
+export const CALM_DISC_PX = 40;
 
 /** The steps from the preferred sizes to the least. */
 const SIZE_STEPS = 4;
@@ -155,6 +165,17 @@ function underTop<T extends { y: number }>(
 }
 
 const centreX = (area: StartArea): number => (area.safe.left + area.safe.right) / 2;
+
+/** The kept place while it is still clear, else null. */
+function keptSpot(area: StartArea, avoid: readonly Rect[], keep: Rect): Rect | null {
+  return clearSpot(
+    { width: keep.width, height: keep.height },
+    { left: keep.x, top: keep.y, right: keep.x + keep.width, bottom: keep.y + keep.height },
+    avoid,
+    { x: keep.x + keep.width / 2, y: keep.y + keep.height / 2 },
+    area.discs,
+  );
+}
 
 /** A tip's box placed nearest `prefer`, or at `keep` while that place is still clear. */
 function placeTip(
@@ -417,7 +438,8 @@ function besideBoard(
  * The count, the goal and the tip for `show`. On a computer with the scoreboard shown, first as
  * `besideBoard` says. While the count shows, the number and the goal go as
  * the first `ARRANGEMENTS` entry that leaves the tip a place too, at the largest sizes that do;
- * after it the tip alone goes nearest the top centre, or stays at `keepTip` (where it stood beside the count) while that is clear.
+ * after it the tip alone stays at `keepTip` (where it stood, also beside the count) while that is
+ * clear and 8 px off the sides, else goes nearest the top centre as spec 056 orders the searches.
  */
 function layoutIn(area: StartArea, show: StartShow, keepTip: Rect | null): StartLayout {
   const cls = sizeClass(area.viewport);
@@ -445,27 +467,62 @@ function layoutIn(area: StartArea, show: StartShow, keepTip: Rect | null): Start
 
   if (!show.count) {
     if (show.tip === null) return none(0);
-    for (const [k, shape] of forms) {
-      const tipPx = step(sizes.tip, k);
-      const box = tipBox(show.tip.id, show.tip.form, show.tip, tipPx, shape);
-      if (box === null) continue;
-      const size = { width: box.width, height: box.height };
-      const tip = placeTip(
-        area,
-        base,
-        size,
-        { x: centreX(area), y: top + TOP_GAP_PX + size.height / 2 },
-        keepTip,
+    const at = (
+      k: number,
+      box: NonNullable<ReturnType<typeof tipBox>>,
+      tip: Rect,
+      shape: TipShapeForm,
+    ): StartLayout => ({
+      ...none(k),
+      tip,
+      tipPx: step(sizes.tip, k),
+      capPx: box.capPx,
+      tipShape: shape,
+      tipTextWidth: box.textWidth,
+    });
+    const inset = (gap: number): StartArea => ({
+      ...area,
+      safe: { ...area.safe, left: area.safe.left + gap, right: area.safe.right - gap },
+    });
+    const boxes = forms.flatMap(([k, shape]) => {
+      const box = tipBox(show.tip!.id, show.tip!.form, show.tip!, step(sizes.tip, k), shape);
+      return box === null ? [] : [{ k, shape, box }];
+    });
+    // The tip on screen stays, at its size, while its place is clear and off the sides.
+    const off = inset(SIDE_GAP_PX).safe;
+    if (keepTip !== null && keepTip.x >= off.left && keepTip.x + keepTip.width <= off.right) {
+      const same = boxes.find(
+        (b) => b.box.width === keepTip.width && b.box.height === keepTip.height,
       );
-      if (tip !== null) {
-        return {
-          ...none(k),
-          tip,
-          tipPx,
-          capPx: box.capPx,
-          tipShape: shape,
-          tipTextWidth: box.textWidth,
-        };
+      const kept = same && keptSpot(area, base, keepTip);
+      if (kept) return at(same.k, same.box, kept, same.shape);
+    }
+    // Else 8 px off the sides (spec 056 FR-005): first 8 px under the top and well clear of the sun
+    // and the moon (40, then 20, then 10 px more), on one line, then wrapped, so the new place lasts
+    // as they pass (FR-007); then every size and shape with spec 049's clearance and spec 050's top
+    // rule; against a side only where no size or shape finds a place 8 px in. Above the car's sweep
+    // a place against a side is never taken: the whole safe area is tried with the 8 px first
+    // (`startLayout`).
+    const calmLevels = [CALM_DISC_PX, CALM_DISC_PX / 2, CALM_DISC_PX / 4];
+    const passes: { gap: number; calm: number; line: boolean | null }[] = [
+      ...calmLevels.map((calm) => ({ gap: SIDE_GAP_PX, calm, line: true })),
+      ...calmLevels.map((calm) => ({ gap: SIDE_GAP_PX, calm, line: false })),
+      { gap: SIDE_GAP_PX, calm: 0, line: null },
+    ];
+    if (area.upper === undefined) passes.push({ gap: 0, calm: 0, line: null });
+    for (const { gap, calm, line } of passes) {
+      const { safe } = inset(gap);
+      const within = {
+        ...area,
+        safe: calm > 0 ? { ...safe, top: safe.top + TOP_GAP_PX } : safe,
+        discs: area.discs.map((disc) => ({ ...disc, r: disc.r + calm })),
+      };
+      for (const { k, shape, box } of boxes) {
+        if (line !== null && line !== (shape === 'line')) continue;
+        const size = { width: box.width, height: box.height };
+        const prefer = { x: centreX(area), y: top + TOP_GAP_PX + size.height / 2 };
+        const tip = placeTip(within, base, size, prefer, null);
+        if (tip !== null) return at(k, box, tip, shape);
       }
     }
     return { ...none(SIZE_STEPS), tipWaits: true };

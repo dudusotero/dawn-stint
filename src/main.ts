@@ -207,6 +207,7 @@ import {
 } from './ui/arrest-flow';
 import { CAPTION_PX, captionLayout } from './ui/arrest-layout';
 import { createArrestDom, type ArrestDom } from './ui/arrest-dom';
+import { boardRace } from './ui/arrest-board';
 import { captionOpacity, ownSide } from './render/arrest';
 import { movedVehicles } from './render/arrest-traffic';
 import {
@@ -2431,7 +2432,8 @@ function updateScoreboard(): void {
     scoreboardStale = true;
   }
   if (!onRace) return;
-  const state = loop.state();
+  // The race stopped at the bust: while the arrest scene runs, the speed is the drawn car's (spec 056).
+  const state = boardRace(loop.state(), loop.arrest(), watch !== null);
   // A wider board may reach the messages button (spec 015 FR-007).
   // The speed trap's warning belongs to the race the player drives (spec 031 FR-002).
   if (
@@ -4872,6 +4874,9 @@ if (hasWebGL2()) {
           updateStart();
           updateRaceMenu();
           updateAward();
+          // A notice placed on this frame over the tip moves the tip on the same frame (spec 056
+          // FR-007); unchanged, the second call only compares its key.
+          updateStart();
           updateCloseWord();
           updateNitroLook();
         },
