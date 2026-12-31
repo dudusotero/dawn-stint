@@ -65,6 +65,8 @@ export interface RadarSignInput {
   readonly discs: readonly Disc[];
   /** The place shown on the frame before, kept while it is still valid and clear. */
   readonly held?: Rect | null;
+  /** A notice on the sky's first line (#211): the warning goes under it, compact where it must. */
+  readonly under?: Rect | null;
 }
 
 export interface RadarSignPlace {
@@ -85,7 +87,9 @@ export function nearDisc(rect: Rect, disc: Disc): boolean {
 /** The warning's form and box for this screen and sky. */
 export function radarSignLayout(input: RadarSignInput): RadarSignPlace {
   const { width, safe, horizonY, discs } = input;
-  const top = Math.max(0, safe.top) + EDGE;
+  const top = input.under
+    ? input.under.y + input.under.height + EDGE
+    : Math.max(0, safe.top) + EDGE;
   const bottom = horizonY - HORIZON_GAP;
   const full = RADAR_SIGN_FORMS.full;
   const form: RadarSignForm =
