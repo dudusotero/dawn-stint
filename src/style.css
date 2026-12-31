@@ -780,46 +780,46 @@ body {
 }
 
 /* Where the row is short, the name gives way first: the number and the marks keep their room. */
-.standings-count,
-.standings-count .count-count {
+.standings-rematch,
+.standings-rematch .rematch-count {
   display: inline-flex;
   min-width: 0;
 }
 
-.standings-count .count-text,
-.standings-count .count-plain {
+.standings-rematch .rematch-text,
+.standings-rematch .rematch-plain {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: pre;
 }
 
-.standings-count .count-number,
-.standings-count .count-marks {
+.standings-rematch .rematch-number,
+.standings-rematch .rematch-marks {
   flex: none;
 }
 
 /* The rematch count (spec 051 FR-005): the number in a box laid out for "15", 8 mark slots. */
-.count-line .count-count[hidden],
-.count-line .count-plain[hidden] {
+.rematch-line .rematch-count[hidden],
+.rematch-line .rematch-plain[hidden] {
   display: none;
 }
 
-.count-number {
+.rematch-number {
   display: inline-block;
   width: 2ch;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
-.count-marks {
+.rematch-marks {
   display: inline-flex;
   gap: 0.2em;
   margin-left: 0.4em;
   vertical-align: -0.05em;
 }
 
-.count-mark {
+.rematch-mark {
   width: 0.65em;
   height: 0.65em;
   opacity: 0;
@@ -830,12 +830,12 @@ body {
     transform 200ms ease-out;
 }
 
-.count-mark.is-in {
+.rematch-mark.is-in {
   opacity: 1;
   transform: none;
 }
 
-.count-line.is-still .count-mark {
+.rematch-line.is-still .rematch-mark {
   transition: none;
 }
 
@@ -1348,6 +1348,11 @@ body {
 
 .online-lobby .online-leave {
   order: 6;
+}
+
+/* Start and Leave's row last in the right column. */
+.online-actions {
+  order: 7;
 }
 
 /*

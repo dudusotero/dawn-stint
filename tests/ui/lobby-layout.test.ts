@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { lobbySideBySide, lobbySideHeights } from '../../src/ui/lobby-layout';
+import { standingsLayout } from '../../src/ui/online-layout';
+import { LANGUAGES, TEXT } from '../../src/ui/text';
+
+/** Spec 051 FR-001's eleven sizes. */
+const STANDINGS_SIZES: [number, number][] = [
+  [1280, 720],
+  [844, 390],
+  [800, 280],
+  [740, 280],
+  [640, 280],
+  [667, 331],
+  [390, 664],
+  [393, 659],
+  [360, 640],
+  [412, 732],
+  [390, 844],
+];
 
 /** The phone held sideways under the browser's bars (issue #212's two comments of 2026-12-31). */
 const SIDEWAYS: [number, number][] = [
@@ -48,4 +65,29 @@ describe('the lobby on a phone held sideways (issue #212, the owner’s point of
     expect(sizes.players).toBeGreaterThan(sizes.available);
     expect(sizes.room).toBeLessThanOrEqual(sizes.available);
   });
+});
+
+describe('the standings with the rematch count (spec 051 FR-005, SC-004, T040)', () => {
+  /** Barlow Condensed 600's average letter, and the count's parts after the name, in ems. */
+  const EM_PER_LETTER = 0.45;
+  const fixedEms = (text: string) =>
+    [...text].length * EM_PER_LETTER + 2 * 0.5 + 0.4 + 8 * 0.65 + 7 * 0.2;
+
+  it.each(STANDINGS_SIZES)(
+    'at %i × %i the count’s text after the name, its number and 8 marks fit beside the heading or under it',
+    (width, height) => {
+      for (const withSwitch of [false, true]) {
+        const layout = standingsLayout(width, height, withSwitch);
+        const innerEms = (layout.panel.width - 24) / layout.textPx;
+        for (const language of LANGUAGES) {
+          const after = TEXT[language].rematchCount.replace('{name}', '').replace('{s}', '');
+          const needed = fixedEms(after);
+          // Beside the heading the line has at least half the row (the name gives way first);
+          // on two-line rows the whole row under the heading.
+          const room = layout.form === 'two-line' ? innerEms : innerEms / 2;
+          expect(needed, `${language}, ${layout.form}`).toBeLessThanOrEqual(room);
+        }
+      }
+    },
+  );
 });

@@ -3374,6 +3374,8 @@ function renderOnline(now: number): void {
   if (!onlineDom) return;
   if (screen.screen !== 'online') {
     if (onlineDom.view().view !== null) onlineDom.hide();
+    // Neither the lobby nor the standings: no room line (the snapshot's).
+    if (!standingsOn) roomLine = null;
     return;
   }
   const text = TEXT[settings.language];

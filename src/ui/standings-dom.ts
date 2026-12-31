@@ -99,7 +99,7 @@ export function createStandingsDom(root: HTMLElement): StandingsDom {
   box.append(award.element);
   // Its height is kept while it says nothing, so nothing in the panel moves when it fills.
   const lineBox = add(top, 'standings-line');
-  const line = createCountLine('standings-count');
+  const line = createCountLine('standings-rematch');
   lineBox.append(line.element);
   const message = add(root, 'standings-message');
   message.hidden = true;

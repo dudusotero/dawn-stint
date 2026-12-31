@@ -35,15 +35,15 @@ function rectOf(node: HTMLElement): Rect {
 
 export function createCountLine(className: string): CountLineDom {
   const element = document.createElement('span');
-  element.className = `count-line ${className}`;
-  const plain = span(element, 'count-plain');
-  const count = span(element, 'count-count');
-  const before = span(count, 'count-text');
-  const number = span(count, 'count-number');
-  const after = span(count, 'count-text');
-  const marksBox = span(count, 'count-marks');
+  element.className = `rematch-line ${className}`;
+  const plain = span(element, 'rematch-plain');
+  const count = span(element, 'rematch-count');
+  const before = span(count, 'rematch-text');
+  const number = span(count, 'rematch-number');
+  const after = span(count, 'rematch-text');
+  const marksBox = span(count, 'rematch-marks');
   marksBox.setAttribute('aria-hidden', 'true');
-  const slots = Array.from({ length: COUNT_MARKS }, () => span(marksBox, 'count-mark'));
+  const slots = Array.from({ length: COUNT_MARKS }, () => span(marksBox, 'rematch-mark'));
   let shown: readonly number[] = [];
 
   const setText = (node: HTMLElement, text: string): void => {
