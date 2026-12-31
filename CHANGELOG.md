@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.33.0
+
+In online races, the player who went furthest now wins, and a player who stops driving leaves the race (#208; PR #217, spec PR #215, spec 047).
+
+### What you can see
+
+- **Whoever went furthest wins.** The online standings are ordered by each player's mark (the day reached, then the distance) for everyone, a busted player included. Being the last car still racing no longer wins by itself: the last player wins only when their mark passes the best mark of the players who are out, and if they go out first, the best mark wins.
+- **Only distance someone drives counts.** A car nobody has steered, braked or boosted since the start has no mark, however far it goes. A mark stops 10 s after the last command and catches up with the car at the next one.
+- **30 seconds without a command take a player out** of an online race, as "Stopped driving", with the mark they had. In the last 10 seconds their page shows "Still there? 10", counting down, and any command cancels it. A page that is hidden or loses its network goes out the same way, with the mark it had. Only "Leave race" gives "Left", with no mark and below everyone. A race alone and the race of the day have no such rule.
+- **You can see what is missing.** The last player racing reads, for example, "0.5 km more to win", and the players watching read "Ana needs 0.5 km more to win" or "Ana stopped driving: 17".
+- **The standings explain the result:** place, name, days, distance, overtakes and the reason (Winner, "Winner · Busted", Busted, Target missed, Stopped driving, Left), in English and Portuguese, laid out for phones, windows and phones held sideways. The list during the race is ordered by the same marks, so its first row is who would win now.
+- The achievement "Last car rolling" is now "Furthest of all" ("Mais longe de todos") and goes to the winner by the new rule.
+- **Online relay:** the relay's code changes with this version, so online rooms under way when it is published may end, and tabs opened before the publish must be reloaded to play online (a page of an older version is refused with the "no room" message).
+- Saved data: nothing new is saved and no format changes; the achievement keeps its saved identifier, so everyone who earned it keeps it.
+
+### Under the hood
+
+- Online protocol 47: the status gains the overtakes, the idle count, the driven state and the mark; an end carries its kind (`stopped` is new) and its mark; `hello` checks the version. `src/core/idle.ts` holds the idle rule (`IDLE_OUT_TICKS` 1 800, `DRIVEN_TICKS` 600), `src/net/standings.ts` the order and the winner (`compareMarks`, `raceOutcome`), `src/net/closing.ts` the missing-km line and `src/net/resume.ts` the catch-up of a reloaded page (#208; PR #217, spec 047).
+- The relay changes in `src/net/protocol.ts`, `src/net/room.ts` and about 10 lines of `worker/room-object.ts`. There is no change to Durable Objects, bindings, `wrangler.jsonc`, migrations or secrets, and the relay keeps nothing on disk.
+
 ## v0.32.3
 
 A highlighted menu button no longer covers the edge of what is above it (#204; PR #206, spec 046).
