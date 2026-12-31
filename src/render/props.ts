@@ -18,6 +18,7 @@ import type { CentreLineSamples } from '../core/road-path';
 import { BARRIER_THICKNESS } from '../core/scenery';
 import { applyBend, type BendUniforms } from './bend';
 import { perWindow, ROAD_ROWS } from './road-window';
+import { bandsFor } from './speed-bands';
 
 /**
  * The code-built barrier of the manifest key `road.barrier`, in metres, drawn along the moving road
@@ -196,9 +197,14 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
 
   const darkenedMaterial = new MeshLambertMaterial({ color: BARRIER_COLOUR });
   const steelMaterial = new MeshLambertMaterial({ color: BARRIER_COLOUR });
+  // The posts keep their plain colour (spec 055 FR-001): their own material, without the bands. It
+  // compiles to the program the asphalt already uses, and the posts are their own mesh anyway.
+  const postMaterial = new MeshLambertMaterial({ color: BARRIER_COLOUR });
   const materials = [darkenedMaterial, steelMaterial];
-  applyBend(darkenedMaterial, uniforms, { snow: BARRIER_SNOW });
-  applyBend(steelMaterial, uniforms);
+  const railBands = bandsFor('barrier-rails');
+  applyBend(darkenedMaterial, uniforms, { snow: BARRIER_SNOW, bands: railBands });
+  applyBend(steelMaterial, uniforms, { bands: railBands });
+  applyBend(postMaterial, uniforms, { snow: BARRIER_SNOW, bands: bandsFor('barrier-posts') });
 
   const group = new Group();
   group.name = 'props';
@@ -222,7 +228,7 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
     mesh.frustumCulled = false;
     return mesh;
   }
-  const posts = pool(postGeometry(), darkenedMaterial, POSTS_PER_SIDE * 2, 'barrier-posts');
+  const posts = pool(postGeometry(), postMaterial, POSTS_PER_SIDE * 2, 'barrier-posts');
   posts.receiveShadow = true;
   group.add(rails, posts);
 
@@ -313,6 +319,7 @@ export function createProps(uniforms: BendUniforms, layout: RoadLayout = ROAD_LA
       }
       rails.geometry.dispose();
       for (const material of materials) material.dispose();
+      postMaterial.dispose();
     },
   };
 }

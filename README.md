@@ -13,7 +13,7 @@ An original 3D endurance racing game for the browser. You drive an endless windi
 - **Endurance, counted in days.** A race day lasts about three minutes and has a quota of overtakes. Meet it before the sun rises again and the next day begins with a bigger one, on a busier and twistier road, minus every overtake you made beyond today's; miss it and the race ends. Your result is the number of days you lasted and, to break ties, the distance. Last five days for the Dawn trophy, one of thirty-one achievements.
 - **Pure driving.** The car accelerates by itself; you steer, brake and fire the nitro you pick up on the road or earn by overtaking close. A collision never ends the race, it only costs speed, and a vehicle that passes you takes one overtake back. No items, fuel or damage, and the nitro is the only boost.
 - **Three cars, one handling.** Choose how your car looks and how its engine sounds: a four-cylinder, a deep V8 or a sporty six-cylinder. All three are free from the start and equally fast, so the choice never decides a race.
-- **A road that never repeats.** Three lanes that wind in gentle curves drawn at random. Miss a curve and you are on the shoulder, losing speed, scraping the low wall.
+- **A road that never repeats.** Three lanes that wind in gentle curves drawn at random. Miss a curve and you are on the shoulder, losing speed, scraping the low wall. Soft light and dark bands across the ground, the shoulders and the wall's rails, like a mown field or paving, come at you exactly as fast as you drive, so the speed shows.
 - **The living horizon.** Every race starts at sunrise. The view is from above with a tilted camera, and the ground curves away like a small planet, so the horizon stays at the top of the screen and traffic and scenery rise from behind it. The light of the whole scene follows the sun.
 - **Sounds of the road and of the hour.** No music in the race: an engine that revs up and changes gear, the wind, the tyres, the wall and the cues of the race, over birds at sunrise and crickets at night.
 - **Four places along the road.** The road leaves the countryside for the coast, the desert and the city and comes back, a new place about every two kilometres, each change gradual: palm trees, umbrellas and the sea with its foam on the right; saguaros, wind pumps and red rocks under mesas; three rows of city blocks behind a pavement with street lamps and bus stops, under a skyline. At night the windows light up, the street lamps cast pools on the pavement and the lighthouse flashes on the coast's horizon. Cross all four in one race for "Grand tour", and enter a city at night for "City lights".
@@ -79,7 +79,7 @@ In the lobby, while racing and while watching, the keys 1 to 8 send a quick mess
 - The living horizon: the sun, the moon, the stars, the sky and the light through the day.
 - Traffic, collisions and the count of overtakes; the day's target, the end of a race, the result and the best result.
 - Touch controls, in portrait and landscape.
-- The night, with headlights, tail lights and brake lights, and the Reduce effects option (no snowflakes and no drifting clouds with it on).
+- The night, with headlights, tail lights and brake lights, and the Reduce effects option (no snowflakes, no drifting clouds and no speed bands with it on).
 - Snow by day and fog at night, coming and going gradually, with the sky closing under clouds before the snow and opening after it.
 - Varied scenery and finished models; harder days and the Dawn trophy.
 - The race's sounds and the ambience of each hour, with engines that change gear.
@@ -103,6 +103,7 @@ In the lobby, while racing and while watching, the keys 1 to 8 send a quick mess
 - A first race that teaches itself: a rolling start under a count with the day's goal, and tips for steering, braking, the nitro and the quick messages until each is done.
 - The end of a race says why: a countdown through the police pursuit, the reason and one tip on the result and the online out notice, and "New best!" only over a best.
 - Invite a friend in one tap from a result or the standings, a link that opens on one Join button and never dies, numbered nicknames ("Ana 2"), anyone's rematch with a 15-second count, the lobby in two columns on a phone held sideways, and "Best of three", 30 achievements in all.
+- Light and dark bands on the ground, the shoulders and the wall's rails, fixed to the ground, so the speed shows; plain with Reduce effects.
 
 ## How it is made
 

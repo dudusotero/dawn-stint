@@ -12,6 +12,7 @@ import { ROAD_LAYOUT, type RoadLayout } from '../core/road';
 import type { CentreLineSamples } from '../core/road-path';
 import { applyBend, type BendUniforms, type PlaceGroundUniforms } from './bend';
 import { ROAD_END_Z, ROAD_ROWS, ROAD_START_Z, ROW_STEP } from './road-window';
+import { bandsFor } from './speed-bands';
 
 /**
  * The road surface around the floating origin (research R6): a static ground plane, and the
@@ -235,6 +236,7 @@ export function createRoadMesh(
     }
     applyBend(material, uniforms, {
       snow: SNOW[name],
+      bands: bandsFor(name),
       ...(name === 'ground' && place ? { place } : {}),
     });
     materials.push(material);

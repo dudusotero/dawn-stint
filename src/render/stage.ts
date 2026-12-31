@@ -136,6 +136,7 @@ import { createRoadMesh } from './road-mesh';
 import { ROAD_ROWS, ROW_STEP, roadRowsFrom } from './road-window';
 import { TRAFFIC_DRAW_WINDOW, readWindow } from './traffic-window';
 import { shakeAt } from './shake';
+import { bandShift, bandsView, type BandsView } from './speed-bands';
 import type { LivelyState } from './lively';
 import {
   createVehicles,
@@ -689,6 +690,8 @@ export interface Stage {
   setSkyHold(ticks: number | null): void;
   /** The snow as last drawn (a fresh object). */
   snow(): SnowView;
+  /** The speed bands as last drawn (spec 055; a fresh object). */
+  bands(): BandsView;
   /**
    * The online room's ghosts to draw from the next draw on (spec 013 FR-004); [] for none. Only
    * placed, never created: their meshes exist from load.
@@ -1170,6 +1173,8 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
     const axisZ = left.x;
     uniforms.uWeatherCar.value.set(carAt.x, carAt.z);
     uniforms.uSnowAxis.value.set(axisX, axisZ);
+    uniforms.uBandShift.value = bandShift(pose.distance);
+    uniforms.uBandShare.value = reduced ? 0 : 1;
     uniforms.uSnowArriving.value = snowNow.arriving;
     uniforms.uSnowLeaving.value = snowNow.leaving;
     uniforms.uFogAmount.value = fogNow.amount;
@@ -1752,6 +1757,10 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       hiddenAhead: veilsAhead(fogNow),
       horizonHidden: fogNow.amount,
     };
+  }
+
+  function bands(): BandsView {
+    return bandsView(pose.distance, reduced, coverAhead(snowNow, 0));
   }
 
   function effects(): EffectsView {
@@ -2710,6 +2719,7 @@ export function createStage(canvas: HTMLCanvasElement, options: StageOptions): S
       skyHold = ticks;
     },
     snow,
+    bands,
     fog,
     setGhosts(list) {
       ghostList = list;
