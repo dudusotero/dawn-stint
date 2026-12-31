@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.35.0
+
+The first race teaches itself: it starts rolling with a "3, 2, 1, Go!" count, the first races show tips, and the first days are gentler (#210; PR #224, spec PRs #221 and #222, spec 049).
+
+### What you can see
+
+- **The race starts rolling.** The car starts at 150 km/h shown and a "3, 2, 1, Go!" count, a second each, runs on screen with the day's goal, "Day 1: overtake 40", which then shrinks into the scoreboard's number. A nitro press during the count starts nothing. The count has no sound.
+- **The first races show tips that wait for their moment.** Steer first, then brake when a slower vehicle ahead is about to be reached, the nitro after the 5th overtake with a nitro kept, and online the quick messages for 8 s. One tip shows at a time, each disappears when you do what it says, and none shows once you have a saved best. They keep clear of the road, the scoreboard and the touch buttons at the phone and computer sizes checked.
+- **The first days are gentler.** The targets are 40, 60, 80 and 100 overtakes on days 1 to 4 instead of 60, 75, 90 and 105; from day 5 on they stay as they were. The car reaches 200 km/h shown about 0.4 s sooner, and the first overtake comes at about 6.5 s instead of 9.6 s. In the balance run the standard driver completes 42 days on 12 roads against 23 before.
+- **Online relay:** the relay's code changes with this version, so online rooms under way when it is published may end, and tabs opened before the publish must be reloaded to play online (a page of an older version is refused with the "no room" message). An online race now starts the moment its start message arrives, with no countdown, so pages can differ by a few ticks of network delay.
+- **Saved data:** a race-of-the-day best saved earlier the same date by the previous version is dropped once, because the record's format goes from 1 to 2, and a tab of the old version left open on release day can write the old format again, which drops that record once more. Nothing else saved is touched; the tips' progress is never saved.
+
+### Under the hood
+
+- Online protocol 49 (`PROTOCOL_VERSION`): the start message is parsed with exact keys and the old countdown phase is gone, so `online.room.phase` is `lobby` or `race`. The relay changes are in `src/net/room.ts`, `src/net/protocol.ts`, `src/net/session.ts` and `worker/room-object.ts`, which bundles `src/core/count.ts` and `src/core/idle.ts` through `src/net/room.ts`; there is no change to Durable Objects, bindings, `wrangler.jsonc`, migrations or secrets.
+- `count.ts` in `src/core` holds the rolling start (`ROLL_SPEED` 30 m/s, `COUNT_TICKS` 180); the tips are the pure `src/ui/tips.ts`, placed by `start-layout.ts`. The race of the day's record is `DAILY_FORMAT` 2.
+- Balance by hand (`START_BALANCE=1`): 200 km/h shown at 4.12 s against 4.50 s and first overtake at 6.50 s (median) against 9.60 s on seeds 1 to 40, days completed 42 against 23 on seeds 1 to 12. No number was tuned.
+
 ## v0.34.0
 
 Steering answers a quick tap at once, the car turns faster and straightens smoothly, and the shoulder punishes less (#209; PR #219, spec PR #216, spec 048).
