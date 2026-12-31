@@ -190,6 +190,8 @@ export function createCanisters(uniforms: BendUniforms): Canisters {
     blending: NormalBlending,
     depthWrite: false,
     side: DoubleSide,
+    // Flat, so one pass draws the same picture as two (Three.js would draw each face apart).
+    forceSinglePass: true,
   });
   applyBend(beamMaterial, uniforms, {
     fog: 'fade',

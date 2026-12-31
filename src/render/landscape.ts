@@ -268,6 +268,8 @@ export function createLandscape(uniforms: BendUniforms): Landscape {
     opacity: 0,
     depthWrite: false,
     side: DoubleSide,
+    // Flat, so one pass draws the same picture as two (Three.js would draw each face apart).
+    forceSinglePass: true,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,

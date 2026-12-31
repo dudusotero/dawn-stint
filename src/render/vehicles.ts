@@ -306,6 +306,8 @@ export function createVehicles(uniforms: BendUniforms): Vehicles {
     depthWrite: false,
     // The shadow's matrix may mirror the square (its edges in either order), so both faces draw.
     side: DoubleSide,
+    // Flat, so one pass draws the same picture as two (Three.js would draw each face apart).
+    forceSinglePass: true,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
