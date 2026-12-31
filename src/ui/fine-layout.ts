@@ -7,6 +7,7 @@ import { SPEED_LIMIT_SHOWN, type Fine, type Pursuit, type TrapPass } from '../co
 import type { Rect } from './menu-layout';
 import { EDGE, LABEL_PX, SWEEP_MARGIN, valuePx } from './scoreboard-layout';
 import type { TouchArea } from './touch-layout';
+import { nearDisc, type Disc } from './radar-sign-layout';
 
 /** The notice shows for 3 s of race time from the fine's tick. */
 export const FINE_NOTICE_TICKS = 180;
@@ -188,7 +189,10 @@ function fallback(area: TouchArea, width: number, board: Rect, above: number): R
   };
 }
 
-/** `fineLayout`'s search alone: the first clear place, or null where there is none (spec 050 R4). */
+/**
+ * `fineLayout`'s search alone: the first clear place, or null where there is none (spec 050 R4).
+ * With `far` off it keeps to the rows beside the board and never climbs over the road (#211).
+ */
 export function fineSpot(
   area: TouchArea,
   width: number,
@@ -196,6 +200,7 @@ export function fineSpot(
   board: Rect,
   avoid: readonly Rect[],
   award: Rect | null,
+  far = true,
 ): Rect | null {
   const { safe } = area;
   const left = safe.left + EDGE;
@@ -222,9 +227,9 @@ export function fineSpot(
   const step = height + SWEEP_MARGIN;
   const rows = [0, 1, 2].flatMap((k) => [above - k * step, under + k * step]);
   if (award) rows.push(award.y - SWEEP_MARGIN - height, award.y + award.height + SWEEP_MARGIN);
-  // Then further up, to the horizon line: on the small upright phones the only room left beside
-  // the board is over the road far ahead, above the car's sweep (spec 050 FR-001).
-  for (let k = 3; above - k * step >= top; k++) rows.push(above - k * step);
+  // Then further up, to the horizon line, over the road far ahead: only where neither the board's
+  // side nor the sky has room (#211).
+  for (let k = 3; far && above - k * step >= top; k++) rows.push(above - k * step);
   // Against the board's edges or its middle, else beside a touch button.
   const beside = avoid.flatMap((r) => [r.x + r.width + SWEEP_MARGIN, r.x - SWEEP_MARGIN - wide]);
   const xs = [board.x, board.x + board.width - wide, middle, ...beside];
@@ -240,4 +245,96 @@ export function fineSpot(
     if (fits(place)) return place;
   }
   return null;
+}
+
+/** Clear of the safe area's top in the sky, px (#211). */
+export const SKY_TOP_PX = 8;
+/** Between two lines in the sky and clear of the horizon line, px. */
+const SKY_GAP_PX = 6;
+/** The sideways search's step along a sky line, px. */
+const SKY_STEP_PX = 2;
+
+/**
+ * A notice's line in the sky (#211): the first, `SKY_TOP_PX` under the safe area's top, or the one
+ * under the notice `under`; centred, else the nearest place along that line clear of the sun's and
+ * the moon's `discs`, keeping `kept` (the x drawn on the frame before) while it is clear. Null on a
+ * screen at least as wide as high or where the sky is too low for it.
+ */
+export function skyNotice(
+  area: TouchArea,
+  width: number,
+  discs: readonly Disc[],
+  kept: number | null = null,
+  under: Rect | null = null,
+): Rect | null {
+  const { safe } = area;
+  if (area.width >= area.height) return null;
+  const left = safe.left + SKY_TOP_PX;
+  const right = safe.right - SKY_TOP_PX;
+  const wide = Math.min(width, right - left);
+  const y = Math.ceil(
+    under ? under.y + under.height + SKY_GAP_PX : Math.max(0, safe.top) + SKY_TOP_PX,
+  );
+  if (area.horizonY - SKY_GAP_PX - y < FINE_HEIGHT_PX) return null;
+  const last = right - wide;
+  const at = (x: number): Rect => ({ x, y, width: wide, height: FINE_HEIGHT_PX });
+  const clear = (x: number): boolean => discs.every((disc) => !nearDisc(at(x), disc));
+  if (kept !== null && kept >= left && kept <= last && clear(kept)) return at(kept);
+  const start = Math.max(left, Math.min(last, Math.round((area.width - wide) / 2)));
+  if (clear(start)) return at(start);
+  for (let d = SKY_STEP_PX; d <= area.width; d += SKY_STEP_PX) {
+    for (const x of [start - d, start + d]) if (x >= left && x <= last && clear(x)) return at(x);
+  }
+  return at(start);
+}
+
+/** A notice's place and whether it stands in the sky. */
+export interface NoticePlace {
+  readonly rect: Rect;
+  readonly sky: boolean;
+}
+
+/**
+ * The main notice's place (the pursuit's countdown, the getaway's, "Radar: OK" or a fine's text;
+ * #211), decided before every other notice of the frame: beside the scoreboard, up to three rows
+ * each way; where none is clear on an upright screen, the sky's first line; only with no sky,
+ * `fineLayout`'s place over the road far ahead.
+ */
+export function mainNoticePlace(
+  area: TouchArea,
+  width: number,
+  sweep: Rect,
+  board: Rect,
+  avoid: readonly Rect[],
+  discs: readonly Disc[],
+  keptSkyX: number | null = null,
+): NoticePlace {
+  const beside = fineSpot(area, width, sweep, board, avoid, null, false);
+  if (beside) return { rect: beside, sky: false };
+  const sky = skyNotice(area, width, discs, keptSkyX);
+  if (sky) return { rect: sky, sky: true };
+  return { rect: fineLayout(area, width, sweep, board, avoid, null), sky: false };
+}
+
+/**
+ * The second place (a fine's text or "Radar: OK" during a pursuit, spec 050 R4): beside the
+ * scoreboard clear of the main notice in `avoid`; else on an upright screen the sky's line under
+ * `skyLine` (the main notice in the sky) or its first; else over the road far ahead; null with no
+ * room at all.
+ */
+export function secondNoticePlace(
+  area: TouchArea,
+  width: number,
+  sweep: Rect,
+  board: Rect,
+  avoid: readonly Rect[],
+  discs: readonly Disc[],
+  skyLine: Rect | null,
+): NoticePlace | null {
+  const beside = fineSpot(area, width, sweep, board, avoid, null, false);
+  if (beside) return { rect: beside, sky: false };
+  const sky = skyNotice(area, width, discs, null, skyLine);
+  if (sky) return { rect: sky, sky: true };
+  const far = fineSpot(area, width, sweep, board, avoid, null);
+  return far && { rect: far, sky: false };
 }

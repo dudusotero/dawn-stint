@@ -82,19 +82,21 @@ export function awardInSky(
  * (spec 038), 6 px under the safe area's top, centred, else the nearest place along that line clear
  * of every disc that counts; null when the band above the horizon line cannot hold it. A `kept` x
  * (the place drawn on the frame before) stays while it is still clear, so the notice does not step
- * along with a moving disc.
+ * along with a moving disc. With a police notice on the sky's first line (`under`, #211) it goes
+ * under that notice.
  */
 export function skyAwardLayout(
   area: TouchArea,
   width: number,
   discs: readonly Disc[],
   kept: number | null = null,
+  under: Rect | null = null,
 ): Rect | null {
   const { safe } = area;
   const left = safe.left + SKY_EDGE;
   const right = safe.right - SKY_EDGE;
   const wide = Math.min(width, right - left);
-  const y = Math.ceil(Math.max(0, safe.top) + SKY_EDGE);
+  const y = Math.ceil(under ? under.y + under.height + SKY_EDGE : Math.max(0, safe.top) + SKY_EDGE);
   if (area.horizonY - SKY_EDGE - y < AWARD_HEIGHT_PX) return null;
   const at = (x: number): Rect => ({ x, y, width: wide, height: AWARD_HEIGHT_PX });
   const clear = (x: number): boolean => discs.every((disc) => !nearDisc(at(x), disc));
@@ -124,6 +126,7 @@ export function awardLayout(
   avoid: readonly Rect[],
   discs: readonly Disc[] = [],
   keptSkyX: number | null = null,
+  skyLine: Rect | null = null,
 ): Rect & { readonly where: AwardWhere } {
   const { safe } = area;
   const left = safe.left + EDGE;
@@ -159,7 +162,7 @@ export function awardLayout(
       if (clear(place)) return place;
     }
   // No room under the board (the small upright phones): in the sky (spec 041 FR-005).
-  const sky = skyAwardLayout(area, width, discs, keptSkyX);
+  const sky = skyAwardLayout(area, width, discs, keptSkyX, skyLine);
   if (sky) return { ...sky, where: 'sky' };
   // A screen smaller than any phone held upright: at its bottom, behind the car.
   return at(clamp(middle), safe.bottom - SWEEP_MARGIN - AWARD_HEIGHT_PX);
