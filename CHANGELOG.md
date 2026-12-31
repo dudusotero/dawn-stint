@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.34.0
+
+Steering answers a quick tap at once, the car turns faster and straightens smoothly, and the shoulder punishes less (#209; PR #219, spec PR #216, spec 048).
+
+### What you can see
+
+- **Steering answers a quick tap at once.** The car turns up to 45° a second at top speed, and never less than 60% of that while it moves. The keyboard ramps 6, 9, 12, 15, so a quick tap is felt at once.
+- **The car straightens smoothly.** On release it turns back to the road over a fraction of a second at 45° a second (in snow, the lower of that and 16° a second divided by the cover), instead of snapping straight.
+- **The shoulder is gentler.** It slows the car to 100 km/h instead of 70 km/h.
+- **The barrier slows more gently,** because it shares the shoulder's slowing rate: from top speed down to its 40 km/h floor takes about 4.8 s instead of 3.7 s. A nitro's end is unchanged.
+- **Online relay:** the car rules changed, so online rooms under way when it is published may end, and tabs opened before the publish must be reloaded to play online (a page of an older version is refused with the "no room" message).
+- Saved data: nothing new is saved and no format changes.
+
+### Under the hood
+
+- Online protocol 48 (`PROTOCOL_VERSION`), so pages on the old car rules cannot share a room with new ones. `NITRO_EASE_DECELERATION` (8.67 m/s²) keeps a nitro's end as before, so spec 033 SC-002 holds (#209; PR #219, spec 048).
+- Tests superseded where spec 048 replaces specs 002, 009 and 018 (the release offset, the dry at-once release); seeded tests re-pinned without loosening and the places fixture re-recorded. Balance: 23 days completed against 22 before, close passes about halved.
+
 ## v0.33.0
 
 In online races, the player who went furthest now wins, and a player who stops driving leaves the race (#208; PR #217, spec PR #215, spec 047).
