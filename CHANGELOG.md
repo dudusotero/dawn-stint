@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.37.0
+
+Online rooms get easier to start and to repeat: invite a friend in one tap, a one-button join, a room link that never dies, and a rematch anyone can ask for (#212; PRs #230 and #232, spec PRs #226 and #229, spec 051).
+
+### What you can see
+
+- **Invite a friend in one tap.** "Invite a friend" shows on every result and on the standings. It opens the share sheet with a ready-made invite message, or copies it to the clipboard, and takes you to the lobby.
+- **A link opens a one-button join.** The view shows the room code, a nickname (your saved one or a funny one, with a button that draws another) and a large Join that is focused on open.
+- **The room link never dies.** If the room is gone, it is made again under the same code when someone with a seat, or someone who presses Join from the link, comes back. A page shown again after another app is back in its room within 3 s. A connection that hangs is given up after 5 s and tried again instead of staying on "Connecting…".
+- **Repeated nicknames are numbered** for everyone ("Ana", "Ana 2").
+- **Anyone can ask for the rematch.** "Rematch" shows to every player once two or more are connected. The host's press starts the race at once. A guest's press marks them ready and starts a 15 s count that every page shows ("Ana wants a rematch: 15"). The race starts when everyone connected is ready or when the count ends, so a host who went away no longer holds the room. A player who leaves takes their request along.
+- **"Ana joined the room"** / "2 players joined the room" shows on the standings in place of "Waiting for the host", and in the lobby while the host has not started.
+- **New achievement, "Best of three":** race 3 times in the same room. It is the 30th achievement.
+- **The lobby on a phone held sideways** uses two columns, so one to four players fit without scrolling in both languages. With the quick messages open, the left column shows only their button and list.
+- **Online relay:** the online protocol goes to 51 and the relay changed (the room server), so it deploys with the pages. Online rooms under way when it is published may end, and tabs opened before the publish must be reloaded to play online (a page of an older version is refused with the "no room" message). Nothing new is saved.
+
+### Under the hood
+
+- `PROTOCOL_VERSION` is 51; `src/net` gains the pure `rejoin.ts`, `funny.ts`, `room-races.ts` and the rematch rules in `room.ts` (`ask`, `settleRematch`, `REMATCH_MS`), and the relay's `worker/room-object.ts` runs the count's timer.
+- The UI side is pure and tested: `invite.ts`, `join-view.ts`, `room-line.ts`, `lobby-layout.ts`; the debug snapshot reports the line shown while "Link copied" is up.
+- `docs/game-design.md`, the README and `CLAUDE.md` are updated for spec 051; the full plan is in `specs/051-invite-rematch`.
+
 ## v0.36.0
 
 The end of a race says why: a pursuit shows a counting-down notice, and the result names the reason with a tip for the next race (#211; PRs #227 and #231, spec PRs #223, spec 050).
