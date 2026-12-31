@@ -6,14 +6,14 @@ Spec 033's standard driver with the smart nitro, whole races from day 1 at the r
 
 | Day | Races (main / build) | Overtakes made | Close passes | Crashes | Seconds off the road |
 |---|---|---|---|---|---|
-| 1 | 12 / 12 | 79.2 → 77.1 | 9.8 → 4.1 | 0.5 → 0.6 | 0.0 → 0.0 |
-| 2 | 12 / 12 | 77.3 → 79.8 | 10.3 → 5.2 | 1.2 → 1.4 | 0.0 → 0.0 |
-| 3 | 9 / 8 | 76.4 → 82.4 | 12.0 → 6.6 | 1.9 → 1.9 | 0.0 → 0.1 |
-| 4 | 1 / 1 | 82.0 → 65.0 | 8.0 → 5.0 | 4.0 → 7.0 | 0.0 → 2.3 |
+| 1 | 12 / 12 | 79.2 → 78.6 | 9.8 → 4.9 | 0.5 → 0.7 | 0.0 → 0.0 |
+| 2 | 12 / 12 | 77.3 → 79.7 | 10.3 → 4.9 | 1.2 → 1.8 | 0.0 → 0.0 |
+| 3 | 9 / 10 | 76.4 → 80.2 | 12.0 → 5.6 | 1.9 → 1.7 | 0.0 → 0.0 |
+| 4 | 1 / 1 | 82.0 → 78.0 | 8.0 → 7.0 | 4.0 → 3.0 | 0.0 → 0.0 |
 
-Days completed: 22 on `main`, 21 on the build (mean 1.83 → 1.75 per race).
+Days completed: 22 on `main`, 23 on the build (mean 1.83 → 1.92 per race). The build column was measured on the final build, with `NITRO_EASE_DECELERATION` (a nitro's end eased at 8.67 m/s² as on `main`).
 
-Reading: for a driver that never misses a curve the days did not get easier: it stays on the road on both builds, and with the quicker turn its lane changes take less time beside the vehicle it passes, so it makes about half the close passes. What spec 048 eases is a human's tap, a mistake on the shoulder (100 km/h floor instead of 70) and the way back from the barrier, which this driver never meets; no target changes (the next issue tunes them).
+Reading: for a driver that never misses a curve the days got only a little easier (one more day completed over 12 roads): it stays on the road on both builds, and with the quicker turn its lane changes take less time beside the vehicle it passes, so it makes about half the close passes. What spec 048 eases is a human's tap, a mistake on the shoulder (100 km/h floor instead of 70) and the way back from the barrier, which this driver never meets; no target changes (the next issue tunes them).
 
 ## main
 
@@ -73,51 +73,53 @@ Reading: for a driver that never misses a curve the days did not get easier: it 
 
 | Road (seed) | Days completed | End |
 |---|---|---|
-| 1 | 1 | sunrise |
+| 1 | 2 | sunrise |
 | 2 | 2 | sunrise |
-| 3 | 3 | sunrise |
+| 3 | 2 | sunrise |
 | 4 | 2 | sunrise |
 | 5 | 2 | sunrise |
 | 6 | 2 | sunrise |
 | 7 | 2 | sunrise |
-| 8 | 2 | sunrise |
-| 9 | 1 | sunrise |
+| 8 | 3 | sunrise |
+| 9 | 2 | sunrise |
 | 10 | 1 | sunrise |
 | 11 | 1 | sunrise |
 | 12 | 2 | sunrise |
 
 | Road (seed) | Day | Overtakes made | Close passes | Crashes | Seconds off the road |
 |---|---|---|---|---|---|
-| 1 | 1 | 70 | 6 | 0 | 0.0 |
-| 1 | 2 | 75 | 10 | 1 | 0.0 |
-| 2 | 1 | 80 | 3 | 0 | 0.0 |
-| 2 | 2 | 83 | 2 | 2 | 0.0 |
+| 1 | 1 | 70 | 7 | 0 | 0.0 |
+| 1 | 2 | 86 | 5 | 3 | 0.0 |
+| 1 | 3 | 92 | 8 | 1 | 0.0 |
+| 2 | 1 | 80 | 4 | 0 | 0.0 |
+| 2 | 2 | 83 | 3 | 2 | 0.0 |
 | 2 | 3 | 67 | 6 | 2 | 0.0 |
 | 3 | 1 | 76 | 4 | 1 | 0.0 |
-| 3 | 2 | 94 | 4 | 2 | 0.0 |
-| 3 | 3 | 98 | 8 | 4 | 0.4 |
-| 3 | 4 | 65 | 5 | 7 | 2.3 |
+| 3 | 2 | 90 | 6 | 1 | 0.0 |
+| 3 | 3 | 78 | 6 | 3 | 0.0 |
 | 4 | 1 | 82 | 5 | 0 | 0.0 |
 | 4 | 2 | 85 | 4 | 2 | 0.0 |
-| 4 | 3 | 87 | 6 | 1 | 0.0 |
-| 5 | 1 | 78 | 4 | 0 | 0.0 |
-| 5 | 2 | 83 | 10 | 1 | 0.0 |
-| 5 | 3 | 88 | 9 | 0 | 0.0 |
-| 6 | 1 | 80 | 4 | 0 | 0.0 |
+| 4 | 3 | 87 | 5 | 1 | 0.0 |
+| 5 | 1 | 85 | 8 | 1 | 0.0 |
+| 5 | 2 | 75 | 8 | 3 | 0.0 |
+| 5 | 3 | 92 | 7 | 0 | 0.0 |
+| 6 | 1 | 79 | 4 | 1 | 0.0 |
 | 6 | 2 | 79 | 2 | 0 | 0.0 |
 | 6 | 3 | 70 | 3 | 4 | 0.0 |
 | 7 | 1 | 73 | 3 | 1 | 0.0 |
 | 7 | 2 | 81 | 5 | 2 | 0.0 |
 | 7 | 3 | 88 | 5 | 2 | 0.0 |
-| 8 | 1 | 78 | 4 | 1 | 0.0 |
-| 8 | 2 | 77 | 7 | 2 | 0.0 |
-| 8 | 3 | 83 | 10 | 1 | 0.0 |
-| 9 | 1 | 80 | 6 | 1 | 0.0 |
-| 9 | 2 | 71 | 3 | 3 | 0.0 |
-| 10 | 1 | 71 | 2 | 0 | 0.0 |
-| 10 | 2 | 70 | 7 | 1 | 0.0 |
-| 11 | 1 | 74 | 3 | 1 | 0.0 |
-| 11 | 2 | 72 | 5 | 0 | 0.0 |
-| 12 | 1 | 83 | 5 | 2 | 0.0 |
-| 12 | 2 | 87 | 4 | 1 | 0.0 |
-| 12 | 3 | 78 | 6 | 1 | 0.0 |
+| 8 | 1 | 86 | 6 | 3 | 0.0 |
+| 8 | 2 | 79 | 6 | 3 | 0.0 |
+| 8 | 3 | 92 | 5 | 0 | 0.0 |
+| 8 | 4 | 78 | 7 | 3 | 0.0 |
+| 9 | 1 | 82 | 6 | 0 | 0.0 |
+| 9 | 2 | 75 | 4 | 2 | 0.0 |
+| 9 | 3 | 58 | 6 | 3 | 0.0 |
+| 10 | 1 | 71 | 1 | 0 | 0.0 |
+| 10 | 2 | 70 | 6 | 1 | 0.0 |
+| 11 | 1 | 76 | 5 | 0 | 0.0 |
+| 11 | 2 | 71 | 4 | 2 | 0.0 |
+| 12 | 1 | 83 | 6 | 1 | 0.0 |
+| 12 | 2 | 82 | 6 | 1 | 0.0 |
+| 12 | 3 | 78 | 5 | 1 | 0.0 |

@@ -97,3 +97,12 @@ High tier (dawn-stint: `src/core` determinism, collisions and the overtake count
 | Addition | Why | Simpler alternative rejected |
 |---|---|---|
 | `NITRO_EASE_DECELERATION` (one constant, one branch in `stepCar`) | keeps a nitro's end as spec 033 measured it, since spec 048 changes only the shoulder | sharing the new off-road rate would slow the ease to 2.4 s and break spec 033 SC-002 |
+
+## Build decisions
+
+- **Barrier**: the barrier shares the shoulder's slowing rate (`OFFROAD_DECELERATION`, derived from `SHOULDER_SPEED_SHARE` 0.5 over `OFFROAD_SECONDS` 3, so 6.67 m/s² instead of 8.67), so the barrier slows the car more gently too: from top speed down to its floor (`BARRIER_SPEED_SHARE` 0.2, 40 km/h shown) takes about 4.8 s instead of 3.7 s. Kept on purpose: one off-road rate, as on `main`.
+- **A nitro's end**: on `main` a nitro's end eased the car from 280 km/h back to 200 km/h at the shared off-road rate. At 6.67 m/s² that would take 143 ticks, past spec 033 SC-002's 115, so the road's ease keeps 8.67 m/s² as `NITRO_EASE_DECELERATION` (see Complexity Tracking); the shoulder and the barrier use the new rate.
+
+## Release notes
+
+Steering answers a quick tap at once and the car turns faster (45° a second at top speed, never under 60% of that while moving), then straightens smoothly over a fraction of a second instead of snapping back. The shoulder now slows the car to 100 km/h instead of 70 km/h. Because the barrier shares the shoulder's slowing rate, the barrier also slows the car more gently: from top speed down to its 40 km/h floor takes about 4.8 s instead of 3.7 s. A nitro's end is unchanged.

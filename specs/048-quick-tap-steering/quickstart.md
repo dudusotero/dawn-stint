@@ -27,3 +27,7 @@ It writes `steering-balance.md` in the working directory; run it on `main` (copy
 - Night: `&tod=0.8`.
 - Touch at 390 × 664 and 360 × 640 (and the other upright and sideways sizes of the agent guide), brake on each side: the joystick's `race.input.steer` equals its proportional value on the tick.
 - Online: two pages over `pnpm preview:online`; the other car's ghost moves without jumps.
+- Smoothness on release where nothing in `src/render/` changed: the title drive, the arrest scene, the pursuer, the ghosts and the camera, also on a nitro.
+- The race of the day's ghost track size (`daily.saved.chars`) after a whole try.
+- The barrier: from top speed against it, the speedometer reaches 40 km/h in about 4.8 s (3.7 s on `main`).
+- Phone portrait by touch at 390 × 664, 393 × 659, 360 × 640, 412 × 732 and 390 × 844, sideways at 800 × 280, 740 × 280, 640 × 280 and 667 × 331, plus the 1280 × 720 keyboard run; brake on each side, in snow and at night.
