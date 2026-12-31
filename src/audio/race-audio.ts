@@ -40,12 +40,10 @@ import {
   type RaceMix,
   type TyreKind,
 } from './race-mix';
-import { CAMERA_RATE, renderCamera } from './camera';
-import { CLOSE_GAIN, CLOSE_RATE, renderCloseStep } from './close-sound';
+import { CLOSE_GAIN } from './close-sound';
 import { CHAIN_STEPS, linkOnTick } from '../core/close-chain';
-import { SIREN_RATE, renderSiren } from './siren';
-import { SYNTH_RATE, renderSound } from './synth';
-import { NITRO_FADE_S, NITRO_LEVEL, NITRO_RATE, renderNitro } from './nitro-sound';
+import type { RaceSamples, Samples } from './race-samples';
+import { NITRO_FADE_S, NITRO_LEVEL } from './nitro-sound';
 import { NITRO_TICKS, nitroUnderWay } from '../core/nitro';
 
 /** The continuous sounds but the engine, each a looping source for the whole race. */
@@ -219,6 +217,8 @@ export interface RaceAudioDeps {
   /** The engine of the player's car, until `setEngine`. */
   readonly engine: EngineKey;
   readonly engines: Engines;
+  /** The other sounds' samples, rendered ahead or as the first race asks for them. */
+  readonly samples: RaceSamples;
   readonly params: ParamWriter;
   /** Whether a cue would be heard now: the context runs and the master gain is above 0. */
   readonly audible: () => boolean;
@@ -231,7 +231,7 @@ function zeroCounts<K extends string>(keys: readonly K[]): Record<K, number> {
 }
 
 export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
-  const { context, bus, sounds, engines } = deps;
+  const { context, bus, sounds, engines, samples } = deps;
   const { write, put } = deps.params;
   const buffers = new Map<RaceSoundKey, AudioBuffer>();
   const files = new Map<RaceSoundKey, AudioBuffer>();
@@ -281,7 +281,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   /** The race tick the fifth mark's collect cue is due on (spec 052 FR-003), or null. */
   let collectDue: number | null = null;
 
-  function bufferFor(samples: Float32Array, rate = SYNTH_RATE): AudioBuffer {
+  function bufferFor({ samples, rate }: Samples): AudioBuffer {
     const buffer = context.createBuffer(1, samples.length, rate);
     buffer.getChannelData(0).set(samples);
     return buffer;
@@ -291,15 +291,10 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     if (built) return;
     built = true;
     for (const key of RACE_SOUND_KEYS) {
-      if (key === 'sound.siren') buffers.set(key, bufferFor(renderSiren(), SIREN_RATE));
-      // The speed camera (spec 031 FR-004) in place of the fine's two notes, under the same key.
-      else if (key === 'sound.fine') buffers.set(key, bufferFor(renderCamera(), CAMERA_RATE));
       // The close pass's sound: one buffer per step, each rendered once (spec 052 FR-002).
-      else if (key === 'sound.closePass') {
-        for (const step of CHAIN_STEPS) {
-          closeBuffers.set(step, bufferFor(renderCloseStep(step), CLOSE_RATE));
-        }
-      } else if (key !== 'sound.engine') buffers.set(key, bufferFor(renderSound(key)));
+      if (key === 'sound.closePass') {
+        for (const step of CHAIN_STEPS) closeBuffers.set(step, bufferFor(samples.take(step)));
+      } else if (key !== 'sound.engine') buffers.set(key, bufferFor(samples.take(key)));
       const gain = context.createGain();
       gain.gain.value = 0;
       gain.connect(bus);
@@ -315,7 +310,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     for (const kind of Object.keys(CUE_KEYS) as CueKind[]) {
       gains.get(CUE_KEYS[kind])!.gain.value = CUE_LEVELS[kind];
     }
-    nitroBuffer = bufferFor(renderNitro(), NITRO_RATE);
+    nitroBuffer = bufferFor(samples.take('nitro'));
     nitroGain = context.createGain();
     nitroGain.gain.value = 0;
     nitroGain.connect(bus);

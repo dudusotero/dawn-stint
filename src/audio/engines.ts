@@ -41,6 +41,8 @@ export type Later = (task: () => void) => void;
 export function createEngines(
   context: AudioContext,
   later: Later = (task) => void setTimeout(task, 0),
+  /** An engine's loops under way already, or null. */
+  begun: (key: EngineKey) => Generator<void, EngineBank> | null = () => null,
 ): Engines {
   const ready = new Map<EngineKey, ReadyEngine>();
   const underWay = new Map<EngineKey, Generator<void, EngineBank>>();
@@ -75,7 +77,7 @@ export function createEngines(
     let engine = ready.get(key);
     if (!engine) {
       const until = performance.now() + TASK_MS;
-      const steps = underWay.get(key) ?? renderEngineSteps(characterOf(key));
+      const steps = underWay.get(key) ?? begun(key) ?? renderEngineSteps(characterOf(key));
       underWay.set(key, steps);
       let step = steps.next();
       while (!step.done && performance.now() < until) step = steps.next();

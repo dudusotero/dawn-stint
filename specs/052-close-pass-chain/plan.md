@@ -20,7 +20,7 @@ A small rule in the deterministic core plus its sound and its look. `src/core/cl
 
 **Project Type**: static web game with the online relay.
 
-**Performance Goals**: the core adds a few comparisons per tick; the five sound buffers are rendered once per page (about 0.7 s × 44 100 samples each, under 20 ms in all), when the race's other synthesised sounds are, never during a race frame; the word and the total share one element made at load, its text set only when the chain number changes; the layout keeps its fixed handful of candidate boxes, now per size (at most 5 sizes), with no allocation per frame.
+**Performance Goals**: the core adds a few comparisons per tick; the five sound buffers are rendered once per page (about 0.7 s × 44 100 samples each, about 30 ms in all on a desktop), ahead of the first race with the race's other synthesised sounds (`src/audio/race-samples.ts`: one per task from the first screen's picture on, the longest first), since all of them together at the first Play stood still for 1.2 s on a processor six times slower, a quarter of a second of it these five; the word and the total share one element made at load, its text set only when the chain number changes; the layout keeps its fixed handful of candidate boxes, now per size (at most 5 sizes), with no allocation per frame.
 
 **Constraints**: `src/core/` deterministic (integer comparisons only); spec 005's count and spec 039's close-pass detection and charging untouched; the status message and ghosts unchanged; day 1's fingerprints untouched; the horizon unchanged; the relay changes only by its shared check and the version number.
 
