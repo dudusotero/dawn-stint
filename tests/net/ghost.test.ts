@@ -233,6 +233,23 @@ describe('away states (spec 013 FR-007)', () => {
     expect(back?.close?.last?.tick).toBe(859);
   });
 
+  it('keep the chain of close passes, which goes on after the rebuild (spec 052 US3-1)', () => {
+    const path = createRoadPath(2);
+    let state = createRace(2, { idle: true });
+    // Seed 2 with no key passes close at 1534 and 1615; at 1600 its chain is 1, made 3 here.
+    while (state.tick < 1600) state = stepRace(state, { steer: 0, brake: false }, path);
+    const close = state.close!;
+    expect(close.chain).toEqual({ length: 1, last: 1534 });
+    state = {
+      ...state,
+      close: { ...close, passes: close.passes + 2, chain: { length: 3, last: 1534 } },
+    };
+    const car = awayRace(sent(state), { seed: 2, target: null, day: null });
+    expect(car?.close).toEqual(state.close);
+    const back = car && stepAwayCar(keep(null, car), 1615, path)?.latest;
+    expect(back?.close?.chain).toEqual({ length: 4, last: 1615 });
+  });
+
   it('step with bounded work at every bound at once', () => {
     const path = createRoadPath(7);
     const tick = MAX_AWAY_TICK - 600;

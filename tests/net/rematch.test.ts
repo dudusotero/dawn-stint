@@ -214,9 +214,10 @@ describe('the rematch in the room view and the protocol (spec 051 R12, T036)', (
     expect(bad(undefined)).toBeNull();
   });
 
-  it('a page of protocol 50 is refused by this relay (51)', () => {
-    expect(PROTOCOL_VERSION).toBe(51);
+  it('a page of an older protocol is refused by this relay (52 since spec 052)', () => {
+    expect(PROTOCOL_VERSION).toBe(52);
     expect(acceptsHello({ v: 50 })).toBe(false);
-    expect(acceptsHello({ v: 51 })).toBe(true);
+    expect(acceptsHello({ v: 51 })).toBe(false);
+    expect(acceptsHello({ v: 52 })).toBe(true);
   });
 });

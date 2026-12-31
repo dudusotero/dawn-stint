@@ -6,6 +6,7 @@
  * (`onlineEarned` in `src/net/standings.ts`). Pure functions and plain data only.
  */
 import { TICKS_PER_SECOND } from './car';
+import { NEEDLE_NEEDED, linkOnTick } from './close-chain';
 import { DAY_TICKS, timeOfDay } from './day-clock';
 import { PLACES, placeAt, placeNow, type Place } from './places';
 import { COUNT_WINDOW } from './overtakes';
@@ -55,6 +56,7 @@ export const ACHIEVEMENTS = [
   'ownRival',
   'thirdTimeLucky',
   'bestOfThree',
+  'threadTheNeedle',
 ] as const;
 export type AchievementId = (typeof ACHIEVEMENTS)[number];
 
@@ -338,6 +340,10 @@ export function trackTick(
   const steady = tracking.steady && !crashed;
   const closeDay = tracking.closeDay + closes;
   const nerves = steady && tracking.closeDay < NERVES_NEEDED && closeDay >= NERVES_NEEDED;
+  // The chain of close passes (spec 052 FR-007): earned on the tick its links reach 6, also 5 to 7,
+  // and also when a crash then ends the chain on that tick (the links are taken before the crash).
+  const link = closeAfter !== null ? linkOnTick(closeAfter, after.tick) : 0;
+  const needle = link >= NEEDLE_NEEDED && link - closes < NEEDLE_NEEDED;
 
   const completed = after.day.number > before.day.number;
   // The overtakes carried at the sunrise (spec 041 FR-006): a day turned with some, or with none.
@@ -377,7 +383,8 @@ export function trackTick(
     headStart ||
     onARoll ||
     grandTour ||
-    cityLights;
+    cityLights ||
+    needle;
   if (completed || snowDone || fogDone || met || hundred !== tracking.hundred || more) {
     const dayTick = tick - tracking.dayStart;
     earned = [
@@ -404,6 +411,7 @@ export function trackTick(
       ...(onARoll ? (['onARoll'] as const) : NOTHING),
       ...(grandTour ? (['grandTour'] as const) : NOTHING),
       ...(cityLights ? (['cityLights'] as const) : NOTHING),
+      ...(needle ? (['threadTheNeedle'] as const) : NOTHING),
     ];
   }
 

@@ -273,7 +273,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
     });
     expect(acceptsHello({ v: 49 })).toBe(false);
     expect(acceptsHello({ v: PROTOCOL_VERSION })).toBe(true);
-    expect(PROTOCOL_VERSION).toBe(51);
+    expect(PROTOCOL_VERSION).toBe(52);
     expect(parseClient(JSON.stringify({ ...hello, car: 'heavyweight', color: 1 }))).toBeNull();
     expect(parseClient(JSON.stringify({ ...hello, color: 1 }))).toBeNull();
   });
@@ -395,8 +395,40 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       last: { tick: 400, vehicleId: 9, side: 'left', lit: 3 },
       passes: 8,
       nitros: 1,
+      chain: { length: 3, last: 400 },
+      ended: { length: 2, tick: 120, by: 'time' },
     };
     expect(isAwayState({ ...good, close }, 7)).toBe(true);
+    // Spec 052 FR-008: the chain and the last ended chain parse exactly.
+    expect(isAwayState({ ...good, close: { ...close, chain: { length: 0, last: null } } }, 7)).toBe(
+      true,
+    );
+    expect(isAwayState({ ...good, close: { ...close, ended: null } }, 7)).toBe(true);
+    expect(
+      isAwayState({ ...good, close: { ...close, ended: { length: 4, tick: 9, by: 'crash' } } }, 7),
+    ).toBe(true);
+    const noChain: Record<string, unknown> = { ...close };
+    delete noChain.chain;
+    const noEnded: Record<string, unknown> = { ...close };
+    delete noEnded.ended;
+    for (const bad of [
+      noChain,
+      noEnded,
+      { ...close, chain: { length: 9, last: 400 } },
+      { ...close, chain: { length: 2, last: null } },
+      { ...close, chain: { length: 0, last: 400 } },
+      { ...close, chain: { length: 2, last: 400, extra: 1 } },
+      { ...close, chain: { length: 1.5, last: 400 } },
+      { ...close, ended: { length: 0, tick: 9, by: 'time' } },
+      { ...close, ended: { length: 9, tick: 9, by: 'time' } },
+      { ...close, ended: { length: 2, tick: 9, by: 'police' } },
+      { ...close, ended: { length: 2, tick: 9 } },
+      // A chain's link or end is a tick of the race, never the -1 before its first.
+      { ...close, chain: { length: 2, last: -1 } },
+      { ...close, ended: { length: 2, tick: -1, by: 'crash' } },
+    ]) {
+      expect(isAwayState({ ...good, close: bad }, 7)).toBe(false);
+    }
     for (const bad of [
       { ...good, close: undefined },
       { ...good, close: null },

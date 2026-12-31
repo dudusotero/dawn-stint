@@ -11,7 +11,10 @@ import type { RaceSoundKey } from '../assets/manifest';
  * The race's sounds made here; the engine has its own module, `engine-sound.ts` (spec 020), and the
  * siren its own, `siren.ts` (spec 026), at its own rate.
  */
-export type SynthKey = Exclude<RaceSoundKey, 'sound.engine' | 'sound.siren' | 'sound.fine'>;
+export type SynthKey = Exclude<
+  RaceSoundKey,
+  'sound.engine' | 'sound.siren' | 'sound.fine' | 'sound.closePass'
+>;
 
 /** The sample rate the sounds are rendered at; the context resamples them. */
 export const SYNTH_RATE = 24000;
@@ -19,7 +22,7 @@ export const SYNTH_RATE = 24000;
 const TAU = Math.PI * 2;
 
 /** A small deterministic noise source: an integer hash stepped per sample, from −1 to 1. */
-function noise(seed: number): () => number {
+export function noise(seed: number): () => number {
   let state = seed >>> 0 || 1;
   return () => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;

@@ -5,6 +5,7 @@
  * alone, and the day turns at every sunrise of the day clock (spec 007).
  */
 import { STEER_MAX, TOP_SPEED, createCar, stepCar, type CarState } from './car';
+import { chainStep } from './close-chain';
 import {
   chargeClose,
   closeStep,
@@ -249,6 +250,8 @@ function stepBody(state: RaceState, command: InputCommand, path: RoadPath): Race
   let car = stepped;
   let { crash, overtakes, police, close } = state;
   let found: readonly FoundPass[] = [];
+  // A crash outside protection on this tick ends the close-pass chain (spec 052 FR-001).
+  let crashedNow = false;
   let day = state.day;
 
   const plan = state.traffic;
@@ -299,6 +302,7 @@ function stepBody(state: RaceState, command: InputCommand, path: RoadPath): Race
     );
     car = contact.car;
     if (contact.touched !== null && !isProtected(crash, tick)) {
+      crashedNow = true;
       const crashed = applyCrash(crash, car, tick, contact.touched.id, path);
       // Carried by a faster vehicle, the car moves on at the vehicle's speed.
       const speed =
@@ -376,6 +380,8 @@ function stepBody(state: RaceState, command: InputCommand, path: RoadPath): Race
       close = charged.close;
       nitro = charged.nitro;
     }
+    // The chain after the tick's close passes: the end by time, the links, then the crash (spec 052).
+    if (close !== null) close = chainStep(close, found, tick, crashedNow);
     if (tick % DAY_TICKS === 0) {
       if (day.met) {
         day = nextDay(day);

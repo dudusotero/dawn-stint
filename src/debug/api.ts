@@ -200,6 +200,14 @@ export interface RaceSnapshot {
     };
     readonly passes: number;
     readonly nitros: number;
+    /** The chain running now (spec 052): length 0 and last null with no chain. */
+    readonly chain: { readonly length: number; readonly last: number | null };
+    /** The last chain that ended (spec 052). */
+    readonly ended: null | {
+      readonly length: number;
+      readonly tick: number;
+      readonly by: 'time' | 'crash';
+    };
   };
   /** The canisters from 20 m behind the car to 300 m ahead (spec 033); empty on the title drive. */
   readonly canisters: readonly {
@@ -1318,6 +1326,8 @@ export interface AchievementsSnapshot {
     /** Spec 039: `weavingThrough`'s last ticks, `nervesOfSteel`'s day count and whether it holds. */
     readonly close: {
       readonly weave: readonly number[];
+      /** The chain of close passes now, for "Thread the needle" (spec 052). */
+      readonly chain: number;
       readonly closeDay: number;
       readonly steady: boolean;
     };
@@ -1456,7 +1466,10 @@ export type RaceSoundKeySnapshot =
   | 'sound.ambience.dusk'
   | 'sound.ambience.night'
   | 'sound.siren'
-  | 'sound.fine';
+  | 'sound.fine'
+  | 'sound.canister'
+  | 'sound.canisterFull'
+  | 'sound.closePass';
 
 /** The race's sounds at the race's last tick (spec 012 FR-008). */
 export interface RaceSoundSnapshot {
@@ -1468,8 +1481,8 @@ export interface RaceSoundSnapshot {
     readonly gear: number;
     readonly load: number;
   };
-  /** The wind, with `swell` the close-pass level added now, before the volume (spec 039). */
-  readonly wind: VoiceSnapshot & { readonly swell: number };
+  /** The wind (spec 052: it no longer swells on a close pass). */
+  readonly wind: VoiceSnapshot;
   /** The louder of the two tyre sounds (the snow's when equal), and each of them (spec 018 FR-005). */
   readonly tyres: VoiceSnapshot & {
     readonly kind: 'asphalt' | 'shoulder' | 'snow' | 'none';
@@ -1501,9 +1514,9 @@ export interface RaceSoundSnapshot {
     readonly canisterFull: number;
     /** Nitros added by a radar's line (spec 036), played with `sound.canister`. */
     readonly radarNitro: number;
-    /** Ticks with close passes (spec 039), with no cue. */
+    /** Ticks with close passes (spec 039), each played with `sound.closePass` (spec 052). */
     readonly closePass: number;
-    /** Nitros added by close passes (spec 039), played with `sound.canister`. */
+    /** Nitros added by close passes (spec 039), played with `sound.canister` 9 ticks later. */
     readonly closeNitro: number;
   };
   readonly played: {
@@ -1514,7 +1527,20 @@ export interface RaceSoundSnapshot {
     readonly canister: number;
     readonly canisterFull: number;
     readonly radarNitro: number;
+    /** The fifth mark's collect cue, played 9 race ticks after its close pass (spec 052). */
     readonly closeNitro: number;
+    /** Close-pass sounds (spec 052). */
+    readonly closePass: number;
+  };
+  /** The last close-pass sound played since the race's first tick (spec 052 FR-008). */
+  readonly closeSound: {
+    readonly last: null | {
+      readonly tick: number;
+      readonly step: number;
+      readonly chain: number;
+      readonly level: number;
+    };
+    readonly played: number;
   };
   readonly lastEvent: null | {
     readonly kind:
@@ -1798,6 +1824,19 @@ export interface DebugSnapshot {
     readonly text: string;
     readonly side: 'left' | 'right' | null;
     readonly passedSide: 'left' | 'right' | null;
+    readonly rect: CssRect | null;
+    readonly px: number;
+    /** The chain number the word shows: 1 for "Close!", n for "Close! ×n"; 0 while hidden (spec 052). */
+    readonly chain: number;
+    readonly ticksLeft: number;
+    readonly opacity: number;
+  };
+  /** The total of a chain of 3 or more ended by time, in the word's place (spec 052 contract). */
+  readonly closeTotal?: {
+    readonly shown: boolean;
+    readonly text: string;
+    readonly chain: number;
+    readonly side: 'left' | 'right' | null;
     readonly rect: CssRect | null;
     readonly px: number;
     readonly ticksLeft: number;

@@ -25,7 +25,14 @@ describe('the word (FR-004)', () => {
   it('shows whole for 42 race ticks on the passed side, fading over its last 18', () => {
     const close = passed(100, 'left');
     expect(word(close, 99).shown).toBe(false);
-    expect(word(close, 100)).toEqual({ shown: true, side: 'left', ticksLeft: 42, opacity: 1 });
+    expect(word(close, 100)).toEqual({
+      shown: true,
+      chain: 1,
+      px: 20,
+      side: 'left',
+      ticksLeft: 42,
+      opacity: 1,
+    });
     expect(word(close, 100 + WORD_TICKS - WORD_FADE_TICKS).opacity).toBe(1);
     expect(word(close, 100 + WORD_TICKS - 9).opacity).toBeCloseTo(0.5, 9);
     expect(word(close, 100 + WORD_TICKS).shown).toBe(false);

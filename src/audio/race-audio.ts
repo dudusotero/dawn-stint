@@ -29,6 +29,7 @@ import {
 import type { Engines } from './engines';
 import {
   AMBIENCE_PHASES,
+  COLLECT_DELAY_TICKS,
   CUE_LEVELS,
   raceEvents,
   raceMix,
@@ -40,6 +41,8 @@ import {
   type TyreKind,
 } from './race-mix';
 import { CAMERA_RATE, renderCamera } from './camera';
+import { CLOSE_GAIN, CLOSE_RATE, renderCloseStep } from './close-sound';
+import { CHAIN_STEPS, linkOnTick } from '../core/close-chain';
 import { SIREN_RATE, renderSiren } from './siren';
 import { SYNTH_RATE, renderSound } from './synth';
 import { NITRO_FADE_S, NITRO_LEVEL, NITRO_RATE, renderNitro } from './nitro-sound';
@@ -67,7 +70,8 @@ type CueKind =
   | 'canister'
   | 'canisterFull'
   | 'radarNitro'
-  | 'closeNitro';
+  | 'closeNitro'
+  | 'closePass';
 const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
   crash: 'sound.crash',
   target: 'sound.target',
@@ -79,6 +83,8 @@ const CUE_KEYS: Readonly<Record<CueKind, RaceSoundKey>> = {
   radarNitro: 'sound.canister',
   // A fifth close pass's nitro too (spec 039 FR-003).
   closeNitro: 'sound.canister',
+  // A close pass's own sound at its chain's step (spec 052 FR-003).
+  closePass: 'sound.closePass',
 };
 const CUE_KINDS = [
   'crash',
@@ -89,6 +95,7 @@ const CUE_KINDS = [
   'canisterFull',
   'radarNitro',
   'closeNitro',
+  'closePass',
 ] as const satisfies readonly CueKind[];
 const EVENT_KINDS = [
   'crash',
@@ -118,7 +125,23 @@ const FADE_S = 0.1;
 /** The sources stop this long after the fade starts. */
 const STOP_AFTER_S = 1;
 
-export type EventKind = CueKind | 'barrier' | 'closePass';
+export type EventKind = CueKind | 'barrier';
+
+/** The last close-pass sound played (spec 052 FR-008). */
+export interface CloseSoundView {
+  readonly last: null | {
+    /** The race tick of the close pass. */
+    readonly tick: number;
+    /** The step in semitones: 0, 2, 4, 7 or 9. */
+    readonly step: number;
+    /** The tick's highest link. */
+    readonly chain: number;
+    /** `CLOSE_GAIN` after the volume and the mute. */
+    readonly level: number;
+  };
+  /** Close-pass sounds played. */
+  readonly played: number;
+}
 
 interface Voice {
   readonly playing: boolean;
@@ -135,8 +158,7 @@ export interface RaceSoundView {
     readonly gear: number;
     readonly load: number;
   };
-  /** The wind, with `swell` the close-pass level added now, before the volume (spec 039). */
-  readonly wind: Voice & { readonly swell: number };
+  readonly wind: Voice;
   readonly tyres: Voice & {
     readonly kind: TyreKind;
     readonly snow: Voice;
@@ -150,6 +172,8 @@ export interface RaceSoundView {
   readonly ambience: { readonly inForce: DayPhase } & Readonly<Record<DayPhase, Voice>>;
   readonly events: Readonly<Record<EventKind, number>>;
   readonly played: Readonly<Record<CueKind, number>>;
+  /** The close pass's own sound (spec 052). */
+  readonly closeSound: CloseSoundView;
   readonly lastEvent: null | { readonly kind: EventKind; readonly tick: number };
   readonly sources: Readonly<Record<RaceSoundKey, 'file' | 'generated'>>;
 }
@@ -248,6 +272,14 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
   let events = zeroCounts<EventKind>(EVENT_KINDS);
   let played = zeroCounts<CueKind>(CUE_KINDS);
   let lastEvent: RaceSoundView['lastEvent'] = null;
+  // The close pass's sound (spec 052): a buffer per step, the one asked for by the last ticks, the
+  // voice under way (a new one stops it) and the last one played.
+  const closeBuffers = new Map<number, AudioBuffer>();
+  let closeAsk: { tick: number; step: number; chain: number } | null = null;
+  let closeVoice: AudioBufferSourceNode | null = null;
+  let lastClose: { tick: number; step: number; chain: number } | null = null;
+  /** The race tick the fifth mark's collect cue is due on (spec 052 FR-003), or null. */
+  let collectDue: number | null = null;
 
   function bufferFor(samples: Float32Array, rate = SYNTH_RATE): AudioBuffer {
     const buffer = context.createBuffer(1, samples.length, rate);
@@ -262,7 +294,12 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       if (key === 'sound.siren') buffers.set(key, bufferFor(renderSiren(), SIREN_RATE));
       // The speed camera (spec 031 FR-004) in place of the fine's two notes, under the same key.
       else if (key === 'sound.fine') buffers.set(key, bufferFor(renderCamera(), CAMERA_RATE));
-      else if (key !== 'sound.engine') buffers.set(key, bufferFor(renderSound(key)));
+      // The close pass's sound: one buffer per step, each rendered once (spec 052 FR-002).
+      else if (key === 'sound.closePass') {
+        for (const step of CHAIN_STEPS) {
+          closeBuffers.set(step, bufferFor(renderCloseStep(step), CLOSE_RATE));
+        }
+      } else if (key !== 'sound.engine') buffers.set(key, bufferFor(renderSound(key)));
       const gain = context.createGain();
       gain.gain.value = 0;
       gain.connect(bus);
@@ -429,12 +466,29 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
     if (!deps.audible()) return;
     const key = CUE_KEYS[kind];
     const node = context.createBufferSource();
-    node.buffer = bufferOf(key);
+    if (kind === 'closePass') {
+      if (closeAsk === null) return;
+      // A file on the key is one buffer for every step; else the step's own.
+      node.buffer = files.get(key) ?? closeBuffers.get(closeAsk.step)!;
+      // One close-pass voice at a time: a new one stops the one still playing (plan D6).
+      if (closeVoice !== null) {
+        try {
+          closeVoice.stop();
+        } catch {
+          closeVoice.disconnect();
+        }
+      }
+      closeVoice = node;
+      lastClose = closeAsk;
+    } else {
+      node.buffer = bufferOf(key);
+    }
     node.connect(gains.get(key)!);
     cues.add(node);
     node.onended = () => {
       node.disconnect();
       cues.delete(node);
+      if (closeVoice === node) closeVoice = null;
     };
     node.start();
     played[kind] += 1;
@@ -469,6 +523,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       watched = false;
       startEngine();
       queued.clear();
+      closeAsk = null;
       nitroAsk = null;
       nitroResumeS = null;
       if (held) {
@@ -481,6 +536,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       events = zeroCounts<EventKind>(EVENT_KINDS);
       played = zeroCounts<CueKind>(CUE_KINDS);
       lastEvent = null;
+      lastClose = null;
+      collectDue = null;
     },
 
     tick(before, after) {
@@ -506,12 +563,27 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
         nitroAsk = 'fade';
       }
       const found = raceEvents(before, after);
+      // The fifth mark's collect cue, due 9 race ticks after its close pass; the end cancels it.
+      if (collectDue !== null && after.result !== null) collectDue = null;
+      if (collectDue !== null && after.tick >= collectDue) {
+        queued.add('closeNitro');
+        collectDue = null;
+      }
       for (const kind of EVENT_KINDS) {
         if (!found[kind]) continue;
         events[kind] += 1;
         lastEvent = { kind, tick: after.tick };
-        // The barrier and a close pass have no cue (a close pass swells the wind, spec 039 FR-005).
-        if (kind !== 'barrier' && kind !== 'closePass') queued.add(kind);
+        // A watched race plays no cue (spec 014 FR-002, spec 052 FR-003).
+        if (kind === 'barrier' || watched) continue;
+        if (kind === 'closeNitro') {
+          collectDue = after.tick + COLLECT_DELAY_TICKS;
+          continue;
+        }
+        if (kind === 'closePass') {
+          const chain = after.close === null ? 0 : linkOnTick(after.close, after.tick);
+          closeAsk = { tick: after.tick, step: found.closeStep, chain };
+        }
+        queued.add(kind);
       }
     },
 
@@ -519,6 +591,8 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       latest = state;
       watched = true;
       queued.clear();
+      closeAsk = null;
+      collectDue = null;
       nitroAsk = null;
       endNitroSound(NITRO_FADE_S);
     },
@@ -538,6 +612,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       if (engine !== null) voice?.set(engine);
       for (const kind of queued) playCue(kind);
       queued.clear();
+      closeAsk = null;
       if (nitroResumeS !== null && !watched) startNitro(nitroResumeS);
       else if (nitroAsk === 'start' && !watched) startNitro();
       else if (nitroAsk === 'fade') endNitroSound(NITRO_FADE_S);
@@ -562,6 +637,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
       if (!on) return;
       on = false;
       queued.clear();
+      closeAsk = null;
       nitroAsk = null;
       endNitroSound(NITRO_FADE_S);
       for (const key of ['sound.engine', ...LOOPS] as const) write(gains.get(key)!.gain, 0, FADE_S);
@@ -588,7 +664,7 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
           gear: engine.gear,
           load: engine.load,
         },
-        wind: { ...voice(mix.wind), swell: live ? mix.swell : 0 },
+        wind: voice(mix.wind),
         tyres: {
           ...voice(mix.tyres.level),
           kind: live ? mix.tyres.kind : 'none',
@@ -601,6 +677,10 @@ export function createRaceAudio(deps: RaceAudioDeps): RaceAudio {
         ambience: { inForce: mix.ambience.inForce, ...ambience },
         events: { ...events },
         played: { ...played },
+        closeSound: {
+          last: lastClose && { ...lastClose, level: reportedLevel(CLOSE_GAIN, volume, muted) },
+          played: played.closePass,
+        },
         lastEvent: lastEvent && { ...lastEvent },
         sources: Object.fromEntries(
           RACE_SOUND_KEYS.map((key) => [key, files.has(key) ? 'file' : 'generated']),

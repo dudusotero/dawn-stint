@@ -5,6 +5,8 @@
  * only once the vehicle ahead is near and never looking for close passes; the "seeker" steers to pass
  * about 0.3 m from the vehicle it is overtaking in the next lane. Both press a nitro whenever one is
  * kept and nothing is close ahead. It writes the table to `close-balance.md` in the working directory.
+ * Spec 052 SC-006 adds the chains: the longest chain of each day and the days with a chain of 3, 6
+ * and 10, in a second table, with a row per road and day.
  */
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -79,6 +81,7 @@ function driveDay(seed: number, day: number, driver: Driver) {
   let race = createRace(seed, { startDay: day, path, target: 1 });
   let lane = 1;
   let crashes = 0;
+  let longest = 0;
   const start = { passes: race.overtakes.passes, close: 0, nitros: 0, full: 0 };
   const end = race.tick + DAY_TICKS;
   while (race.tick < end && race.result === null) {
@@ -106,6 +109,12 @@ function driveDay(seed: number, day: number, driver: Driver) {
     const before = race;
     race = stepRace(race, command, path);
     if (race.crash.last !== before.crash.last) crashes += 1;
+    // The chain at its longest on a tick (spec 052): a crash's tick's links count before it ends.
+    const close = race.close;
+    if (close !== null) {
+      const ended = close.ended?.tick === race.tick ? close.ended.length : 0;
+      longest = Math.max(longest, close.chain.length, ended);
+    }
     const last = race.close?.last;
     if (last && last !== before.close?.last && last.lit === 0) start.full += 1;
   }
@@ -116,6 +125,7 @@ function driveDay(seed: number, day: number, driver: Driver) {
     full: start.full,
     crashes,
     busted: race.result?.reason === 'busted' ? 1 : 0,
+    longest,
   };
 }
 
@@ -129,19 +139,37 @@ describe.skipIf(!run)('close passes’ balance (spec 039 SC-004)', () => {
       '|---|---|---|---|---|---|---|---|',
     ];
     const f = (n: number) => (n / SEEDS).toFixed(1);
+    const chains: string[] = [
+      '| Driver | Road | Day | Close passes | Longest chain |',
+      '|---|---|---|---|---|',
+    ];
+    const summary: string[] = [
+      '| Driver | Days | Close passes a day | Longest chain (min to max) | Days with 3 | Days with 6 | Days with 10 |',
+      '|---|---|---|---|---|---|---|',
+    ];
     for (const driver of ['late', 'seeker'] as const) {
+      const longest: number[] = [];
+      let closeAll = 0;
       for (const day of [1, 2]) {
         const sum = { overtakes: 0, close: 0, nitros: 0, full: 0, crashes: 0, busted: 0 };
         for (let seed = 1; seed <= SEEDS; seed++) {
           const r = driveDay(seed, day, driver);
           for (const key of Object.keys(sum) as (keyof typeof sum)[]) sum[key] += r[key];
+          chains.push(`| ${driver} | ${seed} | ${day} | ${r.close} | ${r.longest} |`);
+          longest.push(r.longest);
+          closeAll += r.close;
         }
         rows.push(
           `| ${driver} | ${day} | ${f(sum.close)} | ${f(sum.nitros)} | ${f(sum.full)} | ${f(sum.overtakes)} | ${f(sum.crashes)} | ${sum.busted} |`,
         );
       }
+      const days = longest.length;
+      const withAtLeast = (n: number) => longest.filter((l) => l >= n).length;
+      summary.push(
+        `| ${driver} | ${days} | ${(closeAll / days).toFixed(1)} | ${Math.min(...longest)} to ${Math.max(...longest)} | ${withAtLeast(3)} | ${withAtLeast(6)} | ${withAtLeast(10)} |`,
+      );
     }
-    writeFileSync('close-balance.md', rows.join('\n') + '\n');
+    writeFileSync('close-balance.md', [...rows, '', ...summary, '', ...chains].join('\n') + '\n');
     expect(rows.length).toBe(6);
   }, 3_600_000);
 });

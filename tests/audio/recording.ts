@@ -124,6 +124,66 @@ export function rms(x: Float32Array, from: number, to: number): number {
 
 export const dB = (ratio: number): number => 20 * Math.log10(ratio);
 
+/** One bilinear first-order section of an analogue pole at `hz`: a high-pass s/(s+ω) or a low-pass ω/(s+ω). */
+function firstOrder(hz: number, type: 'hp' | 'lp'): Filter {
+  const k = 2 * RATE;
+  const w = k * Math.tan((Math.PI * hz) / RATE);
+  let x1 = 0;
+  let y1 = 0;
+  return (x) => {
+    const y = ((type === 'hp' ? k * (x - x1) : w * (x + x1)) - (w - k) * y1) / (k + w);
+    x1 = x;
+    y1 = y;
+    return y;
+  };
+}
+
+/** IEC 61672's A curve: poles at 20.6 Hz (×2), 107.7, 737.9 and 12 194 Hz (×2), unscaled. */
+function aCurve(): Filter {
+  const stages = [
+    firstOrder(20.598997, 'hp'),
+    firstOrder(20.598997, 'hp'),
+    firstOrder(107.65265, 'hp'),
+    firstOrder(737.86223, 'hp'),
+    firstOrder(12194.217, 'lp'),
+    firstOrder(12194.217, 'lp'),
+  ];
+  return (x) => stages.reduce((v, stage) => stage(v), x);
+}
+
+let aGain = 0;
+
+/** The A curve's gain at 1 kHz, measured once on a sine, so the weighting is 0 dB there. */
+function aNorm(): number {
+  if (aGain > 0) return aGain;
+  const f = aCurve();
+  let sum = 0;
+  let count = 0;
+  for (let i = 0; i < RATE; i++) {
+    const y = f(Math.sin((TAU * 1000 * i) / RATE));
+    if (i >= RATE / 2) {
+      sum += y * y;
+      count++;
+    }
+  }
+  aGain = Math.sqrt(sum / count) / Math.SQRT1_2;
+  return aGain;
+}
+
+/** The A-weighted RMS (IEC 61672) of `x` from `from` to `to` s, the filter run from the start. */
+export function rmsA(x: Float32Array, from: number, to: number): number {
+  const f = aCurve();
+  const norm = aNorm();
+  const a = Math.round(from * RATE);
+  const b = Math.round(to * RATE);
+  let sum = 0;
+  for (let i = 0; i < b; i++) {
+    const y = f(x[i]!) / norm;
+    if (i >= a) sum += y * y;
+  }
+  return Math.sqrt(sum / (b - a));
+}
+
 const BANDS = [
   [30, 120],
   [120, 400],

@@ -4,6 +4,7 @@
  * marks; the `CLOSE_PER_NITRO`th adds a nitro (FR-001, FR-002). The open stretches, the marks and the
  * last close pass are plain data in `RaceState.close`. Pure functions and plain data only.
  */
+import { NO_CHAIN, type ChainNow, type EndedChain } from './close-chain';
 import { footprintsOverlap } from './contact';
 import { NITRO_MAX, type NitroState } from './nitro';
 import { relationOf, type Side } from './overtakes';
@@ -47,6 +48,10 @@ export interface CloseState {
   readonly passes: number;
   /** Nitros they added. */
   readonly nitros: number;
+  /** The chain running now (spec 052). */
+  readonly chain: ChainNow;
+  /** The last chain that ended in this race (spec 052). */
+  readonly ended: EndedChain | null;
 }
 
 /** A close pass found on a tick, before it is charged. */
@@ -57,7 +62,7 @@ export interface FoundPass {
 
 export function createClose(marks = 0): CloseState {
   const m = Math.min(CLOSE_PER_NITRO - 1, Math.max(0, Math.floor(marks)));
-  return { marks: m, open: [], last: null, passes: 0, nitros: 0 };
+  return { marks: m, open: [], last: null, passes: 0, nitros: 0, chain: NO_CHAIN, ended: null };
 }
 
 /** Metres across between the car's side and the vehicle's facing side; negative when overlapping. */
