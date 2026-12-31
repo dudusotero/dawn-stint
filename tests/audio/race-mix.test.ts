@@ -232,11 +232,11 @@ describe('US1: the car sounds like it drives', () => {
 });
 
 describe('US2: every event has its own sound', () => {
-  it('scenario 1: seed 3 crashes once, at tick 921', () => {
+  it('scenario 1: seed 3 crashes once, at tick 1739 (spec 048 moved it from 921)', () => {
     const r = run(3);
-    r.steps(925, NONE);
+    r.steps(1743, NONE);
     expect(r.count('crash')).toBe(1);
-    expect(r.log.find((e) => e.events.crash)?.tick).toBe(921);
+    expect(r.log.find((e) => e.events.crash)?.tick).toBe(1739);
   });
 
   it('scenario 2: the scrape starts at the barrier, lasts while held and stops when left', () => {
@@ -323,7 +323,7 @@ describe('US4: volume and mute hold for every sound', () => {
 
   it('scenario 2: with mute on nothing is heard while the events still count', () => {
     const r = run(3);
-    r.steps(925, NONE);
+    r.steps(1743, NONE);
     expect(r.count('crash')).toBe(1);
     const mix = raceMix(r.state(), 0);
     for (const level of [mix.wind, mix.ambience.levels.sunrise]) {

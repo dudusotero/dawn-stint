@@ -237,7 +237,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       create: false,
       nick: 'Ana',
       seat: 'abcdefghijklmnop',
-      v: 47,
+      v: 48,
     } as const;
     for (const car of CAR_IDS)
       expect(parseClient(encodeClient({ ...hello, car }))).toEqual({ ...hello, car });
@@ -253,7 +253,7 @@ describe('messages (spec 013 FR-004, FR-008, SC-001)', () => {
       car: 'heavyweight',
       v: 0,
     });
-    expect(parseClient(JSON.stringify({ ...hello, v: '47' }))).toBeNull();
+    expect(parseClient(JSON.stringify({ ...hello, v: '48' }))).toBeNull();
     expect(parseClient(JSON.stringify({ ...hello, car: 'heavyweight', color: 1 }))).toBeNull();
     expect(parseClient(JSON.stringify({ ...hello, color: 1 }))).toBeNull();
   });

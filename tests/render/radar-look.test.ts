@@ -72,7 +72,8 @@ describe('the radar look (spec 037 FR-001, FR-003)', () => {
 
   for (const [seed, day, script] of [
     [9, 2, 'none'],
-    [9, 3, 'brake'],
+    // Seed 9's day-3 brake run meets the barrier before the sign since spec 048, never over 120.
+    [17, 3, 'brake'],
   ] as [number, number, TrapScript][]) {
     it(`follows spec 036's state on every tick from the sign to the line: seed ${seed} day ${day}, ${script}`, () => {
       const path = createRoadPath(seed);

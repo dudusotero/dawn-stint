@@ -2,12 +2,13 @@
  * Spec 042 SC-002 and acceptance scenario US1-3: the places change nothing in the race. A race of
  * seed 9 from day 2's sunrise, driven by a fixed script through traffic, a radar and canisters over
  * two race days, ends with a `RaceState` deep-equal to the one `main` gave before this feature
- * (`fixtures/places-race-main.json`, captured on `main` at `ba6023e`). `WRITE_PLACES_FIXTURE=1`
- * rewrites the fixture (only ever on `main`'s rules).
+ * (`fixtures/places-race-main.json`, captured on `main` at `ba6023e`, re-recorded by spec 048, whose
+ * steering and shoulder change the race; the script divides by `turnRate`). `WRITE_PLACES_FIXTURE=1`
+ * rewrites the fixture (only ever on `main`'s rules, or a change of the car's rules).
  */
 import { writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { STEER_MAX, TOP_SPEED, YAW_RATE_MAX } from '../../src/core/car';
+import { STEER_MAX, turnRate } from '../../src/core/car';
 import { DAY_TICKS } from '../../src/core/day-clock';
 import { createRace, stepRace, type InputCommand, type RaceState } from '../../src/core/race';
 import { curvatureAt, createRoadPath, headingAt, type RoadPath } from '../../src/core/road-path';
@@ -43,10 +44,7 @@ function commandAt(race: RaceState, path: RoadPath): InputCommand {
   const angle = car.heading - headingAt(path, car.distance);
   const aim = Math.min(0.07, Math.max(-0.07, -0.06 * (car.offset - target)));
   const rate = car.speed * curvatureAt(path, car.distance) + 3 * (aim - angle);
-  const steer =
-    car.speed === 0
-      ? 0
-      : Math.round((-rate / (YAW_RATE_MAX * (car.speed / TOP_SPEED))) * STEER_MAX);
+  const steer = car.speed === 0 ? 0 : Math.round((-rate / turnRate(car.speed)) * STEER_MAX);
   const clamped = Math.min(STEER_MAX, Math.max(-STEER_MAX, steer));
   const close = ahead.some(
     (v) => Math.abs(v.offset - car.offset) < 2.2 && v.place - car.distance < 12,
@@ -55,7 +53,7 @@ function commandAt(race: RaceState, path: RoadPath): InputCommand {
   return race.tick % 1200 === 600 ? { ...command, nitro: true } : command;
 }
 
-/** The race from day 2's sunrise (day 2's target 1), and its state at each quarter day (busted on day 3 at tick 22 255 on `main`). */
+/** The race from day 2's sunrise (day 2's target 1), and its state at each quarter day (still racing on day 4 at tick 32 400; busted on day 3 at tick 22 255 before spec 048). */
 function drive(): { checkpoints: RaceState[]; race: RaceState } {
   const path = createRoadPath(SEED);
   let race = createRace(SEED, { startDay: 2, path, target: 1 });

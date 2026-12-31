@@ -4,14 +4,14 @@
       "seed": 9,
       "tick": 13500,
       "car": {
-        "distance": 8731.897602459727,
-        "offset": 0.04719949686775182,
+        "distance": 8806.802357254723,
+        "offset": 0.369715084501362,
         "speed": 40,
-        "heading": -0.032216757562064005,
+        "heading": 0.06639602588080691,
         "surface": "road",
         "slideTo": null
       },
-      "lastCommand": { "steer": 2, "brake": false },
+      "lastCommand": { "steer": 1, "brake": false },
       "traffic": {
         "seed": 9,
         "laneSpeeds": [27.624779409263283, 24.529389125294983, 21.433998841326684],
@@ -19,38 +19,38 @@
       },
       "weather": { "seed": 9 },
       "crash": {
-        "controlUntil": 13116,
-        "protectedUntil": 13146,
+        "controlUntil": 13243,
+        "protectedUntil": 13273,
         "last": {
-          "tick": 13086,
-          "speedBefore": 40,
-          "speedAfter": 12,
-          "vehicleId": 133,
-          "controlUntil": 13116,
-          "protectedUntil": 13146
+          "tick": 13213,
+          "speedBefore": 17.214814814814865,
+          "speedAfter": 27.624779409263283,
+          "vehicleId": 105,
+          "controlUntil": 13243,
+          "protectedUntil": 13273
         }
       },
       "overtakes": {
-        "count": 16,
-        "passes": 16,
+        "count": 20,
+        "passes": 20,
         "passedBy": 0,
         "sides": [
-          [96, "behind"],
           [102, "behind"],
-          [105, "ahead"],
+          [105, "behind"],
           [108, "ahead"],
           [111, "ahead"],
-          [127, "behind"],
+          [114, "ahead"],
           [130, "behind"],
           [133, "behind"],
-          [136, "ahead"],
+          [136, "behind"],
           [139, "ahead"],
           [142, "ahead"],
-          [158, "behind"],
+          [145, "ahead"],
           [161, "behind"],
-          [164, "ahead"],
-          [167, "ahead"],
-          [170, "ahead"]
+          [164, "behind"],
+          [167, "behind"],
+          [170, "ahead"],
+          [173, "ahead"]
         ]
       },
       "day": {
@@ -59,7 +59,7 @@
         "left": 0,
         "met": true,
         "firstTarget": -14,
-        "surplus": 15,
+        "surplus": 19,
         "carried": 0
       },
       "result": null,
@@ -72,11 +72,11 @@
         "officerHit": null,
         "stretch": null
       },
-      "nitro": { "count": 0, "start": 12601, "end": 12670, "lastTaken": 16 },
+      "nitro": { "count": 0, "start": 12601, "end": 12693, "lastTaken": 16 },
       "close": {
         "marks": 3,
-        "open": [{ "id": 164, "gap": 1.372199496867752, "touched": false }],
-        "last": { "tick": 12979, "vehicleId": 102, "side": "left", "lit": 3 },
+        "open": [],
+        "last": { "tick": 12534, "vehicleId": 158, "side": "right", "lit": 3 },
         "passes": 3,
         "nitros": 0
       }
@@ -85,14 +85,14 @@
       "seed": 9,
       "tick": 16200,
       "car": {
-        "distance": 10311.80390831618,
-        "offset": 0.5760651954244685,
-        "speed": 40,
-        "heading": -0.02711618570075241,
+        "distance": 10337.705925441478,
+        "offset": -0.9197689742176982,
+        "speed": 20.000000000000036,
+        "heading": 0.03430320341739957,
         "surface": "road",
         "slideTo": null
       },
-      "lastCommand": { "steer": 1, "brake": false },
+      "lastCommand": { "steer": -1, "brake": false },
       "traffic": {
         "seed": 9,
         "laneSpeeds": [27.624779409263283, 24.529389125294983, 21.433998841326684],
@@ -100,21 +100,21 @@
       },
       "weather": { "seed": 9 },
       "crash": {
-        "controlUntil": 15863,
-        "protectedUntil": 15893,
+        "controlUntil": 16176,
+        "protectedUntil": 16206,
         "last": {
-          "tick": 15833,
-          "speedBefore": 40,
+          "tick": 16146,
+          "speedBefore": 16.29629629629639,
           "speedAfter": 12,
-          "vehicleId": 117,
-          "controlUntil": 15863,
-          "protectedUntil": 15893
+          "vehicleId": 191,
+          "controlUntil": 16176,
+          "protectedUntil": 16206
         }
       },
       "overtakes": {
         "count": 37,
-        "passes": 37,
-        "passedBy": 0,
+        "passes": 39,
+        "passedBy": 2,
         "sides": [
           [111, "behind"],
           [114, "behind"],
@@ -128,7 +128,6 @@
           [157, "ahead"],
           [160, "ahead"],
           [163, "ahead"],
-          [182, "behind"],
           [185, "behind"],
           [188, "behind"],
           [191, "ahead"],
@@ -151,16 +150,16 @@
         "fines": 0,
         "lastFine": null,
         "outOfRace": [],
-        "lastPass": { "tick": 13817, "roadDay": 2, "shown": 204, "top": 213, "reward": 0 },
+        "lastPass": { "tick": 13703, "roadDay": 2, "shown": 200, "top": 200, "reward": 0 },
         "officerHit": null,
         "stretch": null
       },
-      "nitro": { "count": 1, "start": 15001, "end": 15106, "lastTaken": 18 },
+      "nitro": { "count": 0, "start": 15001, "end": 15012, "lastTaken": 16 },
       "close": {
-        "marks": 3,
+        "marks": 1,
         "open": [],
-        "last": { "tick": 16147, "vehicleId": 154, "side": "right", "lit": 3 },
-        "passes": 8,
+        "last": { "tick": 15327, "vehicleId": 151, "side": "left", "lit": 1 },
+        "passes": 6,
         "nitros": 1
       }
     },
@@ -168,14 +167,14 @@
       "seed": 9,
       "tick": 18900,
       "car": {
-        "distance": 11738.778711566476,
-        "offset": -0.6543941108728246,
-        "speed": 27.466666666666743,
-        "heading": -0.09921392389745003,
+        "distance": 11961.989589377397,
+        "offset": 1.8741733715245315,
+        "speed": 28.809964594448473,
+        "heading": 0.12951060270803125,
         "surface": "road",
         "slideTo": null
       },
-      "lastCommand": { "steer": 8, "brake": false },
+      "lastCommand": { "steer": -1, "brake": false },
       "traffic": {
         "seed": 9,
         "laneSpeeds": [27.624779409263283, 24.529389125294983, 21.433998841326684],
@@ -183,38 +182,36 @@
       },
       "weather": { "seed": 9 },
       "crash": {
-        "controlUntil": 18778,
-        "protectedUntil": 18808,
+        "controlUntil": 18868,
+        "protectedUntil": 18898,
         "last": {
-          "tick": 18748,
-          "speedBefore": 51.73333333333335,
+          "tick": 18838,
+          "speedBefore": 45.05555555555553,
           "speedAfter": 12,
-          "vehicleId": 169,
-          "controlUntil": 18778,
-          "protectedUntil": 18808
+          "vehicleId": 178,
+          "controlUntil": 18868,
+          "protectedUntil": 18898
         }
       },
       "overtakes": {
-        "count": 51,
-        "passes": 51,
-        "passedBy": 0,
+        "count": 59,
+        "passes": 63,
+        "passedBy": 4,
         "sides": [
-          [120, "behind"],
-          [123, "behind"],
-          [126, "behind"],
-          [129, "ahead"],
-          [132, "ahead"],
-          [160, "behind"],
-          [163, "behind"],
-          [166, "behind"],
-          [169, "ahead"],
-          [172, "ahead"],
-          [203, "behind"],
-          [206, "behind"],
-          [209, "behind"],
-          [215, "ahead"],
-          [16777376, "behind"],
-          [16777388, "ahead"]
+          [129, "behind"],
+          [132, "behind"],
+          [135, "behind"],
+          [138, "ahead"],
+          [141, "ahead"],
+          [172, "behind"],
+          [178, "ahead"],
+          [181, "ahead"],
+          [184, "ahead"],
+          [215, "behind"],
+          [218, "behind"],
+          [221, "ahead"],
+          [224, "ahead"],
+          [16777388, "behind"]
         ]
       },
       "day": {
@@ -223,7 +220,7 @@
         "left": 0,
         "met": true,
         "firstTarget": -14,
-        "surplus": 50,
+        "surplus": 58,
         "carried": 0
       },
       "result": null,
@@ -232,16 +229,16 @@
         "fines": 0,
         "lastFine": null,
         "outOfRace": [],
-        "lastPass": { "tick": 13817, "roadDay": 2, "shown": 204, "top": 213, "reward": 0 },
+        "lastPass": { "tick": 13703, "roadDay": 2, "shown": 200, "top": 200, "reward": 0 },
         "officerHit": null,
         "stretch": null
       },
-      "nitro": { "count": 1, "start": 18601, "end": 18733, "lastTaken": 20 },
+      "nitro": { "count": 1, "start": 18601, "end": 18781, "lastTaken": 20 },
       "close": {
         "marks": 1,
         "open": [],
-        "last": { "tick": 18614, "vehicleId": 166, "side": "right", "lit": 1 },
-        "passes": 12,
+        "last": { "tick": 18624, "vehicleId": 16777388, "side": "left", "lit": 1 },
+        "passes": 11,
         "nitros": 2
       }
     },
@@ -249,10 +246,258 @@
       "seed": 9,
       "tick": 21600,
       "car": {
-        "distance": 13065.577148525923,
-        "offset": 1.4831476495316571,
-        "speed": 12.17777777777791,
-        "heading": 0.01935676313302539,
+        "distance": 13507.588353589988,
+        "offset": 2.504099960579947,
+        "speed": 33.42222222222223,
+        "heading": -0.018387233322129454,
+        "surface": "road",
+        "slideTo": null
+      },
+      "lastCommand": { "steer": -1, "brake": false },
+      "traffic": {
+        "seed": 9,
+        "laneSpeeds": [27.624779409263283, 24.529389125294983, 21.433998841326684],
+        "lanePhases": [16.857469836249948, 0, 19.142530163750052]
+      },
+      "weather": { "seed": 9 },
+      "crash": {
+        "controlUntil": 21149,
+        "protectedUntil": 21179,
+        "last": {
+          "tick": 21119,
+          "speedBefore": 20.800000000000068,
+          "speedAfter": 27.624779409263283,
+          "vehicleId": 144,
+          "controlUntil": 21149,
+          "protectedUntil": 21179
+        }
+      },
+      "overtakes": {
+        "count": 77,
+        "passes": 83,
+        "passedBy": 6,
+        "sides": [
+          [141, "behind"],
+          [144, "behind"],
+          [147, "behind"],
+          [153, "ahead"],
+          [156, "ahead"],
+          [190, "behind"],
+          [196, "ahead"],
+          [199, "ahead"],
+          [202, "ahead"],
+          [236, "behind"],
+          [239, "behind"],
+          [242, "behind"],
+          [245, "ahead"],
+          [248, "ahead"],
+          [16777406, "behind"],
+          [16777412, "ahead"],
+          [16777418, "ahead"]
+        ]
+      },
+      "day": {
+        "number": 3,
+        "target": 16,
+        "left": 1,
+        "met": false,
+        "firstTarget": -14,
+        "surplus": 0,
+        "carried": 76
+      },
+      "result": null,
+      "police": {
+        "pursuit": null,
+        "fines": 0,
+        "lastFine": null,
+        "outOfRace": [],
+        "lastPass": { "tick": 13703, "roadDay": 2, "shown": 200, "top": 200, "reward": 0 },
+        "officerHit": null,
+        "stretch": null
+      },
+      "nitro": { "count": 0, "start": 19801, "end": 19903, "lastTaken": 20 },
+      "close": {
+        "marks": 4,
+        "open": [{ "id": 196, "gap": 0.37506198300773974, "touched": false }],
+        "last": { "tick": 20590, "vehicleId": 190, "side": "left", "lit": 4 },
+        "passes": 14,
+        "nitros": 2
+      }
+    },
+    {
+      "seed": 9,
+      "tick": 24300,
+      "car": {
+        "distance": 14897.747609118462,
+        "offset": 0.7079649650796814,
+        "speed": 29.866666666666703,
+        "heading": -0.07589153991025457,
+        "surface": "road",
+        "slideTo": null
+      },
+      "lastCommand": { "steer": 1, "brake": true },
+      "traffic": {
+        "seed": 9,
+        "laneSpeeds": [27.624779409263283, 24.529389125294983, 21.433998841326684],
+        "lanePhases": [16.857469836249948, 0, 19.142530163750052]
+      },
+      "weather": { "seed": 9 },
+      "crash": {
+        "controlUntil": 23687,
+        "protectedUntil": 23717,
+        "last": {
+          "tick": 23657,
+          "speedBefore": 36.59259259259259,
+          "speedAfter": 12,
+          "vehicleId": 205,
+          "controlUntil": 23687,
+          "protectedUntil": 23717
+        }
+      },
+      "overtakes": {
+        "count": 90,
+        "passes": 99,
+        "passedBy": 9,
+        "sides": [
+          [147, "behind"],
+          [153, "behind"],
+          [156, "ahead"],
+          [159, "ahead"],
+          [162, "ahead"],
+          [202, "behind"],
+          [205, "behind"],
+          [208, "ahead"],
+          [211, "ahead"],
+          [214, "ahead"],
+          [254, "behind"],
+          [257, "behind"],
+          [260, "behind"],
+          [263, "ahead"],
+          [266, "ahead"],
+          [16777418, "behind"],
+          [16777424, "ahead"],
+          [16777430, "ahead"]
+        ]
+      },
+      "day": {
+        "number": 3,
+        "target": 16,
+        "left": 0,
+        "met": true,
+        "firstTarget": -14,
+        "surplus": 12,
+        "carried": 76
+      },
+      "result": null,
+      "police": {
+        "pursuit": null,
+        "fines": 0,
+        "lastFine": null,
+        "outOfRace": [],
+        "lastPass": { "tick": 13703, "roadDay": 2, "shown": 200, "top": 200, "reward": 0 },
+        "officerHit": null,
+        "stretch": null
+      },
+      "nitro": { "count": 0, "start": 22201, "end": 22253, "lastTaken": 20 },
+      "close": {
+        "marks": 1,
+        "open": [],
+        "last": { "tick": 22196, "vehicleId": 202, "side": "left", "lit": 1 },
+        "passes": 16,
+        "nitros": 3
+      }
+    },
+    {
+      "seed": 9,
+      "tick": 27000,
+      "car": {
+        "distance": 16255.190309224348,
+        "offset": 0.40830578282051166,
+        "speed": 40,
+        "heading": -0.10103948350713977,
+        "surface": "road",
+        "slideTo": null
+      },
+      "lastCommand": { "steer": -1, "brake": false },
+      "traffic": {
+        "seed": 9,
+        "laneSpeeds": [27.624779409263283, 24.529389125294983, 21.433998841326684],
+        "lanePhases": [16.857469836249948, 0, 19.142530163750052]
+      },
+      "weather": { "seed": 9 },
+      "crash": {
+        "controlUntil": 24654,
+        "protectedUntil": 24684,
+        "last": {
+          "tick": 24624,
+          "speedBefore": 23.018278014183934,
+          "speedAfter": 12,
+          "vehicleId": 153,
+          "controlUntil": 24654,
+          "protectedUntil": 24684
+        }
+      },
+      "overtakes": {
+        "count": 102,
+        "passes": 115,
+        "passedBy": 13,
+        "sides": [
+          [153, "behind"],
+          [156, "behind"],
+          [159, "ahead"],
+          [162, "ahead"],
+          [165, "ahead"],
+          [211, "behind"],
+          [214, "behind"],
+          [217, "behind"],
+          [220, "ahead"],
+          [223, "ahead"],
+          [226, "ahead"],
+          [269, "behind"],
+          [272, "behind"],
+          [275, "behind"],
+          [278, "ahead"],
+          [281, "ahead"],
+          [284, "ahead"],
+          [16777430, "behind"]
+        ]
+      },
+      "day": {
+        "number": 3,
+        "target": 16,
+        "left": 0,
+        "met": true,
+        "firstTarget": -14,
+        "surplus": 24,
+        "carried": 76
+      },
+      "result": null,
+      "police": {
+        "pursuit": null,
+        "fines": 0,
+        "lastFine": null,
+        "outOfRace": [],
+        "lastPass": { "tick": 26985, "roadDay": 3, "shown": 200, "top": 200, "reward": 0 },
+        "officerHit": null,
+        "stretch": null
+      },
+      "nitro": { "count": 1, "start": 22201, "end": 22253, "lastTaken": 25 },
+      "close": {
+        "marks": 3,
+        "open": [],
+        "last": { "tick": 26198, "vehicleId": 214, "side": "left", "lit": 3 },
+        "passes": 18,
+        "nitros": 3
+      }
+    },
+    {
+      "seed": 9,
+      "tick": 29700,
+      "car": {
+        "distance": 17748.26102686799,
+        "offset": 0.030958494884469615,
+        "speed": 40,
+        "heading": 0.017939318987910513,
         "surface": "road",
         "slideTo": null
       },
@@ -264,47 +509,50 @@
       },
       "weather": { "seed": 9 },
       "crash": {
-        "controlUntil": 21416,
-        "protectedUntil": 21446,
+        "controlUntil": 28645,
+        "protectedUntil": 28675,
         "last": {
-          "tick": 21386,
-          "speedBefore": 28.829629629629704,
-          "speedAfter": 12,
-          "vehicleId": 178,
-          "controlUntil": 21416,
-          "protectedUntil": 21446
+          "tick": 28615,
+          "speedBefore": 15.43703703703706,
+          "speedAfter": 27.624779409263283,
+          "vehicleId": 165,
+          "controlUntil": 28645,
+          "protectedUntil": 28675
         }
       },
       "overtakes": {
-        "count": 59,
-        "passes": 62,
-        "passedBy": 3,
+        "count": 119,
+        "passes": 133,
+        "passedBy": 14,
         "sides": [
-          [123, "behind"],
-          [126, "behind"],
-          [129, "behind"],
-          [132, "ahead"],
-          [135, "ahead"],
-          [172, "behind"],
-          [178, "ahead"],
-          [181, "ahead"],
-          [184, "ahead"],
-          [218, "behind"],
-          [221, "behind"],
-          [224, "behind"],
-          [227, "ahead"],
-          [230, "ahead"],
-          [16777388, "behind"]
+          [162, "behind"],
+          [165, "behind"],
+          [168, "behind"],
+          [171, "ahead"],
+          [177, "ahead"],
+          [229, "behind"],
+          [232, "behind"],
+          [235, "ahead"],
+          [238, "ahead"],
+          [241, "ahead"],
+          [293, "behind"],
+          [296, "behind"],
+          [299, "ahead"],
+          [302, "ahead"],
+          [305, "ahead"],
+          [16777445, "behind"],
+          [16777451, "ahead"],
+          [16777454, "ahead"]
         ]
       },
       "day": {
         "number": 3,
         "target": 16,
-        "left": 1,
-        "met": false,
+        "left": 0,
+        "met": true,
         "firstTarget": -14,
-        "surplus": 0,
-        "carried": 58
+        "surplus": 41,
+        "carried": 76
       },
       "result": null,
       "police": {
@@ -312,32 +560,114 @@
         "fines": 0,
         "lastFine": null,
         "outOfRace": [],
-        "lastPass": { "tick": 13817, "roadDay": 2, "shown": 204, "top": 213, "reward": 0 },
+        "lastPass": { "tick": 26985, "roadDay": 3, "shown": 200, "top": 200, "reward": 0 },
         "officerHit": null,
         "stretch": null
       },
-      "nitro": { "count": 0, "start": 19801, "end": 19917, "lastTaken": 20 },
+      "nitro": { "count": 0, "start": 29401, "end": 29581, "lastTaken": 26 },
       "close": {
-        "marks": 2,
+        "marks": 1,
         "open": [],
-        "last": { "tick": 19170, "vehicleId": 209, "side": "right", "lit": 2 },
-        "passes": 13,
-        "nitros": 2
+        "last": { "tick": 28467, "vehicleId": 165, "side": "left", "lit": 1 },
+        "passes": 21,
+        "nitros": 4
+      }
+    },
+    {
+      "seed": 9,
+      "tick": 32400,
+      "car": {
+        "distance": 19252.393961837482,
+        "offset": 0.48088688414633585,
+        "speed": 22.133333333333397,
+        "heading": 0.18379115475517716,
+        "surface": "road",
+        "slideTo": null
+      },
+      "lastCommand": { "steer": -1, "brake": true },
+      "traffic": {
+        "seed": 9,
+        "laneSpeeds": [27.624779409263283, 24.529389125294983, 21.433998841326684],
+        "lanePhases": [16.857469836249948, 0, 19.142530163750052]
+      },
+      "weather": { "seed": 9 },
+      "crash": {
+        "controlUntil": 31946,
+        "protectedUntil": 31976,
+        "last": {
+          "tick": 31916,
+          "speedBefore": 29.33333333333337,
+          "speedAfter": 12,
+          "vehicleId": 250,
+          "controlUntil": 31946,
+          "protectedUntil": 31976
+        }
+      },
+      "overtakes": {
+        "count": 137,
+        "passes": 154,
+        "passedBy": 17,
+        "sides": [
+          [177, "behind"],
+          [180, "ahead"],
+          [183, "ahead"],
+          [186, "ahead"],
+          [247, "behind"],
+          [250, "behind"],
+          [253, "ahead"],
+          [256, "ahead"],
+          [259, "ahead"],
+          [314, "behind"],
+          [317, "behind"],
+          [320, "behind"],
+          [323, "ahead"],
+          [326, "ahead"],
+          [329, "ahead"],
+          [16777460, "behind"],
+          [16777466, "ahead"]
+        ]
+      },
+      "day": {
+        "number": 4,
+        "target": 31,
+        "left": 1,
+        "met": false,
+        "firstTarget": -14,
+        "surplus": 0,
+        "carried": 59
+      },
+      "result": null,
+      "police": {
+        "pursuit": null,
+        "fines": 0,
+        "lastFine": null,
+        "outOfRace": [],
+        "lastPass": { "tick": 26985, "roadDay": 3, "shown": 200, "top": 200, "reward": 0 },
+        "officerHit": null,
+        "stretch": null
+      },
+      "nitro": { "count": 1, "start": 30601, "end": 30728, "lastTaken": 29 },
+      "close": {
+        "marks": 4,
+        "open": [{ "id": 180, "gap": 0.9941131158536645, "touched": false }],
+        "last": { "tick": 31690, "vehicleId": 247, "side": "left", "lit": 4 },
+        "passes": 24,
+        "nitros": 4
       }
     }
   ],
   "race": {
     "seed": 9,
-    "tick": 22255,
+    "tick": 32400,
     "car": {
-      "distance": 13437.572365154683,
-      "offset": -1.5391378617278761,
-      "speed": 12,
-      "heading": 0.06818574060278158,
+      "distance": 19252.393961837482,
+      "offset": 0.48088688414633585,
+      "speed": 22.133333333333397,
+      "heading": 0.18379115475517716,
       "surface": "road",
       "slideTo": null
     },
-    "lastCommand": { "steer": -2, "brake": true },
+    "lastCommand": { "steer": -1, "brake": true },
     "traffic": {
       "seed": 9,
       "laneSpeeds": [27.624779409263283, 24.529389125294983, 21.433998841326684],
@@ -345,71 +675,67 @@
     },
     "weather": { "seed": 9 },
     "crash": {
-      "controlUntil": 22285,
-      "protectedUntil": 22315,
+      "controlUntil": 31946,
+      "protectedUntil": 31976,
       "last": {
-        "tick": 22255,
-        "speedBefore": 42.57777777777778,
+        "tick": 31916,
+        "speedBefore": 29.33333333333337,
         "speedAfter": 12,
-        "vehicleId": 230,
-        "controlUntil": 22285,
-        "protectedUntil": 22315
+        "vehicleId": 250,
+        "controlUntil": 31946,
+        "protectedUntil": 31976
       }
     },
     "overtakes": {
-      "count": 63,
-      "passes": 66,
-      "passedBy": 3,
+      "count": 137,
+      "passes": 154,
+      "passedBy": 17,
       "sides": [
-        [126, "behind"],
-        [132, "behind"],
-        [135, "ahead"],
-        [138, "ahead"],
-        [178, "behind"],
-        [181, "behind"],
-        [184, "ahead"],
-        [187, "ahead"],
-        [190, "ahead"],
-        [224, "behind"],
-        [227, "behind"],
-        [230, "ahead"],
-        [233, "ahead"],
-        [236, "ahead"],
-        [16777388, "behind"]
+        [177, "behind"],
+        [180, "ahead"],
+        [183, "ahead"],
+        [186, "ahead"],
+        [247, "behind"],
+        [250, "behind"],
+        [253, "ahead"],
+        [256, "ahead"],
+        [259, "ahead"],
+        [314, "behind"],
+        [317, "behind"],
+        [320, "behind"],
+        [323, "ahead"],
+        [326, "ahead"],
+        [329, "ahead"],
+        [16777460, "behind"],
+        [16777466, "ahead"]
       ]
     },
     "day": {
-      "number": 3,
-      "target": 16,
-      "left": 0,
-      "met": true,
+      "number": 4,
+      "target": 31,
+      "left": 1,
+      "met": false,
       "firstTarget": -14,
-      "surplus": 3,
-      "carried": 58
+      "surplus": 0,
+      "carried": 59
     },
-    "result": {
-      "days": 2,
-      "distance": 13437.572365154683,
-      "overtakes": 63,
-      "endTick": 22255,
-      "reason": "busted"
-    },
+    "result": null,
     "police": {
-      "pursuit": { "vehicleId": 129, "start": 21617, "end": 22517 },
+      "pursuit": null,
       "fines": 0,
       "lastFine": null,
-      "outOfRace": [129],
-      "lastPass": { "tick": 13817, "roadDay": 2, "shown": 204, "top": 213, "reward": 0 },
+      "outOfRace": [],
+      "lastPass": { "tick": 26985, "roadDay": 3, "shown": 200, "top": 200, "reward": 0 },
       "officerHit": null,
       "stretch": null
     },
-    "nitro": { "count": 0, "start": 22201, "end": 22236, "lastTaken": 22 },
+    "nitro": { "count": 1, "start": 30601, "end": 30728, "lastTaken": 29 },
     "close": {
-      "marks": 3,
-      "open": [],
-      "last": { "tick": 21748, "vehicleId": 178, "side": "right", "lit": 3 },
-      "passes": 14,
-      "nitros": 2
+      "marks": 4,
+      "open": [{ "id": 180, "gap": 0.9941131158536645, "touched": false }],
+      "last": { "tick": 31690, "vehicleId": 247, "side": "left", "lit": 4 },
+      "passes": 24,
+      "nitros": 4
     }
   }
 }

@@ -14,17 +14,17 @@ function hold(start: number, ticks: number, left: boolean, right: boolean): numb
 }
 
 describe('nextSteer', () => {
-  it('reaches full right in 15 calls (within 30 ticks) and stays there', () => {
+  it('reaches full right in 4 calls, 6, 9, 12, 15, and stays there (spec 048 FR-001)', () => {
     const values = hold(0, 40, false, true);
     expect(STEER_MAX).toBe(15);
-    expect(values.slice(0, 15)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
-    expect(values.slice(14).every((v) => v === 15)).toBe(true);
+    expect(values.slice(0, 4)).toEqual([6, 9, 12, 15]);
+    expect(values.slice(3).every((v) => v === 15)).toBe(true);
   });
 
-  it('reaches full left in 15 calls and stays there', () => {
+  it('reaches full left in 4 calls and stays there', () => {
     const values = hold(0, 40, true, false);
-    expect(values.slice(0, 15)).toEqual(Array.from({ length: 15 }, (_, i) => -(i + 1)));
-    expect(values.slice(14).every((v) => v === -15)).toBe(true);
+    expect(values.slice(0, 4)).toEqual([-6, -9, -12, -15]);
+    expect(values.slice(3).every((v) => v === -15)).toBe(true);
   });
 
   it('gives 0 at once on release', () => {
@@ -32,10 +32,10 @@ describe('nextSteer', () => {
     expect(nextSteer(-7, false, false)).toBe(0);
   });
 
-  it('restarts at ±1 when the side switches', () => {
-    expect(nextSteer(15, true, false)).toBe(-1);
-    expect(nextSteer(-15, false, true)).toBe(1);
-    expect(nextSteer(-3, false, true)).toBe(1);
+  it('restarts at ±6 when the side switches', () => {
+    expect(nextSteer(15, true, false)).toBe(-6);
+    expect(nextSteer(-15, false, true)).toBe(6);
+    expect(nextSteer(-3, false, true)).toBe(6);
   });
 
   it('gives 0 when both sides are held', () => {
@@ -79,8 +79,8 @@ describe('a key held through a pause (spec 017 FR-003)', () => {
     key('keydown', 'ArrowRight');
     key('keydown', 'ArrowDown');
     key('keydown', 'ArrowRight', true);
-    expect(keyboard.command()).toEqual({ steer: 1, brake: true, held: true });
-    expect(keyboard.command()).toEqual({ steer: 2, brake: true, held: true });
+    expect(keyboard.command()).toEqual({ steer: 6, brake: true, held: true });
+    expect(keyboard.command()).toEqual({ steer: 9, brake: true, held: true });
     // Pressed on the pause screen and still held when the race goes on.
     key('keydown', 'KeyS');
     keyboard.release();
@@ -89,9 +89,9 @@ describe('a key held through a pause (spec 017 FR-003)', () => {
     key('keyup', 'ArrowRight');
     key('keydown', 'ArrowRight');
     key('keydown', 'ArrowRight', true);
-    expect(keyboard.command()).toEqual({ steer: 1, brake: false, held: true });
+    expect(keyboard.command()).toEqual({ steer: 6, brake: false, held: true });
     key('keydown', 'KeyS', true);
-    expect(keyboard.command()).toEqual({ steer: 2, brake: false, held: true });
+    expect(keyboard.command()).toEqual({ steer: 9, brake: false, held: true });
     vi.unstubAllGlobals();
   });
 

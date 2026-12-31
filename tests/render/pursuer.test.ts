@@ -104,33 +104,36 @@ function replay(
   return { race, pursuer: pursuer!, kind: pursuer!.kind, log };
 }
 
+// Spec 048 (quicker steering, the shoulder at 50 %) moved every hit of spec 028's table; these rows
+// are the same kinds and ends found again with no key (behind 4 clean and 4 busted, side 3 and 3,
+// ahead 1 and 3, trap 2 and 4). Spec 028's were seeds 21, 121, 14, 41, 42, 66, 35, 96 (behind), 8,
+// 101, 128, 2, 54, 105 (side), 150, 43, 86, 76 (ahead) and, from day 2, 1, 74, 101, 109, 106, 138 (trap).
 const TABLE: readonly (Row & { kind: string })[] = [
-  { kind: 'behind', seed: 21, hit: 2828, end: 'clean', at: 3728 },
-  { kind: 'behind', seed: 121, hit: 1169, end: 'busted', at: 1438 },
-  { kind: 'behind', seed: 14, hit: 7914, end: 'clean', at: 8814 },
-  { kind: 'behind', seed: 41, hit: 7603, end: 'busted', at: 7927 },
-  { kind: 'behind', seed: 42, hit: 3240, end: 'clean', at: 4140 },
-  { kind: 'behind', seed: 66, hit: 1744, end: 'busted', at: 2169 },
-  { kind: 'behind', seed: 35, hit: 7640, end: 'clean', at: 8540 },
-  { kind: 'behind', seed: 96, hit: 8860, end: 'busted', at: 9129 },
-  { kind: 'side', seed: 8, hit: 2427, end: 'clean', at: 3327 },
-  { kind: 'side', seed: 101, hit: 3078, end: 'busted', at: 3281 },
-  { kind: 'side', seed: 128, hit: 9647, end: 'busted', at: 9957 },
-  { kind: 'side', seed: 2, hit: 3839, end: 'busted', at: 4224 },
-  { kind: 'side', seed: 54, hit: 3917, end: 'clean', at: 4817 },
-  { kind: 'side', seed: 105, hit: 9068, end: 'clean', at: 9968 },
-  { kind: 'ahead', seed: 150, hit: 2553, end: 'clean', at: 3453 },
-  { kind: 'ahead', seed: 43, hit: 4960, end: 'busted', at: 5180 },
-  { kind: 'ahead', seed: 86, hit: 10_142, end: 'busted', at: 10_411 },
-  { kind: 'ahead', seed: 76, hit: 2954, end: 'busted', at: 3082 },
-  // Spec 031: the trap rows of spec 028 (seeds 5, 54, 35, 24, 14, 43) and the side row of seed 24 from day 2 now meet the trap's officer
-  // first; these trap-car hits, found by tests/core/trap-seeds.ts's search, touch no officer.
-  { kind: 'trap', seed: 1, day: 2, hit: 17_357, end: 'busted', at: 17_576 },
-  { kind: 'trap', seed: 74, day: 2, hit: 17_860, end: 'busted', at: 18_053 },
-  { kind: 'trap', seed: 101, day: 2, hit: 18_338, end: 'busted', at: 18_493 },
-  { kind: 'trap', seed: 109, day: 2, hit: 16_205, end: 'busted', at: 16_372 },
-  { kind: 'trap', seed: 106, day: 2, hit: 12_928, end: 'clean', at: 13_828 },
-  { kind: 'trap', seed: 138, day: 2, hit: 13_537, end: 'clean', at: 14_437 },
+  { kind: 'behind', seed: 121, hit: 1878, end: 'clean', at: 2778 },
+  { kind: 'behind', seed: 14, hit: 3654, end: 'busted', at: 4506 },
+  { kind: 'behind', seed: 96, hit: 6218, end: 'clean', at: 7118 },
+  { kind: 'behind', seed: 35, hit: 5719, end: 'busted', at: 5903 },
+  { kind: 'behind', seed: 150, hit: 2187, end: 'clean', at: 3087 },
+  { kind: 'behind', seed: 8, hit: 2345, end: 'busted', at: 3154 },
+  { kind: 'behind', seed: 1, hit: 2689, end: 'clean', at: 3589 },
+  { kind: 'behind', seed: 112, hit: 4165, end: 'busted', at: 4406 },
+  { kind: 'side', seed: 10, hit: 1235, end: 'clean', at: 2135 },
+  { kind: 'side', seed: 54, hit: 4041, end: 'busted', at: 4502 },
+  { kind: 'side', seed: 58, hit: 3643, end: 'clean', at: 4543 },
+  { kind: 'side', seed: 43, hit: 2664, end: 'busted', at: 3335 },
+  { kind: 'side', seed: 70, hit: 6388, end: 'clean', at: 7288 },
+  { kind: 'side', seed: 86, hit: 8481, end: 'busted', at: 9020 },
+  { kind: 'ahead', seed: 405, hit: 2820, end: 'clean', at: 3720 },
+  { kind: 'ahead', seed: 2, hit: 6193, end: 'busted', at: 6253 },
+  { kind: 'ahead', seed: 60, hit: 5089, end: 'busted', at: 5312 },
+  { kind: 'ahead', seed: 136, hit: 5640, end: 'busted', at: 5761 },
+  // Spec 031: trap-car hits that touch no officer, from day 2.
+  { kind: 'trap', seed: 52, day: 2, hit: 17_092, end: 'busted', at: 17_247 },
+  { kind: 'trap', seed: 128, day: 2, hit: 16_195, end: 'busted', at: 16_316 },
+  { kind: 'trap', seed: 193, day: 2, hit: 13_973, end: 'busted', at: 14_125 },
+  { kind: 'trap', seed: 137, day: 2, hit: 20_088, end: 'busted', at: 20_205 },
+  { kind: 'trap', seed: 53, day: 2, hit: 16_360, end: 'clean', at: 17_260 },
+  { kind: 'trap', seed: 624, day: 2, hit: 16_558, end: 'clean', at: 17_458 },
 ];
 
 describe('every hit of the spec’s table (SC-002, US1 scenarios 1, 2, 5)', () => {
@@ -201,9 +204,9 @@ describe('the chase follows the car (US1 scenario 4) and never reverses (researc
     expect(leaned).toBeLessThanOrEqual(3);
   });
 
-  it('seed 21 with the brake held after the hit: no overlap, no reversing, settled within 150 ticks of the pass', () => {
-    const brakeUntil = 2828 + 100;
-    const { log, pursuer } = replay(21, 2828, 2828 + 600, undefined, (race) => ({
+  it('seed 121 with the brake held after the hit: no overlap, no reversing, settled within 150 ticks of the pass (seed 21 at 2828 before spec 048)', () => {
+    const brakeUntil = 1878 + 100;
+    const { log, pursuer } = replay(121, 1878, 1878 + 600, undefined, (race) => ({
       steer: 0,
       brake: race.tick < brakeUntil,
     }));
@@ -213,10 +216,10 @@ describe('the chase follows the car (US1 scenario 4) and never reverses (researc
     expect(settled!.tick - pursuer.passedTick!).toBeLessThanOrEqual(START_TICKS);
   });
 
-  it('settles only near the car’s speed, so a slow start never falls behind the range (seeds 1 and 106 from day 2, trap cars from rest; seed 5 meets its officer first, spec 031)', () => {
+  it('settles only near the car’s speed, so a slow start never falls behind the range (seeds 52 and 53 from day 2, trap cars from rest; seeds 1 and 106 before spec 048)', () => {
     for (const [seed, hit] of [
-      [1, 17_357],
-      [106, 12_928],
+      [52, 17_092],
+      [53, 16_360],
     ] as const) {
       const { log, kind } = replay(seed, hit, hit + 900, 2);
       expect(kind).toBe('trap');

@@ -305,22 +305,22 @@ describe('the target before the sunset and in the last seconds', () => {
     expect(meetAt(DAY_TICKS)).toEqual(['day1', 'lastSeconds']);
   });
 
-  it('the keys of SC-003 on seed 3 meet it at tick 10 604', () => {
-    const driver = keys([10100, 1], [60, -1], [640, 0]);
+  it('the keys of SC-003 on seed 3 meet it at tick 10 453 (spec 048: 30 ticks of left, was 60; it met at 10 604)', () => {
+    const driver = keys([10100, 1], [30, -1], [670, 0]);
     const { earned } = drive(createRace(3, { target: 1 }), createRoadPath(3), DAY_TICKS, driver);
-    expect(earned[0]).toEqual([10604, 'lastSeconds']);
+    expect(earned[0]).toEqual([10453, 'lastSeconds']);
     expect(idsAt(earned, DAY_TICKS)).toEqual(['day1', 'cleanDay']);
     expect(earned).toHaveLength(3);
   });
 
   it('day 10 of SC-004 with no key earns four', () => {
-    // Seed 4: seed 3's car, with no key, runs into a police car twice on day 10 and is busted
-    // (spec 026), so it never reaches the sunrise.
-    const path = createRoadPath(4);
-    const race = createRace(4, { target: 1, startDay: 10, path });
+    // Seed 2 with no key meets day 10's target of 1 at 97 233 and reaches the sunrise (seed 4 until
+    // spec 048, whose car is now busted by the police on day 10, spec 026).
+    const path = createRoadPath(2);
+    const race = createRace(2, { target: 1, startDay: 10, path });
     const { earned } = drive(race, path, DAY_TICKS);
     expect(earned.map((e) => e[1])).toEqual(['beforeSunset', 'day1', 'days5', 'days10']);
-    expect(earned[0]![0]).toBe(97541);
+    expect(earned[0]![0]).toBe(97233);
     expect(earned[3]![0]).toBe(10 * DAY_TICKS);
   });
 });

@@ -4,13 +4,13 @@
  * quickstart's addresses come from the real core and are pinned by replay tests, never copied.
  *
  * Addresses chosen from seeds 1 to 150 (each pinned by a test that replays it):
- * - officer bust, no key: seed 5, busted at tick 13 040 (`tests/core/officer.test.ts`);
- * - fine above the limit, no key: seed 9, fined at 15 130 at 200 km/h, +3 (`tests/core/traps.test.ts`);
+ * - officer bust, no key: seed 5, busted at tick 12 999 (13 040 before spec 048) (`tests/core/officer.test.ts`);
+ * - fine above the limit, no key: seed 9, fined at 14 926 at 124 km/h on the line, top 153, +2 (15 130 at 200 before spec 048) (`tests/core/traps.test.ts`);
  * - within the limit, `brake` script: seed 3, passed at 17 158 at 101 km/h (`tests/core/traps.test.ts`);
  * - trap-car pursuit with no officer touch, `hold` script (centre at −5.0 m): see `HOLD_SEED`.
  * Run `pnpm vitest run tests/core/trap-search.test.ts` with `TRAP_SEARCH=1` to print the table again.
  */
-import { STEER_MAX, TOP_SPEED, YAW_RATE_MAX, type CarState } from '../../src/core/car';
+import { STEER_MAX, turnRate, type CarState } from '../../src/core/car';
 import { speedShown, nextTrap, type Trap } from '../../src/core/police';
 import { createRace, stepRace, type InputCommand, type RaceState } from '../../src/core/race';
 import { createRoadPath, curvatureAt, headingAt, type RoadPath } from '../../src/core/road-path';
@@ -24,7 +24,7 @@ export function keepOffset(car: CarState, path: RoadPath, target: number): numbe
   const angle = car.heading - headingAt(path, car.distance);
   const aim = Math.min(0.07, Math.max(-0.07, -0.05 * (car.offset - target)));
   const rate = car.speed * curvatureAt(path, car.distance) + 3 * (aim - angle);
-  const steer = Math.round((-rate / (YAW_RATE_MAX * (car.speed / TOP_SPEED))) * STEER_MAX);
+  const steer = Math.round((-rate / turnRate(car.speed)) * STEER_MAX);
   const clamped = Math.min(STEER_MAX, Math.max(-STEER_MAX, steer));
   return clamped === 0 ? 0 : clamped;
 }

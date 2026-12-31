@@ -8,10 +8,11 @@ import { weatherAt } from '../src/core/weather';
 import { createLoop, raceDrive } from '../src/loop';
 
 /**
- * With these commands: crashes early on day 1 and meets its target of 3. Seed 2: seed 41's car is
- * busted by the police (spec 026) on day 1.
+ * With these commands: loses control at tick 641, meets its target of 3 and races on into day 2
+ * (snow from tick 3900, fog from 9180). Seed 4 since spec 048: seed 2's car is now busted by the
+ * police at tick 1975, as seed 41's was before (spec 026).
  */
-const SEED = 2;
+const SEED = 4;
 const END = DAY_TICKS + 600;
 /** A fixed list by tick: a touch to each side and a short brake, again and again. */
 const commandAt = (tick: number): InputCommand => {
@@ -48,7 +49,9 @@ function drive(pauses: readonly number[]): RaceState[] {
   frame(0);
   const left = [...pauses];
   while (states.length <= END) {
-    const { tick } = states[states.length - 1]!;
+    const { tick, result } = states[states.length - 1]!;
+    // An ended race takes no more ticks: stop and fail rather than wait for frames forever.
+    if (result !== null) break;
     if (left[0] === tick) {
       left.shift();
       loop.hold(true);
@@ -59,6 +62,7 @@ function drive(pauses: readonly number[]): RaceState[] {
     }
     frame(TICK_MS);
   }
+  expect(states[states.length - 1]!.result, 'the race must still be on at END').toBeNull();
   expect(left).toEqual([]);
   return states.slice(0, END + 1);
 }
@@ -72,6 +76,9 @@ describe('a race paused and resumed (spec 017 FR-003, SC-001)', () => {
     const noControl = tickOf((s) => s.crash.last !== null && !hasControl(s.crash, s.tick));
     const snow = tickOf((s) => weatherAt(s.weather, s.tick) === 'snow') + 60;
     const fog = tickOf((s) => weatherAt(s.weather, s.tick) === 'fog') + 60;
+    expect(noControl).toBe(641);
+    expect(snow).toBe(3900 + 60);
+    expect(fog).toBe(9180 + 60);
     expect(whole[DAY_TICKS - 1]!.day?.met).toBe(true);
     const pauses = [0, noControl, snow, fog, DAY_TICKS - 1].sort((a, b) => a - b);
     expect(new Set(pauses).size).toBe(5);

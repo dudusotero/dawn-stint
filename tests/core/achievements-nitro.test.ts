@@ -71,23 +71,26 @@ describe('the list (SC-003)', () => {
 
 describe('US2: the nitro with the police, the traps and the achievements', () => {
   it('scenario 1: a trap passed on nitro at 269 km/h is fined and earns Say cheese on that tick', () => {
-    const earned = earnedIn(9, { startDay: 2 }, 15_200, [15_070]);
+    // Seed 67 from day 2, pressed at 15 839 (seed 9 pressed at 15 070 and fined at 15 121 before
+    // spec 048, whose car now crashes before that trap).
+    const earned = earnedIn(67, { startDay: 2 }, 16_000, [15_839]);
     const cheese = first(earned, 'sayCheese');
-    expect(cheese?.tick).toBe(15_121);
+    expect(cheese?.tick).toBe(15_905);
     const police = cheese!.race.police;
-    expect(police.lastFine).toMatchObject({ tick: 15_121, shown: 269, added: 3 });
+    expect(police.lastFine).toMatchObject({ tick: 15_905, shown: 269, added: 2 });
     expect(speedShown(cheese!.race.car.speed)).toBe(269);
     // Without the nitro the same trap is passed under 250: fined, no Say cheese.
-    expect(first(earnedIn(9, { startDay: 2 }, 15_200, []), 'sayCheese')).toBeUndefined();
+    expect(first(earnedIn(67, { startDay: 2 }, 16_000, []), 'sayCheese')).toBeUndefined();
   });
 
   it('scenario 2: a nitro used in a pursuit that ends clean earns Turbo getaway with Clean getaway', () => {
-    const earned = earnedIn(55, {}, 1_400, [500]);
-    expect(first(earned, 'turboGetaway')?.tick).toBe(1_345);
-    expect(first(earned, 'cleanGetaway')?.tick).toBe(1_345);
+    // Seed 184's pursuit from 448 (seed 55's from 445 before spec 048, now busted).
+    const earned = earnedIn(184, {}, 1_400, [503]);
+    expect(first(earned, 'turboGetaway')?.tick).toBe(1_348);
+    expect(first(earned, 'cleanGetaway')?.tick).toBe(1_348);
     // The same pursuit with no nitro: Clean getaway only.
-    const plain = earnedIn(55, {}, 1_400, []);
-    expect(first(plain, 'cleanGetaway')?.tick).toBe(1_345);
+    const plain = earnedIn(184, {}, 1_400, []);
+    expect(first(plain, 'cleanGetaway')?.tick).toBe(1_348);
     expect(first(plain, 'turboGetaway')).toBeUndefined();
   });
 
@@ -95,7 +98,7 @@ describe('US2: the nitro with the police, the traps and the achievements', () =>
     const press = 43_920;
     const earned = earnedIn(44, { startDay: 5, auto: true }, press + 400, [press]);
     const send = first(earned, 'fullSend');
-    expect(send?.tick).toBe(44_186);
+    expect(send?.tick).toBe(44_179); // 44 186 before spec 048
     // Still inside the window: after its 3 s, above 200 km/h shown.
     expect(send!.race.nitro!.start).toBe(press);
     expect(speedShown(send!.race.car.speed)).toBeGreaterThan(200);
@@ -106,8 +109,8 @@ describe('US2: the nitro with the police, the traps and the achievements', () =>
 
   it('scenario 4: a day’s target met with no nitro used that day earns Pure engine on that tick', () => {
     const earned = earnedIn(2, { target: 1 }, 600, []);
-    expect(first(earned, 'pureEngine')?.tick).toBe(526);
-    expect(first(earned, 'beforeSunset')?.tick).toBe(526);
+    expect(first(earned, 'pureEngine')?.tick).toBe(510); // 526 before spec 048
+    expect(first(earned, 'beforeSunset')?.tick).toBe(510);
     // A nitro used before the target is met that day gives it up.
     expect(first(earnedIn(2, { target: 1 }, 600, [100]), 'pureEngine')).toBeUndefined();
   });

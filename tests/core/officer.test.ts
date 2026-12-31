@@ -188,17 +188,17 @@ describe('hitting the officer (spec 031 FR-006, US2 scenarios 1, 3 and 4)', () =
     expect(current.result).toBeNull();
   });
 
-  it('seed 5 from day 2 with no key is busted by its officer at 13 040 (pinned, tests/core/trap-seeds.ts)', () => {
+  it('seed 5 from day 2 with no key is busted by its officer at 12 999 (pinned, tests/core/trap-seeds.ts; spec 048 moved it from 13 040)', () => {
     const run = runTrap(5, 'none');
     expect(run.officerHit).toBe(2);
-    expect(run.end).toBe(13_040);
+    expect(run.end).toBe(12_999);
     expect(run.race.result?.reason).toBe('busted');
     expect(run.pursuitStart).toBeNull();
   });
 
-  it('seed 1 from day 2 with no key hits only the trap car at 17 357 and is not busted by its officer (pinned)', () => {
-    const run = runTrap(1, 'none');
-    expect(run.pursuitStart).toBe(17_357);
+  it('seed 52 from day 2 with no key hits only the trap car at 17 092 and is not busted by its officer (pinned; spec 048 moved it from seed 1 at 17 357)', () => {
+    const run = runTrap(52, 'none');
+    expect(run.pursuitStart).toBe(17_092);
     expect(run.pursuitVehicle).toBe(TRAP_ID + 2);
     expect(run.officerHit).toBeNull();
   });

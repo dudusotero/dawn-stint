@@ -68,9 +68,10 @@ export interface Status {
 
 /**
  * The protocol's version (spec 047 research R11): a page sends it in `hello`, and the relay refuses
- * a page of another version (opened before a release), which a reload brings up to date.
+ * a page of another version (opened before a release), which a reload brings up to date. 48 since
+ * spec 048: the car's rules changed, and a page steps the others' away cars with its own rules.
  */
-export const PROTOCOL_VERSION = 47;
+export const PROTOCOL_VERSION = 48;
 
 export interface RaceParams {
   readonly seed: number;

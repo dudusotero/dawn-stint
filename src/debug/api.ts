@@ -130,10 +130,10 @@ export interface RaceSnapshot {
     readonly handling: {
       /** 1 − 0.5 × cover. */
       readonly steerShare: number;
-      /** `at-once` at cover 0, else `turn`. */
-      readonly release: 'at-once' | 'turn';
-      /** 16 ÷ cover; null at cover 0. */
-      readonly turnDegPerSecond: number | null;
+      /** Always `turn` since spec 048 (a dry road turns back at 45°/s too). */
+      readonly release: 'turn';
+      /** The release's rate: 45 on a dry road, the lower of 45 and 16 ÷ cover in the snow (spec 048 FR-008). */
+      readonly turnDegPerSecond: number;
       /** A release turn is under way. */
       readonly sliding: boolean;
     };
